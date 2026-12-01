@@ -3,20 +3,20 @@
 Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI viết lời tiếng Việt → Suno hát 2 bản → nghe thử 40s → thanh toán (giả lập) mở bản đầy đủ → tuỳ chọn dựng MV.
 
 - **Trang chủ:** `src/web/Home.tsx` + `home.css`, lấy theo `ref/solsongs-v1.6.1.html` (logo sóng âm, lưới dịp tặng 3D ở `homeOccArt.ts`, giai điệu mẫu ở `homeBed.ts`). `?start=1` vào thẳng bảng hỏi.
-- **Deploy gần nhất:** 2026-11-23, version `1728ac8d` (tải trọn clip trước khi ghép, prompt director v2 chưa thử thật, dừng MV rõ ràng khi ví RunningHub hết tiền). Đã chạy migration `0002`–`0004` trên D1 remote; secret `RUNNINGHUB_API_KEY`, `POC_PASSCODE`, `OPENAI_API_KEY` lấy từ `.dev.vars`.
-
-- **URL:** https://songreel-poc.quann111.workers.dev
-- **Benchmark viết lời:** https://songreel-poc.quann111.workers.dev/bench/
+- **Deploy gần nhất:** 2026-12-01, version `a09ba56d` lên **account tổ chức SOLYC** (nhánh `cam-mv-port`: MV theo workflow CAM, Seedance 2.5). Bản trước đó trên account này do Quân upload ngày 2026-11-30. Secret `RUNNINGHUB_API_KEY`, `POC_PASSCODE` lấy từ `.dev.vars`; **chưa có `OPENAI_API_KEY`** nên MV dùng mốc lời ước lượng.
+- **Bản cũ trên account Qquankun** (`songreel-poc.quann111.workers.dev`, version `1728ac8d`) vẫn chạy code cũ và key RunningHub cũ (đã bị thu hồi), không còn deploy vào đó.
+- **URL:** https://songreel-poc.quan-dv.workers.dev
+- **Benchmark viết lời:** https://songreel-poc.quan-dv.workers.dev/bench/
 - **Demo không tốn tiền:** thêm `?mock=1` vào URL (dữ liệu giả, không gọi AI)
 
 ## Hạ tầng
 
-- **Cloudflare account Qquankun@gmail.com** (`6a959e87aaf889d75de1f587de9f89cb`), đã pin trong `wrangler.jsonc`. Mọi lệnh wrangler đều chạy kèm `CLOUDFLARE_ACCOUNT_ID=6a959e87aaf889d75de1f587de9f89cb`. Không đụng worker `roomcraft-ai` cùng account.
+- **Cloudflare account tổ chức SOLYC (Quan.dv@solyc.net)** (`ea28840f37798a375f2c269f7b3ba709`), đã pin trong `wrangler.jsonc` từ 2026-12-01. Mọi lệnh wrangler đều chạy kèm `CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709`. Account cũ Qquankun (`6a959e87…`) không dùng nữa; không đụng worker `roomcraft-ai` ở đó.
 - **Worker `songreel-poc`:**
   - Hono API trên `/api/*`. SPA React do binding `ASSETS` phục vụ.
   - Cron chạy mỗi phút để xử lý tiếp các đơn mà khách đã đóng tab.
-- **D1 `songreel`** (`249a274e-…`): bảng `orders` và `mvs`, xem `migrations/`. `0003_acoustic.sql` thêm cột `orders.acoustic`; `0004_mv_story.sql` thêm `mvs.story` và `mvs.approved_at`.
-- **KV `songreel-blobs`** (`8227a667…`): lưu mp3 và ảnh bìa. Dùng KV vì token wrangler không có quyền R2.
+- **D1 `songreel`** (`1acf107e-…`): bảng `orders` và `mvs`, xem `migrations/`. `0003_acoustic.sql` thêm cột `orders.acoustic`; `0004_mv_story.sql` thêm `mvs.story` và `mvs.approved_at`.
+- **KV `songreel-blobs`** (`0be48f4b…`): lưu mp3 và ảnh bìa. Dùng KV vì token wrangler không có quyền R2.
 - **Secrets:** `RUNNINGHUB_API_KEY` (key của RoomCraft, tiền trừ ví RoomCraft), `POC_PASSCODE` (mã truy cập ở bước cuối bảng hỏi) và `OPENAI_API_KEY` (Whisper đo mốc lời cho MV Pro; thiếu thì dùng mốc ước lượng). Bản local nằm trong `.dev.vars` (đã gitignore).
 - **RunningHub** (`src/worker/runninghub.ts`) theo developer kit chính thức: https://github.com/HM-RunningHub/ComfyUI_RH_OpenAPI/tree/main/developer-kit (`llms.txt`, `rh-api-contract.md`).
   - Endpoint và tham số chỉ lấy từ `model-registry.public.json` của kit, không tự đặt. Base URL giữ `https://www.runninghub.ai/openapi/v2` (key chạy trên `.ai`).
@@ -109,7 +109,7 @@ Phụ đề trong video chạy theo mốc đo được (`lineTimes`), không hi�
 npm install
 npm run dev            # Vite :5180, proxy /api -> wrangler dev :8787
 npm run dev:worker     # wrangler dev (doc .dev.vars)
-CLOUDFLARE_ACCOUNT_ID=6a959e87aaf889d75de1f587de9f89cb npm run deploy
+CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm run deploy
 ```
 
 ## Công cụ (`tools/`)
@@ -119,6 +119,8 @@ CLOUDFLARE_ACCOUNT_ID=6a959e87aaf889d75de1f587de9f89cb npm run deploy
 - `e2e_orders.py`: tạo đơn thật trên URL deploy cho từng model rồi poll đến khi xong (tốn tiền thật).
 - `e2e_mv.py <base> <order-id> [amateur|pro|cinematic] [9:16|16:9]`: dựng 1 MV thật cho 1 đơn đã xong tới bước duyệt storyboard (~$2, tốn tiền thật).
 - `align_check.ts`: kiểm tra căn lời và chia shot trên 1 kết quả Whisper.
+- `sq_check.ts`: kiểm tra gom beat thành SQ (không gọi API).
+- `assemble_timeline.py <base> <mv-id> [out.mp4]`: ghép MV từ `timeline.json` bằng ffmpeg (cắt thẳng, có nhạc, chưa có phụ đề). Không tốn tiền.
 
 ## Việc tiếp theo (cập nhật 2026-11-23 chiều)
 - Sau khi nạp ví: tạo 2 đến 3 bài thật, đo độ dài xem có dưới 1:30 không. Nếu Suno vẫn ra dài thì cân nhắc đo độ dài mp3 ở server và cho Suno làm lại.
@@ -163,6 +165,13 @@ CLOUDFLARE_ACCOUNT_ID=6a959e87aaf889d75de1f587de9f89cb npm run deploy
 **Đã loại:**
 - Whisper của Cloudflare Workers AI (`@cf/openai/whisper`, `whisper-large-v3-turbo`): nghe bài hát bịa chữ nặng, kể cả khi đã tách giọng.
 - `rhart-audio/extract-vocal` của RunningHub: trả về gọn hơn nhưng không có trong registry, và tài liệu chính thức ghi chỉ nhận video MP4/MOV.
+
+## Kết quả test thật MV theo CAM (2026-12-01, local)
+
+- Bài `a140d000a721` "Bát Cháo Ấm Đêm Nào" (mẹ Lan, Ballad, GPT-6.1 Sol): critic 100, hook lặp ở điệp khúc, lời nhắn ở outro. 2 bản dài 97s và 96s (vẫn hơi quá 1:30).
+- MV `d32d7e1c2ebf` (Amateur 480p, 9:16, mốc lời ước lượng vì thiếu key OpenAI): 11 SQ (8–15s), 4 nhân vật (có bản trẻ của Mai), 2 bối cảnh, 2 đạo cụ. Cả 11 clip Seedance 2.5 quay xong, không lỗi, khoảng 25 phút. Tổng **$13.50** ($0.71 ảnh + $12.79 clip; ước tính trước khi duyệt $12.87). Nhân vật và bối cảnh nhất quán giữa các SQ.
+- Kịch bản GPT-6.1 Sol mất khoảng 2 phút 40 giây.
+- Lưu ý khi chạy local: chép file vào `dist/` làm `wrangler dev` reload và cắt request đang chạy; khoá `busy_until` giữ bước đó tới hết hạn.
 
 ## Kết quả test thật (2026-11-23)
 
