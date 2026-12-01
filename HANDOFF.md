@@ -169,7 +169,8 @@ CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm run deploy
 ## Kết quả test thật MV theo CAM (2026-12-01, local)
 
 - Bài `a140d000a721` "Bát Cháo Ấm Đêm Nào" (mẹ Lan, Ballad, GPT-6.1 Sol): critic 100, hook lặp ở điệp khúc, lời nhắn ở outro. 2 bản dài 97s và 96s (vẫn hơi quá 1:30).
-- MV `d32d7e1c2ebf` (Amateur 480p, 9:16, mốc lời ước lượng vì thiếu key OpenAI): 11 SQ (8–15s), 4 nhân vật (có bản trẻ của Mai), 2 bối cảnh, 2 đạo cụ. Cả 11 clip Seedance 2.5 quay xong, không lỗi, khoảng 25 phút. Tổng **$13.50** ($0.71 ảnh + $12.79 clip; ước tính trước khi duyệt $12.87). Nhân vật và bối cảnh nhất quán giữa các SQ.
+- MV `d32d7e1c2ebf` (Amateur 480p, 9:16, mốc lời ước lượng vì thiếu key OpenAI): 11 SQ (8–15s), 4 nhân vật (có bản trẻ của Mai), 2 bối cảnh, 2 đạo cụ. Cả 11 clip Seedance 2.5 quay xong, không lỗi, khoảng 7 phút sau khi duyệt. MV **$13.50** ($0.71 ảnh + $12.79 clip; ước tính trước khi duyệt $12.87). Cả đơn gồm Suno $0.08, viết lời $0.020, kịch bản $0.078: **$13.67**.
+- Báo cáo chi tiết: https://claude.ai/artifact/R4J5nJTqRY2Guq34xZJouA Nhân vật và bối cảnh nhất quán giữa các SQ.
 - Kịch bản GPT-6.1 Sol mất khoảng 2 phút 40 giây.
 - Lưu ý khi chạy local: chép file vào `dist/` làm `wrangler dev` reload và cắt request đang chạy; khoá `busy_until` giữ bước đó tới hết hạn.
 
@@ -192,6 +193,6 @@ CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm run deploy
   - Chưa thử xuất trên điện thoại.
   - Mở MV không cần mã. Chỉ tạo MV mới cần mã.
 - Audio QC (loudness/clipping): hiện chỉ kiểm tra có file.
-- Giá mỗi lần gọi LLM qua RunningHub: response chỉ trả token, chưa có số tiền.
+- Giá mỗi lần gọi LLM qua RunningHub: response API chỉ trả token; số tiền xem ở trang Nhật ký cuộc gọi của RunningHub. Đo 2026-12-01 với GPT-6.1 Sol: viết lời 2.427 token $0.020, kịch bản MV 9.166 token $0.078 (khoảng $8.5 / 1 triệu token).
 - Độ ổn định khi nhiều đơn cùng lúc, tỉ lệ Suno lỗi.
 - Đánh giá lời bằng người Việt đọc/nghe mù.
