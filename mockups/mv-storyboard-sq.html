@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup · Storyboard theo SQ (CAM)</title>
+<!-- Mockup: dung CSS that cua app, them vai quy tac moi (danh dau MOI). Doc du lieu that tu /api/mv/:id cua worker local. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,500;0,600;0,700;1,500&family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/mock-css/app.css">
+<link rel="stylesheet" href="/mock-css/studio.css">
+<style>
+/* MOI: truc chuyen, nhom master, dong may quay, the chuc nang SQ */
+.studio .spine{display:flex;gap:6px;flex-wrap:wrap;margin:-6px 0 16px;padding:0;list-style:none;counter-reset:sp}
+.studio .spine li{counter-increment:sp;background:#fff;border:1px solid var(--line);border-radius:999px;padding:5px 12px 5px 8px;font-size:12.5px;color:var(--ink);display:flex;align-items:center;gap:6px}
+.studio .spine li::before{content:counter(sp);width:18px;height:18px;border-radius:50%;background:var(--blue);color:#fff;font-size:11px;display:grid;place-items:center;font-weight:600}
+.studio .spine li+li{position:relative}
+.studio .masters{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:0 0 18px}
+.studio .masters figure{margin:0;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.studio .masters img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#f3ece1}
+.studio .masters figcaption{padding:6px 9px;font-size:12px;color:var(--muted)}
+.studio .masters figcaption b{color:var(--ink);font-weight:600;display:block}
+.studio .scene .fn{display:inline-block;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--blue-d);font-weight:600}
+.studio .scene .cam{font-size:11.5px;color:var(--muted);line-height:1.35}
+.studio .scene .cam::before{content:"🎥 "}
+.studio .scene .num small{opacity:.75;font-weight:500}
+.studio .mock-note{background:#fff6e0;border:1px dashed var(--sun);border-radius:10px;padding:10px 14px;margin:14px 0;font-size:13px;color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="studio">
+<section class="step on" data-step="mv" style="max-width:1180px;margin:0 auto;padding:24px 16px">
+  <p class="mock-note">MOCKUP · dữ liệu thật từ MV <code id="mvid"></code> chạy trên worker local (Amateur, 9:16). Phần đánh dấu MỚI: trục chuyện, nhóm ảnh master, thẻ chức năng và dòng máy quay của từng SQ; bỏ “khung cuối”.</p>
+
+  <section class="review-top" aria-labelledby="reviewTitle">
+    <div>
+      <p class="lab">BƯỚC CUỐI · CHỜ BẠN DUYỆT</p>
+      <h2 id="reviewTitle">Storyboard đã xong, chưa quay video</h2>
+      <p id="reviewText"></p>
+    </div>
+    <div class="review-act">
+      <button class="btn primary big">🎬 Duyệt và quay video</button>
+    </div>
+  </section>
+
+  <div class="board-head">
+    <div>
+      <p class="lab">KỊCH BẢN HÌNH</p>
+      <h2>Storyboard</h2>
+    </div>
+    <span class="note">Mỗi cảnh là một đoạn liền mạch 5–15 giây. Video quay bằng Seedance 2.5 từ ảnh cảnh và ảnh nhân vật, bối cảnh bên dưới; các cảnh nối nhau bằng cắt thẳng.</span>
+  </div>
+  <p class="logline"><b>Câu chuyện:</b> <span id="logline"></span></p>
+  <ol class="spine" id="spine" aria-label="Trục chuyện"></ol>
+  <div class="masters" id="masters"></div>
+  <div class="board" id="board"></div>
+</section>
+</div>
+<script>
+const id = new URLSearchParams(location.search).get('mv') || 'd32d7e1c2ebf';
+document.getElementById('mvid').textContent = id;
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
+fetch(`/api/mv/${id}`).then(r => r.json()).then(mv => {
+  document.getElementById('reviewText').innerHTML =
+    `Xem các cảnh bên dưới và bấm ▶ ở phòng chiếu để xem storyboard chạy trên nhạc. Ưng rồi thì bấm duyệt để AI quay video cho cả ${mv.scenes.length} cảnh: chi phí AI thêm khoảng <b>$${(mv.clipCostUsd ?? 0).toFixed(2)}</b>, mất khoảng 20 đến 40 phút. Chưa ưng thì bấm “Dựng MV mới” để làm lại.`;
+  document.getElementById('logline').textContent = mv.logline ?? '';
+  document.getElementById('spine').innerHTML = (mv.spine ?? []).map(x => `<li>${esc(x)}</li>`).join('');
+  document.getElementById('masters').innerHTML = (mv.sheets ?? []).map(sh => {
+    const [kind, name] = sh.label.split(' · ');
+    return `<figure><img src="${sh.url}" alt=""><figcaption><b>${esc(name ?? kind)}</b>${esc(name ? kind : 'Ảnh tham chiếu')}</figcaption></figure>`;
+  }).join('');
+  document.getElementById('board').innerHTML = mv.scenes.map(s => `
+    <article class="scene">
+      <div class="thumb">
+        <span class="num">Cảnh ${s.idx + 1} · ${mmss(s.start)}–${mmss(s.end)} <small>· ${(s.end - s.start).toFixed(0)}s</small></span>
+        ${s.imageUrl ? `<img src="${s.imageUrl}" alt="">` : ''}
+      </div>
+      <div class="body">
+        ${s.function ? `<span class="fn">${esc(s.function)}</span>` : ''}
+        <div class="ly">${s.lines.length ? s.lines.map(esc).join('<br>') : `<i>${esc(s.section)}</i>`}</div>
+        ${s.action ? `<div class="act">${esc(s.action)}</div>` : ''}
+        ${s.camera ? `<div class="cam">${esc(s.camera)}</div>` : ''}
+        <div class="meta">
+          <span class="s-pill ok">Ảnh: đã vẽ</span>
+          <span class="s-pill">Clip: ${s.clipSec}s · chờ duyệt</span>
+        </div>
+        <div class="row"><a class="btn outline sm" href="${s.imageUrl}" download>⬇ Ảnh</a></div>
+      </div>
+    </article>`).join('');
+});
+</script>
+</body>
+</html>

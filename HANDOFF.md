@@ -44,38 +44,40 @@ Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI vi�
    - `GET /api/orders/:id` và cron hỏi tiếp khi đang thu. Lỗi thì gọi lại endpoint để thu lần nữa.
    - Đo thật trên local: xong sau khoảng 50 giây.
 
-## MV kể chuyện (`src/worker/mvStory.ts`, `mv.ts`, `src/shared/mv.ts`)
+## MV kể chuyện theo workflow CAM V1.1 (`src/worker/mvStory.ts`, `sq.ts`, `mv.ts`, `src/shared/mv.ts`)
 
-Khách đã có bài → vào Xưởng MV, chọn mức, khổ 9:16/16:9, tuỳ chọn tối đa 3 ảnh người nhận → server dựng storyboard → khách duyệt → server quay clip → trình duyệt ghép video. **Cả 3 mức chạy chung pipeline này, chỉ khác model quay video** (`MV_TIERS`):
+Port logic từ workflow CAM V1.1 (`ref/CAM_CREATIVE_AI_MV_PIPELINE_V1_1/`, bản desktop của sếp ở repo `SOLYC/pipeline-studio`), làm ngày 2026-12-01 trên nhánh `cam-mv-port`. Khác CAM: 10 mốc duyệt gộp thành 1 (khách duyệt storyboard), chạy tự động trên RunningHub thay Higgsfield MCP, ghép trên trình duyệt thay Creatomate.
 
-| Mức | Giá bán tạm | Video | Chi phí AI ước tính (bài 3 phút) |
-|---|---|---|---|
-| Amateur | +299.000đ | Veo 3.1 fast, khung đầu + cuối (`rhart-video-v3.1-fast/start-end-to-video`), clip luôn 8s, tính theo lượt (~$0.21/clip, giá tham khảo của kit, chưa đo thật) | ~$6.5 |
-| Pro | +1.000.000đ | Seedance 2.0 mini 720p (`rhart-video/sparkvideo-2.0-mini/image-to-video`), 4–15s theo đúng độ dài cảnh, $0.10/giây (đo thật) | ~$20 |
-| Cinematic | +2.500.000đ | Tạm giống Pro. Thiết kế ghi Seedance 2.5 (đắt gấp 3) | ~$20 |
+Khách đã có bài → vào Xưởng MV, chọn mức, khổ 9:16/16:9, tuỳ chọn tối đa 3 ảnh người nhận → server dựng storyboard → khách duyệt → server quay clip → trình duyệt ghép video. **Cả 3 mức chạy chung pipeline và chung Seedance 2.5, chỉ khác độ phân giải** (`MV_TIERS`):
 
-Thiết kế v1.6.1 còn ghi Amateur dùng ảnh Nano Banana Pro và Pro dùng Gemini Omni Flash 1.2; app dùng Seedream 5.5 cho ảnh mọi mức, và Gemini Omni 1.2 không có trên RunningHub.
-Cảnh dài hơn clip (Veo luôn 8s) thì sau khi clip hết, video đứng ở khung cuối (`mvRender.ts`).
-Pipeline cũ (kiểu "lai" và "toàn clip": Nano Banana, mỗi câu 1 ảnh, mốc lời ước lượng) đã gỡ ngày 2026-11-23. MV cũ đã dựng xong vẫn mở xem và xuất video được.
+| Mức | Giá bán tạm | Video | Giá clip | Chi phí AI ước tính (bài ~1:35) |
+|---|---|---|---|---|
+| Amateur | +299.000đ | Seedance 2.5 480p | $0.13/giây (đo thật 2026-12-01: $0.52 cho 4s, 38.830 token) | ~$13 |
+| Pro | +1.000.000đ | Seedance 2.5 720p | ~$0.29/giây (suy theo số điểm ảnh, chưa đo) | ~$28 |
+| Cinematic | +2.500.000đ | Seedance 2.5 1080p gốc (`native1080p`) | ~$0.66/giây (suy, chưa đo) | ~$63 |
 
-Làm theo `ref/CAM_Creative_Pipeline_MV_Online.md` của director, chạy hết trên RunningHub, chỉ Whisper là của OpenAI. Mỗi bước là một `stage` trong bảng `mvs`, được `GET /api/mv/:id` và cron đẩy tiếp.
+**Chú ý giá:** chi phí AI của mức Amateur (~$13 ≈ 340.000đ) đã cao hơn giá bán 299.000đ. Cần chốt lại giá hoặc độ dài video trước khi bán thật.
 
-1. **`timing`:** Whisper `whisper-1` nghe bản phối, có lời bài làm gợi ý (`openai.ts`). Sau đó căn mốc vào lời có sẵn bằng quy hoạch động (`align.ts`).
-   - Câu không khớp thì nội suy theo nhịp hát thật, đặt sát trước câu đo được kế tiếp. Khớp dưới 35% số câu thì dùng mốc ước lượng.
-   - Không có lời gợi ý, Whisper bịa chữ khi nghe nhạc. Tách giọng trước thì gần như đúng hết, nhưng file stem (`mureka-ai/stem-song`) nặng 164 MB, Worker không tải nổi, nên chưa dùng.
-   - Chia shot 4–15 giây theo mốc (`planShots`): mỗi câu 1 shot, đoạn nhạc dạo dài thành shot riêng.
+Endpoint video: `bytedance/seedance-2.5-token/multimodal-video` (omni reference, 0–30 ảnh tham chiếu, 4–30s, tính theo token). Registry chỉ có bản `-token`; bản `global` chỉ có `draft-to-video`. Clip 4s 480p chạy mất 348 giây (đo thật), nên giới hạn quay clip là 90 phút.
+
+1. **`timing`:** Whisper `whisper-1` nghe bản phối, có lời bài làm gợi ý (`openai.ts`), rồi căn vào lời có sẵn (`align.ts`). Ra danh sách **beat**: mỗi câu hát 1 beat, nhạc dạo dài thành beat riêng (`planShots`).
+   - Thiếu `OPENAI_API_KEY` hoặc căn không khớp thì dùng mốc ước lượng.
    - Kiểm tra căn lời trên 1 kết quả Whisper: `node --experimental-strip-types tools/align_check.ts <whisper.json> <lyrics.txt> <duration>`.
-2. **`script`:** GPT-6.1 Sol (`MV_STORY_SYSTEM` trong `prompts.ts`) viết logline, tối đa 2 nhân vật và 3 bối cảnh, mỗi shot có khung đầu, khung cuối, chuyển động và chỉ đạo diễn xuất tiếng Việt.
-3. **`sheets`:** Seedream 5.5 vẽ character sheet (có ảnh khách thì dùng làm tham chiếu) và location sheet.
-4. **`frames`:** Seedream 5.5 vẽ khung đầu (tham chiếu: sheet nhân vật + bối cảnh) rồi khung cuối (tham chiếu: khung đầu + sheet nhân vật). Khoảng $0.036 mỗi ảnh.
-5. **`review`:** dừng lại, không tính giờ. Xưởng MV hiện storyboard; phòng chiếu phát khung hình trên nhạc như animatic.
-   - Khách bấm "Duyệt và quay video" → `POST /api/mv/:id/approve` (cần mã truy cập).
-6. **`clips`:** quay mỗi shot từ khung đầu tới khung cuối bằng model của mức MV (bảng trên); tiếng của clip bị tắt khi ghép. Link RunningHub quá 20 giờ thì upload lại khung từ KV.
-   - Bước kịch bản gọi LLM dạng stream (proxy của RunningHub cắt yêu cầu không stream sau 100s, lỗi 524) và tự thử lại tối đa 3 lần.
-7. **Lỗi và giới hạn:**
-   - Mỗi ảnh/clip thử tối đa 2 lần. Khung đầu hỏng thì dùng ảnh bối cảnh; khung cuối hỏng thì quay chỉ với khung đầu; clip hỏng thì cảnh thành ảnh tĩnh.
-   - Từ lúc tạo tới storyboard tối đa 40 phút; từ lúc duyệt tới xong clip tối đa 60 phút.
-8. **Chưa làm so với tài liệu:** chọn take và căn cue tự động, tạo lại từng cảnh, ghép trên server (Creatomate).
+2. **`script`:** GPT-6.1 Sol (`MV_STORY_SYSTEM` trong `prompts.ts`, theo skill cam-mv-scriptwriter / cam-sq-breakdown / cam-asset-minimizer / cam-shot-designer):
+   - Trục chuyện 5 bước (setup → desire → obstacle → reversal → payoff), logline, final image. Không minh hoạ từng câu hát.
+   - Gom beat thành **SQ** 5–15 giây, liền mạch, phủ hết bài. `sq.ts` kiểm tra; AI chia sai thì gom tự động (`greedyGroups`). Kiểm tra: `node --experimental-strip-types tools/sq_check.ts`.
+   - Asset tối thiểu: `chr_01` (luôn là người nhận) tới tối đa 4 nhân vật, 2–4 bối cảnh, tối đa 2 đạo cụ.
+   - ShotSpec mỗi SQ: keyframe, intent, blocking, camera (cỡ cảnh, lens, khẩu, độ cao, chuyển động có lý do), 2–3 nhịp hành động có giờ, trạng thái đầu/cuối, cách nối sang SQ sau.
+3. **`sheets`:** Seedream 5.5 vẽ master theo template CAM: nhân vật 3 khung (cận mặt, toàn thân trước, toàn thân sau; có ảnh khách thì làm tham chiếu cho `chr_01`), bối cảnh không người, đạo cụ nền trơn.
+4. **`frames`:** Seedream 5.5 vẽ **1 keyframe mỗi SQ** từ các master. Vẽ hỏng 2 lần thì dùng ảnh bối cảnh.
+5. **`review`:** dừng lại, không tính giờ. Khách bấm "Duyệt và quay video" → `POST /api/mv/:id/approve` (cần mã truy cập).
+6. **`clips`:** Seedance 2.5 quay mỗi SQ, ảnh tham chiếu = keyframe + master nhân vật/bối cảnh/đạo cụ. Prompt ghép trong code theo thứ tự CAM (REFERENCE PRIORITY → SCENE & INTENT → BLOCKING → CAMERA → ACTION TIMING → CONTINUITY → AUDIO → NEGATIVE), kết bằng "NO MUSIC". Không tạo tiếng. Clip dài = làm tròn lên độ dài SQ, phần dư cắt khi ghép.
+   - Link RunningHub quá 20 giờ thì upload lại keyframe và master từ KV.
+7. **Ghép:** trên trình duyệt, MV mới cắt thẳng giữa các SQ (MV cũ vẫn mờ dần). `GET /api/mv/:id/timeline` trả `timeline.json` theo schema CAM để sau này ghép server bằng Creatomate.
+8. **Lỗi và giới hạn:** mỗi ảnh/clip thử tối đa 2 lần; clip hỏng thì SQ thành ảnh tĩnh. Từ lúc tạo tới storyboard tối đa 40 phút; từ lúc duyệt tới xong clip tối đa 90 phút.
+9. **Chưa làm so với CAM:** dò beat/phách (`beat_map`), chọn take, tạo lại từng SQ, ghép server (Creatomate), QC tự động.
+
+Pipeline cũ (khung đầu + khung cuối, Veo 3.1 fast / Seedance 2.0 mini) đã gỡ ngày 2026-12-01; trước đó nữa là kiểu "lai" và "toàn clip". MV cũ đã dựng xong vẫn mở xem và xuất video được.
 
 Phụ đề trong video chạy theo mốc đo được (`lineTimes`), không hiện chữ trong lúc nhạc dạo.
 

@@ -308,7 +308,7 @@ export function MvStudio(props: {
               <h2 id="reviewTitle">Storyboard đã xong, chưa quay video</h2>
               <p>
                 Xem các cảnh bên dưới và bấm ▶ ở phòng chiếu để xem storyboard chạy trên nhạc. Ưng rồi thì bấm duyệt để AI quay video cho cả{' '}
-                {scenes.length} cảnh: chi phí AI thêm khoảng <b>${(mv.clipCostUsd ?? 0).toFixed(2)}</b>, mất khoảng 10 đến 20 phút. Chưa ưng thì bấm “Dựng MV mới” để làm lại.
+                {scenes.length} cảnh: chi phí AI thêm khoảng <b>${(mv.clipCostUsd ?? 0).toFixed(2)}</b>, mất khoảng 20 đến 40 phút. Chưa ưng thì bấm “Dựng MV mới” để làm lại.
               </p>
             </div>
             <div className="review-act">
@@ -424,9 +424,11 @@ export function MvStudio(props: {
                   ) : isReview ? (
                     <b>Storyboard xong, chờ bạn duyệt</b>
                   ) : mv.mode === 'story' && !scenes.length ? (
-                    <>Đang lấy mốc lời và viết kịch bản…</>
+                    <>Đang lấy mốc lời…</>
+                  ) : mv.mode === 'story' && !scenes[0].sqId && !framed ? (
+                    <>Đang viết kịch bản và chia cảnh…</>
                   ) : mv.mode === 'story' && framed < scenes.length && !done ? (
-                    <>Đang vẽ khung hình <b>{framed}/{scenes.length || '…'}</b> cảnh</>
+                    <>Đang vẽ ảnh <b>{framed}/{scenes.length || '…'}</b> cảnh</>
                   ) : (
                     <>Đang dựng <b>{done}/{scenes.length}</b> cảnh</>
                   )}
@@ -510,7 +512,9 @@ export function MvStudio(props: {
           <span className="note">
             {isSetup
               ? 'Cảnh dự kiến. Khi dựng, cảnh được chia lại theo mốc lời đo từ giọng hát.'
-              : mv?.mode === 'story'
+              : scenes[0]?.sqId
+                ? 'Mỗi cảnh là một đoạn liền mạch 5–15 giây. Video quay bằng Seedance 2.5 từ ảnh cảnh và ảnh nhân vật, bối cảnh bên dưới; các cảnh nối nhau bằng cắt thẳng.'
+                : mv?.mode === 'story'
                 ? 'Mỗi cảnh có khung đầu và khung cuối; video quay từ khung đầu tới khung cuối.'
                 : 'Mỗi câu hát một cảnh. Ảnh và clip gốc tải riêng ở từng cảnh.'}
           </span>
@@ -518,25 +522,34 @@ export function MvStudio(props: {
         {mv?.logline && (
           <p className="logline"><b>Câu chuyện:</b> {mv.logline}</p>
         )}
+        {!!mv?.spine?.length && (
+          <ol className="spine" aria-label="Trục chuyện">
+            {mv.spine.map((x, i) => <li key={i}>{x}</li>)}
+          </ol>
+        )}
+        {!!mv?.sheets?.length && (
+          <div className="masters" aria-label="Ảnh nhân vật, bối cảnh, đạo cụ">
+            {mv.sheets.map(sh => {
+              const [kind, name] = sh.label.split(' · ');
+              return (
+                <figure key={sh.url}>
+                  <a href={sh.url} target="_blank" rel="noreferrer"><img src={sh.url} alt={sh.label} /></a>
+                  <figcaption><b>{name ?? kind}</b>{name ? kind : 'Ảnh tham chiếu'}</figcaption>
+                </figure>
+              );
+            })}
+          </div>
+        )}
         <div className="board">
-          {(mv?.sheets ?? []).map(sh => (
-            <article className="scene sheet" key={sh.url}>
-              <div className="thumb">
-                <span className="num">{sh.label}</span>
-                <img src={sh.url} alt={sh.label} />
-              </div>
-              <div className="body">
-                <div className="ly">Ảnh tham chiếu dùng cho mọi cảnh</div>
-                <div className="row"><a className="btn outline sm" href={sh.url} download>⬇ Ảnh</a></div>
-              </div>
-            </article>
-          ))}
           {scenes.map(s => {
             const p = pills(s);
             return (
               <article className="scene" key={s.idx}>
                 <div className="thumb">
-                  <span className="num">Cảnh {s.idx + 1} · {mmss(s.start)}–{mmss(s.end)}</span>
+                  <span className="num">
+                    Cảnh {s.idx + 1} · {mmss(s.start)}–{mmss(s.end)}
+                    {s.sqId && <small> · {Math.round(s.end - s.start)}s</small>}
+                  </span>
                   {s.clipUrl && s.status === 'done' ? (
                     <video src={s.clipUrl} poster={s.imageUrl ?? undefined} muted loop playsInline preload="metadata" />
                   ) : (
@@ -544,10 +557,12 @@ export function MvStudio(props: {
                   )}
                 </div>
                 <div className="body">
+                  {s.function && <span className="fn">{s.function}</span>}
                   <div className="ly">
                     {s.lines.length ? s.lines.map((l, i) => <span key={i}>{i > 0 && <br />}{l}</span>) : <i>{s.section}</i>}
                   </div>
                   {s.action && <div className="act">{s.action}</div>}
+                  {s.camera && <div className="cam">{s.camera}</div>}
                   {s.endImageUrl && s.status !== 'done' && (
                     <a className="endframe" href={s.endImageUrl} target="_blank" rel="noreferrer" title="Khung cuối của cảnh">
                       <img src={s.endImageUrl} alt="Khung cuối" />
