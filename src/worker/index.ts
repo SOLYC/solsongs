@@ -3,6 +3,7 @@ import type {Answers} from '../shared/catalog';
 import {isMvTier, type MvRatio} from '../shared/mv';
 import {advanceMv, approveMv, createMv, getMvRow, sweepMv, toMvView} from './mv';
 import {advance, advanceAcoustic, createOrder, getRow, startAcoustic, sweep, toView, validateAnswers, type Env} from './pipeline';
+import {storyTimeline} from './mvStory';
 
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 
@@ -90,6 +91,13 @@ app.get('/api/mv/:id', async c => {
   const row = await getMvRow(c.env, id);
   if (!row) return c.json({error: 'Không tìm thấy MV.'}, 404);
   return c.json(toMvView(row));
+});
+
+// timeline.json theo schema CAM: nguon cho buoc ghep server (Creatomate) sau nay
+app.get('/api/mv/:id/timeline', async c => {
+  const row = await getMvRow(c.env, c.req.param('id'));
+  if (!row || row.mode !== 'story') return c.json({error: 'Không tìm thấy MV.'}, 404);
+  return c.json(storyTimeline(row, new URL(c.req.url).origin));
 });
 
 // Duyet storyboard (MV ke chuyen): tu day moi quay clip, ton tien that nen can ma truy cap

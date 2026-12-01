@@ -132,8 +132,10 @@ export function drawFrame(ctx: CanvasRenderingContext2D, m: Media, o: DrawOpts) 
   const local = t - cur.start;
   const live = new Set<HTMLVideoElement>();
 
-  if (i > 0 && local < FADE_SEC) drawScene(ctx, m, scenes[i - 1], t, 1, o.isPlaying, live);
-  drawScene(ctx, m, cur, t, i > 0 ? Math.min(1, local / FADE_SEC) : 1, o.isPlaying, live);
+  // MV theo CAM (co sqId): cat thang giua cac SQ. MV cu: mo dan.
+  const fade = i > 0 && !cur.sqId && local < FADE_SEC;
+  if (fade) drawScene(ctx, m, scenes[i - 1], t, 1, o.isPlaying, live);
+  drawScene(ctx, m, cur, t, fade ? Math.min(1, local / FADE_SEC) : 1, o.isPlaying, live);
   for (const v of m.vids.values()) if (!live.has(v) && !v.paused) v.pause();
 
   ctx.globalAlpha = 1;

@@ -1,8 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "songreel-poc",
-  // Account Qquankun@gmail.com. Pin cung de khong deploy nham account.
-  "account_id": "6a959e87aaf889d75de1f587de9f89cb",
+  // Account to chuc SOLYC (Quan.dv@solyc.net). Pin cung de khong deploy nham account.
+  "account_id": "ea28840f37798a375f2c269f7b3ba709",
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
@@ -13,10 +13,10 @@
     "run_worker_first": ["/api/*"]
   },
   "d1_databases": [
-    {"binding": "DB", "database_name": "songreel", "database_id": "249a274e-e6d9-4ed6-ac4b-ece5169b832b"}
+    {"binding": "DB", "database_name": "songreel", "database_id": "1acf107e-f890-44da-8b7a-851f84b9e2e7"}
   ],
   "kv_namespaces": [
-    {"binding": "BLOBS", "id": "8227a667405d47c8b65221be6dd4304f"}
+    {"binding": "BLOBS", "id": "0be48f4bd87c4430b671987690c875ff"}
   ],
   // Day cac don dang do khi khach da dong tab
   "triggers": {"crons": ["* * * * *"]},

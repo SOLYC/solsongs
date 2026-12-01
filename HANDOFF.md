@@ -3,20 +3,20 @@
 Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI viết lời tiếng Việt → Suno hát 2 bản → nghe thử 40s → thanh toán (giả lập) mở bản đầy đủ → tuỳ chọn dựng MV.
 
 - **Trang chủ:** `src/web/Home.tsx` + `home.css`, lấy theo `ref/solsongs-v1.6.1.html` (logo sóng âm, lưới dịp tặng 3D ở `homeOccArt.ts`, giai điệu mẫu ở `homeBed.ts`). `?start=1` vào thẳng bảng hỏi.
-- **Deploy gần nhất:** 2026-11-23, version `1728ac8d` (tải trọn clip trước khi ghép, prompt director v2 chưa thử thật, dừng MV rõ ràng khi ví RunningHub hết tiền). Đã chạy migration `0002`–`0004` trên D1 remote; secret `RUNNINGHUB_API_KEY`, `POC_PASSCODE`, `OPENAI_API_KEY` lấy từ `.dev.vars`.
-
-- **URL:** https://songreel-poc.quann111.workers.dev
-- **Benchmark viết lời:** https://songreel-poc.quann111.workers.dev/bench/
+- **Deploy gần nhất:** 2026-12-01, version `d26607b6` lên **account tổ chức SOLYC** (nhánh `cam-mv-port`: MV theo workflow CAM, Seedance 2.5). Bản trước đó trên account này do Quân upload ngày 2026-11-30. Secret `RUNNINGHUB_API_KEY`, `POC_PASSCODE` lấy từ `.dev.vars`; **chưa có `OPENAI_API_KEY`** nên MV dùng mốc lời ước lượng.
+- **Bản cũ trên account Qquankun** (`songreel-poc.quann111.workers.dev`, version `1728ac8d`) vẫn chạy code cũ và key RunningHub cũ (đã bị thu hồi), không còn deploy vào đó.
+- **URL:** https://songreel-poc.quan-dv.workers.dev
+- **Benchmark viết lời:** https://songreel-poc.quan-dv.workers.dev/bench/
 - **Demo không tốn tiền:** thêm `?mock=1` vào URL (dữ liệu giả, không gọi AI)
 
 ## Hạ tầng
 
-- **Cloudflare account Qquankun@gmail.com** (`6a959e87aaf889d75de1f587de9f89cb`), đã pin trong `wrangler.jsonc`. Mọi lệnh wrangler đều chạy kèm `CLOUDFLARE_ACCOUNT_ID=6a959e87aaf889d75de1f587de9f89cb`. Không đụng worker `roomcraft-ai` cùng account.
+- **Cloudflare account tổ chức SOLYC (Quan.dv@solyc.net)** (`ea28840f37798a375f2c269f7b3ba709`), đã pin trong `wrangler.jsonc` từ 2026-12-01. Mọi lệnh wrangler đều chạy kèm `CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709`. Account cũ Qquankun (`6a959e87…`) không dùng nữa; không đụng worker `roomcraft-ai` ở đó.
 - **Worker `songreel-poc`:**
   - Hono API trên `/api/*`. SPA React do binding `ASSETS` phục vụ.
   - Cron chạy mỗi phút để xử lý tiếp các đơn mà khách đã đóng tab.
-- **D1 `songreel`** (`249a274e-…`): bảng `orders` và `mvs`, xem `migrations/`. `0003_acoustic.sql` thêm cột `orders.acoustic`; `0004_mv_story.sql` thêm `mvs.story` và `mvs.approved_at`.
-- **KV `songreel-blobs`** (`8227a667…`): lưu mp3 và ảnh bìa. Dùng KV vì token wrangler không có quyền R2.
+- **D1 `songreel`** (`1acf107e-…`): bảng `orders` và `mvs`, xem `migrations/`. `0003_acoustic.sql` thêm cột `orders.acoustic`; `0004_mv_story.sql` thêm `mvs.story` và `mvs.approved_at`.
+- **KV `songreel-blobs`** (`0be48f4b…`): lưu mp3 và ảnh bìa. Dùng KV vì token wrangler không có quyền R2.
 - **Secrets:** `RUNNINGHUB_API_KEY` (key của RoomCraft, tiền trừ ví RoomCraft), `POC_PASSCODE` (mã truy cập ở bước cuối bảng hỏi) và `OPENAI_API_KEY` (Whisper đo mốc lời cho MV Pro; thiếu thì dùng mốc ước lượng). Bản local nằm trong `.dev.vars` (đã gitignore).
 - **RunningHub** (`src/worker/runninghub.ts`) theo developer kit chính thức: https://github.com/HM-RunningHub/ComfyUI_RH_OpenAPI/tree/main/developer-kit (`llms.txt`, `rh-api-contract.md`).
   - Endpoint và tham số chỉ lấy từ `model-registry.public.json` của kit, không tự đặt. Base URL giữ `https://www.runninghub.ai/openapi/v2` (key chạy trên `.ai`).
@@ -44,38 +44,40 @@ Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI vi�
    - `GET /api/orders/:id` và cron hỏi tiếp khi đang thu. Lỗi thì gọi lại endpoint để thu lần nữa.
    - Đo thật trên local: xong sau khoảng 50 giây.
 
-## MV kể chuyện (`src/worker/mvStory.ts`, `mv.ts`, `src/shared/mv.ts`)
+## MV kể chuyện theo workflow CAM V1.1 (`src/worker/mvStory.ts`, `sq.ts`, `mv.ts`, `src/shared/mv.ts`)
 
-Khách đã có bài → vào Xưởng MV, chọn mức, khổ 9:16/16:9, tuỳ chọn tối đa 3 ảnh người nhận → server dựng storyboard → khách duyệt → server quay clip → trình duyệt ghép video. **Cả 3 mức chạy chung pipeline này, chỉ khác model quay video** (`MV_TIERS`):
+Port logic từ workflow CAM V1.1 (`ref/CAM_CREATIVE_AI_MV_PIPELINE_V1_1/`, bản desktop của sếp ở repo `SOLYC/pipeline-studio`), làm ngày 2026-12-01 trên nhánh `cam-mv-port`. Khác CAM: 10 mốc duyệt gộp thành 1 (khách duyệt storyboard), chạy tự động trên RunningHub thay Higgsfield MCP, ghép trên trình duyệt thay Creatomate.
 
-| Mức | Giá bán tạm | Video | Chi phí AI ước tính (bài 3 phút) |
-|---|---|---|---|
-| Amateur | +299.000đ | Veo 3.1 fast, khung đầu + cuối (`rhart-video-v3.1-fast/start-end-to-video`), clip luôn 8s, tính theo lượt (~$0.21/clip, giá tham khảo của kit, chưa đo thật) | ~$6.5 |
-| Pro | +1.000.000đ | Seedance 2.0 mini 720p (`rhart-video/sparkvideo-2.0-mini/image-to-video`), 4–15s theo đúng độ dài cảnh, $0.10/giây (đo thật) | ~$20 |
-| Cinematic | +2.500.000đ | Tạm giống Pro. Thiết kế ghi Seedance 2.5 (đắt gấp 3) | ~$20 |
+Khách đã có bài → vào Xưởng MV, chọn mức, khổ 9:16/16:9, tuỳ chọn tối đa 3 ảnh người nhận → server dựng storyboard → khách duyệt → server quay clip → trình duyệt ghép video. **Cả 3 mức chạy chung pipeline và chung Seedance 2.5, chỉ khác độ phân giải** (`MV_TIERS`):
 
-Thiết kế v1.6.1 còn ghi Amateur dùng ảnh Nano Banana Pro và Pro dùng Gemini Omni Flash 1.2; app dùng Seedream 5.5 cho ảnh mọi mức, và Gemini Omni 1.2 không có trên RunningHub.
-Cảnh dài hơn clip (Veo luôn 8s) thì sau khi clip hết, video đứng ở khung cuối (`mvRender.ts`).
-Pipeline cũ (kiểu "lai" và "toàn clip": Nano Banana, mỗi câu 1 ảnh, mốc lời ước lượng) đã gỡ ngày 2026-11-23. MV cũ đã dựng xong vẫn mở xem và xuất video được.
+| Mức | Giá bán tạm | Video | Giá clip | Chi phí AI ước tính (bài ~1:35) |
+|---|---|---|---|---|
+| Amateur | +299.000đ | Seedance 2.5 480p | $0.13/giây (đo thật 2026-12-01: $0.52 cho 4s, 38.830 token) | ~$13 |
+| Pro | +1.000.000đ | Seedance 2.5 720p | ~$0.29/giây (suy theo số điểm ảnh, chưa đo) | ~$28 |
+| Cinematic | +2.500.000đ | Seedance 2.5 1080p gốc (`native1080p`) | ~$0.66/giây (suy, chưa đo) | ~$63 |
 
-Làm theo `ref/CAM_Creative_Pipeline_MV_Online.md` của director, chạy hết trên RunningHub, chỉ Whisper là của OpenAI. Mỗi bước là một `stage` trong bảng `mvs`, được `GET /api/mv/:id` và cron đẩy tiếp.
+**Chú ý giá:** chi phí AI của mức Amateur (~$13 ≈ 340.000đ) đã cao hơn giá bán 299.000đ. Cần chốt lại giá hoặc độ dài video trước khi bán thật.
 
-1. **`timing`:** Whisper `whisper-1` nghe bản phối, có lời bài làm gợi ý (`openai.ts`). Sau đó căn mốc vào lời có sẵn bằng quy hoạch động (`align.ts`).
-   - Câu không khớp thì nội suy theo nhịp hát thật, đặt sát trước câu đo được kế tiếp. Khớp dưới 35% số câu thì dùng mốc ước lượng.
-   - Không có lời gợi ý, Whisper bịa chữ khi nghe nhạc. Tách giọng trước thì gần như đúng hết, nhưng file stem (`mureka-ai/stem-song`) nặng 164 MB, Worker không tải nổi, nên chưa dùng.
-   - Chia shot 4–15 giây theo mốc (`planShots`): mỗi câu 1 shot, đoạn nhạc dạo dài thành shot riêng.
+Endpoint video: `bytedance/seedance-2.5-token/multimodal-video` (omni reference, 0–30 ảnh tham chiếu, 4–30s, tính theo token). Registry chỉ có bản `-token`; bản `global` chỉ có `draft-to-video`. Clip 4s 480p chạy mất 348 giây (đo thật), nên giới hạn quay clip là 90 phút.
+
+1. **`timing`:** Whisper `whisper-1` nghe bản phối, có lời bài làm gợi ý (`openai.ts`), rồi căn vào lời có sẵn (`align.ts`). Ra danh sách **beat**: mỗi câu hát 1 beat, nhạc dạo dài thành beat riêng (`planShots`).
+   - Thiếu `OPENAI_API_KEY` hoặc căn không khớp thì dùng mốc ước lượng.
    - Kiểm tra căn lời trên 1 kết quả Whisper: `node --experimental-strip-types tools/align_check.ts <whisper.json> <lyrics.txt> <duration>`.
-2. **`script`:** GPT-6.1 Sol (`MV_STORY_SYSTEM` trong `prompts.ts`) viết logline, tối đa 2 nhân vật và 3 bối cảnh, mỗi shot có khung đầu, khung cuối, chuyển động và chỉ đạo diễn xuất tiếng Việt.
-3. **`sheets`:** Seedream 5.5 vẽ character sheet (có ảnh khách thì dùng làm tham chiếu) và location sheet.
-4. **`frames`:** Seedream 5.5 vẽ khung đầu (tham chiếu: sheet nhân vật + bối cảnh) rồi khung cuối (tham chiếu: khung đầu + sheet nhân vật). Khoảng $0.036 mỗi ảnh.
-5. **`review`:** dừng lại, không tính giờ. Xưởng MV hiện storyboard; phòng chiếu phát khung hình trên nhạc như animatic.
-   - Khách bấm "Duyệt và quay video" → `POST /api/mv/:id/approve` (cần mã truy cập).
-6. **`clips`:** quay mỗi shot từ khung đầu tới khung cuối bằng model của mức MV (bảng trên); tiếng của clip bị tắt khi ghép. Link RunningHub quá 20 giờ thì upload lại khung từ KV.
-   - Bước kịch bản gọi LLM dạng stream (proxy của RunningHub cắt yêu cầu không stream sau 100s, lỗi 524) và tự thử lại tối đa 3 lần.
-7. **Lỗi và giới hạn:**
-   - Mỗi ảnh/clip thử tối đa 2 lần. Khung đầu hỏng thì dùng ảnh bối cảnh; khung cuối hỏng thì quay chỉ với khung đầu; clip hỏng thì cảnh thành ảnh tĩnh.
-   - Từ lúc tạo tới storyboard tối đa 40 phút; từ lúc duyệt tới xong clip tối đa 60 phút.
-8. **Chưa làm so với tài liệu:** chọn take và căn cue tự động, tạo lại từng cảnh, ghép trên server (Creatomate).
+2. **`script`:** GPT-6.1 Sol (`MV_STORY_SYSTEM` trong `prompts.ts`, theo skill cam-mv-scriptwriter / cam-sq-breakdown / cam-asset-minimizer / cam-shot-designer):
+   - Trục chuyện 5 bước (setup → desire → obstacle → reversal → payoff), logline, final image. Không minh hoạ từng câu hát.
+   - Gom beat thành **SQ** 5–15 giây, liền mạch, phủ hết bài. `sq.ts` kiểm tra; AI chia sai thì gom tự động (`greedyGroups`). Kiểm tra: `node --experimental-strip-types tools/sq_check.ts`.
+   - Asset tối thiểu: `chr_01` (luôn là người nhận) tới tối đa 4 nhân vật, 2–4 bối cảnh, tối đa 2 đạo cụ.
+   - ShotSpec mỗi SQ: keyframe, intent, blocking, camera (cỡ cảnh, lens, khẩu, độ cao, chuyển động có lý do), 2–3 nhịp hành động có giờ, trạng thái đầu/cuối, cách nối sang SQ sau.
+3. **`sheets`:** Seedream 5.5 vẽ master theo template CAM: nhân vật 3 khung (cận mặt, toàn thân trước, toàn thân sau; có ảnh khách thì làm tham chiếu cho `chr_01`), bối cảnh không người, đạo cụ nền trơn.
+4. **`frames`:** Seedream 5.5 vẽ **1 keyframe mỗi SQ** từ các master. Vẽ hỏng 2 lần thì dùng ảnh bối cảnh.
+5. **`review`:** dừng lại, không tính giờ. Khách bấm "Duyệt và quay video" → `POST /api/mv/:id/approve` (cần mã truy cập).
+6. **`clips`:** Seedance 2.5 quay mỗi SQ, ảnh tham chiếu = keyframe + master nhân vật/bối cảnh/đạo cụ. Prompt ghép trong code theo thứ tự CAM (REFERENCE PRIORITY → SCENE & INTENT → BLOCKING → CAMERA → ACTION TIMING → CONTINUITY → AUDIO → NEGATIVE), kết bằng "NO MUSIC". Không tạo tiếng. Clip dài = làm tròn lên độ dài SQ, phần dư cắt khi ghép.
+   - Link RunningHub quá 20 giờ thì upload lại keyframe và master từ KV.
+7. **Ghép:** trên trình duyệt, MV mới cắt thẳng giữa các SQ (MV cũ vẫn mờ dần). `GET /api/mv/:id/timeline` trả `timeline.json` theo schema CAM để sau này ghép server bằng Creatomate.
+8. **Lỗi và giới hạn:** mỗi ảnh/clip thử tối đa 2 lần; clip hỏng thì SQ thành ảnh tĩnh. Từ lúc tạo tới storyboard tối đa 40 phút; từ lúc duyệt tới xong clip tối đa 90 phút.
+9. **Chưa làm so với CAM:** dò beat/phách (`beat_map`), chọn take, tạo lại từng SQ, ghép server (Creatomate), QC tự động.
+
+Pipeline cũ (khung đầu + khung cuối, Veo 3.1 fast / Seedance 2.0 mini) đã gỡ ngày 2026-12-01; trước đó nữa là kiểu "lai" và "toàn clip". MV cũ đã dựng xong vẫn mở xem và xuất video được.
 
 Phụ đề trong video chạy theo mốc đo được (`lineTimes`), không hiện chữ trong lúc nhạc dạo.
 
@@ -107,7 +109,7 @@ Phụ đề trong video chạy theo mốc đo được (`lineTimes`), không hi�
 npm install
 npm run dev            # Vite :5180, proxy /api -> wrangler dev :8787
 npm run dev:worker     # wrangler dev (doc .dev.vars)
-CLOUDFLARE_ACCOUNT_ID=6a959e87aaf889d75de1f587de9f89cb npm run deploy
+CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm run deploy
 ```
 
 ## Công cụ (`tools/`)
@@ -117,6 +119,8 @@ CLOUDFLARE_ACCOUNT_ID=6a959e87aaf889d75de1f587de9f89cb npm run deploy
 - `e2e_orders.py`: tạo đơn thật trên URL deploy cho từng model rồi poll đến khi xong (tốn tiền thật).
 - `e2e_mv.py <base> <order-id> [amateur|pro|cinematic] [9:16|16:9]`: dựng 1 MV thật cho 1 đơn đã xong tới bước duyệt storyboard (~$2, tốn tiền thật).
 - `align_check.ts`: kiểm tra căn lời và chia shot trên 1 kết quả Whisper.
+- `sq_check.ts`: kiểm tra gom beat thành SQ (không gọi API).
+- `assemble_timeline.py <base> <mv-id> [out.mp4]`: ghép MV từ `timeline.json` bằng ffmpeg (cắt thẳng, có nhạc, chưa có phụ đề). Không tốn tiền.
 
 ## Việc tiếp theo (cập nhật 2026-11-23 chiều)
 - Sau khi nạp ví: tạo 2 đến 3 bài thật, đo độ dài xem có dưới 1:30 không. Nếu Suno vẫn ra dài thì cân nhắc đo độ dài mp3 ở server và cho Suno làm lại.
@@ -162,6 +166,14 @@ CLOUDFLARE_ACCOUNT_ID=6a959e87aaf889d75de1f587de9f89cb npm run deploy
 - Whisper của Cloudflare Workers AI (`@cf/openai/whisper`, `whisper-large-v3-turbo`): nghe bài hát bịa chữ nặng, kể cả khi đã tách giọng.
 - `rhart-audio/extract-vocal` của RunningHub: trả về gọn hơn nhưng không có trong registry, và tài liệu chính thức ghi chỉ nhận video MP4/MOV.
 
+## Kết quả test thật MV theo CAM (2026-12-01, local)
+
+- Bài `a140d000a721` "Bát Cháo Ấm Đêm Nào" (mẹ Lan, Ballad, GPT-6.1 Sol): critic 100, hook lặp ở điệp khúc, lời nhắn ở outro. 2 bản dài 97s và 96s (vẫn hơi quá 1:30).
+- MV `d32d7e1c2ebf` (Amateur 480p, 9:16, mốc lời ước lượng vì thiếu key OpenAI): 11 SQ (8–15s), 4 nhân vật (có bản trẻ của Mai), 2 bối cảnh, 2 đạo cụ. Cả 11 clip Seedance 2.5 quay xong, không lỗi, khoảng 7 phút sau khi duyệt. MV **$13.50** ($0.71 ảnh + $12.79 clip; ước tính trước khi duyệt $12.87). Cả đơn gồm Suno $0.08, viết lời $0.020, kịch bản $0.078: **$13.67**.
+- Báo cáo chi tiết: https://songreel-poc.quan-dv.workers.dev/reports/mv-cam-test-2026-12-01/ (file tĩnh trong `public/reports/`, có video và ảnh thật; bản gốc trên Claude: https://claude.ai/artifact/R4J5nJTqRY2Guq34xZJouA) Nhân vật và bối cảnh nhất quán giữa các SQ.
+- Kịch bản GPT-6.1 Sol mất khoảng 2 phút 40 giây.
+- Lưu ý khi chạy local: chép file vào `dist/` làm `wrangler dev` reload và cắt request đang chạy; khoá `busy_until` giữ bước đó tới hết hạn.
+
 ## Kết quả test thật (2026-11-23)
 
 - **Amateur** trên live (MV `2602ffa124fb`, bài 2:20, 9:16): xong sau 10,6 phút, tốn $5.62.
@@ -181,6 +193,6 @@ CLOUDFLARE_ACCOUNT_ID=6a959e87aaf889d75de1f587de9f89cb npm run deploy
   - Chưa thử xuất trên điện thoại.
   - Mở MV không cần mã. Chỉ tạo MV mới cần mã.
 - Audio QC (loudness/clipping): hiện chỉ kiểm tra có file.
-- Giá mỗi lần gọi LLM qua RunningHub: response chỉ trả token, chưa có số tiền.
+- Giá mỗi lần gọi LLM qua RunningHub: response API chỉ trả token; số tiền xem ở trang Nhật ký cuộc gọi của RunningHub. Đo 2026-12-01 với GPT-6.1 Sol: viết lời 2.427 token $0.020, kịch bản MV 9.166 token $0.078 (khoảng $8.5 / 1 triệu token).
 - Độ ổn định khi nhiều đơn cùng lúc, tỉ lệ Suno lỗi.
 - Đánh giá lời bằng người Việt đọc/nghe mù.

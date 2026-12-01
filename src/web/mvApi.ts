@@ -59,7 +59,7 @@ export async function getMv(id: string): Promise<MvView> {
 const IMAGES = ['/mock/mv/s1.jpg', '/mock/mv/s2.jpg', '/mock/mv/s3.jpg', '/mock/mv/s4.jpg', '/mock/mv/s5.jpg'];
 const CLIPS = ['/mock/mv/clip1.mp4', '/mock/mv/clip2.mp4'];
 
-/** Gia lap MV ke chuyen: ve khung dau/cuoi lan luot -> cho duyet -> quay clip. */
+/** Gia lap MV ke chuyen: ve keyframe tung SQ lan luot -> cho duyet -> quay clip. */
 function mockStory(id: string, m: {order: OrderView; req: MvRequest; start: number; approvedAt?: number}): MvView {
   const dur = m.order.takes[m.req.takeIdx]?.durationSec ?? 180;
   const plan = planScenes(m.order.lyrics ?? [], dur, m.req.tier);
@@ -74,13 +74,14 @@ function mockStory(id: string, m: {order: OrderView; req: MvRequest; start: numb
     return {
       ...p,
       imageUrl: framed ? IMAGES[i % IMAGES.length] : null,
-      endImageUrl: framed ? IMAGES[(i + 2) % IMAGES.length] : null,
       clipUrl: clipDone ? CLIPS[i % CLIPS.length] : null,
       action: p.lines.length ? `Mẹ nhớ lại: ${p.lines[0].toLowerCase()}` : 'Cảnh mở: ngôi nhà ngói buổi sáng',
+      function: ['setup: giới thiệu', 'mong muốn', 'trở ngại', 'bước ngoặt', 'kết: vỡ oà'][Math.min(4, Math.floor((i * 5) / plan.length))],
+      camera: ['Wide, 24mm, eye level, slow dolly in', 'Medium, 35mm, handheld drift', 'Close-up, 85mm, static, rack focus'][i % 3],
       status,
     };
   });
-  const clipCost = clipCostUsd(MV_TIERS[m.req.tier].video, plan);
+  const clipCost = clipCostUsd(MV_TIERS[m.req.tier].resolution, plan);
   return {
     id,
     orderId: m.order.id,
@@ -94,6 +95,7 @@ function mockStory(id: string, m: {order: OrderView; req: MvRequest; start: numb
     error: null,
     sheets: t < 1000 ? [] : [{label: `Nhân vật · ${m.order.recipient}`, url: IMAGES[0]}, {label: 'Bối cảnh 1', url: IMAGES[1]}],
     logline: 'Người con đi xa nhớ những buổi sáng bên mẹ, và quyết định về nhà đúng ngày sinh nhật mẹ.',
+    spine: ['Con đi làm xa', 'Muốn về bên mẹ', 'Công việc giữ chân', 'Bức ảnh cũ nhắc nhớ', 'Về nhà ôm mẹ'],
     timing: 'measured',
     clipCostUsd: clipCost,
   };

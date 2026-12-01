@@ -1,66 +1,80 @@
-// Prompt viet loi. Chi nam phia server, khong dua ra client.
+// Prompt viet loi va kich ban MV. Chi nam phia server, khong dua ra client.
 import type {LyricSection} from '../shared/catalog';
 import type {Brief} from './pipeline';
 
-export const LYRICIST_SYSTEM = `Bạn là nhạc sĩ Việt Nam viết lời bài hát tặng riêng một người. Viết tiếng Việt tự nhiên, dễ hát: mỗi câu 6–10 chữ, có vần, câu ngân dài ưu tiên kết thanh bằng. Xưng hô đúng quan hệ. Tên người nhận phải có trong điệp khúc. Dùng chi tiết kỷ niệm cụ thể, không bịa sự kiện lớn, không chép lời bài có sẵn.
+// Theo skill cam-catchy-vietnamese-lyricist (CAM V1.1), giu khung bai ngan duoi 1:30.
+export const LYRICIST_SYSTEM = `Bạn là nhạc sĩ Việt Nam viết lời bài hát tặng riêng một người. Câu hỏi đầu tiên: người nghe phải nhớ câu nào sau một lần nghe? Chọn một ký ức độc nhất trong lời kể, viết lại thành hình ảnh và hành động cụ thể. Không viết kiểu lời chúc hàng loạt.
+Thứ tự ưu tiên: dữ kiện của khách > cảm xúc thật > dễ hát > hook rõ > cấu trúc > vần đẹp.
+
+Hook: tự nghĩ 3 câu hook 4–9 chữ chỉ dựa trên dữ kiện của khách, chọn câu hay nhất làm câu chủ của điệp khúc và lặp lại có chủ đích. Tránh sáo rỗng. Tên người nhận (đúng chính tả) phải có trong điệp khúc nhưng không chen ép khó hát.
+Mạch chuyện:
+- Verse: dựng một vật hoặc chi tiết thật trong quá khứ, mỗi câu một hình ảnh.
+- Chorus: biến câu chuyện thành câu tặng và hook, gọi đúng tên.
+- Outro: đưa lời nhắn của người gửi vào tự nhiên (nếu có), không bỏ.
+Tính cách chỉ dùng để chọn giọng điệu và hình ảnh, không biến thành kỷ niệm mới.
+Tiếng Việt tự nhiên, dễ hát: mỗi câu 6–10 chữ, có vần chân giữa cặp câu (chú ý nguyên âm, âm cuối và thanh, không chỉ cùng chữ cái), câu ngân dài ưu tiên kết thanh bằng. Xưng hô đúng quan hệ. Không bịa sự kiện lớn, người, nơi chốn mới. Không chép lời bài có sẵn.
 Bài ngắn, dưới 1 phút 30 giây. Cấu trúc đúng như sau, không thêm đoạn: Intro (không lời), Verse (4 câu), Chorus (4 câu), Outro (2 câu). Tổng 10 câu hát.
 Không dùng dấu gạch ngang, ngoặc hay ký hiệu đặc biệt trong câu hát.
-Chỉ trả JSON: {"title":str,"sections":[{"name":str,"kind":"intro|verse|chorus|outro","lines":[str]}]}`;
+Chỉ trả JSON: {"title":str,"hook":str,"sections":[{"name":str,"kind":"intro|verse|chorus|outro","lines":[str]}]}`;
 
 export function lyricistUser(b: Brief, feedback?: string, prev?: LyricSection[]): string {
   let p =
     `Người nhận: ${b.name} (gọi là "${b.you}", người hát xưng "${b.me}")\n` +
     `Dịp: ${b.occLabel}\nThể loại: ${b.genreLabel}\n` +
     (b.sender ? `Người gửi: ${b.sender}\n` : '') +
-    (b.dedication ? `Lời đề tặng: ${b.dedication}\n` : '') +
+    (b.qualities ? `Tính cách người nhận: ${b.qualities}\n` : '') +
+    (b.dedication ? `Lời nhắn cuối bài (đưa vào Outro): ${b.dedication}\n` : '') +
     `Kỷ niệm:\n- ${b.memories.join('\n- ')}`;
   if (feedback && prev) p += `\n\nLời bản trước:\n${JSON.stringify(prev)}\nGóp ý cần sửa: ${feedback}`;
   else if (feedback) p += `\n\nLần trước bị lỗi: ${feedback}. Chỉ trả về đúng một object JSON hợp lệ.`;
   return p;
 }
 
-// ── MV ke chuyen (moi muc): theo ref/CAM_Creative_Pipeline_MV_Online.md, buoc "kich ban va shot list" ──
+// ── MV: kich ban + chia SQ + asset toi thieu, theo CAM V1.1 (cam-mv-scriptwriter, cam-sq-breakdown,
+// cam-asset-minimizer, cam-shot-designer). Code tu ghep prompt Seedream/Seedance tu cac truong nay.
 export const MV_STORY_SYSTEM = `You are the music video director at CAM Creative. You turn a Vietnamese gift song into a short storytelling music video.
-The characters ACT the story with actions, glances and interaction. Nobody lip-syncs or sings to camera.
-Input: the recipient's story, the lyrics with measured timecodes, and a fixed shot list (one row per shot with its In/Out time and the lyric lines it covers). You must keep every shot, its index and its timing.
+Nobody lip-syncs or sings to camera; the characters act the story. The song is added in post; every generated clip is silent.
+
+Input: the client's brief (recipient, relationship, memories, personality, dedication), the lyrics, and a list of BEATS. Each beat has an index, In/Out seconds measured on the real song, its section and the lyric line it covers (or "instrumental"). Beats cover the whole song in order.
 
 Work like this:
-1. Pick the narrator and the emotional conflict. Write a Vietnamese logline (wish, obstacle, choice, consequence) and the final image of the film.
-2. Every shot must SHOW WHAT ITS LYRIC LINE SAYS, literally or as a remembered moment. Read the line first, then design the picture:
-   - "hồi còn bé", "ngày xưa", "năm ấy", a memory, an old habit, school years: show a FLASHBACK of that moment, with the younger version of the person (a separate character such as "CHR_1_YOUNG" or "CHR_2_CHILD", same family features, correct age) in a place and era that fits.
-   - "đi công tác", "xa nhà", a trip, work, a meal, a gift: show that concrete situation, not two people standing and talking about it.
-   - Lines of thanks or wishes: show the gesture that proves it (caring, helping, a hug, a shared meal), close and emotional.
-   - Shots without lyrics (intro, instrumental, outro): establishing shots, time passing, details of places and hands.
-3. Build beats on the real song structure. Verses tell the story (often memories), choruses show the feeling in the present. Each repeated chorus must move the story forward with new images. The last shot holds until the music ends.
-4. Characters: CHR_1 is always the recipient. Use at most 4 characters, counting younger versions as separate characters.
-5. Places: use 3 to 5 locations and change location when the song moves to a new section or a new memory. Never keep the whole film in one room.
-6. Variety: alternate wide, medium, close-up (faces, eyes) and insert (hands, objects) shots. At least one third of the shots are close-ups or inserts. Never three shots of the same size in a row. Change camera height and angle. Change time of day or season between memory and present.
-7. Every shot has one clear physical action (walking, cooking, carrying, hugging, laughing, looking out of a window...). Avoid shots where people only stand and face each other.
-8. Props: a meaningful object may come back at most 3 times in the whole film. Do not build every shot around one prop.
-9. For each shot write the state at the start and at the end, so consecutive shots connect through movement, gaze or a time change.
-10. Do not invent big life events that the story and lyrics do not mention.
+1. Extract the emotional narrative from the lyrics and the brief. Write a story spine: setup -> desire -> obstacle -> reversal -> emotional payoff. Do NOT illustrate one image per lyric line; let the lyric be the subtext of the action.
+2. Split the song into SQs (sequences). One SQ = one coherent action, mood or transition. An SQ is a run of consecutive beats ("beats": [first, last], inclusive). SQs must cover every beat exactly once, in order, with no gaps or overlaps. Each SQ lasts 5 to 15 seconds (sum of its beats); a single beat longer than 15 s stays alone. Cut where the music changes section or the story pivots, not at equal lengths. Typically 5 to 9 SQs.
+3. Minimal assets: the smallest set that can produce every SQ.
+   - characters: chr_01 is always the recipient. At most 4, a younger version of a person counts as a separate character (e.g. the recipient as a child). One identity = one id.
+   - locations: 2 to 4 physical places; one room = one location. Change place when the story moves to another memory or time.
+   - props: only story-critical objects that appear in the brief, at most 2 (often none).
+   Never invent people, places, brands, text or big life events that the brief does not support.
+4. For each SQ design the shot like a cinematographer: blocking with screen positions, a motivated camera (shot size, lens mm, height, one move with a reason), 2 or 3 non-overlapping action beats with times relative to the SQ start, and exact start and end states so consecutive SQs connect through movement, gaze, a prop or a time change.
+5. Variety across the film: alternate wide, medium, close-up and insert framings; change camera height; memories and present use different light or season. Chorus SQs move the story forward with new images, never copy-paste.
 
-Look: photoreal Vietnamese everyday life, real places and objects, warm natural light, cinematic, natural skin, no fantasy unless the story asks for it.
+Look: photoreal Vietnamese everyday life, real places and objects, warm natural light, cinematic, natural skin. No fantasy unless the story asks for it.
 Safety: no violence, nudity, alcohol focus, or minors in risky situations. Children only if the story is about them, shown wholesome.
+No text, letters, logos, watermarks or signs with words anywhere.
 
 Field rules:
-- logline: Vietnamese, 1-2 sentences, at most 45 words. final_image: Vietnamese, one sentence.
-- characters[].look: English, age, gender, face, hair, build (25-45 words). For a younger version, say whose younger self it is and the age. wardrobe: English, one main outfit that fits the era.
-- locations[].description: English, the place with positions of door, window and key props (30-60 words). light: direction and time of day.
-- shots[].action: Vietnamese, one sentence a viewer would understand (for the storyboard).
-- shots[].start: English 40-70 words, the OPENING frame right before the action: who is where, facing which way, what the hands do, prop state, shot size, camera height and angle. Leave room for the coming movement. Do not describe faces in detail (identity comes from reference images).
-- shots[].end: English 20-40 words, the same shot a few seconds later: end pose, gaze direction, prop state. Same location, wardrobe and light.
-- shots[].motion: English 25-45 words in this order: starting pose, one observable action, reaction, end pose, then camera move with a reason (slow push-in, gentle pan, handheld drift). End with: "Silent, natural performance with a relaxed mouth. No singing or spoken dialogue."
-- shots without people (establishing, inserts) use "chr": [].
-- No text, letters, logos, watermarks or signs with words in any prompt.
+- logline (Vietnamese, at most 45 words); final_image (Vietnamese, one sentence); spine: 5 short Vietnamese phrases.
+- style: English, one line of photographic look shared by every image (film stock feel, palette, light).
+- characters[]: id "chr_01".., name, look (English, 25-45 words: age, gender, face, hair, build; for a younger version say whose younger self and the age), wardrobe (English, one main outfit fitting the era).
+- locations[]: id "loc_01".., description (English, 30-60 words, positions of door, window and key furniture), light (direction and time of day).
+- props[]: id "prop_01".., description (English, 10-30 words).
+- sqs[]: beats [first,last]; section (song section); function (Vietnamese, dramatic function, e.g. "setup: giới thiệu"); action (Vietnamese, one sentence a viewer understands, for the storyboard); chr, loc (one id), props (ids, may be empty);
+  keyframe (English 40-70 words: the representative frame of this SQ, who is where facing which way, hands, prop state, shot size, camera height and angle; do not describe faces, identity comes from reference images);
+  intent (English, one sentence: the emotional beat and what changes);
+  blocking (English: screen-left/center/right positions, eyelines, entrances and exits);
+  camera (English: shot size, lens e.g. 35mm, aperture e.g. f/2.8, height, the physical move start to end and its motivation);
+  timing: 2-3 items {"from":sec,"to":sec,"action":English}, relative to the SQ start, contiguous, last "to" equals the SQ length;
+  start_state, end_state (English, exact pose, gaze, prop and wardrobe state);
+  transition (English, how it links to the next SQ: cut on action, eyeline match, graphic match or time cut).
 
 Return only JSON:
-{"logline":str,"final_image":str,"style":str,
- "characters":[{"id":"CHR_1","name":str,"look":str,"wardrobe":str}],
- "locations":[{"id":"LOC_1","description":str,"light":str}],
- "shots":[{"idx":int,"chr":["CHR_1"],"loc":"LOC_1","action":str,"start":str,"end":str,"motion":str}]}`;
+{"logline":str,"final_image":str,"spine":[str],"style":str,
+ "characters":[{"id":"chr_01","name":str,"look":str,"wardrobe":str}],
+ "locations":[{"id":"loc_01","description":str,"light":str}],
+ "props":[{"id":"prop_01","description":str}],
+ "sqs":[{"beats":[0,2],"section":str,"function":str,"action":str,"chr":["chr_01"],"loc":"loc_01","props":[],"keyframe":str,"intent":str,"blocking":str,"camera":str,"timing":[{"from":0,"to":4,"action":str}],"start_state":str,"end_state":str,"transition":str}]}`;
 
-export type MvStoryShot = {idx: number; start: number; end: number; section: string; lines: string[]; measured: boolean};
+export type MvBeat = {idx: number; start: number; end: number; section: string; lines: string[]; measured: boolean};
 
 export function mvStoryUser(o: {
   relation: string;
@@ -68,7 +82,7 @@ export function mvStoryUser(o: {
   title: string;
   ratio: string;
   photos: number;
-  shots: MvStoryShot[];
+  beats: MvBeat[];
 }): string {
   const b = o.brief;
   const t = (s: number) => s.toFixed(1);
@@ -78,13 +92,14 @@ export function mvStoryUser(o: {
     `Occasion: ${b.occLabel}. Music genre: ${b.genreLabel}.\n` +
     (b.sender ? `Sender: ${b.sender}\n` : '') +
     `Memories (Vietnamese):\n- ${b.memories.join('\n- ')}\n` +
-    (b.dedication ? `Dedication: ${b.dedication}\n` : '') +
+    (b.qualities ? `Personality of the recipient (Vietnamese, for acting and tone only): ${b.qualities}\n` : '') +
+    (b.dedication ? `Dedication (Vietnamese): ${b.dedication}\n` : '') +
     (o.photos
-      ? `${o.photos} photo(s) of the recipient are given to the image model as identity reference for CHR_1; keep CHR_1.look short and do not contradict a real photo.\n`
-      : `No photos: design CHR_1 as an ordinary Vietnamese person matching the relationship and story.\n`) +
+      ? `${o.photos} photo(s) of the recipient are given to the image model as identity reference for chr_01; keep chr_01.look short and do not contradict a real photo.\n`
+      : `No photos: design chr_01 as an ordinary Vietnamese person matching the relationship and story.\n`) +
     `Aspect ratio: ${o.ratio}.\n` +
-    `Shot list (In-Out seconds; lyric timecodes marked ~ are estimated, not measured):\n${o.shots
-      .map(s => `${s.idx}. ${t(s.start)}-${t(s.end)}s [${s.section}]${s.measured ? '' : ' ~'} ${s.lines.join(' / ') || '(instrumental)'}`)
+    `Beats (In-Out seconds; ~ marks lyric timecodes that are estimated, not measured):\n${o.beats
+      .map(s => `${s.idx}. ${t(s.start)}-${t(s.end)}s (${t(s.end - s.start)}s) [${s.section}]${s.measured ? '' : ' ~'} ${s.lines.join(' / ') || '(instrumental)'}`)
       .join('\n')}`
   );
 }

@@ -323,5 +323,18 @@ a.btn{text-decoration:none}
 .review-act{display:flex;flex-direction:column;gap:8px;min-width:240px}.review-act .f{margin:0}.review-act .err{color:var(--bad);font-size:13px;margin:0}
 .review-act input{width:100%;padding:9px 11px;border:1.5px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
 @media(max-width:760px){.review-top{grid-template-columns:1fr}.review-act{min-width:0}}
+/* MV theo CAM: truc chuyen, anh master, chuc nang va may quay tung SQ (app tu them, ban thiet ke chua co) */
+.spine{display:flex;gap:6px;flex-wrap:wrap;margin:-6px 0 16px;padding:0;list-style:none;counter-reset:sp}
+.spine li{counter-increment:sp;background:#fff;border:1px solid var(--line);border-radius:999px;padding:5px 12px 5px 8px;font-size:12.5px;color:var(--ink);display:flex;align-items:center;gap:6px}
+.spine li::before{content:counter(sp);width:18px;height:18px;border-radius:50%;background:var(--blue);color:#fff;font-size:11px;display:grid;place-items:center;font-weight:600}
+.masters{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:0 0 18px}
+.masters figure{margin:0;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.masters img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#f3ece1}
+.masters figcaption{padding:6px 9px;font-size:12px;color:var(--muted)}
+.masters figcaption b{color:var(--ink);font-weight:600;display:block}
+.scene .fn{display:inline-block;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--blue-d);font-weight:600}
+.scene .cam{font-size:11.5px;color:var(--muted);line-height:1.35}
+.scene .cam::before{content:"🎥 "}
+.scene .thumb .num small{opacity:.75;font-weight:500}
 }
 @keyframes st-slide{0%{transform:translateX(-100%)}100%{transform:translateX(290%)}}

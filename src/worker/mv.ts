@@ -8,7 +8,7 @@ import {getRow, type Env} from './pipeline';
 
 /** Tu luc tao toi storyboard, va tu luc duyet toi xong clip. Thoi gian cho khach duyet khong tinh. */
 const FRAMES_TIMEOUT_MS = 40 * 60_000;
-const CLIPS_TIMEOUT_MS = 60 * 60_000;
+const CLIPS_TIMEOUT_MS = 90 * 60_000;
 const MAX_PHOTOS = 3;
 
 type Stage = StoryStage | 'ready' | 'failed';
@@ -105,7 +105,7 @@ export async function advanceMv(env: Env, id: string): Promise<void> {
   if (!(await lock(env, id, LOCK_MS[row.stage] ?? 60_000))) return;
   try {
     const elapsed = Date.now() - (row.stage === 'clips' ? (row.approved_at ?? row.created_at) : row.created_at);
-    if (row.stage === 'clips' && elapsed > CLIPS_TIMEOUT_MS) throw new Error('Quay clip quá 60 phút chưa xong.');
+    if (row.stage === 'clips' && elapsed > CLIPS_TIMEOUT_MS) throw new Error('Quay clip quá 90 phút chưa xong.');
     if (row.stage !== 'clips' && elapsed > FRAMES_TIMEOUT_MS) throw new Error('Dựng storyboard quá 40 phút chưa xong.');
     await advanceStory(env, row, {
       save: f => save(env, id, f as Partial<Row>),

@@ -27,6 +27,8 @@ export type Brief = {
   sender: string;
   dedication: string;
   memories: string[];
+  /** Tinh cach nguoi nhan (chuong 5), tach rieng khoi ky niem theo CAM. Don cu khong co truong nay. */
+  qualities?: string;
   voice: 'male' | 'female' | 'duet';
 };
 
@@ -83,8 +85,8 @@ export function makeBrief(a: Answers): Brief {
     .split(/\n+|(?<=[.!?])\s+/)
     .map(x => x.trim().replace(/\d{6,}/g, ''))
     .filter(x => x.length > 3);
-  if (a.qualities.trim()) memories.push(`Tính cách: ${a.qualities.trim()}`);
-  const text = `${a.name} ${memories.join(' ')} ${a.dedication}`.toLowerCase();
+  const qualities = a.qualities.trim();
+  const text = `${a.name} ${memories.join(' ')} ${qualities} ${a.dedication}`.toLowerCase();
   if (BLOCK.some(r => r.test(text))) throw new Error('Nội dung chưa phù hợp chính sách nội dung.');
   const voice =
     a.voice === 'auto' ? (['vo', 'nguoi_yeu_nu', 'me', 'con_gai'].includes(a.rel) ? 'male' : 'female') : a.voice;
@@ -98,6 +100,7 @@ export function makeBrief(a: Answers): Brief {
     sender: a.sender.trim(),
     dedication: a.dedication.trim(),
     memories,
+    qualities,
     voice: voice as Brief['voice'],
   };
 }
@@ -145,6 +148,19 @@ function direct(a: Answers, voice: Brief['voice'], isAcoustic = false) {
     tags: parts.filter(Boolean).join(', '),
     vocalGender: voice === 'male' ? ('m' as const) : voice === 'female' ? ('f' as const) : undefined,
   };
+}
+
+/**
+ * Exclude Styles (negativeTags) theo skill cam-suno-custom-director: chi loai nhung gi trai voi lua chon cua khach,
+ * khong noi vao Style. Song ca thi khong loai giong nao; Rap Viet thi khong loai rap.
+ */
+function excludeStyles(a: Answers, voice: Brief['voice'], isAcoustic = false) {
+  const out = ['english lyrics'];
+  if (voice === 'male') out.push('female vocals');
+  if (voice === 'female') out.push('male vocals');
+  if (a.genre !== 'rap') out.push('rap', 'spoken word');
+  if (isAcoustic || ['acoustic', 'lullaby', 'bolero', 'ballad'].includes(a.genre)) out.push('edm', 'heavy drums', 'heavy bass');
+  return out.join(', ');
 }
 
 const TAG: Record<LyricSection['kind'], string> = {
@@ -251,7 +267,7 @@ async function stepLyrics(env: Env, row: Row) {
     title,
     lyrics: tagLyrics(parsed.sections),
     tags: d.tags,
-    negativeTags: 'english lyrics, spoken word',
+    negativeTags: excludeStyles(a, brief.voice),
     vocalGender: d.vocalGender,
   });
   await save(env, row.id, {
@@ -301,7 +317,7 @@ export async function startAcoustic(env: Env, id: string): Promise<void> {
     title: `${row.title ?? `Bài hát cho ${brief.name}`} (Acoustic)`,
     lyrics: tagLyrics(JSON.parse(row.lyrics).sections),
     tags: d.tags,
-    negativeTags: 'english lyrics, spoken word, drums, edm, heavy bass',
+    negativeTags: `${excludeStyles(a, brief.voice, true)}, drums`,
     vocalGender: d.vocalGender,
   });
   const acoustic: Acoustic = {status: 'running', task, submittedAt: Date.now()};
