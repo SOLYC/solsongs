@@ -160,48 +160,29 @@ export function submitSeedream(apiKey: string, o: {prompt: string; refs?: string
     : submit(apiKey, 'seedream-v5.5/text-to-image', base);
 }
 
-/** Cac do dai clip ma Seedance 2.0 mini nhan (LIST trong registry). */
-export const CLIP_SECONDS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
-
-export type ClipInput = {image: string; lastFrame?: string; prompt: string; seconds: number; ratio: '9:16' | '16:9'};
-
-/** Quay 1 clip tu khung dau (va khung cuoi) bang model cua muc MV. */
-export function submitVideo(apiKey: string, model: 'veo-fast' | 'seedance-mini', o: ClipInput): Promise<string> {
-  return model === 'veo-fast' ? submitVeoFast(apiKey, o) : submitSeedanceMini(apiKey, o);
-}
+export type Resolution = '480p' | '720p' | 'native1080p';
 
 /**
- * rhart-video-v3.1-fast/start-end-to-video (registry: "google/veo3.1-fast/start-end-to-video"): 720p, clip luon 8s,
- * tinh tien theo luot. Anh nhan JPG/PNG (Seedream xuat jpeg). Model tu tao tieng; ghep video tren trinh duyet da tat tieng clip.
+ * bytedance/seedance-2.5-token/multimodal-video (registry: "seedance-2.5/multimodal-video Token"): omni reference,
+ * 0-30 anh tham chieu, 4-30s, tinh tien theo token. Khong tao tieng (nhac ghep o hau ky), realPersonMode vi co nguoi that.
  */
-function submitVeoFast(apiKey: string, o: ClipInput): Promise<string> {
-  return submit(apiKey, 'rhart-video-v3.1-fast/start-end-to-video', {
+export function submitSeedance25(
+  apiKey: string,
+  o: {prompt: string; images: string[]; seconds: number; ratio: '9:16' | '16:9'; resolution: Resolution},
+): Promise<string> {
+  const sec = Math.min(30, Math.max(4, Math.round(o.seconds)));
+  return submit(apiKey, 'bytedance/seedance-2.5-token/multimodal-video', {
     prompt: o.prompt,
-    firstFrameUrl: o.image,
-    ...(o.lastFrame ? {lastFrameUrl: o.lastFrame} : {}),
-    aspectRatio: o.ratio,
-    duration: '8',
-    resolution: '720p',
-  });
-}
-
-/**
- * rhart-video/sparkvideo-2.0-mini/image-to-video (registry: "seedance-2.0-mini"), 720p, khong tieng, 4-15s.
- * Co `lastFrame` thi dung che do khung dau + khung cuoi.
- */
-function submitSeedanceMini(apiKey: string, o: ClipInput): Promise<string> {
-  const sec = CLIP_SECONDS.find(s => s >= Math.round(o.seconds)) ?? CLIP_SECONDS[CLIP_SECONDS.length - 1];
-  return submit(apiKey, 'rhart-video/sparkvideo-2.0-mini/image-to-video', {
-    prompt: o.prompt,
-    resolution: '720p',
+    resolution: o.resolution,
     duration: String(sec),
-    firstFrameUrl: o.image,
-    ...(o.lastFrame ? {lastFrameUrl: o.lastFrame} : {}),
-    generateAudio: false,
+    imageUrls: o.images.slice(0, 30),
     ratio: o.ratio,
+    generateAudio: false,
     realPersonMode: true,
+    omniReferenceTaskType: 'reference',
     returnLastFrame: false,
     seed: -1,
+    watermark: false,
   });
 }
 
