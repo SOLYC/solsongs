@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+<title>Test MV CAM · Bát Cháo Ấm Đêm Nào</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,500;9..144,600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column (max 1080px); film-strip timeline of the 11 sequences is the visual spine of the report. */
+:root{
+  --bg:#f7f5f2; --surface:#ffffff; --ink:#221a2e; --muted:#6b6275; --line:#e4dee8;
+  --plum:#3b2457; --sun:#e0a21b; --sun-soft:#fbf0d6; --good:#2f7d55; --good-soft:#e2f2e8; --warn:#b4562a; --warn-soft:#f8e6dc; --info-soft:#ece6f4;
+  --a1:#7a5ca8; --a2:#c27c2a; --a3:#a8455b; --a4:#2f7d6d; --a5:#3d6fb3;
+  --display:"Fraunces", Georgia, "Times New Roman", serif;
+  --body:"Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono:"JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#16121d; --surface:#201a2a; --ink:#efe9f5; --muted:#a79fb2; --line:#352c42;
+  --plum:#c9b2ea; --sun:#f2bd45; --sun-soft:#3a2f17; --good:#7fd3a5; --good-soft:#1c3328; --warn:#f0a07a; --warn-soft:#3b2419; --info-soft:#2a2238;
+  --a1:#a88bd6; --a2:#e0a05a; --a3:#dc7a8f; --a4:#62b8a5; --a5:#7ea6e0; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#16121d; --surface:#201a2a; --ink:#efe9f5; --muted:#a79fb2; --line:#352c42;
+  --plum:#c9b2ea; --sun:#f2bd45; --sun-soft:#3a2f17; --good:#7fd3a5; --good-soft:#1c3328; --warn:#f0a07a; --warn-soft:#3b2419; --info-soft:#2a2238;
+  --a1:#a88bd6; --a2:#e0a05a; --a3:#dc7a8f; --a4:#62b8a5; --a5:#7ea6e0; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.6}
+.wrap{max-width:1080px;margin:0 auto;padding-block:40px 72px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:56px}
+h1,h2,h3{font-family:var(--display);font-weight:600;text-wrap:balance;margin:0;color:var(--ink)}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.1;letter-spacing:-.01em}
+h2{font-size:clamp(22px,3vw,28px);line-height:1.2}
+h3{font-size:18px;line-height:1.3}
+p{margin:0}
+.eyebrow{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.mono,.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+section{display:flex;flex-direction:column;gap:18px}
+.sec-head{display:flex;flex-direction:column;gap:6px}
+.sec-head p{color:var(--muted);max-width:68ch}
+.lead{font-size:17px;max-width:68ch}
+
+/* Header */
+header{display:flex;flex-direction:column;gap:14px}
+.meta-line{display:flex;flex-wrap:wrap;gap:8px 18px;color:var(--muted);font-size:13px}
+.verdict{display:flex;gap:12px;align-items:flex-start;background:var(--good-soft);border-radius:12px;padding:14px 16px;max-width:820px}
+.verdict b{color:var(--good)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.stat{background:var(--surface);padding:14px 16px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.stat .v{font-family:var(--mono);font-size:24px;font-weight:500;color:var(--plum);font-variant-numeric:tabular-nums}
+.stat .k{font-size:12.5px;color:var(--muted)}
+
+/* Video + summary */
+.hero-grid{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:28px;align-items:start}
+.phone{background:#000;border-radius:22px;padding:8px;max-width:300px;width:100%}
+.phone video{display:block;width:100%;aspect-ratio:9/16;border-radius:15px;background:#000}
+.cap{font-size:12.5px;color:var(--muted);margin-top:8px}
+.facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 18px;margin:0}
+.facts dt{color:var(--muted);font-size:13.5px}
+.facts dd{margin:0}
+
+/* Pipeline steps */
+.steps{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;counter-reset:st}
+.steps li{counter-increment:st;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.steps li::before{content:counter(st);font-family:var(--mono);font-size:12px;color:var(--sun);font-weight:500}
+.steps b{font-size:14px}
+.steps span{font-size:12.5px;color:var(--muted);line-height:1.45}
+.steps .t{font-family:var(--mono);font-size:12px;color:var(--plum)}
+
+/* Lyrics */
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px 20px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.lyrics{font-family:var(--display);font-size:16px;line-height:1.7}
+.lyrics .tag{font-family:var(--mono);font-size:11.5px;color:var(--muted);letter-spacing:.06em;margin-top:8px;display:block}
+.lyrics .tag:first-child{margin-top:0}
+.lyrics .hook{background:var(--sun-soft);border-radius:4px;padding:0 3px}
+.kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 14px;font-size:14px;margin:0}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.chip{display:inline-block;font-family:var(--mono);font-size:12px;background:var(--info-soft);border-radius:6px;padding:1px 7px;margin:0 4px 4px 0}
+
+/* Story */
+.logline{font-family:var(--display);font-size:clamp(18px,2.4vw,22px);line-height:1.45;max-width:60ch;border-left:3px solid var(--sun);padding-left:16px}
+.spine{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0}
+.spine li{padding:10px 12px;border-top:4px solid var(--c);font-size:13.5px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.spine li small{font-family:var(--mono);font-size:11px;color:var(--c);text-transform:uppercase;letter-spacing:.06em}
+.assets{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+.asset{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.asset img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:var(--line)}
+.asset .b{padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.asset .id{font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.asset p{font-size:12.5px;color:var(--muted);line-height:1.45}
+
+/* Film strip timeline */
+.strip-wrap{overflow-x:auto;padding-bottom:4px}
+.strip{display:flex;min-width:640px;height:64px;border-radius:10px;overflow:hidden;gap:2px;background:var(--line)}
+.strip a{position:relative;display:block;background:center/cover no-repeat;color:#fff;text-decoration:none;min-width:0}
+.strip a span{position:absolute;left:4px;bottom:3px;font-family:var(--mono);font-size:10.5px;background:rgba(0,0,0,.55);border-radius:3px;padding:0 4px}
+.strip a:focus-visible{outline:3px solid var(--sun);outline-offset:-3px}
+.axis{display:flex;justify-content:space-between;min-width:640px;font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:4px}
+
+/* SQ cards */
+.sqs{display:flex;flex-direction:column;gap:14px}
+.sq{display:grid;grid-template-columns:150px minmax(0,1fr);gap:18px;background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--c);border-radius:12px;padding:14px;scroll-margin-top:16px}
+.sq img{width:150px;aspect-ratio:9/16;object-fit:cover;border-radius:8px;display:block;background:var(--line)}
+.sq .b{display:flex;flex-direction:column;gap:8px;min-width:0}
+.sq .top{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline}
+.sq .id{font-family:var(--mono);font-weight:500;color:var(--plum)}
+.sq .tc{font-family:var(--mono);font-size:12.5px;color:var(--muted)}
+.sq .fn{font-size:12px;font-weight:600;color:var(--c);text-transform:uppercase;letter-spacing:.05em}
+.sq .ly{font-family:var(--display);font-size:16px}
+.sq .ly i{color:var(--muted);font-family:var(--body);font-size:13.5px}
+.sq .act{font-size:14px}
+.sq .beats{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--muted)}
+.sq .beats .mono{color:var(--ink);font-size:11.5px;margin-right:6px}
+.sq .foot{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--muted)}
+.sq .cam{font-size:12.5px;color:var(--muted)}
+
+/* Tables */
+.tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;min-width:560px;font-size:14px}
+th,td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--muted);font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+tr:last-child td{border-bottom:0}
+td.r,th.r{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+tfoot td{font-weight:600}
+.pill{display:inline-block;font-size:11.5px;font-weight:600;border-radius:999px;padding:1px 9px}
+.pill.ok{background:var(--good-soft);color:var(--good)}
+.pill.warn{background:var(--warn-soft);color:var(--warn)}
+.pill.info{background:var(--info-soft);color:var(--plum)}
+
+/* Findings */
+.find{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.find .panel h3{display:flex;gap:8px;align-items:center}
+.find ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px;font-size:14px}
+.next{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:10px;max-width:76ch}
+.next b{color:var(--plum)}
+footer{color:var(--muted);font-size:12.5px;border-top:1px solid var(--line);padding-top:16px}
+
+@media (max-width:760px){
+  .hero-grid,.two{grid-template-columns:1fr}
+  .phone{margin:0 auto}
+  .spine{grid-template-columns:1fr}
+  .spine li{border-top:0;border-left:4px solid var(--c)}
+  .sq{grid-template-columns:96px minmax(0,1fr);gap:12px}
+  .sq img{width:96px}
+}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <p class="eyebrow">SolSongs · Báo cáo test thật · 01/12/2026</p>
+    <h1>MV đầu tiên theo workflow CAM V1.1: “Bát Cháo Ấm Đêm Nào”</h1>
+    <div class="meta-line">
+      <span>Đơn <span class="mono">a140d000a721</span></span>
+      <span>MV <span class="mono">d32d7e1c2ebf</span></span>
+      <span>Mức Amateur · 480p · 9:16</span>
+      <span>Chạy trên worker local, nhánh <span class="mono">cam-mv-port</span></span>
+    </div>
+    <div class="verdict">
+      <p><b>Kết quả: chạy trọn từ bảng hỏi tới video, không cảnh nào lỗi.</b> 11/11 clip Seedance 2.5 quay xong, nhân vật và bối cảnh giữ nhất quán. Tổng chi phí AI $13.67, trong đó $12.79 là tiền quay video. Hai điểm cần xử lý trước khi bán: chi phí mức Amateur cao hơn giá bán, và bản test dùng mốc lời ước lượng vì thiếu key OpenAI.</p>
+    </div>
+    <div class="stats" role="list">
+      <div class="stat" role="listitem"><span class="v">$13.67</span><span class="k">Tổng chi phí AI (bài + MV)</span></div>
+      <div class="stat" role="listitem"><span class="v">97,2s</span><span class="k">Độ dài bài và MV</span></div>
+      <div class="stat" role="listitem"><span class="v">11/11</span><span class="k">Clip quay thành công</span></div>
+      <div class="stat" role="listitem"><span class="v">~7 phút</span><span class="k">Quay video sau khi duyệt</span></div>
+      <div class="stat" role="listitem"><span class="v">$0.13/s</span><span class="k">Giá Seedance 2.5 480p đo thật</span></div>
+    </div>
+  </header>
+
+  <section aria-labelledby="s-video">
+    <div class="hero-grid">
+      <div>
+        <div class="phone"><video src="media/mv.mp4" poster="media/0.jpg" controls playsinline preload="metadata"></video></div>
+        <p class="cap">Bản ghép nhanh bằng ffmpeg từ <span class="mono">timeline.json</span>: cắt thẳng, nhạc từ giây 0, chưa có phụ đề. Bản xuất trong app ghép trên trình duyệt và có phụ đề.</p>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
+        <div class="sec-head">
+          <p class="eyebrow">Tổng quan</p>
+          <h2 id="s-video">Bài test này kiểm tra gì</h2>
+        </div>
+        <p class="lead">Chạy thật toàn bộ luồng sau khi port logic CAM V1.1 vào app: viết lời theo hook engine, Suno tạo nhạc, AI viết kịch bản có trục chuyện, chia SQ, vẽ asset master và keyframe, khách duyệt, Seedance 2.5 quay video từ ảnh tham chiếu, ghép theo <span class="mono">timeline.json</span>.</p>
+        <dl class="facts">
+          <dt>Người nhận</dt><dd>Mẹ Lan, sinh nhật, người gửi “Con gái Mai”</dd>
+          <dt>Nhạc</dt><dd>Ballad Việt, giọng nữ, cảm động, thập niên 2020</dd>
+          <dt>Viết lời, kịch bản</dt><dd>GPT-6.1 Sol qua LLM proxy RunningHub</dd>
+          <dt>Ảnh</dt><dd>Seedream 5.5 (RunningHub)</dd>
+          <dt>Video</dt><dd>Seedance 2.5 multimodal, omni reference, 480p, không tiếng</dd>
+          <dt>Mốc lời</dt><dd><span class="pill warn">Ước lượng</span> chưa có key Whisper</dd>
+          <dt>Người duyệt</dt><dd>Duyệt storyboard 1 lần, rồi mới quay</dd>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="s-flow">
+    <div class="sec-head">
+      <p class="eyebrow">Quy trình</p>
+      <h2 id="s-flow">Các bước đã chạy và thời gian đo được</h2>
+      <p>Thời gian lấy từ dấu thời gian trong database local. Thứ tự giống workflow CAM, nhưng 10 mốc duyệt của CAM gộp thành 1 mốc khách duyệt storyboard.</p>
+    </div>
+    <ol class="steps">
+      <li><b>Viết lời + critic</b><span>Hook engine, mạch chuyện, lời nhắn ở outro. Critic 100 điểm ngay lần 1.</span><span class="t">47 giây</span></li>
+      <li><b>Suno v6</b><span>2 bản nhạc, style + Exclude Styles tách riêng.</span><span class="t">38 giây</span></li>
+      <li><b>Mốc lời</b><span>Thiếu key Whisper nên chia ước lượng thành 12 beat.</span><span class="t">tức thì</span></li>
+      <li><b>Kịch bản + SQ</b><span>Trục chuyện 5 bước, 11 SQ, asset tối thiểu, ShotSpec từng SQ.</span><span class="t">2 phút 40 giây</span></li>
+      <li><b>Asset + keyframe</b><span>4 nhân vật, 2 bối cảnh, 2 đạo cụ, 11 keyframe. 19 ảnh, không ảnh nào phải vẽ lại.</span><span class="t">~2 phút</span></li>
+      <li><b>Khách duyệt</b><span>Xem storyboard, bấm “Duyệt và quay video”.</span><span class="t">không tính</span></li>
+      <li><b>Seedance 2.5</b><span>11 clip, 8 clip chạy song song, không clip nào lỗi.</span><span class="t">~7 phút</span></li>
+      <li><b>Ghép</b><span>Cắt thẳng theo timeline, nhạc gốc làm mốc.</span><span class="t">trình duyệt</span></li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="s-song">
+    <div class="sec-head">
+      <p class="eyebrow">Bước 1 · Bài hát</p>
+      <h2 id="s-song">Lời và nhạc</h2>
+      <p>Dữ kiện khách nhập: mẹ hay nấu canh chua mỗi chiều mưa, hát ru “ầu ơ ví dầu”, thức đêm nấu cháo năm con thi đại học. Tính cách: hiền, chịu khó, hay cười. Lời nhắn: “Chúc mẹ tuổi mới luôn khoẻ”.</p>
+    </div>
+    <div class="two">
+      <div class="panel">
+        <h3>Bát Cháo Ấm Đêm Nào</h3>
+        <div class="lyrics">
+          <span class="tag">[VERSE]</span>
+          Chiều mưa hương canh chua mẹ nấu<br>Ầu ơ ví dầu lời yêu dấu<br>Năm thi đại học con nhớ hoài<br>Mẹ thức nấu cháo giữa đêm dài
+          <span class="tag">[CHORUS]</span>
+          <span class="hook">Con nhớ bát cháo ấm đêm nào</span><br>Sinh nhật mẹ Lan thương mẹ biết bao<br><span class="hook">Con nhớ bát cháo ấm đêm nào</span><br>Con nghe ầu ơ vẫn ngọt ngào
+          <span class="tag">[OUTRO]</span>
+          Chúc mẹ tuổi mới luôn khoẻ thảnh thơi<br>Con gái Mai thương mẹ cả cuộc đời
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Đối chiếu yêu cầu của CAM</h3>
+        <dl class="kv">
+          <dt>Hook</dt><dd><span class="pill ok">Đạt</span> “Con nhớ bát cháo ấm đêm nào” lặp 2 lần trong điệp khúc, lấy từ ký ức thật</dd>
+          <dt>Tên trong chorus</dt><dd><span class="pill ok">Đạt</span> “Sinh nhật mẹ Lan…”</dd>
+          <dt>Lời nhắn ở outro</dt><dd><span class="pill ok">Đạt</span> câu đầu outro dùng nguyên ý lời nhắn</dd>
+          <dt>Không bịa sự kiện</dt><dd><span class="pill ok">Đạt</span> cả 3 ký ức đều từ lời kể</dd>
+          <dt>Critic</dt><dd><span class="num">100/100</span>, 10 câu, không vòng sửa nào</dd>
+          <dt>Độ dài</dt><dd><span class="pill warn">Hơi dài</span> 97,2s và 96,2s, giới hạn mềm là 90s</dd>
+          <dt>Style</dt><dd><span class="chip">pop ballad</span><span class="chip">piano</span><span class="chip">strings</span><span class="chip">warm female vocals</span><span class="chip">72 BPM</span></dd>
+          <dt>Exclude Styles</dt><dd><span class="chip">english lyrics</span><span class="chip">male vocals</span><span class="chip">rap</span><span class="chip">spoken word</span><span class="chip">edm</span><span class="chip">heavy drums</span><span class="chip">heavy bass</span></dd>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="s-story">
+    <div class="sec-head">
+      <p class="eyebrow">Bước 2 · Kịch bản</p>
+      <h2 id="s-story">Câu chuyện và asset</h2>
+      <p>AI không minh hoạ từng câu hát mà dựng một câu chuyện đảo vai: những đêm mẹ chăm con trở thành buổi chiều con chăm mẹ. Lời hát là phần nghĩa ngầm của hành động.</p>
+    </div>
+    <p class="logline">Trong ngày sinh nhật mẹ Lan, Mai nấu lại bát cháo từng nâng đỡ mình mùa thi, để những đêm mẹ chăm con trở thành một buổi chiều con chăm mẹ.</p>
+    <ol class="spine" aria-label="Trục chuyện 5 bước">
+      <li style="--c:var(--a1)"><small>Setup</small>Mai nhớ những chiều được mẹ chăm</li>
+      <li style="--c:var(--a2)"><small>Desire</small>Con muốn mẹ được nghỉ ngơi</li>
+      <li style="--c:var(--a3)"><small>Obstacle</small>Ký ức đêm thi hé lộ sự nhọc nhằn</li>
+      <li style="--c:var(--a4)"><small>Reversal</small>Mai trở thành người mang cháo đến</li>
+      <li style="--c:var(--a5)"><small>Payoff</small>Mẹ nhận sự chăm sóc và tựa vào con</li>
+    </ol>
+    <h3>Asset master (8 ảnh, Seedream 5.5)</h3>
+    <div class="assets" id="assets"></div>
+  </section>
+
+  <section aria-labelledby="s-sq">
+    <div class="sec-head">
+      <p class="eyebrow">Bước 3 · Storyboard và video</p>
+      <h2 id="s-sq">11 SQ theo thời gian bài hát</h2>
+      <p>Mỗi ô dài đúng bằng thời lượng SQ trên bài. Màu theo vị trí trên trục chuyện. Bấm một ô để tới SQ đó.</p>
+    </div>
+    <div class="strip-wrap">
+      <div class="strip" id="strip"></div>
+      <div class="axis"><span>0:00</span><span>0:30</span><span>1:00</span><span>1:30</span></div>
+    </div>
+    <div class="sqs" id="sqs"></div>
+  </section>
+
+  <section aria-labelledby="s-cost">
+    <div class="sec-head">
+      <p class="eyebrow">Chi phí</p>
+      <h2 id="s-cost">Chi phí thực tế và dự báo theo mức</h2>
+      <p>Tiền ảnh, video và Suno lấy từ trường <span class="mono">thirdPartyConsumeMoney</span> RunningHub trả về cho từng task. Tiền LLM lấy từ nhật ký cuộc gọi trên trang RunningHub, vì API proxy chỉ trả số token.</p>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Hạng mục</th><th>Số lượng</th><th class="r">USD</th><th>Nguồn</th></tr></thead>
+        <tbody>
+          <tr><td>Suno v6 (2 bản)</td><td>1 task</td><td class="r">0.08</td><td><span class="pill ok">Đo thật</span></td></tr>
+          <tr><td>Viết lời (GPT-6.1 Sol)</td><td class="num">2.427 token · 45,9s</td><td class="r">0.020</td><td><span class="pill ok">Nhật ký RunningHub</span></td></tr>
+          <tr><td>Kịch bản MV (GPT-6.1 Sol)</td><td class="num">9.166 token · 159,7s</td><td class="r">0.078</td><td><span class="pill ok">Nhật ký RunningHub</span></td></tr>
+          <tr><td>Kịch bản MV, lần bị cắt ngang</td><td>0 token, đã huỷ</td><td class="r">?</td><td><span class="pill info">Chờ đối soát</span></td></tr>
+          <tr><td>Ảnh Seedream 5.5 (master + keyframe)</td><td>19 ảnh</td><td class="r">0.71</td><td><span class="pill ok">Đo thật</span></td></tr>
+          <tr><td>Video Seedance 2.5, 480p</td><td>11 clip, 99 giây</td><td class="r">12.79</td><td><span class="pill ok">Đo thật</span></td></tr>
+        </tbody>
+        <tfoot><tr><td>Tổng</td><td></td><td class="r">13.67</td><td>Chưa tính lần bị huỷ</td></tr></tfoot>
+      </table>
+    </div>
+    <p>Trước khi duyệt, app ước tính tiền quay video là $12.87. Thực tế $12.79, lệch 0,6%. Seedance 2.5 tính tiền theo token: lần đo đầu (clip 4 giây) ra 38.830 token và $0.52, tức khoảng 9.700 token mỗi giây ở 480p.</p>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Mức MV</th><th>Độ phân giải</th><th class="r">Giá/giây</th><th class="r">Chi phí AI (bài 97s)</th><th class="r">Giá bán</th><th>Ghi chú</th></tr></thead>
+        <tbody>
+          <tr><td>Amateur</td><td>480p</td><td class="r">0.13</td><td class="r">~13.7</td><td class="r">299.000đ</td><td><span class="pill warn">Chi phí ≈ 340.000đ, lỗ</span></td></tr>
+          <tr><td>Pro</td><td>720p</td><td class="r">~0.29</td><td class="r">~29</td><td class="r">1.000.000đ</td><td><span class="pill info">Giá suy, chưa đo</span></td></tr>
+          <tr><td>Cinematic</td><td>1080p gốc</td><td class="r">~0.66</td><td class="r">~66</td><td class="r">2.500.000đ</td><td><span class="pill info">Giá suy, chưa đo</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="cap">Giá 720p và 1080p suy theo số điểm ảnh từ giá 480p đo thật. Quy đổi tạm 1 USD ≈ 25.000đ.</p>
+  </section>
+
+  <section aria-labelledby="s-find">
+    <div class="sec-head">
+      <p class="eyebrow">Đánh giá</p>
+      <h2 id="s-find">Đạt, vấn đề và những gì chưa kiểm</h2>
+    </div>
+    <div class="find">
+      <div class="panel">
+        <h3><span class="pill ok">Đạt</span> Chạy tốt</h3>
+        <ul>
+          <li>Luồng chạy trọn từ bảng hỏi tới video, 11/11 clip thành công, 19/19 ảnh vẽ được ngay lần đầu.</li>
+          <li>Nhân vật giữ mặt và trang phục giữa các SQ. Bản trẻ của Lan và Mai khác tuổi nhưng vẫn giống người.</li>
+          <li>Kịch bản có trục chuyện rõ, không còn kiểu mỗi câu một hình. Có cảnh nối bằng graphic match (tay mẹ bên bát → tay con bên bát).</li>
+          <li>Clip làm đúng nhịp hành động trong prompt. Không nhép môi, không chữ trên hình.</li>
+          <li>Ước tính chi phí trước khi duyệt sát thực tế (lệch dưới 1%).</li>
+          <li>Seedance quay 8 clip song song nên cả MV xong trong khoảng 7 phút sau khi duyệt.</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h3><span class="pill warn">Vấn đề</span> Cần xử lý</h3>
+        <ul>
+          <li><b>Giá:</b> chi phí AI mức Amateur (~$13.5) cao hơn giá bán 299.000đ.</li>
+          <li><b>Mốc lời ước lượng:</b> thiếu key OpenAI nên chia đều 8 giây mỗi câu. AI để nguyên 1 beat thành 1 SQ, nên chưa thấy được việc gom SQ theo nhịp kịch tính.</li>
+          <li><b>Độ dài bài:</b> 97s, vượt giới hạn mềm 90s. Bài dài hơn thì MV đắt hơn.</li>
+          <li><b>Sự cố khi test:</b> chép file vào thư mục build làm worker local tự khởi động lại, cắt ngang lệnh viết kịch bản. Mất khoảng 5 phút chờ khoá hết hạn. Nhật ký RunningHub ghi cuộc gọi đó là “Đã huỷ”, 0 token, phí còn chờ đối soát. Lỗi do cách test, bản deploy không bị.</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h3><span class="pill info">Chưa kiểm</span> Còn để ngỏ</h3>
+        <ul>
+          <li>Chưa chạy đơn thật nào trên bản đã deploy lên worker tổ chức.</li>
+          <li>Chưa đo giá thật ở 720p và 1080p.</li>
+          <li>Chưa thử với ảnh khách upload làm tham chiếu cho nhân vật.</li>
+          <li>Chưa thử khổ 16:9 và các thể loại nhạc khác.</li>
+          <li>Chưa xuất MV bằng trình duyệt trên điện thoại.</li>
+          <li>Bản xem ở trên ghép bằng ffmpeg, chưa có phụ đề.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="s-next">
+    <div class="sec-head">
+      <p class="eyebrow">Đề xuất</p>
+      <h2 id="s-next">Việc tiếp theo</h2>
+    </div>
+    <ol class="next">
+      <li><b>Chốt giá hoặc cấu hình mức Amateur.</b> Các hướng: tăng giá, rút ngắn phần có video (ví dụ chỉ quay điệp khúc, phần còn lại dùng keyframe có chuyển động nhẹ), hoặc dùng model rẻ hơn cho mức này.</li>
+      <li><b>Thêm key OpenAI cho Whisper</b> để đo mốc lời thật, rồi test lại xem AI có gom câu thành SQ theo nhịp kịch tính không.</li>
+      <li><b>Đo giá 720p</b> bằng 1 clip ngắn trước khi mở bán mức Pro.</li>
+      <li><b>Chạy 1 đơn thật trên bản deploy</b> của tổ chức, có ảnh khách và khổ 16:9.</li>
+      <li><b>Ghép trên server bằng Creatomate</b> từ <span class="mono">timeline.json</span>, để không phải giữ tab mở trong lúc xuất và dùng được trên điện thoại.</li>
+    </ol>
+  </section>
+
+  <footer>Báo cáo lập từ dữ liệu của lần chạy ngày 01/12/2026 trên worker local, nhánh <span class="mono">cam-mv-port</span> của repo SolSongs. Ảnh và video là kết quả thật của lần chạy, đã nén lại để trang nhẹ hơn.</footer>
+</div>
+
+<script>
+const ASSETS = [
+  {k:'c0', id:'chr_01', name:'Lan (hiện tại)', d:'Khoảng 60 tuổi, tóc đen điểm bạc buộc thấp, áo cotton xanh xám.'},
+  {k:'c1', id:'chr_02', name:'Mai (hiện tại)', d:'Khoảng 38 tuổi, con gái của Lan, tóc ngang vai, áo sơ mi kem.'},
+  {k:'c2', id:'chr_03', name:'Lan thời Mai thi đại học', d:'Bản trẻ của Lan, khoảng 40 tuổi, áo cotton màu gạch nhạt.'},
+  {k:'c3', id:'chr_04', name:'Mai năm thi đại học', d:'Bản trẻ của Mai, 18 tuổi, tóc buộc đuôi ngựa, áo xanh nhạt.'},
+  {k:'l0', id:'loc_01', name:'Bếp nhà', d:'Cửa sổ bên trái, bếp ga nhỏ, tường vôi. Ánh sáng đổi theo hiện tại, chiều mưa, đêm thi.'},
+  {k:'l1', id:'loc_02', name:'Phòng khách', d:'Bàn gỗ nhỏ giữa hai ghế, cửa sổ bên phải, tường trơn không chữ.'},
+  {k:'p0', id:'prop_01', name:'Bát sứ trắng', d:'Đựng canh chua trong ký ức chiều mưa, đựng cháo ở các cảnh còn lại.'},
+  {k:'p1', id:'prop_02', name:'Nồi nhôm', d:'Nồi hai quai, dùng cho cả canh của mẹ và cháo của hai thế hệ.'},
+];
+const ACT = ['var(--a1)','var(--a2)','var(--a3)','var(--a4)','var(--a5)'];
+// [id, start, end, clip, act, function, lyric, action, camera, beats]
+const SQ = [
+  ['SQ_001',0,7.77,8,0,'Setup · con chuẩn bị chăm mẹ','','Mai đứng trong bếp, đặt chiếc bát xuống rồi dừng tay như vừa nhớ lại một điều thân thuộc.','Wide, 35mm, f/4, cao 1,35m; đẩy máy chậm 30cm từ cửa vào',[[0,3.2,'Mai đặt bát rỗng cạnh nồi'],[3.2,7.8,'Ngón tay để trên miệng bát, nhìn ra cửa sổ, đứng yên']]],
+  ['SQ_002',7.77,15.79,8,0,'Ký ức · chăm sóc từ việc nhỏ','Chiều mưa hương canh chua mẹ nấu','Trong chiều mưa ngày trước, mẹ Lan rót canh chua vào bát rồi hướng sự chú ý sang phòng bên.','Medium, 50mm, f/2.8; lia nhẹ sang phải theo ánh nhìn của mẹ',[[0,3,'Lan rót canh chua vào bát'],[3,5.5,'Đặt nồi lại bếp, nhìn sang phòng bên'],[5.5,8,'Bước ra cửa phải, để lại bát canh']]],
+  ['SQ_003',15.79,23.80,8,1,'Lắng lại · mẹ xoa dịu con','Ầu ơ ví dầu lời yêu dấu','Mẹ đến sau lưng Mai tuổi mười tám, đặt tay lên vai con và chờ đôi vai căng thẳng dịu xuống.','Medium close-up, 65mm, f/2.8; trượt 20cm để thấy ánh nhìn của Mai',[[0,2.5,'Lan đặt tay lên vai Mai'],[2.5,5.5,'Mai ngước nhìn, vai thả lỏng dần'],[5.5,8,'Lan ấn nhẹ một lần, Mai cúi xuống bình tâm']]],
+  ['SQ_004',23.80,31.81,8,2,'Obstacle · đêm thi kiệt sức','Năm thi đại học con nhớ hoài','Đêm đã khuya, Mai cố ngồi thẳng rồi mệt mỏi gục trán xuống cánh tay trên bàn.','Close-up, 75mm, f/2.8, máy cao nhìn xuống; hạ máy 15cm theo cú gục',[[0,3,'Mai ngồi thẳng, xoa trán'],[3,8,'Gục trán lên cánh tay, đứng yên']]],
+  ['SQ_005',31.81,39.82,8,2,'Hé lộ · mẹ vẫn thức vì con','Mẹ thức nấu cháo giữa đêm dài','Mẹ Lan lặng lẽ rót cháo trong bếp đêm, đặt nồi xuống và giữ tay bên bát.','Insert, 85mm, f/4, máy thấp; đẩy 10cm vào bát khi cháo đầy',[[0,3.5,'Lan rót cháo bằng hai tay'],[3.5,6,'Đặt nồi lại bếp'],[6,8,'Tay trái để cạnh bát, nhìn ra cửa']]],
+  ['SQ_006',39.82,47.83,8,3,'Reversal · con tiếp nối cử chỉ','Con nhớ bát cháo ấm đêm nào','Trở về hiện tại, Mai nâng bát cháo bằng hai tay và bước ra khỏi bếp để tìm mẹ.','Medium, 40mm, f/2.8; dolly song song 60cm theo bước Mai',[[0,2.5,'Mai nâng bát bằng hai tay'],[2.5,5,'Quay về phía cửa, giữ bát thăng bằng'],[5,8,'Bước qua cửa sang phòng khách']]],
+  ['SQ_007',47.83,56.99,10,3,'Tiến triển · quà là được chăm','Sinh nhật mẹ Lan thương mẹ biết bao','Mai mang cháo đến bên mẹ Lan, và mẹ khẽ dịch người để nhường chỗ cho con.','Wide, 32mm, f/4; dolly vào 35cm khi Mai tới bàn',[[0,3,'Mai bưng bát vào, Lan ngước nhìn'],[3,6,'Lan dịch người, Mai dừng cạnh ghế'],[6,9.2,'Mai đặt bát xuống bàn']]],
+  ['SQ_008',56.99,65.00,8,3,'Trao nhận · mẹ để con chăm','Con nhớ bát cháo ấm đêm nào','Mai đẩy bát cháo về phía mẹ, chờ bàn tay mẹ đặt lên thành bát mới buông tay.','Insert, 85mm, f/4; trượt 15cm theo bát',[[0,3,'Mai đẩy bát về phía Lan'],[3,5.5,'Lan đặt hai tay lên bát'],[5.5,8,'Mai buông tay, rút về mép bàn']]],
+  ['SQ_009',65.00,73.02,8,4,'Hồi đáp · cử chỉ xoa dịu trở về','Con nghe ầu ơ vẫn ngọt ngào','Mẹ Lan rời tay khỏi bát và nhẹ nhàng đặt tay lên cánh tay Mai, như cử chỉ từng làm con yên lòng.','Medium close-up, 65mm, f/2.8; vòng máy 15° lấy cả hai ánh nhìn',[[0,2.5,'Lan rời bát, mỉm cười nhìn Mai'],[2.5,5.5,'Lan đặt tay lên cánh tay Mai'],[5.5,8,'Mai lật tay, nắm nhẹ tay mẹ']]],
+  ['SQ_010',73.02,82.17,10,4,'Payoff · mẹ không cần vội nữa','Chúc mẹ tuổi mới luôn khoẻ thảnh thơi','Mai ngồi xuống cạnh mẹ, vẫn giữ tay mẹ để cả hai cùng chậm lại bên bàn.','Wide two-shot, 35mm, f/4; lùi máy 25cm cho hai người khoảng thở',[[0,3.2,'Mai ngồi xuống, vẫn nắm tay mẹ'],[3.2,6.2,'Lan quay sang, vai thả lỏng'],[6.2,9.2,'Hạ tay xuống mép bàn, cùng cười']]],
+  ['SQ_011',82.17,97.16,15,4,'Kết · con là chỗ tựa của mẹ','Con gái Mai thương mẹ cả cuộc đời','Mai vòng tay ôm vai mẹ, để mẹ tựa đầu vào mình và cùng giữ yên khoảnh khắc ấy đến hết nhạc.','Close two-shot, 75mm, f/2.8; đẩy máy rất chậm 20cm suốt cảnh',[[0,4.5,'Mai vòng tay ôm vai mẹ'],[4.5,10.1,'Lan tựa đầu vào vai Mai'],[10.1,15,'Giữ cái ôm tới hết đoạn nhạc cuối']]],
+];
+const TOTAL = 97.16;
+const mmss = s => `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+
+document.getElementById('assets').innerHTML = ASSETS.map(a => `
+  <figure class="asset" style="margin:0">
+    <img src="media/${a.k}.jpg" alt="${esc(a.name)}" loading="lazy">
+    <figcaption class="b"><span class="id">${a.id}</span><b>${esc(a.name)}</b><p>${esc(a.d)}</p></figcaption>
+  </figure>`).join('');
+
+document.getElementById('strip').innerHTML = SQ.map(([id,s,e,,act],i) => `
+  <a href="#${id.toLowerCase().replace('_','-')}" style="flex:${(e-s).toFixed(2)} 0 0;background-image:url(media/${i}.jpg);box-shadow:inset 0 -4px 0 ${ACT[act]}" aria-label="${id}, ${mmss(s)} đến ${mmss(e)}"><span>${i+1}</span></a>`).join('');
+
+document.getElementById('sqs').innerHTML = SQ.map(([id,s,e,clip,act,fn,ly,action,cam,beats],i) => `
+  <article class="sq" id="${id.toLowerCase().replace('_','-')}" style="--c:${ACT[act]}">
+    <img src="media/${i}.jpg" alt="Keyframe ${id}" loading="lazy">
+    <div class="b">
+      <div class="top"><span class="id">${id}</span><span class="tc">${mmss(s)}–${mmss(e)} · ${(e-s).toFixed(1)}s · clip ${clip}s</span><span class="fn">${esc(fn)}</span></div>
+      <div class="ly">${ly ? esc(ly) : '<i>Nhạc dạo, không lời</i>'}</div>
+      <p class="act">${esc(action)}</p>
+      <ul class="beats">${beats.map(([a,b,t]) => `<li><span class="mono">${a.toFixed(1)}–${b.toFixed(1)}s</span>${esc(t)}</li>`).join('')}</ul>
+      <p class="cam">Máy quay: ${esc(cam)}</p>
+    </div>
+  </article>`).join('');
+</script>
+</body>
+</html>

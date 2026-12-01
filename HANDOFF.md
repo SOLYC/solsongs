@@ -3,7 +3,7 @@
 Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI viết lời tiếng Việt → Suno hát 2 bản → nghe thử 40s → thanh toán (giả lập) mở bản đầy đủ → tuỳ chọn dựng MV.
 
 - **Trang chủ:** `src/web/Home.tsx` + `home.css`, lấy theo `ref/solsongs-v1.6.1.html` (logo sóng âm, lưới dịp tặng 3D ở `homeOccArt.ts`, giai điệu mẫu ở `homeBed.ts`). `?start=1` vào thẳng bảng hỏi.
-- **Deploy gần nhất:** 2026-12-01, version `a09ba56d` lên **account tổ chức SOLYC** (nhánh `cam-mv-port`: MV theo workflow CAM, Seedance 2.5). Bản trước đó trên account này do Quân upload ngày 2026-11-30. Secret `RUNNINGHUB_API_KEY`, `POC_PASSCODE` lấy từ `.dev.vars`; **chưa có `OPENAI_API_KEY`** nên MV dùng mốc lời ước lượng.
+- **Deploy gần nhất:** 2026-12-01, version `d26607b6` lên **account tổ chức SOLYC** (nhánh `cam-mv-port`: MV theo workflow CAM, Seedance 2.5). Bản trước đó trên account này do Quân upload ngày 2026-11-30. Secret `RUNNINGHUB_API_KEY`, `POC_PASSCODE` lấy từ `.dev.vars`; **chưa có `OPENAI_API_KEY`** nên MV dùng mốc lời ước lượng.
 - **Bản cũ trên account Qquankun** (`songreel-poc.quann111.workers.dev`, version `1728ac8d`) vẫn chạy code cũ và key RunningHub cũ (đã bị thu hồi), không còn deploy vào đó.
 - **URL:** https://songreel-poc.quan-dv.workers.dev
 - **Benchmark viết lời:** https://songreel-poc.quan-dv.workers.dev/bench/
@@ -170,7 +170,7 @@ CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm run deploy
 
 - Bài `a140d000a721` "Bát Cháo Ấm Đêm Nào" (mẹ Lan, Ballad, GPT-6.1 Sol): critic 100, hook lặp ở điệp khúc, lời nhắn ở outro. 2 bản dài 97s và 96s (vẫn hơi quá 1:30).
 - MV `d32d7e1c2ebf` (Amateur 480p, 9:16, mốc lời ước lượng vì thiếu key OpenAI): 11 SQ (8–15s), 4 nhân vật (có bản trẻ của Mai), 2 bối cảnh, 2 đạo cụ. Cả 11 clip Seedance 2.5 quay xong, không lỗi, khoảng 7 phút sau khi duyệt. MV **$13.50** ($0.71 ảnh + $12.79 clip; ước tính trước khi duyệt $12.87). Cả đơn gồm Suno $0.08, viết lời $0.020, kịch bản $0.078: **$13.67**.
-- Báo cáo chi tiết: https://claude.ai/artifact/R4J5nJTqRY2Guq34xZJouA Nhân vật và bối cảnh nhất quán giữa các SQ.
+- Báo cáo chi tiết: https://songreel-poc.quan-dv.workers.dev/reports/mv-cam-test-2026-12-01/ (file tĩnh trong `public/reports/`, có video và ảnh thật; bản gốc trên Claude: https://claude.ai/artifact/R4J5nJTqRY2Guq34xZJouA) Nhân vật và bối cảnh nhất quán giữa các SQ.
 - Kịch bản GPT-6.1 Sol mất khoảng 2 phút 40 giây.
 - Lưu ý khi chạy local: chép file vào `dist/` làm `wrangler dev` reload và cắt request đang chạy; khoá `busy_until` giữ bước đó tới hết hạn.
 
