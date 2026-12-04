@@ -3,7 +3,8 @@
 Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI viết lời tiếng Việt → Suno hát 2 bản → nghe thử 40s → thanh toán (giả lập) mở bản đầy đủ → tuỳ chọn dựng MV.
 
 - **Trang chủ:** `src/web/Home.tsx` + `home.css`, lấy theo `ref/solsongs-v1.6.1.html` (logo sóng âm, lưới dịp tặng 3D ở `homeOccArt.ts`, giai điệu mẫu ở `homeBed.ts`). `?start=1` vào thẳng bảng hỏi.
-- **Deploy gần nhất:** 2026-12-04, version `3c98fe09` lên **account tổ chức SOLYC** (nhánh `v1.8-music`: phần âm nhạc theo v1.8, Album, link chia sẻ, gói tải về). Đã chạy migration `0005` trên D1 remote. Secret `RUNNINGHUB_API_KEY`, `POC_PASSCODE` lấy từ `.dev.vars`; **chưa có `OPENAI_API_KEY`** nên mốc lời là ước lượng.
+- **Deploy gần nhất:** 2026-12-04, version `5b2d9ca5` lên **account tổ chức SOLYC** (nhánh `hide-tech-info`: phần âm nhạc theo v1.8, đã ẩn thông tin kỹ thuật khỏi giao diện khách). Migration `0005` đã chạy trên D1 remote. Secret `RUNNINGHUB_API_KEY`, `POC_PASSCODE` lấy từ `.dev.vars`; **chưa có `OPENAI_API_KEY`** nên mốc lời là ước lượng.
+- **Giao diện khách không hiện thông tin kỹ thuật** (yêu cầu 2026-12-04): không có nút Kết nối AI, nhật ký agent, ô chọn AI viết lời (đơn mới dùng mặc định `sol`), mã bài, dòng URL trên trang nghe. Giữ ô mã truy cập và chữ "(giả lập)" trên nút thanh toán.
 - **Bản cũ trên account Qquankun** (`songreel-poc.quann111.workers.dev`, version `1728ac8d`) vẫn chạy code cũ và key RunningHub cũ (đã bị thu hồi), không còn deploy vào đó.
 - **URL:** https://songreel-poc.quan-dv.workers.dev
 - **Benchmark viết lời:** https://songreel-poc.quan-dv.workers.dev/bench/
