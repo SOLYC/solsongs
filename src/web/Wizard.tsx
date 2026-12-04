@@ -3,7 +3,7 @@ import {useEffect, useRef, useState, type KeyboardEvent} from 'react';
 import {
   GENRES, MOODS, OCCASIONS, PRON, RELS, VOICES,
   decadeOptions, genreOptions, instOptions, moodOptions, occOptions, relOptions,
-  tempoOptions, voiceOptions, WRITERS, type Answers, type Option, type WriterKey,
+  tempoOptions, voiceOptions, type Answers, type Option,
 } from '../shared/catalog';
 import {StudioShell, WaveMark} from './StudioShell';
 
@@ -314,18 +314,7 @@ export function Wizard({initial, onSubmit, isSubmitting, submitError, onHome, on
                 <input id="f_email" type="email" value={a.email} onChange={e => set('email')(e.target.value)} placeholder="ban@email.com" autoComplete="email" />
                 <label htmlFor="f_phone">Số Zalo <small>(không bắt buộc)</small></label>
                 <input id="f_phone" type="tel" value={a.phone} onChange={e => set('phone')(e.target.value)} placeholder="09xx xxx xxx" autoComplete="tel" />
-                <label>AI viết lời <small>(bản chạy thử cho chọn model để so sánh)</small></label>
-                <Chips
-                  label="AI viết lời"
-                  variant="mini-chips"
-                  options={(Object.keys(WRITERS) as WriterKey[]).map(k => ({value: k, label: WRITERS[k].label}))}
-                  value={a.writer}
-                  onPick={v => set('writer')(v as WriterKey)}
-                />
-                <p className="note">
-                  {WRITERS[a.writer].description} <a className="linkish" href="/bench/" target="_blank" rel="noreferrer">Xem benchmark 3 model</a>
-                </p>
-                <label htmlFor="f_pass">Mã truy cập bản chạy thử <small>(bản PoC giới hạn người dùng nội bộ)</small></label>
+                <label htmlFor="f_pass">Mã truy cập</label>
                 <input id="f_pass" value={passcode} onChange={e => setPasscode(e.target.value)} autoComplete="off" />
               </div>
               <ul className="promise">

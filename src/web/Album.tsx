@@ -453,7 +453,7 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
                       }}>
                       <input type="checkbox" checked={!off[t.orderId]} onChange={e => setOff(o => ({...o, [t.orderId]: !e.target.checked}))} />
                       <span className="no">{String(i + 1).padStart(2, '0')}</span>
-                      <div><b>{t.title}</b><small>Bài {t.orderId.slice(-6).toUpperCase()} · tặng {t.recipient}</small></div>
+                      <div><b>{t.title}</b><small>Tặng {t.recipient}</small></div>
                       <span className={s.ok ? 'st2 ok' : 'st2'}>{s.label}</span>
                     </label>
                   );
@@ -552,7 +552,6 @@ export function AlbumPublic({code, onCreate}: {code: string; onCreate: () => voi
   return (
     <div className="studio sp-page">
       <div className="sp">
-        <div className="sp-bar"><span className="sp-url">{location.host}/a/{code}</span></div>
         <div className="sp-hero">
           <p className="pk">ALBUM DÀNH TẶNG</p>
           <h2>{error ? 'Không mở được album' : meta?.forName || '…'}</h2>

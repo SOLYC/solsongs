@@ -61,9 +61,6 @@ export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
   return (
     <div className="studio sp-page">
       <div className="sp">
-        <div className="sp-bar">
-          <span className="sp-url">{location.host}/s/{code}</span>
-        </div>
         <div className="sp-hero">
           <p className="pk">MỘT BÀI HÁT DÀNH TẶNG</p>
           <h2>{song?.recipient ?? '…'}</h2>
