@@ -151,3 +151,8 @@
 @media(max-width:560px){.h-navin{gap:8px}.h-logo .wm{font-size:17px}.h-logo .lmark{width:30px;height:23px}.h-cta.sm{padding:8px 12px;font-size:12.5px;white-space:nowrap}}
 @media(max-width:760px){.h-logo .wtag{display:none}}
 @media(max-width:620px){.oc-tx{padding:26px 10px 9px}.oc-tx small{font-size:11px;line-height:1.35}.oc-art{aspect-ratio:4/4.4}}
+/* App: nut quay lai bai da tao (khong co trong ban thiet ke) */
+.h-navr{display:flex;align-items:center;gap:14px}.h-navr .h-cta{white-space:nowrap}
+@media(max-width:1080px){.h-navin:has(.h-mine) .h-links{display:none}}
+.h-mine{background:none;border:0;padding:6px 0;color:#f6d7b2;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap}.h-mine:hover{color:#fff}
+@media(max-width:560px){.h-navr{gap:10px}.h-mine{font-size:12.5px}}
