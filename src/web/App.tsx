@@ -222,7 +222,8 @@ function Studio() {
   };
 
   const start = (p?: StartPrefill) => {
-    setAnswers(a => ({...a, ...(p?.occ ? {occ: p.occ} : {}), ...(p?.rel ? {rel: p.rel} : {})}));
+    // Bai moi: form trong, chi giu dip/nguoi nhan khach chon san o trang chu
+    setAnswers({...EMPTY_ANSWERS, ...(p?.occ ? {occ: p.occ} : {}), ...(p?.rel ? {rel: p.rel} : {})});
     setIsStarted(true);
     history.pushState(null, '', qs('start=1'));
     window.scrollTo({top: 0});
@@ -249,8 +250,10 @@ function Studio() {
     window.scrollTo({top: 0});
   };
 
-  const reset = () => {
+  /** Bai moi: form trong. `keep` = bai loi, mo lai bang hoi voi noi dung cu de sua va gui lai. */
+  const reset = (keep = false) => {
     history.replaceState(null, '', qs('start=1'));
+    if (!keep) setAnswers(EMPTY_ANSWERS);
     setOrderId(null);
     setOrder(null);
     setStudio(null);
@@ -259,7 +262,7 @@ function Studio() {
   };
 
   if (isAlbum) {
-    return <AlbumStudio orderIds={mine} passcode={passcode} onHome={goHome} onSong={closeAlbum} onNewSong={reset} />;
+    return <AlbumStudio orderIds={mine} passcode={passcode} onHome={goHome} onSong={closeAlbum} onNewSong={() => reset()} />;
   }
   if (!orderId && !isStarted) return <Home onStart={start} onAlbum={openAlbum} onMine={mine.length ? openMine : undefined} />;
   if (!orderId) {
@@ -301,11 +304,11 @@ function Studio() {
         onPay={pay}
         onBuyDownload={payDownload}
         payError={payError}
-        onNew={reset}
+        onNew={() => reset()}
         onHome={goHome}
         onAlbum={openAlbum}
       />
     );
   }
-  return <Waiting order={order} story={`${answers.memories}. ${answers.qualities}`} onRetry={reset} onHome={goHome} onAlbum={openAlbum} />;
+  return <Waiting order={order} story={`${answers.memories}. ${answers.qualities}`} onRetry={() => reset(true)} onHome={goHome} onAlbum={openAlbum} />;
 }
