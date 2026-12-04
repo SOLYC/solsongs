@@ -136,6 +136,7 @@ export type SunoInput = {
   tags: string;
   negativeTags?: string;
   vocalGender?: 'm' | 'f';
+  durationSec?: number;
 };
 
 /** rhart-audio/suno-v6/custom: tu dua loi + style. Ra 2 ban + 2 anh bia. Cac truong LIST la chuoi theo registry. */
@@ -149,6 +150,8 @@ export function submitSunoCustom(apiKey: string, s: SunoInput): Promise<string> 
     ...(s.vocalGender ? {vocalGender: s.vocalGender} : {}),
     autoLyrics: 'false',
     audioFormat: 'mp3',
+    // Do dai muc tieu (giay), tham so `duration` cua registry. v1.8: bai khoang 2 phut.
+    ...(s.durationSec ? {duration: s.durationSec} : {}),
   });
 }
 

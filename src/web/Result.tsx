@@ -1,14 +1,19 @@
-// Man ket qua, dung theo ref/solsongs-v1.6.1.html: trinh phat va loi ben trai, mo khoa (kem goi phim, ban acoustic)
-// va loi moi vao Xuong MV ben phai. Thanh toan van la gia lap.
+// Man ket qua, dung theo ref/solsongs-v1.8.html: trinh phat va loi ben trai; ben phai la mo khoa
+// (kem goi tai ve WAV + loi bai, ban acoustic), sau khi mo khoa la link chia se, trang nghe va goi tai ve. Thanh toan van gia lap.
 import {useEffect, useState} from 'react';
 import {PRICES, WRITERS, type OrderView, type Take} from '../shared/catalog';
+import {MOCK} from './api';
 import {StudioShell} from './StudioShell';
+import {saveBlob, toWav} from './wav';
 
 const PREVIEW_SEC = 40;
 const FADE_SEC = 2;
 
-/** Nhung gi khach mua kem khi thanh toan. */
-export type Purchase = {film: boolean; acoustic: boolean};
+/** Nhung gi khach chon khi thanh toan. */
+export type Purchase = {chosen: number; download: boolean; acoustic: boolean};
+
+export const shareUrlOf = (code: string) => `${location.origin}/s/${code}${MOCK ? '?mock=1' : ''}`;
+const fileName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, ' ').trim();
 
 const vnd = (n: number) => `${n.toLocaleString('vi-VN')}đ`;
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -17,23 +22,26 @@ const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 /** Diem bat dau nghe thu. Chua co moc dieu khuc tu Suno nen lay khoang 1/4 bai. */
 const previewStart = (dur: number) => Math.max(0, Math.min(dur * 0.25, dur - PREVIEW_SEC));
 
-export function Result({order, isPaid, hasFilm, onPay, acousticError, onNew, onHome, onOpenMv}: {
+export function Result({order, onPay, onBuyDownload, payError, onNew, onHome, onAlbum}: {
   order: OrderView;
-  /** Da thanh toan (gia lap) trong phien nay, hoac don da dat ban acoustic. */
-  isPaid: boolean;
-  hasFilm: boolean;
-  onPay: (p: Purchase) => void;
-  acousticError: string | null;
+  onPay: (p: Purchase) => Promise<void>;
+  onBuyDownload: () => Promise<void>;
+  payError: string | null;
   onNew: () => void;
   onHome: () => void;
-  onOpenMv: (takeIdx: number) => void;
+  onAlbum: () => void;
 }) {
-  const [takeIdx, setTakeIdx] = useState(0);
+  const isPaid = order.unlocked;
+  const [takeIdx, setTakeIdx] = useState(order.chosen ?? 0);
   const [playing, setPlaying] = useState<number | null>(null);
   const [progress, setProgress] = useState(0);
   const [isPaying, setIsPaying] = useState(false);
-  const [wantFilm, setWantFilm] = useState(false);
+  const [wantDownload, setWantDownload] = useState(false);
   const [wantAcoustic, setWantAcoustic] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [isBuying, setIsBuying] = useState(false);
+  const [making, setMaking] = useState<string | null>(null);
+  const [dlError, setDlError] = useState<string | null>(null);
   const [audio, setAudio] = useState<HTMLAudioElement | null>(null);
 
   const acoustic = order.acoustic;
@@ -108,14 +116,51 @@ export function Result({order, isPaid, hasFilm, onPay, acousticError, onNew, onH
     setPlaying(i);
   };
 
-  const total = PRICES.song + (wantFilm ? PRICES.film : 0) + (wantAcoustic ? PRICES.acoustic : 0);
-  const pay = () => {
+  const total = PRICES.song + (wantDownload ? PRICES.download : 0) + (wantAcoustic ? PRICES.acoustic : 0);
+  const pay = async () => {
     stop();
     setIsPaying(true);
-    window.setTimeout(() => {
+    try {
+      await onPay({chosen: Math.min(takeIdx, order.takes.length - 1), download: wantDownload, acoustic: wantAcoustic});
+    } finally {
       setIsPaying(false);
-      onPay({film: wantFilm, acoustic: wantAcoustic});
-    }, 900);
+    }
+  };
+
+  const shareUrl = order.shareCode ? shareUrlOf(order.shareCode) : '';
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+    } catch {
+      (document.getElementById('shareUrl') as HTMLInputElement | null)?.select();
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1600);
+  };
+  const buyDownload = async () => {
+    setIsBuying(true);
+    try {
+      await onBuyDownload();
+    } finally {
+      setIsBuying(false);
+    }
+  };
+  const title = order.title ?? 'Bài hát của bạn';
+  /** Goi tai ve: giai ma file nhac thanh WAV ngay tren trinh duyet. */
+  const saveWav = async (take: Take, label: string) => {
+    setMaking(label);
+    setDlError(null);
+    try {
+      saveBlob(await toWav(take.audioUrl), `${fileName(title)} - ${label.toLowerCase()} (WAV).wav`);
+    } catch (e) {
+      setDlError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setMaking(null);
+    }
+  };
+  const saveLyrics = () => {
+    const txt = `${title}\nDành tặng ${order.recipient}\n\n${(order.lyrics ?? []).map(s => `[${s.name}]\n${s.lines.join('\n')}`).join('\n\n')}\n`;
+    saveBlob(new Blob([txt], {type: 'text/plain;charset=utf-8'}), `${fileName(title)} - loi bai hat.txt`);
   };
 
   // Khi chua mo khoa: chi hien ro tu dau den het dieu khuc dau tien
@@ -125,11 +170,8 @@ export function Result({order, isPaid, hasFilm, onPay, acousticError, onNew, onH
     `${order.round} lần viết`,
     ...(order.critic ? [`Điểm lời ${order.critic.score}/100`, ...order.critic.issues.map(x => `Lỗi: ${x}`), ...order.critic.notes.map(x => `Gợi ý: ${x}`)] : []),
   ];
-  // Nen MV chi dung 2 ban chinh
-  const mvTake = Math.min(takeIdx, order.takes.length - 1);
-
   return (
-    <StudioShell onHome={onHome} onMv={() => onOpenMv(mvTake)}>
+    <StudioShell onHome={onHome} onAlbum={onAlbum}>
       <section className="step on" data-step="result">
         <div className="r-hero">
           <div className="res-head">
@@ -145,7 +187,7 @@ export function Result({order, isPaid, hasFilm, onPay, acousticError, onNew, onH
             <div className="player">
               <p className="pk">♪ BÀI HÁT CỦA BẠN</p>
               <h3>{order.title ?? 'Bài hát của bạn'}</h3>
-              <div className="for">Dành tặng {order.recipient}</div>
+              <div className="for">Dành tặng {order.recipient}{order.sender ? ` · từ ${order.sender}` : ''}</div>
               <div className="takes">
                 {tracks.map(({take, label}, i) => {
                   const dur = durationOf(take);
@@ -164,6 +206,7 @@ export function Result({order, isPaid, hasFilm, onPay, acousticError, onNew, onH
                         </button>
                         <div>
                           <b>{label}</b>
+                          {label === 'Bản acoustic' && <span className="tag">Bản phối mộc</span>}
                           {i === 0 && <span className="tag">Gợi ý</span>}
                           <br />
                           <small>{isPaid ? `Trọn bài${dur ? ` · ${mmss(dur)}` : ''}` : `Nghe thử ${PREVIEW_SEC} giây`}</small>
@@ -201,19 +244,52 @@ export function Result({order, isPaid, hasFilm, onPay, acousticError, onNew, onH
           <div className="r-side">
             {isPaid ? (
               <div className="done-card">
-                <h3 className="serif">Cảm ơn bạn! Bài hát đã được mở khoá 🎉</h3>
-                <p className="sub">Nghe trọn bài hoặc tải về. Thanh toán giả lập, bản thật sẽ gửi email kèm link nghe riêng.</p>
-                <div className="dl">
-                  {tracks.map(({take, label}, i) => (
-                    <a key={take.audioUrl + label} className={i === takeIdx ? 'btn primary' : 'btn outline'} href={take.audioUrl} download target="_blank" rel="noreferrer">
-                      ⬇ Tải {label.toLowerCase()}
-                    </a>
-                  ))}
+                <p className="pk dark">ĐÃ MỞ KHOÁ</p>
+                <h3 className="serif">Bài hát đã sẵn sàng để trao tặng 🎉</h3>
+                <p className="sub">Gửi đường link này — người nhận nghe trọn bài ngay trên Sol Songs, không cần cài đặt.</p>
+                <div className="share">
+                  <input id="shareUrl" readOnly value={shareUrl} aria-label="Đường link chia sẻ" onFocus={e => e.currentTarget.select()} />
+                  <button className="btn primary sm" onClick={() => void copy()}>{copied ? 'Đã chép ✓' : 'Sao chép'}</button>
                 </div>
-                {acoustic?.status === 'running' && <p className="note">Bản acoustic đang thu, xong sẽ hiện ở đây và trong trình phát.</p>}
+                {shareUrl && (
+                  <a className="btn ghost sm dark" href={shareUrl} target="_blank" rel="noreferrer" style={{marginTop: 8}}>
+                    Xem trang nghe như người nhận ↗
+                  </a>
+                )}
+                <div className="dlbox">
+                  {order.dlPaid ? (
+                    <>
+                      <h4>Tải về chất lượng cao ✓</h4>
+                      <p>File WAV 44,1 kHz cho từng bản và lời bài hát, tải riêng từng file.</p>
+                      <div className="dl">
+                        {tracks.map(({take, label}, i) => (
+                          <button
+                            key={take.audioUrl + label}
+                            className={i === takeIdx ? 'btn primary sm' : 'btn outline sm'}
+                            disabled={!!making}
+                            onClick={() => void saveWav(take, label)}>
+                            {making === label ? 'Đang tạo WAV…' : `⬇ ${label} · WAV`}
+                          </button>
+                        ))}
+                        <button className="btn outline sm" onClick={saveLyrics}>⬇ Lời bài hát · TXT</button>
+                      </div>
+                      {dlError && <p className="err" role="alert">Chưa tải được: {dlError}</p>}
+                    </>
+                  ) : (
+                    <div className="lock">
+                      <div>
+                        <b>Tải về chất lượng cao & file riêng</b>
+                        <small>Hiện bạn nghe qua link chia sẻ. Mở khoá để tải WAV từng bản và lời bài hát.</small>
+                      </div>
+                      <button className="btn primary sm" disabled={isBuying} onClick={() => void buyDownload()}>
+                        {isBuying ? 'Đang xác nhận…' : vnd(PRICES.download)}
+                      </button>
+                    </div>
+                  )}
+                </div>
+                {acoustic?.status === 'running' && <p className="note">Bản acoustic đang thu, xong sẽ hiện trong trình phát.</p>}
                 {acoustic?.status === 'failed' && <p className="err" role="alert">Chưa thu được bản acoustic: {acoustic.error ?? 'lỗi không rõ'}</p>}
-                {acousticError && <p className="err" role="alert">Chưa đặt được bản acoustic: {acousticError}</p>}
-                {hasFilm && <p className="note">Gói tạo phim Amateur đã gồm trong đơn. Mở Xưởng MV để dựng.</p>}
+                {payError && <p className="err" role="alert">{payError}</p>}
               </div>
             ) : (
               <div className="paywall">
@@ -221,16 +297,16 @@ export function Result({order, isPaid, hasFilm, onPay, acousticError, onNew, onH
                 <h3>Giữ bài hát này mãi mãi</h3>
                 <div className="price">{vnd(PRICES.song)}</div>
                 <ul className="incl">
-                  <li>Bài hát trọn vẹn, cả {order.takes.length} bản</li>
-                  <li>Trang nghe riêng để gửi tặng</li>
+                  <li>Bài hát trọn vẹn (~2 phút), bản bạn đã chọn</li>
+                  <li>Đường link chia sẻ riêng — nghe trực tiếp trên Sol Songs</li>
                   <li>Chỉnh sửa miễn phí nếu chưa ưng</li>
                 </ul>
                 <label className="upsell">
-                  <input type="checkbox" checked={wantFilm} onChange={e => setWantFilm(e.target.checked)} />
+                  <input type="checkbox" checked={wantDownload} onChange={e => setWantDownload(e.target.checked)} />
                   <span>
-                    <b>Gói tạo phim · Amateur +{vnd(PRICES.film)}</b>
+                    <b>Tải về chất lượng cao & file riêng +{vnd(PRICES.download)}</b>
                     <br />
-                    <span>MV theo lời bài hát, dựng từ ảnh và clip AI. Nâng lên Pro/Cinematic trong Xưởng MV.</span>
+                    <span>File WAV chất lượng cao cho từng bản, kèm lời bài hát. Không chọn: chỉ nghe qua link chia sẻ.</span>
                   </span>
                 </label>
                 <label className="upsell">
@@ -241,23 +317,13 @@ export function Result({order, isPaid, hasFilm, onPay, acousticError, onNew, onH
                     <span>Cùng lời, phối guitar/piano mộc</span>
                   </span>
                 </label>
-                <button className="btn primary big wide" disabled={isPaying} onClick={pay}>
+                <button className="btn primary big wide" disabled={isPaying} onClick={() => void pay()}>
                   {isPaying ? 'Đang xác nhận thanh toán…' : `Thanh toán ${vnd(total)} (giả lập)`}
                 </button>
                 <div className="trust"><span>🔒 VietQR mọi ngân hàng</span><span>↺ Sửa miễn phí</span><span>✓ Hoàn tiền</span></div>
+                {payError && <p className="err" role="alert">{payError}</p>}
               </div>
             )}
-
-            <div className="mvcta">
-              <p className="pk">SOUND YOU CAN SEE</p>
-              <h3>Biến bài hát thành thước phim</h3>
-              <p>
-                {isPaid
-                  ? 'Bài hát đã mở khoá, dựng MV trên trọn bài. Mỗi câu hát thành một cảnh phim, chọn mức Amateur, Pro hoặc Cinematic.'
-                  : 'Mỗi câu hát thành một cảnh phim, phụ đề chạy theo từng chữ. Chọn mức Amateur, Pro hoặc Cinematic trong Xưởng MV.'}
-              </p>
-              <button className="btn primary" onClick={() => onOpenMv(mvTake)}>Mở Xưởng MV →</button>
-            </div>
           </div>
         </div>
 

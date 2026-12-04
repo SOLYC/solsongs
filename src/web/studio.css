@@ -336,5 +336,77 @@ a.btn{text-decoration:none}
 .scene .cam{font-size:11.5px;color:var(--muted);line-height:1.35}
 .scene .cam::before{content:"🎥 "}
 .scene .thumb .num small{opacity:.75;font-weight:500}
+/* ===== v1.8: link chia se, goi tai ve, trang nghe, album. Chep tu ref/solsongs-v1.8.html ===== */
+.done-card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:18px;text-align:center;margin-top:14px}
+.quote{margin-top:14px;background:var(--night2);border:1px solid #38425e;border-radius:14px;padding:14px}
+.quote .now{display:flex;justify-content:space-between;gap:10px;align-items:center;font-size:13px;color:#cfd5e3;margin-bottom:10px}
+.quote .now b{color:#fff}
+.quote .lvl{font-size:11px;font-weight:800;letter-spacing:.12em;border-radius:999px;padding:3px 9px;background:#38425e;color:#f2c58f;white-space:nowrap}
+.quote .msg{font-size:12.5px;color:#aeb6c8;margin:8px 0 0}
+.quote .top{font-size:13px;color:#dfe5f2}
+.done-card{background:#fbf6ee;border:0;border-radius:24px;margin:0 0 16px;color:var(--text)}
+.done-card h3{color:var(--ink);margin:0}
+.quote{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.1)}
+/* ===== chia sẻ & tải về ===== */
+.share{display:flex;gap:8px;margin-top:12px}
+.share input{flex:1;font-family:ui-monospace,Menlo,monospace;font-size:13px;padding:10px 12px;border-radius:12px;background:#fff;border:1.5px solid #e0d3c2}
+.share.dark input{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.2);color:#fff}
+.btn.ghost.dark{border-color:#d9cbb8;color:var(--ink)}
+.dlbox{margin-top:16px;border-top:1px dashed #e0d3c2;padding-top:14px;text-align:left}
+.dlbox h4{margin:0 0 4px;color:var(--ink);font-size:15px}
+.dlbox p{margin:0 0 10px;font-size:13px;color:var(--muted)}
+.dlbox .dl{justify-content:flex-start}
+.dlbox .lock{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fff;border:1.5px solid #f0c9a9;border-radius:14px;padding:12px 14px}
+.dlbox .lock b{color:var(--ink)}
+.dlbox .lock small{display:block;color:var(--muted);font-size:12px}
+.done-card{text-align:left}
+.done-card .sub{text-align:left;margin:4px 0 0}
+/* trang nghe */
+.sharepage{background:rgba(10,10,20,.7);padding:0}
+.sp{width:100%;max-width:560px;min-height:100%;margin:0 auto;background:radial-gradient(600px 400px at 50% 0,#5a2434,#2B1E3F 60%,#1b1530);color:#f3ead9;display:flex;flex-direction:column}
+.sp-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px;background:rgba(0,0,0,.25)}
+.sp-url{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#cfc6dd;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp .btn.ghost{border-color:rgba(255,255,255,.35);color:#fff}
+.sp-hero{padding:34px 26px 10px;text-align:center}
+.sp-hero h2{font-family:Lora,serif;font-weight:500;font-size:34px;margin:4px 0;color:#fff}
+.sp-hero h3{font-family:Lora,serif;font-style:italic;color:#FFC63D;margin:0 0 4px;font-size:20px;font-weight:500}
+.sp-hero p{color:#cfc6dd;margin:0}
+.sp-player{display:flex;align-items:center;gap:12px;margin:22px 0 0;background:rgba(255,255,255,.08);border-radius:999px;padding:8px 16px 8px 8px}
+.sp-player span{font-size:12px;color:#cfc6dd;min-width:34px}
+.sp-hero blockquote{font-family:Lora,serif;font-style:italic;font-size:16px;color:#ffe2b8;margin:20px 0 0}
+.sp-lyrics{padding:10px 26px 20px;text-align:center;font-family:Lora,serif;font-size:18px;line-height:1.7;color:rgba(255,255,255,.45)}
+.sp-lyrics .on{color:#fff}
+.sp-lyrics .sec{font-family:"Be Vietnam Pro",sans-serif;font-size:10.5px;letter-spacing:.2em;color:#FFC63D;margin:16px 0 2px}
+.sp-foot{margin-top:auto;padding:22px 26px 30px;text-align:center;border-top:1px solid rgba(255,255,255,.08)}
+.sp-foot p{color:#cfc6dd;font-size:13px}
+.sp-foot .note{color:#9a90ad}
+/* album */
+.step[data-step=album]{max-width:1180px;margin:0 auto;padding:34px 24px 0}
+.covup{position:relative;display:flex;gap:14px;align-items:center}
+.covup input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.covprev{width:96px;height:110px;flex:none;background:#fff;padding:7px 7px 18px;box-shadow:0 8px 20px rgba(0,0,0,.15);transform:rotate(-3deg);display:grid;place-items:center;border-radius:3px}
+.covprev span{font-size:11px;font-weight:700;color:var(--blue);text-align:center}
+.covprev img{width:100%;height:100%;object-fit:cover;display:block}
+.tracks{display:grid;gap:6px}
+.trk{display:grid;grid-template-columns:18px 26px 1fr auto;gap:10px;align-items:center;background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:9px 11px;cursor:pointer}
+.trk input{width:auto}
+.trk .no{font-family:Lora,serif;color:var(--blue);font-weight:700}
+.trk b{display:block;color:var(--ink);font-size:14px}
+.trk small{color:var(--muted);font-size:11.5px}
+.trk .st2{font-size:11px;font-weight:700;border-radius:999px;padding:2px 8px;background:#efe7da;color:var(--muted);white-space:nowrap}
+.trk .st2.ok{background:#dff1e6;color:var(--ok)}
+.trk.cur{border-color:var(--pink);box-shadow:0 0 0 3px rgba(240,80,110,.12)}
+.alnav{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;color:#cfd5e3;font-size:12.5px}
+.alnav .btn.ghost{border-color:#3a4460;color:#e8e0d0}
+.monitor .quote .share{margin-top:4px}
+@media(max-width:640px){.step[data-step=album]{padding-left:14px;padding-right:14px}}
+.step[data-step=result] .done-card .btn.ghost{border-color:#d9cbb8;color:var(--ink)}
+.step[data-step=result] .done-card .btn.ghost:hover{background:#f3eadc}
+/* Trang nghe la trang rieng (/s/<code>), khong phai hop thoai nhu ban ref */
+.sp-page{min-height:100vh;background:#1b1530}.sp-page .sp{min-height:100vh}
+.sp-player .pbtn{flex:none}.sp-lyrics>div{transition:color .25s}
+.done-card .share input{min-width:0}.dlbox .dl{display:flex;flex-wrap:wrap;gap:8px}
+.covup .covprev{pointer-events:none}.trk input[type=checkbox]{accent-color:var(--pink)}
+
 }
 @keyframes st-slide{0%{transform:translateX(-100%)}100%{transform:translateX(290%)}}

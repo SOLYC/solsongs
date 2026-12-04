@@ -1,4 +1,4 @@
-// Trang chu Sol Songs, dung theo ref/solsongs-v1.6.1.html (thiet ke cua sep). Noi dung va CSS giu nguyen ban goc,
+// Trang chu Sol Songs, dung theo ref/solsongs-v1.8.html (thiet ke cua sep). Noi dung va CSS giu nguyen ban goc,
 // chi doi phan tuong tac: bam "Tao bai hat" / chon dip thi mo bang hoi voi dip va nguoi nhan dien san.
 import {useEffect, useRef, useState, type CSSProperties, type PointerEvent} from 'react';
 import {BEDS, instrumental} from './homeBed';
@@ -9,10 +9,10 @@ import './home.css';
 export type StartPrefill = {occ?: string; rel?: string};
 
 const TRANS: [string, string, string, string][] = [
-  ['Hồi tiểu học, ngày mưa nào mẹ cũng đạp xe chở con đi học.', 'Ngày mưa, mẹ đạp xe đưa con đến lớp', '/home/canh-1.jpg', 'Cảnh 1 · 0:00'],
-  ['Về đến nhà, mẹ treo hai chiếc áo mưa bên cửa sổ cho khô.', 'Hai chiếc áo mưa hong bên cửa sổ', '/home/canh-2.jpg', 'Cảnh 2 · 0:06'],
-  ['Giờ con đi làm xa, vẫn nhớ tay mẹ ấm khi rót trà.', 'Con lớn rồi, vẫn nhớ bàn tay ấm', '/home/canh-3.jpg', 'Cảnh 3 · 0:12'],
-  ['Mỗi lần về quê, con chỉ muốn ôm mẹ thật lâu.', 'Bình yên là lúc con được ôm mẹ', '/home/canh-4.jpg', 'Cảnh 4 · 0:18'],
+  ['Hồi tiểu học, ngày mưa nào mẹ cũng đạp xe chở con đi học.', 'Ngày mưa, mẹ đạp xe đưa con đến lớp', '/home/canh-1.jpg', 'Khoảnh khắc 1'],
+  ['Về đến nhà, mẹ treo hai chiếc áo mưa bên cửa sổ cho khô.', 'Hai chiếc áo mưa hong bên cửa sổ', '/home/canh-2.jpg', 'Khoảnh khắc 2'],
+  ['Giờ con đi làm xa, vẫn nhớ tay mẹ ấm khi rót trà.', 'Con lớn rồi, vẫn nhớ bàn tay ấm', '/home/canh-3.jpg', 'Khoảnh khắc 3'],
+  ['Mỗi lần về quê, con chỉ muốn ôm mẹ thật lâu.', 'Bình yên là lúc con được ôm mẹ', '/home/canh-4.jpg', 'Khoảnh khắc 4'],
 ];
 
 type Sample = {
@@ -36,14 +36,14 @@ const SAMPLES: Sample[] = [
     tab: 'Sinh nhật', title: 'Tuổi Mới Của Mẹ Thu', for: 'Con gái tặng mẹ', tags: ['Ballad Việt', 'Giọng nữ', 'Cảm động'],
     bed: 'ballad', img: '/home/canh-3.jpg', occ: 'sinh_nhat', rel: 'me',
     lyric: ['Hôm nay sinh nhật mẹ Thu ơi', 'Con hát khúc ca này tặng mẹ', 'Chúc mẹ tuổi mới thật bình an', 'Mãi là ánh sáng trong tim con'],
-    pts: ['Tên mẹ được hát trong điệp khúc', 'Kỷ niệm bữa cơm chiều mưa thành câu hát', 'MV dọc 9:16 để gửi qua Zalo, Messenger'],
+    pts: ['Tên mẹ được hát trong điệp khúc', 'Kỷ niệm bữa cơm chiều mưa thành câu hát', 'Link nghe riêng để gửi qua Zalo, Messenger'],
     audio: '/mock/take1.mp3',
   },
   {
     tab: 'Kỷ niệm', title: 'Mười Năm Bên Em', for: 'Chồng tặng vợ', tags: ['Acoustic', 'Song ca', 'Lãng mạn'],
     bed: 'indie', img: '/home/canh-4.jpg', occ: 'ky_niem', rel: 'vo',
     lyric: ['Mười năm rồi em ơi, mình vẫn nắm tay', 'Qua bao mùa mưa nắng chẳng đổi thay', 'Căn phòng nhỏ ngày đầu còn nhớ mãi', 'Anh vẫn thương em như buổi ban đầu'],
-    pts: ['Từ căn phòng trọ đầu tiên đến hôm nay', 'Song ca: hai người cùng hát', 'Thước phim dựng từ ảnh cưới của hai bạn'],
+    pts: ['Từ căn phòng trọ đầu tiên đến hôm nay', 'Song ca: hai người cùng hát', 'Album với ảnh cưới của hai bạn làm bìa'],
   },
   {
     tab: 'Cảm ơn', title: 'Lời Cảm Ơn Gửi Thầy', for: 'Học trò tặng thầy', tags: ['Dân ca đương đại', 'Giọng nam', 'Hoài niệm'],
@@ -71,11 +71,11 @@ const OCCS: [string, string, string, string, string | null, 'near' | 'mid' | 'fa
 
 const FAQ: [string, string][] = [
   ['Tôi có cần tự viết lời không?', 'Không. Bạn chỉ cần kể kỷ niệm bằng lời của mình. Sol Songs viết thành ca từ có vần, có tên người nhận trong điệp khúc, rồi phổ nhạc.'],
-  ['Tôi nhận được những gì?', 'Bài hát trọn vẹn khoảng 2 phút, trang nghe riêng để gửi tặng, file nhạc để tải. Nếu chọn gói MV: thước phim theo từng câu hát, có phụ đề, khung dọc hoặc ngang.'],
-  ['Mất bao lâu?', 'Bản nghe thử có sau vài phút. MV ảnh động dựng ngay sau đó; MV video AI cần thêm thời gian vì mỗi cảnh được quay riêng.'],
-  ['Nếu bản đầu tiên chưa ưng thì sao?', 'Bạn được sửa miễn phí: chỉnh câu hát, đổi thể loại, đổi giọng hay tạo lại từng cảnh. Nếu vẫn chưa hài lòng, chúng tôi hoàn tiền theo chính sách.'],
-  ['Ảnh gia đình của tôi được dùng thế nào?', 'Ảnh chỉ dùng làm tham chiếu để dựng hình cho bài hát của bạn. Bạn cần có quyền dùng ảnh và sự đồng ý của người trong ảnh.'],
-  ['Tôi có được chia sẻ bài hát và MV không?', 'Có. Bạn được tặng, phát trong gia đình và đăng lên mạng xã hội cá nhân. Sử dụng thương mại theo điều khoản riêng.'],
+  ['Tôi nhận được những gì?', 'Bài hát trọn vẹn khoảng 2 phút và một đường link chia sẻ riêng — người nhận nghe ngay trên Sol Songs. Muốn tải file WAV chất lượng cao và lời bài hát về máy: thêm 99.000đ.'],
+  ['Mất bao lâu?', 'Bản nghe thử có sau vài phút. Mở khoá xong là có ngay bài hát trọn vẹn và link chia sẻ.'],
+  ['Nếu bản đầu tiên chưa ưng thì sao?', 'Bạn được sửa miễn phí: chỉnh câu hát, đổi thể loại, đổi giọng hay viết lại một đoạn. Nếu vẫn chưa hài lòng, chúng tôi hoàn tiền theo chính sách.'],
+  ['Ảnh gia đình của tôi được dùng thế nào?', 'Ảnh bìa chỉ dùng để trình bày album và video lyric của bạn. Bạn cần có quyền dùng ảnh và sự đồng ý của người trong ảnh.'],
+  ['Tôi có được chia sẻ bài hát không?', 'Có. Bạn được tặng, phát trong gia đình và đăng lên mạng xã hội cá nhân. Sử dụng thương mại theo điều khoản riêng.'],
 ];
 
 const Trust = ({center}: {center?: boolean}) => (
@@ -156,7 +156,7 @@ function toTop(e: React.MouseEvent) {
   window.scrollTo({top: 0, behavior: 'smooth'});
 }
 
-export function Home({onStart}: {onStart: (p?: StartPrefill) => void}) {
+export function Home({onStart, onAlbum}: {onStart: (p?: StartPrefill) => void; onAlbum: () => void}) {
   const heroRef = useRef<HTMLVideoElement>(null);
   const [isMuted, setIsMuted] = useState(true);
   const [tab, setTab] = useState(0);
@@ -270,12 +270,12 @@ export function Home({onStart}: {onStart: (p?: StartPrefill) => void}) {
             </h1>
             <p className="h-tagline">Sound you can see.</p>
             <p className="h-lead">
-              Kể cho Sol Songs một kỷ niệm. Chúng tôi viết thành ca từ, phổ thành giai điệu và dựng thành một thước phim chân thật,
-              để người bạn thương được <b>nghe lại</b>, <b>nhìn lại</b> và <b>cảm lại</b> khoảnh khắc ấy.
+              Kể cho Sol Songs một kỷ niệm. Chúng tôi viết thành ca từ, phổ thành giai điệu và lưu lại trong một album mang ảnh của
+              người ấy — để người bạn thương được <b>nghe lại</b>, <b>nhìn lại</b> và <b>cảm lại</b> khoảnh khắc ấy.
             </p>
             <div className="h-btns">
               <button className="h-cta" onClick={() => start()}>Bắt đầu lưu giữ khoảnh khắc →</button>
-              <a className="h-ghost" href="#thuoc-phim">▶ Xem thước phim mẫu</a>
+              <a className="h-ghost" href="#thuoc-phim">▶ Xem video mẫu</a>
             </div>
             <Trust />
           </div>
@@ -288,13 +288,13 @@ export function Home({onStart}: {onStart: (p?: StartPrefill) => void}) {
               loop
               playsInline
               preload="metadata"
-              aria-label="Thước phim mẫu Ngày mưa của mẹ"
+              aria-label="Video mẫu Ngày mưa của mẹ"
             />
             <button className="h-sound" onClick={toggleSound} aria-label={isMuted ? 'Bật âm thanh' : 'Tắt âm thanh'}>
               {isMuted ? '🔇 Chạm để nghe' : '🔊 Đang phát'}
             </button>
             <div className="h-phone-cap">
-              Thước phim mẫu · <i>Ngày mưa của mẹ</i>
+              Video mẫu · <i>Ngày mưa của mẹ</i>
             </div>
           </div>
         </div>
@@ -322,25 +322,25 @@ export function Home({onStart}: {onStart: (p?: StartPrefill) => void}) {
             <article>
               <b>02</b>
               <h3>Âm nhạc đầy cảm xúc</h3>
-              <p>Ballad, acoustic, bolero, lofi hay hát ru: chọn giai điệu hợp với kỷ niệm. Giọng hát tiếng Việt, phối khí trọn vẹn, nghe thử hai bản rồi chọn bản bạn thích.</p>
+              <p>Ballad, acoustic, bolero, lofi hay hát ru — chọn giai điệu hợp với kỷ niệm. Giọng hát tiếng Việt, phối khí trọn vẹn, nghe thử hai bản rồi chọn bản bạn thích.</p>
             </article>
             <article>
               <b>03</b>
-              <h3>Thước phim chân thật</h3>
-              <p>Mỗi câu hát thành một cảnh. Hình được dựng từ chính câu chuyện, hoặc từ ảnh của bạn, rồi ghép khớp nhạc, phụ đề chạy theo từng câu.</p>
+              <h3>Album mang hình người ấy</h3>
+              <p>Gom các bài hát vào một album với ảnh bìa của chính người ấy. Mỗi bài có video lyric: ảnh trong khung polaroid, lời chạy theo từng chữ.</p>
             </article>
           </div>
         </div>
       </section>
 
-      {/* TU KY NIEM DEN CANH PHIM */}
+      {/* TU KY NIEM DEN CAU HAT */}
       <section className="h-sec h-dark">
         <div className="h-wrap">
-          <p className="h-eye">TỪ MỘT KỶ NIỆM ĐẾN MỘT CẢNH PHIM</p>
+          <p className="h-eye">TỪ MỘT KỶ NIỆM ĐẾN MỘT CÂU HÁT</p>
           <h2>
             Bạn kể một chi tiết nhỏ.
             <br />
-            <em>Chúng tôi giữ nó lại bằng lời, bằng nhạc, bằng hình.</em>
+            <em>Chúng tôi giữ nó lại bằng lời và bằng nhạc.</em>
           </h2>
           <div className="h-trans">
             {TRANS.map(([m, l, img, c]) => (
@@ -353,7 +353,7 @@ export function Home({onStart}: {onStart: (p?: StartPrefill) => void}) {
               </div>
             ))}
           </div>
-          <p className="h-small">Ví dụ minh hoạ từ thước phim mẫu “Ngày mưa của mẹ”.</p>
+          <p className="h-small">Ví dụ minh hoạ từ bài mẫu “Ngày mưa của mẹ”.</p>
         </div>
       </section>
 
@@ -361,12 +361,12 @@ export function Home({onStart}: {onStart: (p?: StartPrefill) => void}) {
       <section className="h-sec" id="cach-lam">
         <div className="h-wrap">
           <p className="h-eye dark">4 BƯỚC ĐƠN GIẢN</p>
-          <h2 className="ink">Từ câu chuyện của bạn đến thước phim có nhạc</h2>
+          <h2 className="ink">Từ câu chuyện của bạn đến bài hát trao tặng</h2>
           <ol className="h-steps">
             <li><span className="n">1</span><h3>Kể khoảnh khắc</h3><p>Người nhận, dịp tặng và những kỷ niệm bạn nhớ nhất.</p><em>~5 phút</em></li>
             <li><span className="n">2</span><h3>Nhận ca từ & giai điệu</h3><p>AI viết lời theo câu chuyện, chấm vần, rồi thu hai bản để bạn chọn.</p><em>Nghe thử miễn phí</em></li>
-            <li><span className="n">3</span><h3>Dựng thước phim</h3><p>Mỗi câu hát thành một cảnh: ảnh AI, clip AI hoặc ảnh của bạn, khớp nhạc và phụ đề.</p><em>Dọc 9:16 · Ngang 16:9</em></li>
-            <li><span className="n">4</span><h3>Trao tặng</h3><p>Trang nghe riêng để gửi, file nhạc và MV để giữ mãi.</p><em>Tải MP4 · MP3</em></li>
+            <li><span className="n">3</span><h3>Mở khoá & chia sẻ</h3><p>Nhận đường link riêng — người nhận nghe trọn bài ngay trên Sol Songs.</p><em>Link chia sẻ</em></li>
+            <li><span className="n">4</span><h3>Giữ mãi</h3><p>Gom vào album với ảnh bìa của người ấy, tải bản chất lượng cao khi cần.</p><em>Album · WAV</em></li>
           </ol>
           <div className="h-center">
             <button className="h-cta" onClick={() => start()}>Kể khoảnh khắc của bạn →</button>
@@ -418,7 +418,7 @@ export function Home({onStart}: {onStart: (p?: StartPrefill) => void}) {
       <section className="h-sec" id="dip-tang">
         <div className="h-wrap">
           <p className="h-eye dark">DỊP NÀO CŨNG CÓ KHOẢNH KHẮC</p>
-          <h2 className="ink">Bài hát và thước phim cho mọi dịp</h2>
+          <h2 className="ink">Bài hát cho mọi dịp</h2>
           <OccGrid onPick={start} />
         </div>
       </section>
@@ -427,8 +427,8 @@ export function Home({onStart}: {onStart: (p?: StartPrefill) => void}) {
       <section className="h-sec h-cream">
         <div className="h-wrap">
           <div className="h-promise">
-            <article><b>🎧</b><h3>Nghe trước, trả sau</h3><p>Nghe thử bài hát và xem thử MV trước khi thanh toán.</p></article>
-            <article><b>↺</b><h3>Sửa đến khi ưng</h3><p>Chỉnh lời, đổi giọng, đổi cảnh miễn phí.</p></article>
+            <article><b>🎧</b><h3>Nghe trước, trả sau</h3><p>Nghe thử bài hát trước khi thanh toán.</p></article>
+            <article><b>↺</b><h3>Sửa đến khi ưng</h3><p>Chỉnh lời, đổi giọng, đổi thể loại — miễn phí.</p></article>
             <article><b>✓</b><h3>Hoàn tiền</h3><p>Nếu bản cuối vẫn chưa chạm được bạn.</p></article>
             <article><b>🔒</b><h3>Kỷ niệm là của riêng bạn</h3><p>Câu chuyện và ảnh chỉ dùng để làm bài hát của bạn.</p></article>
           </div>
@@ -463,8 +463,8 @@ export function Home({onStart}: {onStart: (p?: StartPrefill) => void}) {
             <em>chỉ còn là trí nhớ.</em>
           </h2>
           <p className="h-tagline center">Sound you can see.</p>
-          <p>Một bài hát mang tên người ấy. Một thước phim kể lại câu chuyện của hai người.</p>
-          <button className="h-cta big" onClick={() => start()}>Tạo bài hát & thước phim →</button>
+          <p>Một bài hát mang tên người ấy. Một album giữ lại những khoảnh khắc của hai người.</p>
+          <button className="h-cta big" onClick={() => start()}>Tạo bài hát →</button>
           <Trust center />
         </div>
       </section>
@@ -476,7 +476,7 @@ export function Home({onStart}: {onStart: (p?: StartPrefill) => void}) {
             <p>
               <b className="h-foot-tag">Sound you can see.</b>
               <br />
-              Mỗi khoảnh khắc, một khúc ca, một thước phim.
+              Mỗi khoảnh khắc, một khúc ca.
             </p>
           </div>
           <div>
@@ -489,6 +489,15 @@ export function Home({onStart}: {onStart: (p?: StartPrefill) => void}) {
           <div>
             <h4>Bắt đầu</h4>
             <button className="linkish" onClick={() => start()}>Tạo bài hát</button>
+            <button
+              className="linkish"
+              onClick={() => {
+                heroRef.current?.pause();
+                stopSample();
+                onAlbum();
+              }}>
+              Tạo album
+            </button>
           </div>
           <div>
             <h4>Thông tin</h4>

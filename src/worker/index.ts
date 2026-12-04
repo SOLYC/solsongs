@@ -2,10 +2,19 @@ import {Hono} from 'hono';
 import type {Answers} from '../shared/catalog';
 import {isMvTier, type MvRatio} from '../shared/mv';
 import {advanceMv, approveMv, createMv, getMvRow, sweepMv, toMvView} from './mv';
-import {advance, advanceAcoustic, createOrder, getRow, startAcoustic, sweep, toView, validateAnswers, type Env} from './pipeline';
+import {albumView, createAlbum, parseAlbumInput, updateAlbum} from './album';
+import {
+  advance, advanceAcoustic, buyDownload, createOrder, getByShareCode, getRow, shareView, startAcoustic, sweep, toView, unlockOrder, validateAnswers,
+  type Env,
+} from './pipeline';
+import {songTiming} from './timing';
 import {storyTimeline} from './mvStory';
 
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
+const MAX_COVER_BYTES = 6 * 1024 * 1024;
+const COVER_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+const passOk = (env: Env, header: string | undefined) => !env.POC_PASSCODE || header?.trim() === env.POC_PASSCODE;
 
 const app = new Hono<{Bindings: Env}>();
 
@@ -50,6 +59,87 @@ app.post('/api/orders/:id/acoustic', async c => {
   }
   const row = await getRow(c.env, id);
   return row ? c.json(toView(row)) : c.json({error: 'Không tìm thấy đơn.'}, 404);
+});
+
+// ── v1.8: mo khoa (thanh toan gia lap), goi tai ve, link chia se, moc loi ──
+app.post('/api/orders/:id/unlock', async c => {
+  if (!passOk(c.env, c.req.header('X-Passcode'))) return c.json({error: 'Mã truy cập không đúng.'}, 403);
+  const id = c.req.param('id');
+  const b = (await c.req.json().catch(() => ({}))) as {chosen?: number; download?: boolean; acoustic?: boolean};
+  try {
+    await unlockOrder(c.env, id, {chosen: Number(b.chosen) || 0, download: !!b.download});
+    if (b.acoustic) await startAcoustic(c.env, id);
+  } catch (e) {
+    return c.json({error: e instanceof Error ? e.message : String(e)}, 400);
+  }
+  const row = await getRow(c.env, id);
+  return row ? c.json(toView(row)) : c.json({error: 'Không tìm thấy đơn.'}, 404);
+});
+
+app.post('/api/orders/:id/download', async c => {
+  if (!passOk(c.env, c.req.header('X-Passcode'))) return c.json({error: 'Mã truy cập không đúng.'}, 403);
+  const id = c.req.param('id');
+  try {
+    await buyDownload(c.env, id);
+  } catch (e) {
+    return c.json({error: e instanceof Error ? e.message : String(e)}, 400);
+  }
+  const row = await getRow(c.env, id);
+  return row ? c.json(toView(row)) : c.json({error: 'Không tìm thấy đơn.'}, 404);
+});
+
+/** Moc loi cua 1 ban nhac. `dur` la do dai file nhac trinh duyet do duoc (de uoc luong khi khong co Whisper). */
+app.get('/api/orders/:id/timing', async c => {
+  const row = await getRow(c.env, c.req.param('id'));
+  if (!row?.lyrics || row.stage !== 'ready') return c.json({error: 'Bài hát chưa xong.'}, 404);
+  const take = c.req.query('take') ?? '0';
+  const dur = Number(c.req.query('dur'));
+  if (!/^(\d|acoustic)$/.test(take) || !(dur > 10 && dur < 900)) return c.json({error: 'Tham số không hợp lệ.'}, 400);
+  return c.json(await songTiming(c.env, row.id, take, dur, JSON.parse(row.lyrics).sections));
+});
+
+// Trang nghe cong khai cho nguoi nhan
+app.get('/api/s/:code', async c => {
+  const row = await getByShareCode(c.env, c.req.param('code'));
+  return row ? c.json(shareView(row)) : c.json({error: 'Không tìm thấy bài hát.'}, 404);
+});
+
+// ── Album ──
+async function albumForm(form: FormData) {
+  const input = parseAlbumInput(JSON.parse(String(form.get('album') ?? '{}')));
+  const f = form.get('cover');
+  let cover: {bytes: ArrayBuffer; type: string} | null = null;
+  if (f instanceof File && f.size) {
+    if (!COVER_TYPES.has(f.type)) throw new Error('Ảnh bìa phải là JPG, PNG hoặc WEBP.');
+    if (f.size > MAX_COVER_BYTES) throw new Error('Ảnh bìa tối đa 6MB.');
+    cover = {bytes: await f.arrayBuffer(), type: f.type};
+  }
+  return {input, cover};
+}
+
+app.post('/api/albums', async c => {
+  if (!passOk(c.env, c.req.header('X-Passcode'))) return c.json({error: 'Mã truy cập không đúng.'}, 403);
+  try {
+    const {input, cover} = await albumForm(await c.req.formData());
+    return c.json(await createAlbum(c.env, input, cover));
+  } catch (e) {
+    return c.json({error: e instanceof Error ? e.message : String(e)}, 400);
+  }
+});
+
+app.put('/api/albums/:code', async c => {
+  try {
+    const {input, cover} = await albumForm(await c.req.formData());
+    await updateAlbum(c.env, c.req.param('code'), c.req.header('X-Album-Token') ?? '', input, cover);
+    return c.json({ok: true});
+  } catch (e) {
+    return c.json({error: e instanceof Error ? e.message : String(e)}, 400);
+  }
+});
+
+app.get('/api/a/:code', async c => {
+  const v = await albumView(c.env, c.req.param('code'));
+  return v ? c.json(v) : c.json({error: 'Không tìm thấy album.'}, 404);
 });
 
 app.post('/api/mv', async c => {
@@ -112,7 +202,7 @@ app.post('/api/mv/:id/approve', async c => {
   return row ? c.json(toMvView(row)) : c.json({error: 'Không tìm thấy MV.'}, 404);
 });
 
-const MEDIA_KINDS = new Set(['audio', 'cover', 'mvimg', 'mvclip']);
+const MEDIA_KINDS = new Set(['audio', 'cover', 'mvimg', 'mvclip', 'albumcover']);
 
 app.get('/api/media/:kind/:id/:n', async c => {
   const {kind, id, n} = c.req.param();

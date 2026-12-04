@@ -1,4 +1,5 @@
-// Khung chung cho cac man ben trong (bang hoi, cho, ket qua, xuong MV), dung theo ref/solsongs-v1.6.1.html.
+// Khung chung cho cac man ben trong (bang hoi, cho, ket qua, album), dung theo ref/solsongs-v1.8.html.
+// Xuong MV da an khoi thanh tab tu v1.8; link cu (?studio=1, ?mv=) van mo duoc.
 // Chu "Sol Songs" (.wm, .wtag) dung chung CSS voi trang chu trong home.css.
 import {useEffect, useId, useState, type ReactNode} from 'react';
 import './studio.css';
@@ -37,16 +38,18 @@ export function WaveMark({width, height, barClass}: {
   );
 }
 
-export function StudioShell({onHome, onBack, tab = 'song', onSong, onMv, children}: {
+export function StudioShell({onHome, onBack, tab = 'song', onSong, onAlbum, wide, children}: {
   onHome: () => void;
   /** Co thi hien nut mui ten quay lai o goc trai. */
   onBack?: () => void;
-  /** Tab dang mo. */
-  tab?: 'song' | 'mv';
-  /** Bam tab "Bài hát" (khi dang o Xuong MV). */
+  /** Tab dang mo. 'mv' la Xuong MV cu (khong con tab rieng). */
+  tab?: 'song' | 'album' | 'mv';
+  /** Bam tab "Bài hát" (khi dang o Album hoac Xuong MV). */
   onSong?: () => void;
-  /** Bam tab "Xưởng MV". Khong co thi tab mo di vi chua co bai hat de dung MV. */
-  onMv?: () => void;
+  /** Bam tab "Album". */
+  onAlbum?: () => void;
+  /** Khung rong cho Album (v1.8: .shell.wide). */
+  wide?: boolean;
   children: ReactNode;
 }) {
   const [toast, setToast] = useState<string | null>(null);
@@ -58,7 +61,7 @@ export function StudioShell({onHome, onBack, tab = 'song', onSong, onMv, childre
 
   return (
     <div className="studio">
-      <div className="shell">
+      <div className={wide ? 'shell wide' : 'shell'}>
         <header className="s-nav">
           <div className="s-navin">
             {onBack && <button className="back" aria-label="Quay lại" onClick={onBack}>←</button>}
@@ -77,18 +80,16 @@ export function StudioShell({onHome, onBack, tab = 'song', onSong, onMv, childre
             <nav className="tabs" aria-label="Các khu vực">
               <button onClick={onHome}>Trang chủ</button>
               <button
-                className={tab === 'song' ? 'on' : undefined}
+                className={tab === 'song' || tab === 'mv' ? 'on' : undefined}
                 aria-current={tab === 'song' ? 'page' : undefined}
                 onClick={tab === 'song' ? undefined : onSong}>
                 Bài hát
               </button>
               <button
-                className={tab === 'mv' ? 'on' : undefined}
-                aria-current={tab === 'mv' ? 'page' : undefined}
-                aria-disabled={!onMv && tab !== 'mv' ? true : undefined}
-                title={!onMv && tab !== 'mv' ? 'Tạo bài hát trước rồi dựng MV' : undefined}
-                onClick={tab === 'mv' ? undefined : onMv ?? (() => setToast('Tạo bài hát xong rồi mở Xưởng MV để dựng phim.'))}>
-                Xưởng MV
+                className={tab === 'album' ? 'on' : undefined}
+                aria-current={tab === 'album' ? 'page' : undefined}
+                onClick={tab === 'album' ? undefined : onAlbum ?? (() => setToast('Tạo bài hát xong rồi gom vào album.'))}>
+                Album
               </button>
             </nav>
             <button className="cfgbtn" onClick={() => setToast('Kết nối AI đang phát triển. Bản hiện tại đã dùng AI của Sol Songs.')}>

@@ -51,12 +51,13 @@ function Sparks({items, onAdd}: {items: string[]; onAdd: (text: string) => void}
   );
 }
 
-export function Wizard({initial, onSubmit, isSubmitting, submitError, onHome}: {
+export function Wizard({initial, onSubmit, isSubmitting, submitError, onHome, onAlbum}: {
   initial: Answers;
   onSubmit: (a: Answers, passcode: string) => void;
   isSubmitting: boolean;
   submitError: string | null;
   onHome: () => void;
+  onAlbum: () => void;
 }) {
   const [step, setStep] = useState(1);
   const [a, setA] = useState<Answers>(initial);
@@ -133,7 +134,7 @@ export function Wizard({initial, onSubmit, isSubmitting, submitError, onHome}: {
   const posterTags = [a.genre && GENRES[a.genre][0], a.voice && VOICES[a.voice], a.mood && MOODS[a.mood][0]].filter(Boolean) as string[];
 
   return (
-    <StudioShell onHome={onHome} onBack={back}>
+    <StudioShell onHome={onHome} onBack={back} onAlbum={onAlbum}>
       <div className="wiz">
         <aside className="rail" aria-label="Tiến trình câu chuyện">
           <div className="rail-top">
