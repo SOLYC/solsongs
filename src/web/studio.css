@@ -410,3 +410,11 @@ a.btn{text-decoration:none}
 
 }
 @keyframes st-slide{0%{transform:translateX(-100%)}100%{transform:translateX(290%)}}
+
+/* App: keo tha thu tu bai trong album (mockups/album-reorder.html) */
+.studio .trk.has-grip{grid-template-columns:16px 18px 26px 1fr auto;user-select:none}
+.studio .trk .grip{cursor:grab;color:#b9ad9a;font-size:15px;line-height:1;letter-spacing:-2px;text-align:center;touch-action:none}
+.studio .trk .grip:hover{color:var(--blue)}
+.studio .trk.drag{opacity:.45}
+.studio .trk.over-top{box-shadow:0 -3px 0 var(--pink)}
+.studio .trk.over-bot{box-shadow:0 3px 0 var(--pink)}

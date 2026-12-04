@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mockup: kéo thả thứ tự bài trong album</title>
+<style>
+:root{--bg:#fbf6ee;--ink:#1d2a44;--muted:#6f7486;--line:#eadfce;--blue:#d4682a;--pink:#F0506E;--ok:#2f8f5b}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#141a2b;color:var(--ink);padding:32px 16px}
+.wrap{max-width:520px;margin:0 auto}
+.card{background:var(--bg);border-radius:22px;padding:22px}
+.lab{font-size:11px;letter-spacing:.12em;color:var(--muted);font-weight:700;margin:0}
+h2{font-family:Lora,Georgia,serif;margin:4px 0 16px;font-size:22px}
+.f label.t{display:flex;justify-content:space-between;font-weight:700;font-size:13px;margin-bottom:6px}
+.f label.t small{color:var(--muted);font-weight:400}
+.tracks{display:grid;gap:6px}
+/* hien tai: 18px 26px 1fr auto; them cot tay nam keo o dau */
+.trk{display:grid;grid-template-columns:16px 18px 26px 1fr auto;gap:10px;align-items:center;background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:9px 11px;cursor:pointer;user-select:none;transition:transform .12s,box-shadow .12s}
+.trk .grip{cursor:grab;color:#b9ad9a;font-size:15px;line-height:1;letter-spacing:-2px;text-align:center;touch-action:none}
+.trk .grip:hover{color:var(--blue)}
+.trk .no{font-family:Lora,Georgia,serif;color:var(--blue);font-weight:700}
+.trk b{display:block;font-size:14px}
+.trk small{color:var(--muted);font-size:11.5px}
+.trk .st2{font-size:11px;font-weight:700;border-radius:999px;padding:2px 8px;background:#efe7da;color:var(--muted);white-space:nowrap}
+.trk .st2.ok{background:#dff1e6;color:var(--ok)}
+.trk.cur{border-color:var(--pink);box-shadow:0 0 0 3px rgba(240,80,110,.12)}
+.trk input{accent-color:var(--pink)}
+.trk.drag{opacity:.45}
+.trk.over-top{box-shadow:0 -3px 0 var(--pink)}
+.trk.over-bot{box-shadow:0 3px 0 var(--pink)}
+.note{color:var(--muted);font-size:12px;margin:8px 0 0}
+.ann{margin-top:18px;color:#cfd5e3;font-size:13.5px;line-height:1.6}
+.ann b{color:#fff}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section class="card">
+    <p class="lab">THÔNG TIN ALBUM</p>
+    <h2>Album của bạn</h2>
+    <div class="f">
+      <label class="t">Bài trong album <small id="cnt">4 bài</small></label>
+      <div class="tracks" id="list"></div>
+      <p class="note">Kéo <b>⋮⋮</b> để đổi thứ tự bài. Album phát và lưu theo thứ tự này.</p>
+    </div>
+  </section>
+  <div class="ann">
+    <b>Thay đổi so với hiện tại:</b><br>
+    • Thêm tay nắm <b>⋮⋮</b> ở đầu mỗi bài: giữ chuột hoặc giữ ngón tay rồi kéo lên xuống. Vạch hồng chỉ chỗ sẽ thả.<br>
+    • Số thứ tự 01, 02… đánh lại sau khi thả. Bài đang chọn vẫn giữ viền hồng.<br>
+    • Thứ tự mới được lưu vào album, nên trang album người nhận mở (/a/…) và tự chuyển bài đều theo thứ tự này.<br>
+    • Bấm vào tên bài vẫn phát bài đó như bây giờ.
+  </div>
+</div>
+<script>
+let T=[
+ {t:"Bao Năm Bên Hạnh",s:"Tặng Hạnh",st:"Chỉ link chia sẻ"},
+ {t:"Mẹ Ơi, Mừng Sinh Nhật",s:"Tặng Lan",st:"Đã mở tải về",ok:1},
+ {t:"Nhánh Ổi Ông Trao",s:"Tặng Ông",st:"Đã mở tải về",ok:1},
+ {t:"Bát Cháo Ấm Đêm Nào",s:"Tặng Mẹ",st:"Nghe thử 40s"}];
+let cur=0,from=-1;
+const list=document.getElementById("list");
+function draw(){list.innerHTML=T.map((x,i)=>`<label class="trk ${i===cur?"cur":""}" data-i="${i}">
+ <span class="grip" title="Kéo để đổi thứ tự">⋮⋮</span><input type="checkbox" checked><span class="no">${String(i+1).padStart(2,"0")}</span>
+ <div><b>${x.t}</b><small>${x.s}</small></div><span class="st2 ${x.ok?"ok":""}">${x.st}</span></label>`).join("");}
+draw();
+let target=-1;
+list.addEventListener("pointerdown",e=>{const g=e.target.closest(".grip");if(!g)return;e.preventDefault();from=+g.closest(".trk").dataset.i;list.children[from].classList.add("drag");g.setPointerCapture(e.pointerId);});
+list.addEventListener("pointermove",e=>{if(from<0)return;[...list.children].forEach(c=>c.classList.remove("over-top","over-bot"));target=-1;
+ for(const [i,c] of [...list.children].entries()){const r=c.getBoundingClientRect();if(e.clientY>=r.top&&e.clientY<=r.bottom){const top=e.clientY<r.top+r.height/2;c.classList.add(top?"over-top":"over-bot");target=top?i:i+1;}}});
+list.addEventListener("pointerup",()=>{if(from<0)return;if(target>=0&&target!==from&&target!==from+1){const curItem=T[cur];const [m]=T.splice(from,1);T.splice(target>from?target-1:target,0,m);cur=T.indexOf(curItem);}from=-1;target=-1;draw();});
+list.addEventListener("click",e=>{if(e.target.closest(".grip")||e.target.tagName==="INPUT")return;const r=e.target.closest(".trk");if(r){e.preventDefault();cur=+r.dataset.i;draw();}});
+</script>
+</body>
+</html>
