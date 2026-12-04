@@ -22,17 +22,26 @@ const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 /** Diem bat dau nghe thu. Chua co moc dieu khuc tu Suno nen lay khoang 1/4 bai. */
 const previewStart = (dur: number) => Math.max(0, Math.min(dur * 0.25, dur - PREVIEW_SEC));
 
-export function Result({order, onPay, onBuyDownload, payError, onNew, onHome, onAlbum}: {
+export function Result({order, onPay, onBuyDownload, onPick, payError, onNew, onHome, onAlbum}: {
   order: OrderView;
   onPay: (p: Purchase) => Promise<void>;
   onBuyDownload: () => Promise<void>;
+  /** Doi ban gui di (link chia se, album) sau khi mo khoa. */
+  onPick: (take: string) => void;
   payError: string | null;
   onNew: () => void;
   onHome: () => void;
   onAlbum: () => void;
 }) {
   const isPaid = order.unlocked;
-  const [takeIdx, setTakeIdx] = useState(order.chosen ?? 0);
+  const [takeIdx, setTakeIdxState] = useState(() =>
+    order.pick === 'acoustic' && order.acoustic?.take ? order.takes.length : Number(order.pick ?? order.chosen ?? 0) || 0,
+  );
+  // Sau khi mo khoa, ban dang chon la ban gui di: link chia se va album phat ban nay
+  const setTakeIdx = (i: number) => {
+    setTakeIdxState(i);
+    if (order.unlocked) onPick(i < order.takes.length ? String(i) : 'acoustic');
+  };
   const [playing, setPlaying] = useState<number | null>(null);
   const [progress, setProgress] = useState(0);
   const [isPaying, setIsPaying] = useState(false);

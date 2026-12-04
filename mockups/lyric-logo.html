@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Mockup: logo cuối video lyric</title>
+<style>
+body{margin:0;background:#141a2b;color:#cfd5e3;font-family:system-ui,"Segoe UI",sans-serif;padding:28px}
+h1{font-size:18px;color:#fff;margin:0 0 6px}
+p{margin:0 0 18px;font-size:13.5px;line-height:1.6;max-width:900px}
+.grid{display:grid;grid-template-columns:repeat(2,auto);gap:22px 28px;justify-content:start}
+.cell b{display:block;color:#fff;font-size:13px;margin-bottom:6px}
+.cell small{display:block;margin-bottom:8px;color:#9aa3b8}
+canvas{display:block;border-radius:10px;width:360px;height:180px}
+</style>
+</head>
+<body>
+<h1>Logo ở cuối khung video lyric (phóng to 2 lần để dễ nhìn)</h1>
+<p>Hàng trên là file video gốc. Hàng dưới giả lập app chat nén lại: thu nhỏ còn 1/3 rồi phóng lên, gần giống ảnh chụp màn hình điện thoại.<br>
+<b>Đề xuất:</b> logo rộng 30 → 46 đơn vị, chữ "Sol Songs" 20 → 24, nét thanh dày hơn 1,5 lần. Bố cục và màu giữ nguyên như thiết kế.</p>
+<div class="grid">
+  <div class="cell"><b>Hiện tại</b><small>File gốc 720×1280</small><canvas id="a1" width="360" height="180"></canvas></div>
+  <div class="cell"><b>Đề xuất</b><small>File gốc 720×1280</small><canvas id="b1" width="360" height="180"></canvas></div>
+  <div class="cell"><small>Sau khi app chat nén</small><canvas id="a2" width="360" height="180"></canvas></div>
+  <div class="cell"><small>Sau khi app chat nén</small><canvas id="b2" width="360" height="180"></canvas></div>
+</div>
+<script>
+const LOGO_B=[[27.5,108.6,148.1],[42,85.6,157.7],[56.5,73.3,162.9],[71,65.8,166.1],[85.5,61.6,167.8],[100,60.3,168.4],[114.5,61.6,167.8],[129,65.8,166.1],[143.5,73.3,162.9],[158,85.6,157.7],[172.5,108.6,148.1]];
+function drawMark(c,x,y,s,lw){const k=s/172;c.save();c.translate(x,y);c.lineCap="round";c.lineWidth=lw*k;
+ const g=c.createLinearGradient(0,8*k,0,86*k);g.addColorStop(0,"#FFC63D");g.addColorStop(1,"#F0506E");
+ for(const[bx,ty,ry]of LOGO_B){c.strokeStyle=g;c.beginPath();c.moveTo((bx-14)*k,(ty-46)*k);c.lineTo((bx-14)*k,(131-46)*k);c.stroke();
+  c.strokeStyle="rgba(122,90,248,.55)";c.beginPath();c.moveTo((bx-14)*k,(141-46)*k);c.lineTo((bx-14)*k,(ry-46)*k);c.stroke();}c.restore();}
+// Ve vung logo cua khung 720x1280 (k = 720/540), cat quanh y 820..910 don vi
+function frame(big){const k=720/540;const W=720,H=1280;const cv=document.createElement("canvas");cv.width=W;cv.height=H;const ax=cv.getContext("2d");
+ ax.fillStyle="#F7F1E8";ax.fillRect(0,0,W,H);
+ const bwid=(big?46:30)*k, fs=(big?24:20)*k, lw=big?14:9.5, my=(big?850:860)*k;
+ ax.font=`600 ${fs}px Sora,"Be Vietnam Pro",Arial`;const tw=ax.measureText("Sol Songs").width;const gap=(big?12:10)*k;
+ const bx=(W-(bwid+gap+tw))/2;drawMark(ax,bx,my,bwid,lw);
+ ax.textAlign="left";ax.fillStyle="#2a2440";ax.fillText("Sol Songs",bx+bwid+gap,my+(big?27:19)*k);
+ ax.textAlign="center";ax.fillStyle="#8a8296";ax.font=`500 ${9.5*k}px "DM Sans",Arial`;ax.letterSpacing=`${3*k}px`;ax.fillText("SOUND YOU CAN SEE",W/2,905*k);
+ return cv;}
+function show(id,big,crush){const src=frame(big);const k=720/540;const sx=W0=>0;const x0=180,y0=1100,w=360,h=180;
+ let s=src;
+ if(crush){const t=document.createElement("canvas");t.width=240;t.height=427;const tc=t.getContext("2d");tc.imageSmoothingQuality="low";tc.drawImage(src,0,0,240,427);
+  const u=document.createElement("canvas");u.width=720;u.height=1280;const uc=u.getContext("2d");uc.filter="blur(1.2px) saturate(.75)";uc.drawImage(t,0,0,720,1280);s=u;}
+ const c=document.getElementById(id).getContext("2d");c.imageSmoothingEnabled=true;c.drawImage(s,x0,y0-20*k,w,h,0,0,360,180);}
+document.fonts.ready.then(()=>{show("a1",false,false);show("b1",true,false);show("a2",false,true);show("b2",true,true);});
+</script>
+</body>
+</html>

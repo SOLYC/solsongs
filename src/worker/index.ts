@@ -4,7 +4,7 @@ import {isMvTier, type MvRatio} from '../shared/mv';
 import {advanceMv, approveMv, createMv, getMvRow, sweepMv, toMvView} from './mv';
 import {albumView, createAlbum, parseAlbumInput, updateAlbum} from './album';
 import {
-  advance, advanceAcoustic, buyDownload, createOrder, getByShareCode, getRow, shareView, startAcoustic, sweep, toView, unlockOrder, validateAnswers,
+  advance, advanceAcoustic, buyDownload, createOrder, getByShareCode, getRow, pickTake, shareView, startAcoustic, sweep, toView, unlockOrder, validateAnswers,
   type Env,
 } from './pipeline';
 import {songTiming} from './timing';
@@ -69,6 +69,19 @@ app.post('/api/orders/:id/unlock', async c => {
   try {
     await unlockOrder(c.env, id, {chosen: Number(b.chosen) || 0, download: !!b.download});
     if (b.acoustic) await startAcoustic(c.env, id);
+  } catch (e) {
+    return c.json({error: e instanceof Error ? e.message : String(e)}, 400);
+  }
+  const row = await getRow(c.env, id);
+  return row ? c.json(toView(row)) : c.json({error: 'Không tìm thấy đơn.'}, 404);
+});
+
+app.post('/api/orders/:id/pick', async c => {
+  if (!passOk(c.env, c.req.header('X-Passcode'))) return c.json({error: 'Mã truy cập không đúng.'}, 403);
+  const id = c.req.param('id');
+  const b = (await c.req.json().catch(() => ({}))) as {take?: unknown};
+  try {
+    await pickTake(c.env, id, String(b.take ?? ''));
   } catch (e) {
     return c.json({error: e instanceof Error ? e.message : String(e)}, 400);
   }

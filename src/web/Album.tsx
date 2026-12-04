@@ -92,6 +92,8 @@ async function prepare(ac: AudioContext, t: AlbumTrack) {
 function useLyricPlayer(canvas: React.RefObject<HTMLCanvasElement | null>, meta: Meta, hint: string) {
   const ac = useRef<AudioContext | null>(null);
   const playing = useRef<Playing | null>(null);
+  // Luot phat: tang moi lan phat/dung. Bai dang tai ma luot da doi (bam bai khac, bam dung) thi bo, khong phat chen.
+  const turn = useRef(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const metaRef = useRef(meta);
   metaRef.current = meta;
@@ -110,6 +112,7 @@ function useLyricPlayer(canvas: React.RefObject<HTMLCanvasElement | null>, meta:
   }, [canvas, hint]);
 
   const stop = useCallback(() => {
+    turn.current++;
     const p = playing.current;
     if (p) {
       cancelAnimationFrame(p.raf);
@@ -129,10 +132,20 @@ function useLyricPlayer(canvas: React.RefObject<HTMLCanvasElement | null>, meta:
   const play = useCallback(
     async (t: AlbumTrack, dest?: MediaStreamAudioDestinationNode, onTick?: (sec: number, total: number) => void) => {
       stop();
+      const my = turn.current;
+      // Hien nut dung ngay tu luc tai bai, de bam dung khi dang tai khong bi hieu la bam phat lan nua
+      setIsPlaying(true);
       ac.current ??= new AudioContext();
       const ctx = ac.current;
-      await ctx.resume();
-      const P = await prepare(ctx, t);
+      let P: Awaited<ReturnType<typeof prepare>>;
+      try {
+        await ctx.resume();
+        P = await prepare(ctx, t);
+      } catch (e) {
+        if (my === turn.current) setIsPlaying(false);
+        throw e;
+      }
+      if (my !== turn.current) return false;
       const an = ctx.createAnalyser();
       an.fftSize = 64;
       const lv = new Uint8Array(an.frequencyBinCount);
@@ -148,7 +161,6 @@ function useLyricPlayer(canvas: React.RefObject<HTMLCanvasElement | null>, meta:
       });
       const p: Playing = {src, raf: 0, finish};
       playing.current = p;
-      setIsPlaying(true);
       const c = canvas.current!.getContext('2d', {alpha: false})!;
       const loop = () => {
         an.getByteFrequencyData(lv);
@@ -186,6 +198,13 @@ const readSaved = (): Saved | null => {
   }
 };
 
+/** Ban gui di cua bai: ban khach chon sau cung o man ket qua (ca ban acoustic), mac dinh ban chon khi mo khoa. */
+const sentOf = (o: OrderView) => {
+  if (o.pick === 'acoustic' && o.acoustic?.take) return {audioUrl: o.acoustic.take.audioUrl, take: 'acoustic'};
+  const n = Math.min(Number(o.pick ?? o.chosen ?? 0) || 0, o.takes.length - 1);
+  return {audioUrl: o.takes[n].audioUrl, take: String(n)};
+};
+
 const trackOf = (o: OrderView): AlbumTrack | null =>
   o.status !== 'ready' || !o.takes.length
     ? null
@@ -193,8 +212,7 @@ const trackOf = (o: OrderView): AlbumTrack | null =>
         orderId: o.id,
         title: o.title ?? `Bài hát cho ${o.recipient}`,
         recipient: o.recipient,
-        audioUrl: o.takes[Math.min(o.chosen ?? 0, o.takes.length - 1)].audioUrl,
-        take: String(Math.min(o.chosen ?? 0, o.takes.length - 1)),
+        ...sentOf(o),
         lyrics: o.lyrics ?? [],
         unlocked: o.unlocked,
         dlPaid: o.dlPaid,
