@@ -422,10 +422,10 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
     window.setTimeout(() => setCopied(false), 1600);
   };
 
+  // Bai truoc/sau: chuyen bai va phat luon
   const move = (d: number) => {
     if (busy || !tracks.length) return;
-    player.stop();
-    setCur(c => (c + d + tracks.length) % tracks.length);
+    void playFrom((cur + d + tracks.length) % tracks.length);
   };
 
   return (
@@ -481,8 +481,7 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
                       onClick={e => {
                         if ((e.target as HTMLElement).tagName === 'INPUT' || busy) return;
                         e.preventDefault();
-                        player.stop();
-                        setCur(i);
+                        void playFrom(i);
                       }}>
                       <input type="checkbox" checked={!off[t.orderId]} onChange={e => setOff(o => ({...o, [t.orderId]: !e.target.checked}))} />
                       <span className="no">{String(i + 1).padStart(2, '0')}</span>
@@ -578,8 +577,7 @@ export function AlbumPublic({code, onCreate}: {code: string; onCreate: () => voi
   const toggle = () => (player.isPlaying ? player.stop() : void playFrom(cur));
   const move = (d: number) => {
     if (!tracks.length) return;
-    player.stop();
-    setCur(c => (c + d + tracks.length) % tracks.length);
+    void playFrom((cur + d + tracks.length) % tracks.length);
   };
 
   return (
