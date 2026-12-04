@@ -100,6 +100,12 @@ function Studio() {
   useEffect(() => {
     const onPop = () => {
       const p = new URLSearchParams(location.search);
+      // Back/Forward ve lai bai dang tao hoac da xong
+      const id = p.get('order');
+      setOrderId(prev => {
+        if (prev !== id) setOrder(null);
+        return id;
+      });
       setIsStarted(p.has('start'));
       setIsAlbum(p.has('album'));
       setStudio(readStudio());
@@ -232,6 +238,17 @@ function Studio() {
     window.scrollTo({top: 0});
   };
 
+  /** Mo lai bai moi nhat da tao tren trinh duyet nay (dang tao thi ve man cho). */
+  const openMine = () => {
+    const id = mine[0];
+    if (!id) return;
+    history.pushState(null, '', qs(`order=${id}`));
+    setOrder(null);
+    setPayError(null);
+    setOrderId(id);
+    window.scrollTo({top: 0});
+  };
+
   const reset = () => {
     history.replaceState(null, '', qs('start=1'));
     setOrderId(null);
@@ -244,7 +261,7 @@ function Studio() {
   if (isAlbum) {
     return <AlbumStudio orderIds={mine} passcode={passcode} onHome={goHome} onSong={closeAlbum} onNewSong={reset} />;
   }
-  if (!orderId && !isStarted) return <Home onStart={start} onAlbum={openAlbum} />;
+  if (!orderId && !isStarted) return <Home onStart={start} onAlbum={openAlbum} onMine={mine.length ? openMine : undefined} />;
   if (!orderId) {
     return (
       <Wizard

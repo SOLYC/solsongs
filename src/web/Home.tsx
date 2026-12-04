@@ -156,7 +156,12 @@ function toTop(e: React.MouseEvent) {
   window.scrollTo({top: 0, behavior: 'smooth'});
 }
 
-export function Home({onStart, onAlbum}: {onStart: (p?: StartPrefill) => void; onAlbum: () => void}) {
+export function Home({onStart, onAlbum, onMine}: {
+  onStart: (p?: StartPrefill) => void;
+  onAlbum: () => void;
+  /** Co bai da tao tren trinh duyet nay thi hien nut quay lai bai moi nhat (ke ca bai dang tao). */
+  onMine?: () => void;
+}) {
   const heroRef = useRef<HTMLVideoElement>(null);
   const [isMuted, setIsMuted] = useState(true);
   const [tab, setTab] = useState(0);
@@ -254,7 +259,20 @@ export function Home({onStart, onAlbum}: {onStart: (p?: StartPrefill) => void; o
             <a href="#dip-tang">Dịp tặng</a>
             <a href="#hoi-dap">Hỏi đáp</a>
           </span>
-          <button className="h-cta sm" onClick={() => start()}>Tạo bài hát</button>
+          <span className="h-navr">
+            {onMine && (
+              <button
+                className="h-mine"
+                onClick={() => {
+                  heroRef.current?.pause();
+                  stopSample();
+                  onMine();
+                }}>
+                Bài hát của bạn
+              </button>
+            )}
+            <button className="h-cta sm" onClick={() => start()}>Tạo bài hát</button>
+          </span>
         </nav>
       </header>
 
