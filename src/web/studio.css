@@ -418,3 +418,27 @@ a.btn{text-decoration:none}
 .studio .trk.drag{opacity:.45}
 .studio .trk.over-top{box-shadow:0 -3px 0 var(--pink)}
 .studio .trk.over-bot{box-shadow:0 3px 0 var(--pink)}
+/* Trang "Bai hat cua ban" (app-only, mockups/my-songs.html) */
+.studio .songs-page{max-width:820px;margin:0 auto;padding:34px 24px 0}
+@media(max-width:700px){.studio .songs-page{padding-left:14px;padding-right:14px}}
+.studio .songs-sub{color:var(--muted);font-size:15px;margin:8px 0 0}
+.studio .songs-page .mv-intro>div{flex:1}
+.studio .songs-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+.studio .songs-head b{font-size:14px;color:var(--ink)}
+.studio .songs-list{display:grid;gap:8px}
+.studio .song-row{display:grid;grid-template-columns:52px 1fr auto auto;gap:12px;align-items:center;width:100%;text-align:left;font:inherit;color:var(--ink);background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:10px 12px;cursor:pointer}
+.studio .song-row:hover{border-color:var(--pink)}
+.studio .song-row.new{border-color:var(--pink);box-shadow:0 0 0 3px rgba(240,80,110,.12)}
+.studio .song-row .cov{width:52px;height:52px;border-radius:10px;object-fit:cover;background:linear-gradient(135deg,#f3c9a8,#e7a0b4)}
+.studio .song-row .cov.wait{display:grid;place-items:center;background:#efe7da;color:var(--muted);font-size:16px}
+.studio .song-row .txt{min-width:0}
+.studio .song-row .txt b{display:block;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.studio .song-row .txt small{color:var(--muted);font-size:12px}
+.studio .song-row .chip{font-size:11px;font-weight:700;border-radius:999px;padding:3px 9px;background:#efe7da;color:var(--muted);white-space:nowrap}
+.studio .song-row .chip.ok{background:#dff1e6;color:var(--ok)}
+.studio .song-row .chip.run{background:#fdebd8;color:var(--blue)}
+.studio .song-row .chip.err{background:#fde3e7;color:#c23a55}
+.studio .song-row .go{color:var(--muted);font-size:18px}
+.studio .songs-empty{color:var(--muted);font-size:14px;margin:6px 2px 10px}
+.studio .songs-note{color:var(--muted);font-size:12px;margin:12px 2px 0}
+@media(max-width:560px){.studio .song-row{grid-template-columns:44px 1fr auto}.studio .song-row .cov{width:44px;height:44px}.studio .song-row .go{display:none}}

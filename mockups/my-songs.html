@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mockup: trang Bài hát của bạn</title>
+<style>
+:root{--bg:#fbf6ee;--ink:#1d2a44;--muted:#6f7486;--line:#eadfce;--blue:#d4682a;--pink:#F0506E;--ok:#2f8f5b}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#141a2b;color:var(--ink)}
+.top{display:flex;align-items:center;justify-content:space-between;padding:14px 24px;color:#fff}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px}
+.logo i{width:26px;height:20px;border-radius:12px 12px 3px 3px;background:linear-gradient(#FFC63D,#F0506E)}
+.tabs{display:flex;gap:4px;border:1px solid #3a4057;border-radius:999px;padding:4px}
+.tabs span{padding:7px 14px;border-radius:999px;font-size:13.5px;color:#cfd5e3;cursor:pointer}
+.tabs span.on{background:var(--blue);color:#fff;font-weight:700}
+.wrap{max-width:760px;margin:0 auto;padding:20px 16px 40px}
+.lab{font-size:11px;letter-spacing:.14em;color:#f6b27a;font-weight:700;margin:0}
+h1{font-family:Lora,Georgia,serif;color:#fff;margin:6px 0 4px;font-size:30px}
+.sub{color:#aab2c5;font-size:14px;margin:0 0 18px}
+.card{background:var(--bg);border-radius:22px;padding:18px}
+.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.head b{font-size:14px}
+.btn{border:0;border-radius:999px;padding:9px 16px;font-weight:700;font-size:13.5px;cursor:pointer}
+.btn.primary{background:var(--pink);color:#fff}
+.btn.outline{background:#fff;border:1.5px solid var(--line);color:var(--ink)}
+.list{display:grid;gap:8px}
+.row{display:grid;grid-template-columns:52px 1fr auto auto;gap:12px;align-items:center;background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:10px 12px;cursor:pointer}
+.row:hover{border-color:var(--pink)}
+.row.new{border-color:var(--pink);box-shadow:0 0 0 3px rgba(240,80,110,.12)}
+.cov{width:52px;height:52px;border-radius:10px;background:linear-gradient(135deg,#f3c9a8,#e7a0b4);display:grid;place-items:center;color:#fff;font-size:20px}
+.cov.wait{background:#efe7da;color:var(--muted);font-size:16px}
+.row b{display:block;font-size:14.5px}
+.row small{color:var(--muted);font-size:12px}
+.chip{font-size:11px;font-weight:700;border-radius:999px;padding:3px 9px;background:#efe7da;color:var(--muted);white-space:nowrap}
+.chip.ok{background:#dff1e6;color:var(--ok)}
+.chip.run{background:#fdebd8;color:var(--blue)}
+.chip.err{background:#fde3e7;color:#c23a55}
+.go{color:var(--muted);font-size:18px}
+.note{color:var(--muted);font-size:12px;margin:12px 2px 0}
+.ann{max-width:760px;margin:0 auto 40px;padding:0 16px;color:#cfd5e3;font-size:13.5px;line-height:1.65}
+.ann b{color:#fff}
+@media(max-width:560px){.row{grid-template-columns:44px 1fr auto}.cov{width:44px;height:44px}.go{display:none}.tabs span{padding:6px 10px}}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="logo"><i></i>Sol Songs</div>
+  <div class="tabs"><span>Trang chủ</span><span class="on">Bài hát</span><span>Album</span></div>
+</div>
+<div class="wrap">
+  <p class="lab">BÀI HÁT CỦA BẠN</p>
+  <h1>Những bài bạn đã tạo</h1>
+  <p class="sub">Bấm vào một bài để nghe lại, mở khoá, gửi link hoặc làm video.</p>
+  <section class="card">
+    <div class="head"><b>4 bài</b><button class="btn primary">+ Tạo bài mới</button></div>
+    <div class="list">
+      <div class="row new"><div class="cov wait">♪</div><div><b>Bài hát cho Hạnh</b><small>Tặng Hạnh · Kỷ niệm ngày cưới · vừa xong</small></div><span class="chip run">Đang thu âm…</span><span class="go">›</span></div>
+      <div class="row"><div class="cov">♫</div><div><b>Mẹ Ơi, Mừng Sinh Nhật</b><small>Tặng Lan · Sinh nhật · 03/12</small></div><span class="chip ok">Đã mở khoá</span><span class="go">›</span></div>
+      <div class="row"><div class="cov">♫</div><div><b>Nhánh Ổi Ông Trao</b><small>Tặng Ông · Mừng thọ · 02/12</small></div><span class="chip">Nghe thử 40s</span><span class="go">›</span></div>
+      <div class="row"><div class="cov wait">!</div><div><b>Bài hát cho Minh</b><small>Tặng Minh · Tốt nghiệp · 01/12</small></div><span class="chip err">Chưa tạo được</span><span class="go">›</span></div>
+    </div>
+    <p class="note">Danh sách lưu trên trình duyệt này. Mở bằng máy hoặc trình duyệt khác sẽ không thấy (cần tài khoản, làm sau).</p>
+  </section>
+</div>
+<div class="ann">
+  <b>Thay đổi:</b><br>
+  • Trang riêng <b>Bài hát của bạn</b>, chỉ có danh sách bài. Bài mới nhất ở trên cùng. Bài đang tạo dở cũng có trong danh sách, viền hồng.<br>
+  • Mở trang này từ nút "Bài hát của bạn" ở trang chủ và tab <b>Bài hát</b> ở thanh trên (Bài hát · Album). Hiện giờ nút này chỉ mở bài mới nhất.<br>
+  • Bấm vào một bài thì mở màn kết quả của bài đó (hoặc màn chờ nếu bài đang tạo). Ở màn đó, tab Bài hát đưa về lại danh sách.<br>
+  • Ảnh bìa nhỏ lấy từ bìa Suno của bản đang chọn. Bài đang tạo hoặc lỗi thì hiện ô trống.<br>
+  • Nút "+ Tạo bài mới" mở bảng hỏi trống.
+</div>
+</body>
+</html>

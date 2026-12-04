@@ -6,8 +6,10 @@ import {buyDownload, createOrder, getOrder, MOCK, pickTake, unlockOrder} from '.
 import {Home, type StartPrefill} from './Home';
 import {Listen} from './Listen';
 import {MvStudio} from './MvStudio';
+import {MySongs} from './MySongs';
 import {createMv, type MvRequest} from './mvApi';
 import {Result, type Purchase} from './Result';
+import {SongsNav} from './StudioShell';
 import {Waiting} from './Waiting';
 import {Wizard} from './Wizard';
 
@@ -66,6 +68,7 @@ export function App() {
 }
 
 function Studio() {
+  const [isSongs, setIsSongs] = useState(() => new URLSearchParams(location.search).has('songs'));
   const [answers, setAnswers] = useState<Answers>(EMPTY_ANSWERS);
   const [orderId, setOrderId] = useState<string | null>(() => new URLSearchParams(location.search).get('order'));
   const [order, setOrder] = useState<OrderView | null>(null);
@@ -108,14 +111,15 @@ function Studio() {
       });
       setIsStarted(p.has('start'));
       setIsAlbum(p.has('album'));
+      setIsSongs(p.has('songs'));
       setStudio(readStudio());
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
   useEffect(() => {
-    document.body.dataset.page = !orderId && !isStarted && !isAlbum ? 'home' : 'studio';
-  }, [orderId, isStarted, isAlbum]);
+    document.body.dataset.page = !orderId && !isStarted && !isAlbum && !isSongs ? 'home' : 'studio';
+  }, [orderId, isStarted, isAlbum, isSongs]);
 
   useEffect(() => {
     if (!orderId) return;
@@ -172,6 +176,7 @@ function Studio() {
 
   const openAlbum = () => {
     history.pushState(null, '', qs(order ? `order=${order.id}&album=1` : 'album=1'));
+    setIsSongs(false);
     setIsAlbum(true);
     window.scrollTo({top: 0});
   };
@@ -245,15 +250,26 @@ function Studio() {
     setOrder(null);
     setStudio(null);
     setIsAlbum(false);
+    setIsSongs(false);
     setIsStarted(false);
     window.scrollTo({top: 0});
   };
 
-  /** Mo lai bai moi nhat da tao tren trinh duyet nay (dang tao thi ve man cho). */
-  const openMine = () => {
-    const id = mine[0];
-    if (!id) return;
+  /** Trang danh sach cac bai da tao tren trinh duyet nay. */
+  const openSongs = () => {
+    history.pushState(null, '', qs('songs=1'));
+    setIsSongs(true);
+    setIsAlbum(false);
+    setStudio(null);
+    setOrderId(null);
+    setOrder(null);
+    window.scrollTo({top: 0});
+  };
+
+  /** Mo 1 bai tu danh sach (dang tao thi ve man cho). */
+  const openSong = (id: string) => {
     history.pushState(null, '', qs(`order=${id}`));
+    setIsSongs(false);
     setOrder(null);
     setPayError(null);
     setOrderId(id);
@@ -268,58 +284,64 @@ function Studio() {
     setOrder(null);
     setStudio(null);
     setIsAlbum(false);
+    setIsSongs(false);
     setIsStarted(true);
   };
 
-  if (isAlbum) {
-    return <AlbumStudio orderIds={mine} passcode={passcode} onHome={goHome} onSong={closeAlbum} onNewSong={() => reset()} />;
+  return <SongsNav.Provider value={mine.length ? openSongs : null}>{page()}</SongsNav.Provider>;
+
+  function page() {
+    if (isSongs) return <MySongs orderIds={mine} onOpen={openSong} onNew={() => reset()} onHome={goHome} onAlbum={openAlbum} />;
+    if (isAlbum) {
+      return <AlbumStudio orderIds={mine} passcode={passcode} onHome={goHome} onSong={closeAlbum} onNewSong={() => reset()} />;
+    }
+    if (!orderId && !isStarted) return <Home onStart={start} onAlbum={openAlbum} onMine={mine.length ? openSongs : undefined} />;
+    if (!orderId) {
+      return (
+        <Wizard
+          key={`${answers.occ}|${answers.rel}`}
+          initial={answers}
+          onSubmit={submit}
+          isSubmitting={isSubmitting}
+          submitError={submitError}
+          onHome={goHome}
+          onAlbum={openAlbum}
+        />
+      );
+    }
+    if (order?.status === 'ready' && studio) {
+      return (
+        <MvStudio
+          order={order}
+          takeIdx={studio.takeIdx}
+          mvId={studio.mvId}
+          tier={studio.tier}
+          hasFilm={hasFilm}
+          onCreate={makeMv}
+          isCreating={isMvStarting}
+          createError={mvError}
+          passcode={passcode}
+          onPasscode={setPasscode}
+          onBack={closeStudio}
+          onHome={goHome}
+          onNewMv={() => openStudio(studio.takeIdx)}
+        />
+      );
+    }
+    if (order?.status === 'ready') {
+      return (
+        <Result
+          order={order}
+          onPay={pay}
+          onBuyDownload={payDownload}
+          onPick={take => void pick(take)}
+          payError={payError}
+          onNew={() => reset()}
+          onHome={goHome}
+          onAlbum={openAlbum}
+        />
+      );
+    }
+    return <Waiting order={order} story={`${answers.memories}. ${answers.qualities}`} onRetry={() => reset(true)} onHome={goHome} onAlbum={openAlbum} />;
   }
-  if (!orderId && !isStarted) return <Home onStart={start} onAlbum={openAlbum} onMine={mine.length ? openMine : undefined} />;
-  if (!orderId) {
-    return (
-      <Wizard
-        key={`${answers.occ}|${answers.rel}`}
-        initial={answers}
-        onSubmit={submit}
-        isSubmitting={isSubmitting}
-        submitError={submitError}
-        onHome={goHome}
-        onAlbum={openAlbum}
-      />
-    );
-  }
-  if (order?.status === 'ready' && studio) {
-    return (
-      <MvStudio
-        order={order}
-        takeIdx={studio.takeIdx}
-        mvId={studio.mvId}
-        tier={studio.tier}
-        hasFilm={hasFilm}
-        onCreate={makeMv}
-        isCreating={isMvStarting}
-        createError={mvError}
-        passcode={passcode}
-        onPasscode={setPasscode}
-        onBack={closeStudio}
-        onHome={goHome}
-        onNewMv={() => openStudio(studio.takeIdx)}
-      />
-    );
-  }
-  if (order?.status === 'ready') {
-    return (
-      <Result
-        order={order}
-        onPay={pay}
-        onBuyDownload={payDownload}
-        onPick={take => void pick(take)}
-        payError={payError}
-        onNew={() => reset()}
-        onHome={goHome}
-        onAlbum={openAlbum}
-      />
-    );
-  }
-  return <Waiting order={order} story={`${answers.memories}. ${answers.qualities}`} onRetry={() => reset(true)} onHome={goHome} onAlbum={openAlbum} />;
 }
