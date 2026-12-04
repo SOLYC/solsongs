@@ -224,6 +224,10 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverNote, setCoverNote] = useState('Ảnh được đặt trong khung polaroid ở mọi bài của album.');
   const [off, setOff] = useState<Record<string, boolean>>({});
+  // Thu tu bai khach keo tha (ma don); bai chua co trong danh sach xep cuoi theo thu tu moi nhat
+  const [order, setOrder] = useState<string[]>([]);
+  // Dang keo: vi tri bai dang keo va cho se tha (chen truoc vi tri `to`)
+  const [drag, setDrag] = useState<{from: number; to: number} | null>(null);
   const [cur, setCur] = useState(0);
   const [status, setStatus] = useState('Tải ảnh bìa và chọn bài để bắt đầu.');
   const [busy, setBusy] = useState(false);
@@ -232,9 +236,21 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
   const [copied, setCopied] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
 
-  const real = orders.map(trackOf).filter((t): t is AlbumTrack => !!t);
+  const rank = (id: string) => {
+    const k = order.indexOf(id);
+    return k < 0 ? Number.MAX_SAFE_INTEGER : k;
+  };
+  const real = orders
+    .map(trackOf)
+    .filter((t): t is AlbumTrack => !!t)
+    .sort((a, b) => rank(a.orderId) - rank(b.orderId));
   const tracks = real.length ? real : [SAMPLE];
   const selected = tracks.filter(t => !off[t.orderId]);
+  const tracksRef = useRef(tracks);
+  tracksRef.current = tracks;
+  const offRef = useRef(off);
+  offRef.current = off;
+  const playFromRef = useRef<(i: number) => Promise<void>>(async () => undefined);
   const T = tracks[cur];
   const meta: Meta = {title: title || T?.title || '', forName: forName || T?.recipient || '', sub, theme, cover};
   const hint = cover ? 'Bấm ▶ để xem trước' : 'Tải ảnh bìa lên để bắt đầu';
@@ -269,6 +285,7 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
         setTheme(a.theme);
         if (a.coverUrl) setCover(await loadImage(a.coverUrl));
         const inAlbum = new Set(a.tracks.map(t => t.orderId));
+        if (a.tracks.length) setOrder(a.tracks.map(t => t.orderId));
         if (a.tracks.length) setOff(Object.fromEntries(orderIds.map(id => [id, !inAlbum.has(id)])));
       })
       .catch(() => undefined);
@@ -321,7 +338,7 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
   };
 
   const playFrom = async (i: number) => {
-    const t = tracks[i];
+    const t = tracksRef.current[i];
     if (!t) return;
     if (!cover) setStatus('Mẹo: tải ảnh bìa lên để thấy album đúng như bản thật.');
     setCur(i);
@@ -333,9 +350,33 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
       return;
     }
     // Het bai: tu phat bai ke tiep duoc chon
-    const next = tracks.findIndex((x, j) => j > i && !off[x.orderId]);
-    if (ended && next > 0) void playFrom(next);
+    // Doc danh sach moi nhat: khach co the da keo doi thu tu trong luc nghe
+    const now = tracksRef.current;
+    const at = now.findIndex(x => x.orderId === t.orderId);
+    const next = now.findIndex((x, j) => j > at && !offRef.current[x.orderId]);
+    if (ended && next > 0) void playFromRef.current(next);
   };
+  playFromRef.current = playFrom;
+
+  /** Tha bai: dua bai `from` vao truoc vi tri `to`, giu nguyen bai dang chon. */
+  const dropTrack = (from: number, to: number) => {
+    if (to === from || to === from + 1) return;
+    const ids = tracks.map(t => t.orderId);
+    const curId = tracks[cur]?.orderId;
+    const [moved] = ids.splice(from, 1);
+    ids.splice(to > from ? to - 1 : to, 0, moved);
+    setOrder(ids);
+    if (curId) setCur(ids.indexOf(curId));
+  };
+  const dragOver = (y: number, list: HTMLElement) => {
+    const rows = [...list.querySelectorAll<HTMLElement>('.trk')];
+    for (const [i, r] of rows.entries()) {
+      const b = r.getBoundingClientRect();
+      if (y >= b.top && y <= b.bottom) return y < b.top + b.height / 2 ? i : i + 1;
+    }
+    return null;
+  };
+
   const toggle = () => {
     if (busy) return;
     if (player.isPlaying) player.stop();
@@ -474,15 +515,47 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
               <div className="tracks">
                 {tracks.map((t, i) => {
                   const s = trackState(t);
+                  const canDrag = tracks.length > 1 && !busy;
+                  const cls = ['trk', 'has-grip', i === cur && 'cur', drag?.from === i && 'drag', drag && drag.to === i && 'over-top', drag && drag.to === i + 1 && i === tracks.length - 1 && 'over-bot']
+                    .filter(Boolean)
+                    .join(' ');
                   return (
                     <label
                       key={t.orderId}
-                      className={i === cur ? 'trk cur' : 'trk'}
+                      className={cls}
                       onClick={e => {
-                        if ((e.target as HTMLElement).tagName === 'INPUT' || busy) return;
+                        const el = e.target as HTMLElement;
+                        if (el.closest('.grip')) {
+                          e.preventDefault();
+                          return;
+                        }
+                        if (el.tagName === 'INPUT' || busy) return;
                         e.preventDefault();
                         void playFrom(i);
                       }}>
+                      <span
+                        className="grip"
+                        title="Kéo để đổi thứ tự"
+                        aria-hidden="true"
+                        style={canDrag ? undefined : {visibility: 'hidden'}}
+                        onPointerDown={e => {
+                          if (!canDrag) return;
+                          e.preventDefault();
+                          e.currentTarget.setPointerCapture(e.pointerId);
+                          setDrag({from: i, to: i});
+                        }}
+                        onPointerMove={e => {
+                          if (!drag) return;
+                          const to = dragOver(e.clientY, e.currentTarget.closest('.tracks') as HTMLElement);
+                          if (to !== null && to !== drag.to) setDrag({...drag, to});
+                        }}
+                        onPointerUp={() => {
+                          if (drag) dropTrack(drag.from, drag.to);
+                          setDrag(null);
+                        }}
+                        onPointerCancel={() => setDrag(null)}>
+                        ⋮⋮
+                      </span>
                       <input type="checkbox" checked={!off[t.orderId]} onChange={e => setOff(o => ({...o, [t.orderId]: !e.target.checked}))} />
                       <span className="no">{String(i + 1).padStart(2, '0')}</span>
                       <div><b>{t.title}</b><small>{t.sample ? 'Bài mẫu · nhạc nền' : `Tặng ${t.recipient}`}</small></div>
@@ -490,6 +563,7 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
                     </label>
                   );
                 })}
+                {tracks.length > 1 && <p className="note" style={{margin: '2px 0 0'}}>Kéo ⋮⋮ để đổi thứ tự bài. Album phát và lưu theo thứ tự này.</p>}
                 {!real.length && (
                   <p className="note" style={{margin: '4px 0 0'}}>
                     Chưa có bài hát nào — <button className="linkish" style={{fontSize: 12}} onClick={onNewSong}>tạo bài hát</button> để thêm vào album.
