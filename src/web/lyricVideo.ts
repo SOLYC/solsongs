@@ -23,12 +23,12 @@ const LOGO_B: [number, number, number][] = [
   [114.5, 61.6, 167.8], [129, 65.8, 166.1], [143.5, 73.3, 162.9], [158, 85.6, 157.7], [172.5, 108.6, 148.1],
 ];
 
-function drawMark(c: CanvasRenderingContext2D, x: number, y: number, s: number) {
+function drawMark(c: CanvasRenderingContext2D, x: number, y: number, s: number, lw = 9.5) {
   const k = s / 172;
   c.save();
   c.translate(x, y);
   c.lineCap = 'round';
-  c.lineWidth = 9.5 * k;
+  c.lineWidth = lw * k;
   const g = c.createLinearGradient(0, 8 * k, 0, 86 * k);
   g.addColorStop(0, '#FFC63D');
   g.addColorStop(1, '#F0506E');
@@ -244,15 +244,16 @@ export function paint(ax: CanvasRenderingContext2D, t: number, f: Frame) {
     ax.fill();
   }
 
-  // Thuong hieu
-  const bwid = 30 * k;
-  ax.font = `600 ${20 * k}px Sora,"Be Vietnam Pro",Arial`;
+  // Thuong hieu: to va net day hon thiet ke de con ro khi video bi app chat nen lai
+  const bwid = 46 * k;
+  const bgap = 12 * k;
+  ax.font = `600 ${24 * k}px Sora,"Be Vietnam Pro",Arial`;
   const tw = ax.measureText('Sol Songs').width;
-  const bx = (W - (bwid + 10 * k + tw)) / 2;
-  drawMark(ax, bx, 860 * k, bwid);
+  const bx = (W - (bwid + bgap + tw)) / 2;
+  drawMark(ax, bx, 850 * k, bwid, 14);
   ax.textAlign = 'left';
   ax.fillStyle = C.ink;
-  ax.fillText('Sol Songs', bx + bwid + 10 * k, 879 * k);
+  ax.fillText('Sol Songs', bx + bwid + bgap, 877 * k);
   ax.textAlign = 'center';
   ax.fillStyle = C.sub;
   ax.font = `500 ${9.5 * k}px "DM Sans","Be Vietnam Pro",Arial`;
