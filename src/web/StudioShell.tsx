@@ -92,9 +92,6 @@ export function StudioShell({onHome, onBack, tab = 'song', onSong, onAlbum, wide
                 Album
               </button>
             </nav>
-            <button className="cfgbtn" onClick={() => setToast('Kết nối AI đang phát triển. Bản hiện tại đã dùng AI của Sol Songs.')}>
-              <span className="dot on" />Kết nối AI
-            </button>
           </div>
         </header>
         {toast && <p className="s-toast" role="status">{toast}</p>}

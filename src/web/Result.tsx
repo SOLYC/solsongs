@@ -1,7 +1,7 @@
 // Man ket qua, dung theo ref/solsongs-v1.8.html: trinh phat va loi ben trai; ben phai la mo khoa
 // (kem goi tai ve WAV + loi bai, ban acoustic), sau khi mo khoa la link chia se, trang nghe va goi tai ve. Thanh toan van gia lap.
 import {useEffect, useState} from 'react';
-import {PRICES, WRITERS, type OrderView, type Take} from '../shared/catalog';
+import {PRICES, type OrderView, type Take} from '../shared/catalog';
 import {MOCK} from './api';
 import {StudioShell} from './StudioShell';
 import {saveBlob, toWav} from './wav';
@@ -165,17 +165,11 @@ export function Result({order, onPay, onBuyDownload, payError, onNew, onHome, on
 
   // Khi chua mo khoa: chi hien ro tu dau den het dieu khuc dau tien
   const firstChorus = order.lyrics?.findIndex(s => s.kind === 'chorus') ?? -1;
-  const review = [
-    `Lời: ${WRITERS[order.writer].label}`,
-    `${order.round} lần viết`,
-    ...(order.critic ? [`Điểm lời ${order.critic.score}/100`, ...order.critic.issues.map(x => `Lỗi: ${x}`), ...order.critic.notes.map(x => `Gợi ý: ${x}`)] : []),
-  ];
   return (
     <StudioShell onHome={onHome} onAlbum={onAlbum}>
       <section className="step on" data-step="result">
         <div className="r-hero">
           <div className="res-head">
-            <span className="badge dark">Mã bài {order.id.slice(-6).toUpperCase()}</span>
             <span className="badge">{isPaid ? '✓ Bản đầy đủ đã mở khoá' : '🎁 Bản nghe thử miễn phí · 40 giây'}</span>
             <h1 className="q">Bài hát của bạn đã sẵn sàng.</h1>
             <p className="sub">{isPaid ? 'Cảm ơn bạn! Đây là bài hát trọn vẹn.' : `Nghe thử ${order.takes.length} bản và chọn bản bạn thích nhất.`}</p>
@@ -327,10 +321,6 @@ export function Result({order, onPay, onBuyDownload, payError, onNew, onHome, on
           </div>
         </div>
 
-        <details className="studio-panel">
-          <summary>Xem các agent đã làm gì (chế độ thử nghiệm)</summary>
-          <div className="kv">{review.map(x => <span key={x}>{x}</span>)}</div>
-        </details>
         <p className="r-again"><button className="btn ghost" onClick={onNew}>Tạo bài hát khác</button></p>
       </section>
     </StudioShell>
