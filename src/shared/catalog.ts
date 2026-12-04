@@ -164,6 +164,8 @@ export type OrderView = {
   unlocked: boolean;
   /** Ban khach chon khi mo khoa. */
   chosen: number | null;
+  /** Ban gui di (link chia se, album): '0', '1' hoac 'acoustic'. Co sau khi mo khoa. */
+  pick: string | null;
   /** Da mua goi tai ve chat luong cao. */
   dlPaid: boolean;
   /** Ma trang nghe /s/<code>, co sau khi mo khoa. */

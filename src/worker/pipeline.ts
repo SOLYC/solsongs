@@ -60,6 +60,7 @@ type Row = {
   chosen: number | null;
   dl_paid: number;
   share_code: string | null;
+  pick: string | null;
 };
 
 /** Trang thai ban acoustic luu trong cot orders.acoustic. */
@@ -418,6 +419,7 @@ export function toView(row: Row): OrderView {
     createdAt: row.created_at,
     unlocked: !!row.unlocked_at,
     chosen: row.chosen ?? null,
+    pick: row.unlocked_at ? sentTake(row) : null,
     dlPaid: !!row.dl_paid,
     shareCode: row.share_code ?? null,
     sender: brief.sender,
@@ -438,10 +440,30 @@ export async function unlockOrder(env: Env, id: string, o: {chosen: number; down
   if (!takes[o.chosen]) throw new Error('Không có bản nhạc này.');
   const code = row.share_code ?? newCode();
   await env.DB.prepare(
-    `UPDATE orders SET unlocked_at = COALESCE(unlocked_at, ?), chosen = ?, dl_paid = MAX(dl_paid, ?), share_code = ?, updated_at = ? WHERE id = ?`,
+    `UPDATE orders SET unlocked_at = COALESCE(unlocked_at, ?), chosen = ?, pick = ?, dl_paid = MAX(dl_paid, ?), share_code = ?, updated_at = ? WHERE id = ?`,
   )
-    .bind(Date.now(), o.chosen, o.download ? 1 : 0, code, Date.now(), id)
+    .bind(Date.now(), o.chosen, String(o.chosen), o.download ? 1 : 0, code, Date.now(), id)
     .run();
+}
+
+/**
+ * Ban gui di (link chia se, album): ban khach chon sau cung o man ket qua, gom ca ban acoustic da thu xong.
+ * Chua chon hoac ban khong con thi dung ban chon luc mo khoa.
+ */
+export function sentTake(row: Row): string {
+  const takes: Take[] = row.takes ? JSON.parse(row.takes) : [];
+  const p = row.pick;
+  if (p === 'acoustic' && acousticView(row.acoustic)?.take) return 'acoustic';
+  if (p && /^\d+$/.test(p) && takes[Number(p)]) return p;
+  return String(Math.max(0, row.chosen ?? 0));
+}
+
+/** Khach doi ban gui di sau khi da mo khoa. */
+export async function pickTake(env: Env, id: string, take: string) {
+  const row = await getRow(env, id);
+  if (!row?.unlocked_at) throw new Error('Mở khoá bài hát trước.');
+  if (sentTake({...row, pick: take}) !== take) throw new Error('Không có bản nhạc này.');
+  await env.DB.prepare('UPDATE orders SET pick = ?, updated_at = ? WHERE id = ?').bind(take, Date.now(), id).run();
 }
 
 /** Mua goi tai ve sau khi da mo khoa (tu Album). */
@@ -453,10 +475,10 @@ export async function buyDownload(env: Env, id: string) {
 export const getByShareCode = (env: Env, code: string) =>
   env.DB.prepare('SELECT * FROM orders WHERE share_code = ? AND unlocked_at IS NOT NULL').bind(code).first<Row>();
 
-/** Ban nhac cua link chia se: ban khach chon khi mo khoa. */
+/** Ban nhac cua link chia se: ban khach chon gui di. */
 export function shareView(row: Row) {
   const brief: Brief = JSON.parse(row.brief);
-  const take = String(Math.max(0, row.chosen ?? 0));
+  const take = sentTake(row);
   return {
     code: row.share_code!,
     orderId: row.id,

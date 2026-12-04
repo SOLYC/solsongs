@@ -57,6 +57,7 @@ const errorOf = async (r: Response) => ((await r.json().catch(() => null)) as {e
 export async function unlockOrder(id: string, o: {chosen: number; download: boolean; acoustic: boolean}, passcode: string): Promise<OrderView> {
   if (MOCK) {
     mockUnlock.set(id, {chosen: o.chosen, dlPaid: o.download});
+    mockPick.set(id, String(o.chosen));
     if (o.acoustic) mockAcoustic.set(id, Date.now());
     return mockView(id);
   }
@@ -64,6 +65,23 @@ export async function unlockOrder(id: string, o: {chosen: number; download: bool
     method: 'POST',
     headers: {'Content-Type': 'application/json', 'X-Passcode': passcode},
     body: JSON.stringify(o),
+  });
+  if (!r.ok) throw new Error(await errorOf(r));
+  return r.json();
+}
+
+const mockPick = new Map<string, string>();
+
+/** Doi ban gui di (link chia se, album) sau khi da mo khoa: '0', '1' hoac 'acoustic'. */
+export async function pickTake(id: string, take: string, passcode: string): Promise<OrderView> {
+  if (MOCK) {
+    mockPick.set(id, take);
+    return mockView(id);
+  }
+  const r = await fetch(`/api/orders/${id}/pick`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json', 'X-Passcode': passcode},
+    body: JSON.stringify({take}),
   });
   if (!r.ok) throw new Error(await errorOf(r));
   return r.json();
@@ -193,6 +211,7 @@ function mockView(id: string): OrderView {
         : {status: acReady ? 'ready' : 'running', take: acReady ? {audioUrl: '/mock/take1.mp3', coverUrl: '/mock/cover1.jpg', durationSec: 192} : null, error: null},
     unlocked: mockUnlock.has(id),
     chosen: mockUnlock.get(id)?.chosen ?? null,
+    pick: mockUnlock.has(id) ? (mockPick.get(id) ?? String(mockUnlock.get(id)?.chosen ?? 0)) : null,
     dlPaid: !!mockUnlock.get(id)?.dlPaid,
     shareCode: mockUnlock.has(id) ? 'demo1234' : null,
     sender: o.answers.sender || 'Con gái Mai',

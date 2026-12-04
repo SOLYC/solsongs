@@ -2,7 +2,7 @@ import {useEffect, useState} from 'react';
 import {EMPTY_ANSWERS, type Answers, type OrderView} from '../shared/catalog';
 import {isMvTier, type MvTier} from '../shared/mv';
 import {AlbumPublic, AlbumStudio} from './Album';
-import {buyDownload, createOrder, getOrder, MOCK, unlockOrder} from './api';
+import {buyDownload, createOrder, getOrder, MOCK, pickTake, unlockOrder} from './api';
 import {Home, type StartPrefill} from './Home';
 import {Listen} from './Listen';
 import {MvStudio} from './MvStudio';
@@ -160,6 +160,16 @@ function Studio() {
     }
   };
 
+  // Doi ban gui di sau khi mo khoa; loi thi bo qua (van giu ban cu)
+  const pick = async (take: string) => {
+    if (!order?.unlocked || order.pick === take) return;
+    try {
+      setOrder(await pickTake(order.id, take, passcode));
+    } catch {
+      /* giu ban cu */
+    }
+  };
+
   const openAlbum = () => {
     history.pushState(null, '', qs(order ? `order=${order.id}&album=1` : 'album=1'));
     setIsAlbum(true);
@@ -303,6 +313,7 @@ function Studio() {
         order={order}
         onPay={pay}
         onBuyDownload={payDownload}
+        onPick={take => void pick(take)}
         payError={payError}
         onNew={() => reset()}
         onHome={goHome}

@@ -2,7 +2,7 @@
 // Ai co link /a/<code> deu xem duoc; sua album can edit_token tra ve luc tao.
 import type {AlbumInput, AlbumTheme, AlbumView} from '../shared/album';
 import type {LyricSection} from '../shared/catalog';
-import {getRow, newCode, type Env, type OrderRow} from './pipeline';
+import {getRow, newCode, sentTake, type Env, type OrderRow} from './pipeline';
 
 const MAX_TRACKS = 20;
 
@@ -76,7 +76,7 @@ export async function albumView(env: Env, code: string): Promise<AlbumView | nul
     coverUrl: row.has_cover ? `/api/media/${coverKey(code)}?v=${row.updated_at}` : null,
     tracks: orders.map(o => {
       const brief = JSON.parse(o.brief) as {name: string};
-      const take = String(Math.max(0, o.chosen ?? 0));
+      const take = sentTake(o);
       return {
         orderId: o.id,
         title: o.title ?? `Bài hát cho ${brief.name}`,
