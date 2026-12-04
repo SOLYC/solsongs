@@ -1,0 +1,584 @@
+// Album theo ref/solsongs-v1.8.html: ten album, danh tang, dong phu, anh bia polaroid, kieu sang/dem,
+// danh sach bai, phong nghe (video lyric 9:16 ve tren canvas), xuat video lyric, link album /a/<code>.
+// AlbumPublic la trang nguoi nhan mo tu link album: chi xem va nghe.
+import {useCallback, useEffect, useRef, useState} from 'react';
+import type {AlbumInput, AlbumTheme, LyricTiming} from '../shared/album';
+import {PRICES, type LyricSection, type OrderView} from '../shared/catalog';
+import {buyDownload, createAlbum, getAlbum, getOrder, getTiming, MOCK, updateAlbum} from './api';
+import {loadImage, paint, recorderMime, type Frame} from './lyricVideo';
+import {StudioShell} from './StudioShell';
+
+const PREVIEW_SEC = 40;
+const ALBUM_KEY = 'solsongs_album';
+const SAVE_DELAY_MS = 1500;
+
+const vnd = (n: number) => `${n.toLocaleString('vi-VN')}đ`;
+const tsec = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const previewStart = (dur: number) => Math.max(0, Math.min(dur * 0.25, dur - PREVIEW_SEC));
+const fileName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, ' ').trim();
+
+export type AlbumTrack = {
+  orderId: string;
+  title: string;
+  recipient: string;
+  audioUrl: string;
+  take: string;
+  lyrics: LyricSection[];
+  unlocked: boolean;
+  dlPaid: boolean;
+};
+
+type Meta = {title: string; forName: string; sub: string; theme: AlbumTheme; cover: HTMLImageElement | null};
+
+// ── Phat va ve video lyric ──────────────────────────────────────────────────
+/** `finish(true)` khi bai het tu nhien, `finish(false)` khi bi dung. */
+type Playing = {src: AudioBufferSourceNode; raf: number; finish: (ended: boolean) => void};
+
+/** Giai ma file nhac (cache theo url) va lay moc loi cua doan se phat. */
+const buffers = new Map<string, Promise<AudioBuffer>>();
+async function prepare(ac: AudioContext, t: AlbumTrack) {
+  if (!buffers.has(t.audioUrl)) {
+    buffers.set(
+      t.audioUrl,
+      fetch(t.audioUrl)
+        .then(r => {
+          if (!r.ok) throw new Error(`Không tải được bài “${t.title}”`);
+          return r.arrayBuffer();
+        })
+        .then(b => ac.decodeAudioData(b)),
+    );
+  }
+  const buf = await buffers.get(t.audioUrl)!;
+  const timing: LyricTiming = await getTiming(t.orderId, t.take, buf.duration, t.lyrics).catch(() => ({measured: false, lines: []}));
+  // Bai chua mo khoa chi phat doan nghe thu 40 giay
+  const rs = t.unlocked ? 0 : previewStart(buf.duration);
+  const D = t.unlocked ? buf.duration : Math.min(PREVIEW_SEC, buf.duration);
+  const lines = timing.lines
+    .filter(l => l.start >= rs - 0.2 && l.start < rs + D - 0.5)
+    .map(l => ({...l, start: l.start - rs, end: l.end - rs, words: l.words.map(w => ({...w, start: w.start - rs, end: w.end - rs}))}));
+  return {buf, rs, D, lines};
+}
+
+function useLyricPlayer(canvas: React.RefObject<HTMLCanvasElement | null>, meta: Meta, hint: string) {
+  const ac = useRef<AudioContext | null>(null);
+  const playing = useRef<Playing | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const metaRef = useRef(meta);
+  metaRef.current = meta;
+
+  const frame = (lines: Frame['lines'], dur: number, levels: Uint8Array | null): Frame => ({
+    ...metaRef.current,
+    lines,
+    dur,
+    levels,
+    hint,
+  });
+
+  const still = useCallback(() => {
+    const c = canvas.current?.getContext('2d', {alpha: false});
+    if (c) paint(c, 0, frame(null, 0, null));
+  }, [canvas, hint]);
+
+  const stop = useCallback(() => {
+    const p = playing.current;
+    if (p) {
+      cancelAnimationFrame(p.raf);
+      p.src.onended = null;
+      try {
+        p.src.stop();
+      } catch {
+        /* da dung */
+      }
+      p.finish(false);
+    }
+    playing.current = null;
+    setIsPlaying(false);
+  }, []);
+
+  /** Phat 1 bai; `dest` la dau ra ghi video (xuat file). Tra ve true neu bai het tu nhien, false neu bi dung. */
+  const play = useCallback(
+    async (t: AlbumTrack, dest?: MediaStreamAudioDestinationNode, onTick?: (sec: number, total: number) => void) => {
+      stop();
+      ac.current ??= new AudioContext();
+      const ctx = ac.current;
+      await ctx.resume();
+      const P = await prepare(ctx, t);
+      const an = ctx.createAnalyser();
+      an.fftSize = 64;
+      const lv = new Uint8Array(an.frequencyBinCount);
+      const src = ctx.createBufferSource();
+      src.buffer = P.buf;
+      src.connect(an);
+      an.connect(dest ?? ctx.destination);
+      const t0 = ctx.currentTime + 0.05;
+      src.start(t0, P.rs, P.D);
+      let finish: (ended: boolean) => void = () => undefined;
+      const ended = new Promise<boolean>(ok => {
+        finish = ok;
+      });
+      const p: Playing = {src, raf: 0, finish};
+      playing.current = p;
+      setIsPlaying(true);
+      const c = canvas.current!.getContext('2d', {alpha: false})!;
+      const loop = () => {
+        an.getByteFrequencyData(lv);
+        const now = Math.max(0, ctx.currentTime - t0);
+        paint(c, now, frame(P.lines, P.D, lv));
+        onTick?.(now, P.D);
+        p.raf = requestAnimationFrame(loop);
+      };
+      loop();
+      src.onended = () => {
+        if (playing.current === p) {
+          cancelAnimationFrame(p.raf);
+          playing.current = null;
+          setIsPlaying(false);
+        }
+        finish(true);
+      };
+      return ended;
+    },
+    [canvas, stop, hint],
+  );
+
+  useEffect(() => () => stop(), [stop]);
+  return {play, stop, still, isPlaying, ctx: () => (ac.current ??= new AudioContext())};
+}
+
+// ── Album cua khach ─────────────────────────────────────────────────────────
+type Saved = {code: string; token: string};
+
+const readSaved = (): Saved | null => {
+  try {
+    return JSON.parse(localStorage.getItem(ALBUM_KEY) ?? 'null');
+  } catch {
+    return null;
+  }
+};
+
+const trackOf = (o: OrderView): AlbumTrack | null =>
+  o.status !== 'ready' || !o.takes.length
+    ? null
+    : {
+        orderId: o.id,
+        title: o.title ?? `Bài hát cho ${o.recipient}`,
+        recipient: o.recipient,
+        audioUrl: o.takes[Math.min(o.chosen ?? 0, o.takes.length - 1)].audioUrl,
+        take: String(Math.min(o.chosen ?? 0, o.takes.length - 1)),
+        lyrics: o.lyrics ?? [],
+        unlocked: o.unlocked,
+        dlPaid: o.dlPaid,
+      };
+
+function trackState(t: AlbumTrack) {
+  if (!t.unlocked) return {ok: false, label: 'Nghe thử 40s', need: 'unlock' as const};
+  if (!t.dlPaid) return {ok: false, label: 'Chỉ link chia sẻ', need: 'dl' as const};
+  return {ok: true, label: 'Đã mở tải về', need: null};
+}
+
+export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
+  /** Cac bai da tao tren trinh duyet nay, moi nhat truoc. */
+  orderIds: string[];
+  passcode: string;
+  onHome: () => void;
+  onSong: () => void;
+  onNewSong: () => void;
+}) {
+  const [orders, setOrders] = useState<OrderView[]>([]);
+  const [title, setTitle] = useState('');
+  const [forName, setForName] = useState('');
+  const [sub, setSub] = useState('');
+  const [theme, setTheme] = useState<AlbumTheme>('light');
+  const [cover, setCover] = useState<HTMLImageElement | null>(null);
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [coverNote, setCoverNote] = useState('Ảnh được đặt trong khung polaroid ở mọi bài của album.');
+  const [off, setOff] = useState<Record<string, boolean>>({});
+  const [cur, setCur] = useState(0);
+  const [status, setStatus] = useState('Tải ảnh bìa và chọn bài để bắt đầu.');
+  const [busy, setBusy] = useState(false);
+  const [out, setOut] = useState<{url: string; name: string} | null>(null);
+  const [saved, setSaved] = useState<Saved | null>(readSaved);
+  const [copied, setCopied] = useState(false);
+  const canvas = useRef<HTMLCanvasElement>(null);
+
+  const tracks = orders.map(trackOf).filter((t): t is AlbumTrack => !!t);
+  const selected = tracks.filter(t => !off[t.orderId]);
+  const T = tracks[cur];
+  const meta: Meta = {title: title || T?.title || '', forName: forName || T?.recipient || '', sub, theme, cover};
+  const hint = cover ? 'Bấm ▶ để xem trước' : 'Tải ảnh bìa lên để bắt đầu';
+  const player = useLyricPlayer(canvas, meta, hint);
+
+  // Tai cac bai cua trinh duyet nay
+  useEffect(() => {
+    let stop = false;
+    Promise.all(orderIds.map(id => getOrder(id).catch(() => null))).then(list => {
+      if (stop) return;
+      const ok = list.filter((o): o is OrderView => !!o && o.status === 'ready');
+      setOrders(ok);
+      const first = ok[0];
+      if (first) {
+        setForName(v => v || first.recipient);
+        setSub(v => v || first.occasion);
+      }
+    });
+    return () => {
+      stop = true;
+    };
+  }, [orderIds.join(',')]);
+
+  // Album da luu: doc lai ten, dong phu, anh bia
+  useEffect(() => {
+    if (!saved || MOCK) return;
+    getAlbum(saved.code)
+      .then(async a => {
+        setTitle(a.title);
+        if (a.forName) setForName(a.forName);
+        if (a.sub) setSub(a.sub);
+        setTheme(a.theme);
+        if (a.coverUrl) setCover(await loadImage(a.coverUrl));
+        const inAlbum = new Set(a.tracks.map(t => t.orderId));
+        if (a.tracks.length) setOff(Object.fromEntries(orderIds.map(id => [id, !inAlbum.has(id)])));
+      })
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (!player.isPlaying) player.still();
+  }, [title, forName, sub, theme, cover, cur, orders.length, player.isPlaying]);
+
+  // Luu album (tao lan dau, sau do cap nhat) khi da co anh bia
+  const input: AlbumInput = {title, forName, sub, theme, orderIds: selected.map(t => t.orderId)};
+  const inputKey = JSON.stringify(input);
+  useEffect(() => {
+    if (!cover) return;
+    const id = window.setTimeout(async () => {
+      try {
+        if (saved) {
+          await updateAlbum(saved.code, saved.token, input, coverFile);
+        } else {
+          if (!passcode && !MOCK) {
+            setStatus('Cần mã truy cập (nhập ở bước cuối bảng hỏi) để lưu album và lấy link.');
+            return;
+          }
+          const s = await createAlbum(input, coverFile, passcode);
+          setSaved(s);
+          try {
+            localStorage.setItem(ALBUM_KEY, JSON.stringify(s));
+          } catch {
+            /* trinh duyet chan luu */
+          }
+        }
+        setCoverFile(null);
+      } catch (e) {
+        setStatus(`Chưa lưu được album: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }, SAVE_DELAY_MS);
+    return () => window.clearTimeout(id);
+  }, [inputKey, cover, coverFile]);
+
+  const pickCover = async (f: File | undefined) => {
+    if (!f) return;
+    try {
+      setCover(await loadImage(URL.createObjectURL(f)));
+      setCoverFile(f);
+      setCoverNote(f.name);
+    } catch {
+      setCoverNote('Không đọc được ảnh, thử JPG hoặc PNG.');
+    }
+  };
+
+  const playFrom = async (i: number) => {
+    const t = tracks[i];
+    if (!t) return;
+    if (!cover) setStatus('Mẹo: tải ảnh bìa lên để thấy album đúng như bản thật.');
+    setCur(i);
+    let ended = false;
+    try {
+      ended = await player.play(t);
+    } catch (e) {
+      setStatus(e instanceof Error ? e.message : String(e));
+      return;
+    }
+    // Het bai: tu phat bai ke tiep duoc chon
+    const next = tracks.findIndex((x, j) => j > i && !off[x.orderId]);
+    if (ended && next > 0) void playFrom(next);
+  };
+  const toggle = () => {
+    if (busy) return;
+    if (player.isPlaying) player.stop();
+    else void playFrom(cur);
+  };
+
+  const st = T ? trackState(T) : null;
+  const exportLabel = !st ? 'Tải video lyric ↓' : st.ok ? 'Tải video lyric ↓' : st.need === 'unlock' ? 'Mở khoá bài hát trước' : `Mở khoá tải về · ${vnd(PRICES.download)}`;
+
+  const exportVideo = async () => {
+    if (busy || !T || !st) return;
+    if (st.need === 'unlock') {
+      setStatus('Bài này mới có bản nghe thử. Mở khoá bài hát ở trang Bài hát trước.');
+      return;
+    }
+    if (st.need === 'dl') {
+      setBusy(true);
+      try {
+        const o = await buyDownload(T.orderId, passcode);
+        setOrders(list => list.map(x => (x.id === o.id ? o : x)));
+        setStatus(`✓ Đã mở khoá tải về cho “${T.title}” (${vnd(PRICES.download)}, giả lập).`);
+      } catch (e) {
+        setStatus(e instanceof Error ? e.message : String(e));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    if (!cover) {
+      setStatus('Hãy tải ảnh bìa lên trước khi xuất video.');
+      return;
+    }
+    const mime = recorderMime();
+    if (!mime) {
+      setStatus('Trình duyệt chưa hỗ trợ xuất video, hãy dùng Chrome hoặc Safari mới.');
+      return;
+    }
+    player.stop();
+    setBusy(true);
+    setOut(null);
+    const cv = canvas.current!;
+    cv.width = 720;
+    cv.height = 1280;
+    let rec: MediaRecorder | null = null;
+    let stream: MediaStream | null = null;
+    try {
+      const ctx = player.ctx();
+      const dest = ctx.createMediaStreamDestination();
+      stream = cv.captureStream(30);
+      dest.stream.getAudioTracks().forEach(x => stream!.addTrack(x));
+      rec = new MediaRecorder(stream, {mimeType: mime, videoBitsPerSecond: 6e6});
+      const chunks: Blob[] = [];
+      const done = new Promise<Blob>(ok => {
+        rec!.ondataavailable = e => e.data.size && chunks.push(e.data);
+        rec!.onstop = () => ok(new Blob(chunks, {type: mime.split(';')[0]}));
+      });
+      rec.start(250);
+      await player.play(T, dest, (sec, total) => setStatus(`Đang xuất “${T.title}” ${tsec(sec)} / ${tsec(total)}. Giữ tab này mở.`));
+      rec.stop();
+      const blob = await done;
+      const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
+      setOut({url: URL.createObjectURL(blob), name: `${fileName(T.title)} - video lyric.${ext}`});
+      setStatus(`Xong video lyric “${T.title}” · ${ext.toUpperCase()} 720×1280 · ${(blob.size / 1e6).toFixed(1)} MB.`);
+    } catch (e) {
+      setStatus(`Không xuất được video: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      if (rec?.state === 'recording') rec.stop();
+      stream?.getVideoTracks().forEach(x => x.stop());
+      cv.width = 540;
+      cv.height = 960;
+      setBusy(false);
+    }
+  };
+
+  const shareUrl = saved ? `${location.origin}/a/${saved.code}${MOCK ? '?mock=1' : ''}` : '';
+  const copy = async () => {
+    if (!shareUrl) return;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+    } catch {
+      (document.getElementById('alShare') as HTMLInputElement | null)?.select();
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1600);
+  };
+
+  const move = (d: number) => {
+    if (busy || !tracks.length) return;
+    player.stop();
+    setCur(c => (c + d + tracks.length) % tracks.length);
+  };
+
+  return (
+    <StudioShell onHome={onHome} tab="album" onSong={onSong} wide>
+      <section className="step on" data-step="album">
+        <div className="mv-intro">
+          <div>
+            <p className="eyebrow">ALBUM</p>
+            <h1>Một bìa ảnh,<br /><em>cả một tuyển tập yêu thương.</em></h1>
+          </div>
+        </div>
+        <div className="bench">
+          <section className="card" aria-labelledby="alInTitle">
+            <div className="card-head"><div><p className="lab">THÔNG TIN ALBUM</p><h2 id="alInTitle">Album của bạn</h2></div></div>
+            <div className="f">
+              <label htmlFor="alTitle">Tên album</label>
+              <input id="alTitle" maxLength={60} placeholder="Bình Yên Trong Tôi" value={title} onChange={e => setTitle(e.target.value)} />
+            </div>
+            <div className="duo">
+              <div className="f">
+                <label htmlFor="alFor">Dành tặng</label>
+                <input id="alFor" maxLength={40} placeholder="Mẹ Thu" value={forName} onChange={e => setForName(e.target.value)} />
+              </div>
+              <div className="f">
+                <label htmlFor="alSub">Dòng phụ <small>chủ đề, dịp</small></label>
+                <input id="alSub" maxLength={40} placeholder="Động viên" value={sub} onChange={e => setSub(e.target.value)} />
+              </div>
+            </div>
+            <div className="f">
+              <label>Ảnh bìa <small>bắt buộc · ảnh đẹp nhất của người ấy</small></label>
+              <div className="covup">
+                <input type="file" id="alCover" accept="image/jpeg,image/png,image/webp" aria-label="Tải ảnh bìa" onChange={e => void pickCover(e.target.files?.[0])} />
+                <div className="covprev">{cover ? <img src={cover.src} alt="Ảnh bìa" /> : <span>+ Tải ảnh bìa lên</span>}</div>
+                <p className="note">{coverNote}</p>
+              </div>
+            </div>
+            <div className="f">
+              <label htmlFor="alTheme">Kiểu trình bày</label>
+              <select id="alTheme" value={theme} onChange={e => setTheme(e.target.value as AlbumTheme)}>
+                <option value="light">Polaroid sáng</option>
+                <option value="dark">Polaroid đêm</option>
+              </select>
+            </div>
+            <div className="f">
+              <label>Bài trong album <small>{selected.length} bài</small></label>
+              <div className="tracks">
+                {tracks.map((t, i) => {
+                  const s = trackState(t);
+                  return (
+                    <label
+                      key={t.orderId}
+                      className={i === cur ? 'trk cur' : 'trk'}
+                      onClick={e => {
+                        if ((e.target as HTMLElement).tagName === 'INPUT' || busy) return;
+                        e.preventDefault();
+                        player.stop();
+                        setCur(i);
+                      }}>
+                      <input type="checkbox" checked={!off[t.orderId]} onChange={e => setOff(o => ({...o, [t.orderId]: !e.target.checked}))} />
+                      <span className="no">{String(i + 1).padStart(2, '0')}</span>
+                      <div><b>{t.title}</b><small>Bài {t.orderId.slice(-6).toUpperCase()} · tặng {t.recipient}</small></div>
+                      <span className={s.ok ? 'st2 ok' : 'st2'}>{s.label}</span>
+                    </label>
+                  );
+                })}
+                {!tracks.length && (
+                  <p className="note" style={{margin: '4px 0 0'}}>
+                    Chưa có bài hát nào — <button className="linkish" style={{fontSize: 12}} onClick={onNewSong}>tạo bài hát</button> để thêm vào album.
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="actions">
+              <button className="btn primary" style={{flex: 1}} disabled={busy || !tracks.length} onClick={toggle}>
+                {player.isPlaying ? '❚❚ Dừng' : '▶ Xem trước'}
+              </button>
+              <button className="btn outline" disabled={busy || !T} onClick={() => void exportVideo()}>{exportLabel}</button>
+            </div>
+            <p className="note">Video lyric 9:16: ảnh bìa trong khung polaroid, lời chạy theo từng chữ, sóng âm theo nhạc.</p>
+          </section>
+
+          <section className="monitor" aria-labelledby="alOutTitle">
+            <div className="card-head">
+              <div><p className="lab">PHÒNG NGHE</p><h2 id="alOutTitle">{title || T?.title || '—'}</h2></div>
+              <span className="ratio">9:16</span>
+            </div>
+            <div className="stage">
+              <canvas ref={canvas} width={540} height={960} aria-label="Xem trước video lyric" />
+              <button className="transport" aria-label={player.isPlaying ? 'Dừng' : 'Phát'} disabled={busy || !tracks.length} onClick={toggle}>
+                {player.isPlaying ? '❚❚' : '▶'}
+              </button>
+            </div>
+            <div className="alnav">
+              <button className="btn ghost sm" onClick={() => move(-1)}>⏮ Bài trước</button>
+              <span>{T ? `Bài ${cur + 1}/${tracks.length} · ${T.title}` : '—'}</span>
+              <button className="btn ghost sm" onClick={() => move(1)}>Bài sau ⏭</button>
+            </div>
+            <div className="mstatus" aria-live="polite">{status}</div>
+            {out && (
+              <div className="mout">
+                <video src={out.url} controls playsInline />
+                <a className="btn outline sm" href={out.url} download={out.name}>Tải video ↓</a>
+              </div>
+            )}
+            <div className="quote">
+              <div className="now"><span>Link album</span><span className="lvl">CHIA SẺ</span></div>
+              <div className="share dark">
+                <input id="alShare" readOnly value={shareUrl || (!cover ? 'Tải ảnh bìa lên để tạo link album' : !passcode && !MOCK ? 'Cần mã truy cập để tạo link album' : 'Đang lưu album…')} aria-label="Link album" onFocus={e => e.currentTarget.select()} />
+                <button className="btn primary sm" disabled={!shareUrl} onClick={() => void copy()}>{copied ? 'Đã chép ✓' : 'Sao chép'}</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </section>
+    </StudioShell>
+  );
+}
+
+// ── Album cong khai (/a/<code>) ─────────────────────────────────────────────
+export function AlbumPublic({code, onCreate}: {code: string; onCreate: () => void}) {
+  const [meta, setMeta] = useState<Meta | null>(null);
+  const [tracks, setTracks] = useState<AlbumTrack[]>([]);
+  const [cur, setCur] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const player = useLyricPlayer(canvas, meta ?? {title: '', forName: '', sub: '', theme: 'light', cover: null}, 'Bấm ▶ để nghe album');
+
+  useEffect(() => {
+    getAlbum(code)
+      .then(async a => {
+        const cover = a.coverUrl ? await loadImage(a.coverUrl).catch(() => null) : null;
+        setMeta({title: a.title, forName: a.forName, sub: a.sub, theme: a.theme, cover});
+        setTracks(a.tracks.map(t => ({...t, unlocked: true})));
+        document.title = `${a.title || 'Album'} · Sol Songs`;
+      })
+      .catch(e => setError(e instanceof Error ? e.message : String(e)));
+  }, [code]);
+
+  useEffect(() => {
+    if (meta && !player.isPlaying) player.still();
+  }, [meta, cur, player.isPlaying]);
+
+  const T = tracks[cur];
+  const playFrom = async (i: number) => {
+    if (!tracks[i]) return;
+    setCur(i);
+    const ended = await player.play(tracks[i]).catch(() => false);
+    if (ended && i + 1 < tracks.length) void playFrom(i + 1);
+  };
+  const toggle = () => (player.isPlaying ? player.stop() : void playFrom(cur));
+  const move = (d: number) => {
+    if (!tracks.length) return;
+    player.stop();
+    setCur(c => (c + d + tracks.length) % tracks.length);
+  };
+
+  return (
+    <div className="studio sp-page">
+      <div className="sp">
+        <div className="sp-bar"><span className="sp-url">{location.host}/a/{code}</span></div>
+        <div className="sp-hero">
+          <p className="pk">ALBUM DÀNH TẶNG</p>
+          <h2>{error ? 'Không mở được album' : meta?.forName || '…'}</h2>
+          {meta?.title && <h3>“{meta.title}”</h3>}
+          {error && <p>{error}. Kiểm tra lại đường link người gửi chia sẻ.</p>}
+        </div>
+        {!error && (
+          <div style={{padding: '0 18px'}}>
+            <div className="stage" style={{maxWidth: 360, margin: '0 auto'}}>
+              <canvas ref={canvas} width={540} height={960} aria-label="Video lyric của album" />
+              <button className="transport" aria-label={player.isPlaying ? 'Dừng' : 'Phát'} disabled={!tracks.length} onClick={toggle}>
+                {player.isPlaying ? '❚❚' : '▶'}
+              </button>
+            </div>
+            <div className="alnav">
+              <button className="btn ghost sm" onClick={() => move(-1)}>⏮ Bài trước</button>
+              <span>{T ? `Bài ${cur + 1}/${tracks.length} · ${T.title}` : 'Album chưa có bài nào'}</span>
+              <button className="btn ghost sm" onClick={() => move(1)}>Bài sau ⏭</button>
+            </div>
+          </div>
+        )}
+        <div className="sp-foot">
+          <p>Được tạo trên <b>Sol Songs</b> — Sound you can see.</p>
+          <button className="btn primary" onClick={onCreate}>Tạo bài hát tặng người bạn thương →</button>
+        </div>
+      </div>
+    </div>
+  );
+}

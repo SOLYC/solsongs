@@ -3,7 +3,7 @@
 Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI viết lời tiếng Việt → Suno hát 2 bản → nghe thử 40s → thanh toán (giả lập) mở bản đầy đủ → tuỳ chọn dựng MV.
 
 - **Trang chủ:** `src/web/Home.tsx` + `home.css`, lấy theo `ref/solsongs-v1.6.1.html` (logo sóng âm, lưới dịp tặng 3D ở `homeOccArt.ts`, giai điệu mẫu ở `homeBed.ts`). `?start=1` vào thẳng bảng hỏi.
-- **Deploy gần nhất:** 2026-12-01, version `d26607b6` lên **account tổ chức SOLYC** (nhánh `cam-mv-port`: MV theo workflow CAM, Seedance 2.5). Bản trước đó trên account này do Quân upload ngày 2026-11-30. Secret `RUNNINGHUB_API_KEY`, `POC_PASSCODE` lấy từ `.dev.vars`; **chưa có `OPENAI_API_KEY`** nên MV dùng mốc lời ước lượng.
+- **Deploy gần nhất:** 2026-12-04, version `3c98fe09` lên **account tổ chức SOLYC** (nhánh `v1.8-music`: phần âm nhạc theo v1.8, Album, link chia sẻ, gói tải về). Đã chạy migration `0005` trên D1 remote. Secret `RUNNINGHUB_API_KEY`, `POC_PASSCODE` lấy từ `.dev.vars`; **chưa có `OPENAI_API_KEY`** nên mốc lời là ước lượng.
 - **Bản cũ trên account Qquankun** (`songreel-poc.quann111.workers.dev`, version `1728ac8d`) vẫn chạy code cũ và key RunningHub cũ (đã bị thu hồi), không còn deploy vào đó.
 - **URL:** https://songreel-poc.quan-dv.workers.dev
 - **Benchmark viết lời:** https://songreel-poc.quan-dv.workers.dev/bench/
@@ -34,7 +34,7 @@ Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI vi�
    - Nếu model trả JSON hỏng, server tự cắt bớt rồi parse lại.
 3. **Critic:** luật của prototype v1.03 (`src/worker/critic.ts`). Nếu vi phạm luật cứng thì sửa, tối đa 3 lần gọi tổng cộng.
 4. **Music Director:** ghép style tags (thể loại, cảm xúc, thời đại, giọng, nhạc cụ, BPM) và gắn tag `[Verse]/[Chorus]` cho lời.
-   - **Bài giới hạn dưới 1:30** (2026-11-23, để MV Seedance không tốn): khung lời chỉ còn Intro, Verse 4 câu, Chorus 4 câu, Outro 2 câu. Critic báo lỗi nếu quá 12 câu. Cuối lời gắn `[End]` để Suno không hát thêm. Suno không có tham số thời lượng nên đây là giới hạn mềm, **chưa thử thật** (ví RunningHub hết tiền). Bài cũ dài khoảng 2:20 đến 3:00.
+   - **Bài khoảng 2 phút theo v1.8** (2026-12-04): Intro, Verse 1 (4 câu), Chorus (4), Verse 2 (4), Chorus 2 (lặp lại), Outro (2). Critic báo lỗi nếu ít hơn 10 hoặc quá 22 câu. Gửi Suno `duration: 120`: đo thật 2 bản 119,6s và 119,9s (không có tham số này thì ra 3:12). **Chưa nghe kiểm tra** phần kết có bị Suno cắt cụt không (bản 2 còn -19 dB ở giây cuối). Cuối lời gắn `[End]`.
 5. **Producer:** Suno v6 custom (`/rhart-audio/suno-v6/custom`, $0.08 cho 2 bản). Link kết quả chỉ sống 24h nên tải ngay về KV.
 6. **Đẩy đơn:**
    - `GET /api/orders/:id` chạy bước tiếp theo ngay trong request. Viết lời bằng Sol có thể mất khoảng 40s.
@@ -81,6 +81,26 @@ Pipeline cũ (khung đầu + khung cuối, Veo 3.1 fast / Seedance 2.0 mini) đ�
 
 Phụ đề trong video chạy theo mốc đo được (`lineTimes`), không hiện chữ trong lúc nhạc dạo.
 
+## Phần âm nhạc theo thiết kế v1.8 (`ref/solsongs-v1.8.html`, làm 2026-12-04)
+
+v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia sẻ và gói tải về. Thanh toán vẫn giả lập nhưng trạng thái mở khoá giờ lưu ở server (`migrations/0005_unlock_album.sql`).
+
+- **Tab trên cùng:** Trang chủ / Bài hát / Album. Xưởng MV không còn tab; link cũ `?studio=1`, `?mv=` vẫn mở được.
+- **Trang chủ:** chép nội dung v1.8 (album mang ảnh người ấy, 4 bước Kể → Nghe thử → Mở khoá & chia sẻ → Giữ mãi, FAQ về WAV +99k và link chia sẻ, nút "Tạo album" ở chân trang).
+- **Màn kết quả:** mở khoá 149k. Mua kèm: **tải về chất lượng cao +99k** (`PRICES.download`), bản acoustic +49k.
+  - `POST /api/orders/:id/unlock {chosen, download, acoustic}` (cần mã truy cập): lưu `unlocked_at`, `chosen`, `dl_paid`, cấp `share_code` 8 ký tự, đặt bản acoustic nếu chọn.
+  - Sau khi mở khoá: link chia sẻ `/s/<code>` có nút sao chép, nút "Xem trang nghe như người nhận ↗", hộp tải về.
+  - Gói tải về: nút WAV từng bản (giải mã mp3 rồi ghi WAV 16-bit 44,1 kHz ngay trên trình duyệt, `src/web/wav.ts`, giống bản ref) và lời bài TXT. Chưa mua thì có nút mua 99k (`POST /api/orders/:id/download`).
+  - WAV làm từ mp3 của Suno nên không thêm chi tiết so với bản gốc. Suno có `audioFormat: wav` nếu sau này cần WAV gốc (file khoảng 20 MB mỗi bản, vẫn vừa giới hạn KV 25 MB).
+- **Trang nghe cho người nhận** `/s/<code>` (`Listen.tsx`, `GET /api/s/:code`): tên người nhận, tên bài, người gửi, lời nhắn, trình phát trọn bài, lời sáng theo câu đang hát. Ai có link đều mở được.
+- **Mốc lời** `GET /api/orders/:id/timing?take=&dur=` (`timing.ts`): có `OPENAI_API_KEY` thì đo bằng Whisper + `align.ts`, không thì ước lượng theo độ dài bài; chia ra mốc từng chữ theo độ dài chữ. Lưu KV `timing/...` 60 ngày.
+- **Album** (`Album.tsx`, `album.ts`, `lyricVideo.ts`): tên album, dành tặng, dòng phụ, ảnh bìa (bắt buộc), kiểu Polaroid sáng/đêm, các bài đã tạo trên trình duyệt này (localStorage `solsongs_orders`).
+  - Phòng nghe: video lyric 9:16 vẽ trên canvas, chép `alPaint()` của bản ref (polaroid, lời theo từng chữ, sóng âm theo nhạc, logo). Bài chưa mở khoá chỉ phát đoạn nghe thử 40s.
+  - Xuất video lyric: MediaRecorder trên trình duyệt, 720×1280, theo thời gian thật của bài; cần gói tải về của bài đó. Đo thật: bài 2 phút ra MP4 51 MB. **Phải giữ tab hiện trên màn hình**, tab chạy nền thì trình duyệt ngừng vẽ khung hình.
+  - Có ảnh bìa thì tự lưu album lên server (`POST /api/albums` cần mã truy cập, trả `code` + `token`; sửa bằng `PUT /api/albums/:code` với header `X-Album-Token`). Token nhớ trong localStorage `solsongs_album`.
+  - Link album `/a/<code>` (`AlbumPublic`, `GET /api/a/:code`): ảnh bìa, phòng nghe phát lần lượt các bài đã mở khoá.
+- Kiểm tra API không tốn tiền trên 1 đơn đã xong: `python tools/e2e_v18.py <base> <order-id>` (13 bước, đã qua hết trên local 2026-12-04).
+
 ## Frontend (`src/web/`)
 
 - React 19. Trang chủ, bảng hỏi, màn chờ, màn kết quả và Xưởng MV tự vẽ bằng HTML/CSS lấy từ `ref/solsongs-v1.6.1.html`, không dùng thư viện component nào (đã gỡ Astryx):
@@ -119,6 +139,7 @@ CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm run deploy
 - `e2e_orders.py`: tạo đơn thật trên URL deploy cho từng model rồi poll đến khi xong (tốn tiền thật).
 - `e2e_mv.py <base> <order-id> [amateur|pro|cinematic] [9:16|16:9]`: dựng 1 MV thật cho 1 đơn đã xong tới bước duyệt storyboard (~$2, tốn tiền thật).
 - `align_check.ts`: kiểm tra căn lời và chia shot trên 1 kết quả Whisper.
+- `e2e_v18.py <base> <order-id>`: kiểm tra mở khoá, link chia sẻ, mốc lời, gói tải về và album trên 1 đơn đã xong (không gọi AI).
 - `sq_check.ts`: kiểm tra gom beat thành SQ (không gọi API).
 - `assemble_timeline.py <base> <mv-id> [out.mp4]`: ghép MV từ `timeline.json` bằng ffmpeg (cắt thẳng, có nhạc, chưa có phụ đề). Không tốn tiền.
 

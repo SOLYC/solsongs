@@ -1,3 +1,4 @@
+import type {AlbumInput, AlbumView, LyricTiming, ShareView} from '../shared/album';
 import {EMPTY_ANSWERS, type AgentKey, type Answers, type OrderView} from '../shared/catalog';
 
 // ?mock=1: gia lap don hang (khong goi AI, khong ton tien), dung de demo giao dien.
@@ -48,6 +49,105 @@ export async function requestAcoustic(id: string, passcode: string): Promise<Ord
 }
 
 const mockAcoustic = new Map<string, number>();
+const mockUnlock = new Map<string, {chosen: number; dlPaid: boolean}>();
+
+const errorOf = async (r: Response) => ((await r.json().catch(() => null)) as {error?: string} | null)?.error ?? `Lỗi ${r.status}`;
+
+/** Mo khoa bai (thanh toan gia lap): chon ban, tuy chon goi tai ve va ban acoustic. */
+export async function unlockOrder(id: string, o: {chosen: number; download: boolean; acoustic: boolean}, passcode: string): Promise<OrderView> {
+  if (MOCK) {
+    mockUnlock.set(id, {chosen: o.chosen, dlPaid: o.download});
+    if (o.acoustic) mockAcoustic.set(id, Date.now());
+    return mockView(id);
+  }
+  const r = await fetch(`/api/orders/${id}/unlock`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json', 'X-Passcode': passcode},
+    body: JSON.stringify(o),
+  });
+  if (!r.ok) throw new Error(await errorOf(r));
+  return r.json();
+}
+
+/** Mua goi tai ve sau khi da mo khoa. */
+export async function buyDownload(id: string, passcode: string): Promise<OrderView> {
+  if (MOCK) {
+    const u = mockUnlock.get(id) ?? {chosen: 0, dlPaid: false};
+    mockUnlock.set(id, {...u, dlPaid: true});
+    return mockView(id);
+  }
+  const r = await fetch(`/api/orders/${id}/download`, {method: 'POST', headers: {'X-Passcode': passcode}});
+  if (!r.ok) throw new Error(await errorOf(r));
+  return r.json();
+}
+
+/** Moc loi tung cau, tung chu cua 1 ban nhac. */
+export async function getTiming(orderId: string, take: string, dur: number, lyrics?: OrderView['lyrics']): Promise<LyricTiming> {
+  if (MOCK) return mockTiming(lyrics ?? MOCK_LYRICS ?? [], dur);
+  const r = await fetch(`/api/orders/${orderId}/timing?take=${take}&dur=${dur.toFixed(2)}`);
+  if (!r.ok) throw new Error(await errorOf(r));
+  return r.json();
+}
+
+export async function getShare(code: string): Promise<ShareView> {
+  if (MOCK) {
+    return {code, orderId: 'demo', title: 'Mẹ Ơi, Mừng Sinh Nhật', recipient: 'Mẹ Lan', sender: 'Con gái Mai', dedication: 'Chúc mẹ tuổi mới luôn khoẻ',
+      lyrics: MOCK_LYRICS ?? [], audioUrl: '/mock/take1.mp3', take: '0'};
+  }
+  const r = await fetch(`/api/s/${encodeURIComponent(code)}`);
+  if (!r.ok) throw new Error(await errorOf(r));
+  return r.json();
+}
+
+const albumBody = (input: AlbumInput, cover: Blob | null) => {
+  const fd = new FormData();
+  fd.set('album', JSON.stringify(input));
+  if (cover) fd.set('cover', cover, 'cover.jpg');
+  return fd;
+};
+
+export async function createAlbum(input: AlbumInput, cover: Blob | null, passcode: string): Promise<{code: string; token: string}> {
+  if (MOCK) return {code: 'demo123', token: 'mock'};
+  const r = await fetch('/api/albums', {method: 'POST', headers: {'X-Passcode': passcode}, body: albumBody(input, cover)});
+  if (!r.ok) throw new Error(await errorOf(r));
+  return r.json();
+}
+
+export async function updateAlbum(code: string, token: string, input: AlbumInput, cover: Blob | null): Promise<void> {
+  if (MOCK) return;
+  const r = await fetch(`/api/albums/${code}`, {method: 'PUT', headers: {'X-Album-Token': token}, body: albumBody(input, cover)});
+  if (!r.ok) throw new Error(await errorOf(r));
+}
+
+export async function getAlbum(code: string): Promise<AlbumView> {
+  if (MOCK) {
+    return {code, title: 'Bình Yên Trong Tôi', forName: 'Mẹ Lan', sub: 'Sinh nhật', theme: 'light', coverUrl: '/mock/cover1.jpg',
+      tracks: [{orderId: 'demo', title: 'Mẹ Ơi, Mừng Sinh Nhật', recipient: 'Mẹ Lan', audioUrl: '/mock/take1.mp3', take: '0', shareCode: 'demo1234', lyrics: MOCK_LYRICS ?? [], dlPaid: true}]};
+  }
+  const r = await fetch(`/api/a/${encodeURIComponent(code)}`);
+  if (!r.ok) throw new Error(await errorOf(r));
+  return r.json();
+}
+
+/** Moc uoc luong cho che do gia lap (giong uoc luong phia server). */
+function mockTiming(sections: NonNullable<OrderView['lyrics']>, dur: number): LyricTiming {
+  const lines = sections.flatMap(s => s.lines.map(text => ({section: s.name, text})));
+  const a = dur * 0.08, b = dur * 0.94;
+  const w = lines.map(l => Math.max(3, l.text.split(/\s+/).length));
+  const total = w.reduce((x, y) => x + y, 0);
+  let t = a;
+  return {
+    measured: false,
+    lines: lines.map((l, i) => {
+      const len = ((b - a) * w[i]) / total;
+      const ws = l.text.split(/\s+/);
+      const per = (len * 0.92) / ws.length;
+      const out = {...l, start: t, end: t + len, words: ws.map((x, k) => ({w: x, start: t + k * per, end: t + (k + 1) * per}))};
+      t += len;
+      return out;
+    }),
+  };
+}
 const MOCK_ACOUSTIC_MS = 6000;
 
 function mockView(id: string): OrderView {
@@ -91,6 +191,13 @@ function mockView(id: string): OrderView {
       acAt === undefined
         ? null
         : {status: acReady ? 'ready' : 'running', take: acReady ? {audioUrl: '/mock/take1.mp3', coverUrl: '/mock/cover1.jpg', durationSec: 192} : null, error: null},
+    unlocked: mockUnlock.has(id),
+    chosen: mockUnlock.get(id)?.chosen ?? null,
+    dlPaid: !!mockUnlock.get(id)?.dlPaid,
+    shareCode: mockUnlock.has(id) ? 'demo1234' : null,
+    sender: o.answers.sender || 'Con gái Mai',
+    dedication: o.answers.dedication || 'Chúc mẹ tuổi mới luôn khoẻ',
+    occasion: 'Sinh nhật',
   };
 }
 

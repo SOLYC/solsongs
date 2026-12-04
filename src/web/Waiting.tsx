@@ -30,12 +30,13 @@ function useRotating(lines: string[]) {
   return {line: lines.length ? lines[idx % lines.length] : '', isVisible};
 }
 
-export function Waiting({order, story, onRetry, onHome}: {
+export function Waiting({order, story, onRetry, onHome, onAlbum}: {
   order: OrderView | null;
   /** Ky niem va net tinh cach khach vua ke (rong neu tai lai trang). */
   story: string;
   onRetry: () => void;
   onHome: () => void;
+  onAlbum: () => void;
 }) {
   const active = order ? AGENTS.findIndex(a => a.key === order.stage) : 0;
   const isFailed = order?.status === 'failed';
@@ -50,7 +51,7 @@ export function Waiting({order, story, onRetry, onHome}: {
   };
 
   return (
-    <StudioShell onHome={onHome}>
+    <StudioShell onHome={onHome} onAlbum={onAlbum}>
       <section className="step wait on">
         <div className="w-wrap">
           <div className="w-eq" aria-hidden="true">

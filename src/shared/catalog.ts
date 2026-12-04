@@ -143,8 +143,8 @@ export type Take = {audioUrl: string; coverUrl: string | null; durationSec: numb
 /** Ban acoustic mua kem: thu sau khi thanh toan, cung loi voi 2 ban chinh. */
 export type AcousticView = {status: OrderStatus; take: Take | null; error: string | null};
 
-/** Gia ban (VND). Thanh toan van la gia lap. */
-export const PRICES = {song: 149_000, film: 299_000, acoustic: 49_000};
+/** Gia ban (VND) theo v1.8. Thanh toan van la gia lap. `film` chi con cho Xuong MV (dang an). */
+export const PRICES = {song: 149_000, download: 99_000, acoustic: 49_000, film: 299_000};
 
 export type OrderView = {
   id: string;
@@ -160,4 +160,15 @@ export type OrderView = {
   takes: Take[];
   acoustic: AcousticView | null;
   createdAt: number;
+  /** Da mo khoa (thanh toan gia lap, luu o server). */
+  unlocked: boolean;
+  /** Ban khach chon khi mo khoa. */
+  chosen: number | null;
+  /** Da mua goi tai ve chat luong cao. */
+  dlPaid: boolean;
+  /** Ma trang nghe /s/<code>, co sau khi mo khoa. */
+  shareCode: string | null;
+  sender: string;
+  dedication: string;
+  occasion: string;
 };

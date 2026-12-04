@@ -1,8 +1,10 @@
 import {useEffect, useState} from 'react';
 import {EMPTY_ANSWERS, type Answers, type OrderView} from '../shared/catalog';
 import {isMvTier, type MvTier} from '../shared/mv';
-import {createOrder, getOrder, MOCK, requestAcoustic} from './api';
+import {AlbumPublic, AlbumStudio} from './Album';
+import {buyDownload, createOrder, getOrder, MOCK, unlockOrder} from './api';
 import {Home, type StartPrefill} from './Home';
+import {Listen} from './Listen';
 import {MvStudio} from './MvStudio';
 import {createMv, type MvRequest} from './mvApi';
 import {Result, type Purchase} from './Result';
@@ -14,6 +16,34 @@ const qs = (s: string) => (MOCK ? `?mock=1&${s}` : `?${s}`);
 
 const POLL_MS = 2000;
 const PASS_KEY = 'solsongs_passcode';
+/** Cac bai da tao tren trinh duyet nay (moi nhat truoc), de gom vao Album. */
+const MINE_KEY = 'solsongs_orders';
+const MAX_MINE = 30;
+
+function readMine(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(MINE_KEY) ?? '[]');
+    return Array.isArray(v) ? v.filter(x => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function addMine(id: string) {
+  const list = [id, ...readMine().filter(x => x !== id)].slice(0, MAX_MINE);
+  try {
+    localStorage.setItem(MINE_KEY, JSON.stringify(list));
+  } catch {
+    /* trinh duyet chan luu */
+  }
+  return list;
+}
+
+/** Trang cong khai: /s/<code> (nghe 1 bai), /a/<code> (album). */
+function publicPage(): {kind: 's' | 'a'; code: string} | null {
+  const m = location.pathname.match(/^\/(s|a)\/([a-z0-9]{4,16})\/?$/i);
+  return m ? {kind: m[1] as 's' | 'a', code: m[2]} : null;
+}
 
 /** Xuong MV dang mo: chua co `mvId` la dang chon nguyen lieu, co roi la dang dung/xem. */
 type Studio = {takeIdx: number; mvId: string | null; tier: MvTier};
@@ -27,6 +57,15 @@ function readStudio(): Studio | null {
 }
 
 export function App() {
+  const pub = publicPage();
+  if (pub) {
+    const create = () => location.assign(MOCK ? '/?mock=1&start=1' : '/?start=1');
+    return pub.kind === 's' ? <Listen code={pub.code} onCreate={create} /> : <AlbumPublic code={pub.code} onCreate={create} />;
+  }
+  return <Studio />;
+}
+
+function Studio() {
   const [answers, setAnswers] = useState<Answers>(EMPTY_ANSWERS);
   const [orderId, setOrderId] = useState<string | null>(() => new URLSearchParams(location.search).get('order'));
   const [order, setOrder] = useState<OrderView | null>(null);
@@ -49,9 +88,10 @@ export function App() {
       /* trinh duyet chan luu */
     }
   };
-  // Thanh toan con gia lap nen chi nho trong phien; da dat ban acoustic thi coi nhu da tra tien
-  const [purchase, setPurchase] = useState<Purchase | null>(null);
-  const [acousticError, setAcousticError] = useState<string | null>(null);
+  // Thanh toan gia lap, trang thai mo khoa luu o server (orders.unlocked_at)
+  const [payError, setPayError] = useState<string | null>(null);
+  const [mine, setMine] = useState<string[]>(readMine);
+  const [isAlbum, setIsAlbum] = useState(() => new URLSearchParams(location.search).has('album'));
   const [studio, setStudio] = useState<Studio | null>(readStudio);
   const [isMvStarting, setIsMvStarting] = useState(false);
   const [mvError, setMvError] = useState<string | null>(null);
@@ -59,15 +99,17 @@ export function App() {
   const [isStarted, setIsStarted] = useState(() => new URLSearchParams(location.search).has('start'));
   useEffect(() => {
     const onPop = () => {
-      setIsStarted(new URLSearchParams(location.search).has('start'));
+      const p = new URLSearchParams(location.search);
+      setIsStarted(p.has('start'));
+      setIsAlbum(p.has('album'));
       setStudio(readStudio());
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
   useEffect(() => {
-    document.body.dataset.page = !orderId && !isStarted ? 'home' : 'studio';
-  }, [orderId, isStarted]);
+    document.body.dataset.page = !orderId && !isStarted && !isAlbum ? 'home' : 'studio';
+  }, [orderId, isStarted, isAlbum]);
 
   useEffect(() => {
     if (!orderId) return;
@@ -88,19 +130,41 @@ export function App() {
     };
   }, [orderId, pollKey]);
 
-  const isPaid = !!purchase || !!order?.acoustic;
-  const hasFilm = !!purchase?.film;
+  // Xuong MV da an tu v1.8: goi phim khong con ban kem
+  const hasFilm = false;
 
   const pay = async (p: Purchase) => {
-    setPurchase(p);
-    if (!p.acoustic || !order) return;
-    setAcousticError(null);
+    if (!order) return;
+    setPayError(null);
     try {
-      setOrder(await requestAcoustic(order.id, passcode));
-      setPollKey(k => k + 1);
+      setOrder(await unlockOrder(order.id, p, passcode));
+      if (p.acoustic) setPollKey(k => k + 1);
     } catch (e) {
-      setAcousticError(e instanceof Error ? e.message : String(e));
+      setPayError(e instanceof Error ? e.message : String(e));
     }
+  };
+
+  const payDownload = async () => {
+    if (!order) return;
+    setPayError(null);
+    try {
+      setOrder(await buyDownload(order.id, passcode));
+    } catch (e) {
+      setPayError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const openAlbum = () => {
+    history.pushState(null, '', qs(order ? `order=${order.id}&album=1` : 'album=1'));
+    setIsAlbum(true);
+    window.scrollTo({top: 0});
+  };
+
+  const closeAlbum = () => {
+    history.pushState(null, '', order ? qs(`order=${order.id}`) : qs('start=1'));
+    setIsAlbum(false);
+    if (!order) setIsStarted(true);
+    window.scrollTo({top: 0});
   };
 
   const openStudio = (takeIdx: number) => {
@@ -141,7 +205,8 @@ export function App() {
       const {id} = await createOrder(a, code);
       history.replaceState(null, '', qs(`order=${id}`));
       setOrder(null);
-      setPurchase(null);
+      setPayError(null);
+      setMine(addMine(id));
       setOrderId(id);
     } catch (e) {
       setSubmitError(e instanceof Error ? e.message : String(e));
@@ -162,7 +227,7 @@ export function App() {
     setOrderId(null);
     setOrder(null);
     setStudio(null);
-    setPurchase(null);
+    setIsAlbum(false);
     setIsStarted(false);
     window.scrollTo({top: 0});
   };
@@ -172,10 +237,14 @@ export function App() {
     setOrderId(null);
     setOrder(null);
     setStudio(null);
-    setPurchase(null);
+    setIsAlbum(false);
+    setIsStarted(true);
   };
 
-  if (!orderId && !isStarted) return <Home onStart={start} />;
+  if (isAlbum) {
+    return <AlbumStudio orderIds={mine} passcode={passcode} onHome={goHome} onSong={closeAlbum} onNewSong={reset} />;
+  }
+  if (!orderId && !isStarted) return <Home onStart={start} onAlbum={openAlbum} />;
   if (!orderId) {
     return (
       <Wizard
@@ -185,6 +254,7 @@ export function App() {
         isSubmitting={isSubmitting}
         submitError={submitError}
         onHome={goHome}
+        onAlbum={openAlbum}
       />
     );
   }
@@ -211,15 +281,14 @@ export function App() {
     return (
       <Result
         order={order}
-        isPaid={isPaid}
-        hasFilm={hasFilm}
-        onPay={p => void pay(p)}
-        acousticError={acousticError}
+        onPay={pay}
+        onBuyDownload={payDownload}
+        payError={payError}
         onNew={reset}
         onHome={goHome}
-        onOpenMv={openStudio}
+        onAlbum={openAlbum}
       />
     );
   }
-  return <Waiting order={order} story={`${answers.memories}. ${answers.qualities}`} onRetry={reset} onHome={goHome} />;
+  return <Waiting order={order} story={`${answers.memories}. ${answers.qualities}`} onRetry={reset} onHome={goHome} onAlbum={openAlbum} />;
 }

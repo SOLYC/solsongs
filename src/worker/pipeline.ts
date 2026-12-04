@@ -56,6 +56,10 @@ type Row = {
   error: string | null;
   busy_until: number | null;
   acoustic: string | null;
+  unlocked_at: number | null;
+  chosen: number | null;
+  dl_paid: number;
+  share_code: string | null;
 };
 
 /** Trang thai ban acoustic luu trong cot orders.acoustic. */
@@ -63,6 +67,8 @@ type Acoustic = {status: AcousticView['status']; task: string; submittedAt: numb
 
 const MAX_ROUNDS = 3; // 1 lan viet + toi da 2 lan sua
 const SUNO_TIMEOUT_MS = 15 * 60_000;
+/** Bai khoang 2 phut theo v1.8 (tham so duration cua Suno v6). */
+const SONG_SECONDS = 120;
 
 // ── Brief ───────────────────────────────────────────────────────────────────
 const BLOCK = [/\bgiết\b/, /khủng bố/, /ma túy/, /khiêu dâm/, /lừa đảo/, /lời bài hát của/, /cover bài/];
@@ -174,7 +180,7 @@ function tagLyrics(sections: LyricSection[]) {
       const tag = s.kind === 'verse' ? `Verse ${++verse}` : TAG[s.kind];
       return `[${tag}]\n${s.lines.join('\n')}`;
     })
-    .concat('[End]') // Suno stops after the Outro instead of adding another chorus (keeps the song under 1:30)
+    .concat('[End]') // Suno dung sau Outro thay vi hat them mot dieu khuc
     .join('\n\n');
 }
 
@@ -269,6 +275,7 @@ async function stepLyrics(env: Env, row: Row) {
     tags: d.tags,
     negativeTags: excludeStyles(a, brief.voice),
     vocalGender: d.vocalGender,
+    durationSec: SONG_SECONDS,
   });
   await save(env, row.id, {
     stage: 'producer', round, lyrics: lyricsJson, critic: criticJson, title, tags: d.tags, llm_tokens: tokens,
@@ -409,8 +416,61 @@ export function toView(row: Row): OrderView {
     takes: row.takes ? JSON.parse(row.takes) : [],
     acoustic: acousticView(row.acoustic),
     createdAt: row.created_at,
+    unlocked: !!row.unlocked_at,
+    chosen: row.chosen ?? null,
+    dlPaid: !!row.dl_paid,
+    shareCode: row.share_code ?? null,
+    sender: brief.sender,
+    dedication: brief.dedication,
+    occasion: brief.occLabel,
   };
 }
+
+// ── Mo khoa, goi tai ve, link chia se (v1.8). Thanh toan van gia lap. ───────
+const CODE_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789';
+export const newCode = (n = 8) => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => CODE_CHARS[b % CODE_CHARS.length]).join('');
+
+/** Mo khoa bai: chon ban, cap ma trang nghe, tuy chon mua goi tai ve. Goi lai thi chi cap nhat lua chon. */
+export async function unlockOrder(env: Env, id: string, o: {chosen: number; download: boolean}) {
+  const row = await getRow(env, id);
+  if (!row || row.stage !== 'ready') throw new Error('Bài hát chưa xong.');
+  const takes: Take[] = row.takes ? JSON.parse(row.takes) : [];
+  if (!takes[o.chosen]) throw new Error('Không có bản nhạc này.');
+  const code = row.share_code ?? newCode();
+  await env.DB.prepare(
+    `UPDATE orders SET unlocked_at = COALESCE(unlocked_at, ?), chosen = ?, dl_paid = MAX(dl_paid, ?), share_code = ?, updated_at = ? WHERE id = ?`,
+  )
+    .bind(Date.now(), o.chosen, o.download ? 1 : 0, code, Date.now(), id)
+    .run();
+}
+
+/** Mua goi tai ve sau khi da mo khoa (tu Album). */
+export async function buyDownload(env: Env, id: string) {
+  const r = await env.DB.prepare('UPDATE orders SET dl_paid = 1, updated_at = ? WHERE id = ? AND unlocked_at IS NOT NULL').bind(Date.now(), id).run();
+  if (r.meta.changes !== 1) throw new Error('Mở khoá bài hát trước.');
+}
+
+export const getByShareCode = (env: Env, code: string) =>
+  env.DB.prepare('SELECT * FROM orders WHERE share_code = ? AND unlocked_at IS NOT NULL').bind(code).first<Row>();
+
+/** Ban nhac cua link chia se: ban khach chon khi mo khoa. */
+export function shareView(row: Row) {
+  const brief: Brief = JSON.parse(row.brief);
+  const take = String(Math.max(0, row.chosen ?? 0));
+  return {
+    code: row.share_code!,
+    orderId: row.id,
+    title: row.title ?? `Bài hát cho ${brief.name}`,
+    recipient: brief.name,
+    sender: brief.sender,
+    dedication: brief.dedication,
+    lyrics: row.lyrics ? (JSON.parse(row.lyrics).sections as LyricSection[]) : [],
+    audioUrl: `/api/media/audio/${row.id}/${take}`,
+    take,
+  };
+}
+
+export type OrderRow = Row;
 
 /** Cron: day cac don dang do (khach da dong tab). */
 export async function sweep(env: Env) {
