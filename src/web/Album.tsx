@@ -6,6 +6,7 @@ import type {AlbumInput, AlbumTheme, LyricTiming} from '../shared/album';
 import {PRICES, type LyricSection, type OrderView} from '../shared/catalog';
 import {buyDownload, createAlbum, getAlbum, getOrder, getTiming, MOCK, updateAlbum} from './api';
 import {loadImage, paint, recorderMime, type Frame} from './lyricVideo';
+import {BEDS, instrumental} from './homeBed';
 import {StudioShell} from './StudioShell';
 
 const PREVIEW_SEC = 40;
@@ -26,7 +27,31 @@ export type AlbumTrack = {
   lyrics: LyricSection[];
   unlocked: boolean;
   dlPaid: boolean;
+  /** Bai mau khi trinh duyet chua co bai nao (nhac nen tao tren trinh duyet, khong luu vao album). */
+  sample?: true;
 };
+
+// Bai mau nhu ban thiet ke: 4 cau loi tren nhac nen ballad
+const SAMPLE_LY = ['Ngày mưa, mẹ đạp xe đưa con đến lớp', 'Hai chiếc áo mưa hong bên cửa sổ', 'Con lớn rồi, vẫn nhớ bàn tay ấm', 'Bình yên là lúc con được ôm mẹ'];
+const SAMPLE: AlbumTrack = {orderId: 'sample', title: 'Ngày mưa của mẹ', recipient: 'Mẹ', audioUrl: '', take: '', lyrics: [], unlocked: true, dlPaid: true, sample: true};
+let sampleBuf: Promise<AudioBuffer> | null = null;
+
+/** Chia deu cau loi tren nhac nen (giong timeLines cua ban thiet ke). */
+function sampleLines(D: number) {
+  const pad = Math.min(3, D * 0.06);
+  const end = D - Math.min(3, D * 0.05);
+  const wt = SAMPLE_LY.map(l => Math.max(5, Math.min(14, l.split(/\s+/).length)));
+  const tot = wt.reduce((a, b) => a + b, 0);
+  let acc = 0;
+  return SAMPLE_LY.map((text, i) => {
+    const start = pad + (acc / tot) * (end - pad);
+    acc += wt[i];
+    const stop = pad + (acc / tot) * (end - pad) - 0.25;
+    const ws = text.split(/\s+/);
+    const step = (stop - start) / ws.length;
+    return {section: 'Mẫu', text, start, end: stop, words: ws.map((w, j) => ({w, start: start + j * step, end: start + (j + 1) * step}))};
+  });
+}
 
 type Meta = {title: string; forName: string; sub: string; theme: AlbumTheme; cover: HTMLImageElement | null};
 
@@ -37,6 +62,11 @@ type Playing = {src: AudioBufferSourceNode; raf: number; finish: (ended: boolean
 /** Giai ma file nhac (cache theo url) va lay moc loi cua doan se phat. */
 const buffers = new Map<string, Promise<AudioBuffer>>();
 async function prepare(ac: AudioContext, t: AlbumTrack) {
+  if (t.sample) {
+    sampleBuf ??= instrumental(BEDS.ballad, t.title, 4 * 5.2 + 4);
+    const buf = await sampleBuf;
+    return {buf, rs: 0, D: buf.duration, lines: sampleLines(buf.duration)};
+  }
   if (!buffers.has(t.audioUrl)) {
     buffers.set(
       t.audioUrl,
@@ -171,6 +201,7 @@ const trackOf = (o: OrderView): AlbumTrack | null =>
       };
 
 function trackState(t: AlbumTrack) {
+  if (t.sample) return {ok: true, label: 'Bài mẫu', need: null};
   if (!t.unlocked) return {ok: false, label: 'Nghe thử 40s', need: 'unlock' as const};
   if (!t.dlPaid) return {ok: false, label: 'Chỉ link chia sẻ', need: 'dl' as const};
   return {ok: true, label: 'Đã mở tải về', need: null};
@@ -201,7 +232,8 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
   const [copied, setCopied] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
 
-  const tracks = orders.map(trackOf).filter((t): t is AlbumTrack => !!t);
+  const real = orders.map(trackOf).filter((t): t is AlbumTrack => !!t);
+  const tracks = real.length ? real : [SAMPLE];
   const selected = tracks.filter(t => !off[t.orderId]);
   const T = tracks[cur];
   const meta: Meta = {title: title || T?.title || '', forName: forName || T?.recipient || '', sub, theme, cover};
@@ -247,10 +279,11 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
   }, [title, forName, sub, theme, cover, cur, orders.length, player.isPlaying]);
 
   // Luu album (tao lan dau, sau do cap nhat) khi da co anh bia
-  const input: AlbumInput = {title, forName, sub, theme, orderIds: selected.map(t => t.orderId)};
+  const input: AlbumInput = {title, forName, sub, theme, orderIds: selected.filter(t => !t.sample).map(t => t.orderId)};
   const inputKey = JSON.stringify(input);
+  // Luu ngay khi co bai that (link album hien luon), hoac khi co anh bia
   useEffect(() => {
-    if (!cover) return;
+    if (!cover && !real.length) return;
     const id = window.setTimeout(async () => {
       try {
         if (saved) {
@@ -274,7 +307,7 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
       }
     }, SAVE_DELAY_MS);
     return () => window.clearTimeout(id);
-  }, [inputKey, cover, coverFile]);
+  }, [inputKey, cover, coverFile, real.length]);
 
   const pickCover = async (f: File | undefined) => {
     if (!f) return;
@@ -453,12 +486,12 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
                       }}>
                       <input type="checkbox" checked={!off[t.orderId]} onChange={e => setOff(o => ({...o, [t.orderId]: !e.target.checked}))} />
                       <span className="no">{String(i + 1).padStart(2, '0')}</span>
-                      <div><b>{t.title}</b><small>Tặng {t.recipient}</small></div>
+                      <div><b>{t.title}</b><small>{t.sample ? 'Bài mẫu · nhạc nền' : `Tặng ${t.recipient}`}</small></div>
                       <span className={s.ok ? 'st2 ok' : 'st2'}>{s.label}</span>
                     </label>
                   );
                 })}
-                {!tracks.length && (
+                {!real.length && (
                   <p className="note" style={{margin: '4px 0 0'}}>
                     Chưa có bài hát nào — <button className="linkish" style={{fontSize: 12}} onClick={onNewSong}>tạo bài hát</button> để thêm vào album.
                   </p>
@@ -500,7 +533,7 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
             <div className="quote">
               <div className="now"><span>Link album</span><span className="lvl">CHIA SẺ</span></div>
               <div className="share dark">
-                <input id="alShare" readOnly value={shareUrl || (!cover ? 'Tải ảnh bìa lên để tạo link album' : !passcode && !MOCK ? 'Cần mã truy cập để tạo link album' : 'Đang lưu album…')} aria-label="Link album" onFocus={e => e.currentTarget.select()} />
+                <input id="alShare" readOnly value={shareUrl || (!real.length && !cover ? 'Tạo bài hát để có link album' : !passcode && !MOCK ? 'Cần mã truy cập để tạo link album' : 'Đang lưu album…')} aria-label="Link album" onFocus={e => e.currentTarget.select()} />
                 <button className="btn primary sm" disabled={!shareUrl} onClick={() => void copy()}>{copied ? 'Đã chép ✓' : 'Sao chép'}</button>
               </div>
             </div>
