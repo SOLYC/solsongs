@@ -1,7 +1,7 @@
 // Khung chung cho cac man ben trong (bang hoi, cho, ket qua, album), dung theo ref/solsongs-v1.8.html.
 // Xuong MV da an khoi thanh tab tu v1.8; link cu (?studio=1, ?mv=) van mo duoc.
 // Chu "Sol Songs" (.wm, .wtag) dung chung CSS voi trang chu trong home.css.
-import {useEffect, useId, useState, type ReactNode} from 'react';
+import {createContext, useContext, useEffect, useId, useState, type ReactNode} from 'react';
 import './studio.css';
 
 /** Cot song am: 11 vach tren (mat troi) va bong phan chieu ben duoi. */
@@ -38,6 +38,9 @@ export function WaveMark({width, height, barClass}: {
   );
 }
 
+/** Mo trang "Bai hat cua ban" tu tab "Bai hat" (App cung cap, de khong phai truyen qua tung man). */
+export const SongsNav = createContext<(() => void) | null>(null);
+
 export function StudioShell({onHome, onBack, tab = 'song', onSong, onAlbum, wide, children}: {
   onHome: () => void;
   /** Co thi hien nut mui ten quay lai o goc trai. */
@@ -53,6 +56,8 @@ export function StudioShell({onHome, onBack, tab = 'song', onSong, onAlbum, wide
   children: ReactNode;
 }) {
   const [toast, setToast] = useState<string | null>(null);
+  const openSongs = useContext(SongsNav);
+  const onSongTab = openSongs ?? (tab === 'song' ? undefined : onSong);
   useEffect(() => {
     if (!toast) return;
     const t = window.setTimeout(() => setToast(null), TOAST_MS);
@@ -82,7 +87,7 @@ export function StudioShell({onHome, onBack, tab = 'song', onSong, onAlbum, wide
               <button
                 className={tab === 'song' || tab === 'mv' ? 'on' : undefined}
                 aria-current={tab === 'song' ? 'page' : undefined}
-                onClick={tab === 'song' ? undefined : onSong}>
+                onClick={onSongTab}>
                 Bài hát
               </button>
               <button
