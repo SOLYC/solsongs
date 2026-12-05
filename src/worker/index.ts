@@ -11,6 +11,7 @@ import {kickSync, linesOf, songTiming} from './timing';
 import {sweepSync} from './lyricSync';
 import {songReadyEmail} from './email';
 import {storyTimeline} from './mvStory';
+import {sharePage} from './sharePreview';
 
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 const MAX_COVER_BYTES = 6 * 1024 * 1024;
@@ -292,6 +293,11 @@ app.get('/api/media/:kind/:id/:n', async c => {
 });
 
 app.all('/api/*', c => c.json({error: 'Không có API này.'}, 404));
+
+// Share links: index.html with og: tags (cover, title) so Zalo/Messenger show a preview
+app.get('/:kind{s|a}/:code{[A-Za-z0-9]{4,16}}', c => sharePage(c.env, c.req.raw, c.req.param('kind') as 's' | 'a', c.req.param('code')));
+app.get('/:kind{s|a}/:code{[A-Za-z0-9]{4,16}}/', c => sharePage(c.env, c.req.raw, c.req.param('kind') as 's' | 'a', c.req.param('code')));
+app.notFound(c => (c.req.path.startsWith('/api/') ? c.text('404 Not Found', 404) : c.env.ASSETS.fetch(c.req.raw)));
 
 export default {
   fetch: app.fetch,
