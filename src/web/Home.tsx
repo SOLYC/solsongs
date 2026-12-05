@@ -282,9 +282,7 @@ export function Home({onStart, onAlbum, onMine}: {
           <div className="h-herotext">
             <p className="h-eye">SỐNG LẠI KHOẢNH KHẮC</p>
             <h1>
-              Có những khoảnh khắc
-              <br />
-              <em>đáng được sống lại.</em>
+              Có những khoảnh khắc <em>đáng được sống lại.</em>
             </h1>
             <p className="h-tagline">Sound you can see.</p>
             <p className="h-lead">
