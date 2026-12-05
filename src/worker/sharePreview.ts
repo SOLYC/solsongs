@@ -31,7 +31,8 @@ async function songMeta(env: Env, code: string): Promise<Meta | null> {
   const row = await getByShareCode(env, code);
   if (!row) return null;
   const brief = JSON.parse(row.brief) as {name: string; sender?: string; dedication?: string};
-  const who = brief.sender?.trim() ? `${brief.sender.trim()} tặng ${brief.name}` : `Tặng ${brief.name}`;
+  const sender = brief.sender?.trim() ?? '';
+  const who = sender ? `${sender[0].toLocaleUpperCase('vi')}${sender.slice(1)} tặng ${brief.name}` : `Tặng ${brief.name}`;
   const words = brief.dedication?.trim() || chorus(row);
   return {
     title: row.title ?? `Bài hát cho ${brief.name}`,
@@ -54,7 +55,8 @@ async function albumMeta(env: Env, code: string): Promise<Meta | null> {
     }
   }
   const parts = [v.forName ? `Tặng ${v.forName}` : '', v.sub, `${v.tracks.length} bài hát`].filter(Boolean);
-  return {title: v.title, description: clip(parts.join(' · '), 180), image, type: 'music.album'};
+  const title = v.title.trim() || (v.forName.trim() ? `Album tặng ${v.forName.trim()}` : 'Album Sol Songs');
+  return {title, description: clip(parts.join(' · '), 180), image, type: 'music.album'};
 }
 
 /** index.html with og: tags for the share link; falls back to the plain page when the code is unknown. */
