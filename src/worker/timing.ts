@@ -1,9 +1,9 @@
 // Moc loi cho trang nghe va video lyric (v1.8): moc tung cau, chia ra moc tung chu.
-// Co OPENAI_API_KEY thi do bang Whisper + can loi (align.ts), khong thi uoc luong theo do dai bai. Ket qua luu KV.
+// Moc do that tu lyricSync.ts (tach giong + Whisper), chua co thi uoc luong theo do dai bai. Ket qua luu KV.
 import type {LyricSection} from '../shared/catalog';
 import type {LyricTiming} from '../shared/album';
-import {alignLyrics, estimateLines, type LyricLine, type TimedLine} from './align';
-import {transcribeWords} from './openai';
+import {estimateLines, type LyricLine, type TimedLine} from './align';
+import {canSync, lyricSync, syncResult} from './lyricSync';
 import type {Env} from './pipeline';
 
 const TTL_SEC = 60 * 86400;
@@ -25,38 +25,45 @@ function words(l: TimedLine) {
 
 const round = (x: number) => Math.round(x * 100) / 100;
 
+/** Loi bai thanh danh sach cau cho align.ts. */
+export const linesOf = (sections: LyricSection[]): LyricLine[] =>
+  sections.flatMap(s => s.lines.map(text => ({section: s.name, text, chorus: s.kind === 'chorus'})));
+
+/** Bat dau do moc that cho 1 ban (tach giong + Whisper, xem lyricSync.ts) neu chua lam. Cron lo cac buoc sau. */
+export async function kickSync(env: Env, orderId: string, take: string, sections: LyricSection[]) {
+  if (!canSync(env) || (await syncResult(env, orderId, take))) return;
+  await lyricSync(env, orderId, take, linesOf(sections));
+}
+
 /**
  * Moc loi cua 1 ban nhac (`take` la so ban hoac 'acoustic'). `duration` do trinh duyet do tu file nhac.
- * Ban do bang Whisper duoc luu han; ban uoc luong luu theo do dai.
+ * Co moc do that (lyricSync) thi luu han; chua co thi tra moc uoc luong va nho `waitUntil` bat dau do.
  */
-export async function songTiming(env: Env, orderId: string, take: string, duration: number, sections: LyricSection[]): Promise<LyricTiming> {
+export async function songTiming(
+  env: Env, orderId: string, take: string, duration: number, sections: LyricSection[], waitUntil: (p: Promise<unknown>) => void,
+): Promise<LyricTiming> {
   const measuredKey = `timing/${orderId}/${take}`;
   const cached = await env.BLOBS.get<LyricTiming>(measuredKey, 'json');
   if (cached) return cached;
-  const estKey = `timing/${orderId}/${take}/est-${Math.round(duration)}`;
-  if (!env.OPENAI_API_KEY) {
-    const est = await env.BLOBS.get<LyricTiming>(estKey, 'json');
-    if (est) return est;
-  }
 
-  const lines: LyricLine[] = sections.flatMap(s => s.lines.map(text => ({section: s.name, text, chorus: s.kind === 'chorus'})));
-  let timed: TimedLine[] | null = null;
-  if (env.OPENAI_API_KEY) {
-    try {
-      const {value, metadata} = await env.BLOBS.getWithMetadata<{contentType?: string}>(`audio/${orderId}/${take}`, 'arrayBuffer');
-      if (value) {
-        const ws = await transcribeWords(env.OPENAI_API_KEY, value, metadata?.contentType ?? 'audio/mpeg', lines.map(l => l.text).join('\n'));
-        timed = alignLyrics(lines, ws, duration);
-      }
-    } catch {
-      /* Whisper loi: dung moc uoc luong */
-    }
+  const lines = linesOf(sections);
+  const sync = canSync(env) ? await syncResult(env, orderId, take) : null;
+  if (sync?.state === 'done' && sync.timed) {
+    const out = toTiming(sync.timed, true);
+    await env.BLOBS.put(measuredKey, JSON.stringify(out), {expirationTtl: TTL_SEC});
+    return out;
   }
-  const used = timed ?? estimateLines(lines, duration);
-  const out: LyricTiming = {
-    measured: !!timed,
-    lines: used.map(l => ({section: l.section, text: l.text, start: round(l.start), end: round(l.end), words: words(l)})),
-  };
-  await env.BLOBS.put(timed ? measuredKey : estKey, JSON.stringify(out), {expirationTtl: TTL_SEC});
+  if (canSync(env) && !sync) waitUntil(kickSync(env, orderId, take, sections).catch(() => {}));
+
+  const estKey = `timing/${orderId}/${take}/est-${Math.round(duration)}`;
+  const est = await env.BLOBS.get<LyricTiming>(estKey, 'json');
+  if (est) return est;
+  const out = toTiming(estimateLines(lines, duration), false);
+  await env.BLOBS.put(estKey, JSON.stringify(out), {expirationTtl: TTL_SEC});
   return out;
 }
+
+const toTiming = (used: TimedLine[], measured: boolean): LyricTiming => ({
+  measured,
+  lines: used.map(l => ({section: l.section, text: l.text, start: round(l.start), end: round(l.end), words: words(l)})),
+});

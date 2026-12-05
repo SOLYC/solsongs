@@ -4,10 +4,11 @@ import {isMvTier, type MvRatio} from '../shared/mv';
 import {advanceMv, approveMv, createMv, getMvRow, sweepMv, toMvView} from './mv';
 import {albumView, createAlbum, parseAlbumInput, updateAlbum} from './album';
 import {
-  advance, advanceAcoustic, buyDownload, createOrder, deliverReadyEmail, retryReadyEmail, getByShareCode, getRow, pickTake, shareView, startAcoustic, sweep, toView, unlockOrder, validateAnswers,
+  advance, advanceAcoustic, buyDownload, sentTake, type OrderRow, createOrder, deliverReadyEmail, retryReadyEmail, getByShareCode, getRow, pickTake, shareView, startAcoustic, sweep, toView, unlockOrder, validateAnswers,
   type Env,
 } from './pipeline';
-import {songTiming} from './timing';
+import {kickSync, linesOf, songTiming} from './timing';
+import {sweepSync} from './lyricSync';
 import {songReadyEmail} from './email';
 import {storyTimeline} from './mvStory';
 
@@ -18,6 +19,20 @@ const COVER_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const passOk = (env: Env, header: string | undefined) => !env.POC_PASSCODE || header?.trim() === env.POC_PASSCODE;
 
 const app = new Hono<{Bindings: Env}>();
+
+/** Sau khi mo khoa / doi ban gui di: do truoc moc loi that cho ban do (dung cho trang nghe, video lyric). */
+async function syncSent(env: Env, row: OrderRow) {
+  if (!row.lyrics || row.stage !== 'ready' || !row.unlocked_at) return;
+  const take = sentTake(row);
+  if (take === 'acoustic' && JSON.parse(row.acoustic ?? '{}').status !== 'ready') return;
+  await kickSync(env, row.id, take, JSON.parse(row.lyrics).sections).catch(() => {});
+}
+
+/** Loi bai cua don (cron dung de day buoc do moc). */
+async function orderLines(env: Env, orderId: string) {
+  const row = await getRow(env, orderId);
+  return row?.lyrics ? linesOf(JSON.parse(row.lyrics).sections) : null;
+}
 
 app.post('/api/orders', async c => {
   const pass = c.env.POC_PASSCODE;
@@ -91,6 +106,7 @@ app.post('/api/orders/:id/unlock', async c => {
     return c.json({error: e instanceof Error ? e.message : String(e)}, 400);
   }
   const row = await getRow(c.env, id);
+  if (row) c.executionCtx.waitUntil(syncSent(c.env, row));
   return row ? c.json(toView(row)) : c.json({error: 'Không tìm thấy đơn.'}, 404);
 });
 
@@ -104,6 +120,7 @@ app.post('/api/orders/:id/pick', async c => {
     return c.json({error: e instanceof Error ? e.message : String(e)}, 400);
   }
   const row = await getRow(c.env, id);
+  if (row) c.executionCtx.waitUntil(syncSent(c.env, row));
   return row ? c.json(toView(row)) : c.json({error: 'Không tìm thấy đơn.'}, 404);
 });
 
@@ -126,7 +143,7 @@ app.get('/api/orders/:id/timing', async c => {
   const take = c.req.query('take') ?? '0';
   const dur = Number(c.req.query('dur'));
   if (!/^(\d|acoustic)$/.test(take) || !(dur > 10 && dur < 900)) return c.json({error: 'Tham số không hợp lệ.'}, 400);
-  return c.json(await songTiming(c.env, row.id, take, dur, JSON.parse(row.lyrics).sections));
+  return c.json(await songTiming(c.env, row.id, take, dur, JSON.parse(row.lyrics).sections, p => c.executionCtx.waitUntil(p)));
 });
 
 /** Email "bai hat da xong" cho khach: {subject, preheader, html, text}. `?format=html` tra thang HTML de xem thu. */
@@ -279,6 +296,6 @@ app.all('/api/*', c => c.json({error: 'Không có API này.'}, 404));
 export default {
   fetch: app.fetch,
   scheduled: (_e: ScheduledController, env: Env, ctx: ExecutionContext) => {
-    ctx.waitUntil(Promise.all([sweep(env), sweepMv(env)]));
+    ctx.waitUntil(Promise.all([sweep(env), sweepMv(env), sweepSync(env, id => orderLines(env, id))]));
   },
 } satisfies ExportedHandler<Env>;

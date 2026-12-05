@@ -18,6 +18,8 @@
   "kv_namespaces": [
     {"binding": "BLOBS", "id": "0be48f4bd87c4430b671987690c875ff"}
   ],
+  // Workers AI: Whisper nghe giong tach de do moc loi (tinh vao account SOLYC, 10.000 neuron/ngay mien phi)
+  "ai": {"binding": "AI"},
   // Day cac don dang do khi khach da dong tab
   "triggers": {"crons": ["* * * * *"]},
   "observability": {"enabled": true}
