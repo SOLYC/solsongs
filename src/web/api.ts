@@ -217,6 +217,8 @@ function mockView(id: string): OrderView {
     sender: o.answers.sender || 'Con gái Mai',
     dedication: o.answers.dedication || 'Chúc mẹ tuổi mới luôn khoẻ',
     occasion: 'Sinh nhật',
+    emailStatus: 'sent',
+    emailError: null,
   };
 }
 

@@ -4,7 +4,7 @@ import {isMvTier, type MvRatio} from '../shared/mv';
 import {advanceMv, approveMv, createMv, getMvRow, sweepMv, toMvView} from './mv';
 import {albumView, createAlbum, parseAlbumInput, updateAlbum} from './album';
 import {
-  advance, advanceAcoustic, buyDownload, createOrder, getByShareCode, getRow, pickTake, shareView, startAcoustic, sweep, toView, unlockOrder, validateAnswers,
+  advance, advanceAcoustic, buyDownload, createOrder, deliverReadyEmail, retryReadyEmail, getByShareCode, getRow, pickTake, shareView, startAcoustic, sweep, toView, unlockOrder, validateAnswers,
   type Env,
 } from './pipeline';
 import {songTiming} from './timing';
@@ -41,9 +41,26 @@ app.get('/api/orders/:id', async c => {
   // Chay buoc tiep theo ngay trong request (viet loi co the mat ~40s), cron lo don bi bo do
   await advance(c.env, id);
   await advanceAcoustic(c.env, id);
-  const row = await getRow(c.env, id);
+  let row = await getRow(c.env, id);
   if (!row) return c.json({error: 'Không tìm thấy đơn.'}, 404);
+  if (row.stage === 'ready' && ['pending', 'unconfigured', 'sending'].includes(row.email_status)) {
+    await deliverReadyEmail(c.env, id);
+    row = (await getRow(c.env, id)) ?? row;
+  }
   return c.json(toView(row));
+});
+
+/** Gui lai email bai hat (can ma truy cap). */
+app.post('/api/orders/:id/email/retry', async c => {
+  if (!passOk(c.env, c.req.header('X-Passcode'))) return c.json({error: 'Mã truy cập không đúng.'}, 403);
+  const id = c.req.param('id');
+  try {
+    await retryReadyEmail(c.env, id);
+    const row = await getRow(c.env, id);
+    return row ? c.json(toView(row)) : c.json({error: 'Không tìm thấy đơn.'}, 404);
+  } catch (e) {
+    return c.json({error: e instanceof Error ? e.message : String(e)}, 400);
+  }
 });
 
 // Ban acoustic mua kem: goi Suno that nen can ma truy cap nhu khi tao don
