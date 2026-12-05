@@ -1,0 +1,139 @@
+// Do moc loi that cho 1 ban nhac (dung cho trang nghe, video lyric va MV).
+// Cach lam (da thu tren 5 bai that 2026-12-05, xem HANDOFF):
+//   1. Tach giong: RunningHub mureka-ai/stem-song, model audio-separation-1 (~30s, $0.06).
+//   2. Lay vocals.wav trong zip bang HTTP Range, doi ve 16 kHz mono.
+//   3. Cung luc cho 2 ben nghe giong da tach: OpenAI whisper-1 (co loi bai lam goi y)
+//      va Cloudflare Workers AI @cf/openai/whisper (khong goi y). Can loi tung ben (align.ts), lay ben can duoc nhieu cau hon.
+//   4. Hong het thi tra null: noi goi dung moc uoc luong.
+// Chay nhieu luot (task tach giong la bat dong bo): moi luot goi lyricSync() tien them 1 buoc, trang thai luu KV.
+import {alignLyrics, type LyricLine, type TimedLine, type TimedWord} from './align';
+import {transcribeWords} from './openai';
+import type {Env} from './pipeline';
+import {costOf, isFailure, isSuccess, queryTask, submit, uploadMedia} from './runninghub';
+import {toWhisperWav} from './wav';
+import {zipEntries, zipRead} from './zipRange';
+
+const TTL_SEC = 60 * 86400;
+const STEM_TIMEOUT_MS = 10 * 60_000;
+/** Buoc giai nen + Whisper nang: ghi so lan thu truoc khi chay, qua 2 lan (vd chet vi het CPU) thi bo. */
+const MAX_PROCESS_TRIES = 2;
+
+type SyncState = {
+  status: 'stem' | 'done';
+  task?: string;
+  startedAt: number;
+  processTries: number;
+  costUsd: number;
+  /** Ben nao cho ket qua: 'openai' | 'cloudflare' | null (dung uoc luong). */
+  source: string | null;
+  note: string;
+  lines: TimedLine[] | null;
+};
+
+export type SyncResult = {state: 'running'} | {state: 'done'; timed: TimedLine[] | null; note: string; source: string | null};
+
+const key = (orderId: string, take: string) => `sync/${orderId}/${take}`;
+
+export const canSync = (env: Env) => !!(env.OPENAI_API_KEY || env.AI);
+
+async function save(env: Env, k: string, s: SyncState) {
+  // metadata de cron liet ke cac ban dang cho ma khong phai doc tung key
+  await env.BLOBS.put(k, JSON.stringify(s), {expirationTtl: TTL_SEC, metadata: {status: s.status}});
+}
+
+/** Doc ket qua da co, khong goi gi them. */
+export async function syncResult(env: Env, orderId: string, take: string): Promise<SyncResult | null> {
+  const s = await env.BLOBS.get<SyncState>(key(orderId, take), 'json');
+  if (!s) return null;
+  return s.status === 'done' ? {state: 'done', timed: s.lines, note: s.note, source: s.source} : {state: 'running'};
+}
+
+/** Tien them 1 buoc. `lines` la loi bai. Do dai bai lay tu file giong tach. */
+export async function lyricSync(env: Env, orderId: string, take: string, lines: LyricLine[]): Promise<SyncResult> {
+  const k = key(orderId, take);
+  let s = await env.BLOBS.get<SyncState>(k, 'json');
+  if (s?.status === 'done') return {state: 'done', timed: s.lines, note: s.note, source: s.source};
+  const done = async (st: SyncState, timed: TimedLine[] | null, source: string | null, note: string): Promise<SyncResult> => {
+    await save(env, k, {...st, status: 'done', lines: timed, source, note});
+    return {state: 'done', timed, note, source};
+  };
+  const blank: SyncState = {status: 'stem', startedAt: Date.now(), processTries: 0, costUsd: 0, source: null, note: '', lines: null};
+  if (!canSync(env)) return done(blank, null, null, 'Chưa cấu hình Whisper, dùng mốc ước lượng');
+
+  // 1. Gui task tach giong
+  if (!s) {
+    const audio = await env.BLOBS.getWithMetadata<{contentType?: string}>(`audio/${orderId}/${take}`, 'arrayBuffer');
+    if (!audio.value) return done(blank, null, null, 'Không tìm thấy file nhạc');
+    try {
+      const mime = audio.metadata?.contentType ?? 'audio/mpeg';
+      const url = await uploadMedia(env.RUNNINGHUB_API_KEY, audio.value, mime, mime.includes('mp4') ? 'song.m4a' : 'song.mp3');
+      const task = await submit(env.RUNNINGHUB_API_KEY, 'mureka-ai/stem-song', {url, model: 'audio-separation-1'});
+      await save(env, k, {...blank, task});
+      return {state: 'running'};
+    } catch (e) {
+      return done(blank, null, null, `Tách giọng lỗi: ${msg(e)}`);
+    }
+  }
+
+  // 2. Cho tach giong xong
+  const res = await queryTask(env.RUNNINGHUB_API_KEY, s.task!);
+  if (isFailure(res.status)) return done(s, null, null, `Tách giọng lỗi: ${res.errorMessage || res.status}`);
+  if (!isSuccess(res.status)) {
+    if (Date.now() - s.startedAt > STEM_TIMEOUT_MS) return done(s, null, null, 'Tách giọng quá lâu');
+    return {state: 'running'};
+  }
+  if (s.processTries >= MAX_PROCESS_TRIES) return done(s, null, null, 'Xử lý giọng tách lỗi nhiều lần');
+  s = {...s, processTries: s.processTries + 1, costUsd: costOf(res)};
+  await save(env, k, s);
+
+  // 3. Lay giong, cho 2 ben nghe
+  try {
+    const zipUrl = (res.results ?? []).map(r => r.url || r.outputUrl).find(Boolean);
+    if (!zipUrl) throw new Error('Tách giọng không trả file');
+    const entries = await zipEntries(zipUrl);
+    const entry = entries.find(e => /(^|\/)vocals?\.wav$/i.test(e.name));
+    if (!entry) throw new Error('Không có file giọng trong kết quả');
+    const wav = toWhisperWav(await zipRead(zipUrl, entry));
+    const duration = (wav.length - 44) / 2 / 16000;
+    const hint = lines.map(l => l.text).join('\n');
+    const [oa, cf] = await Promise.allSettled([
+      env.OPENAI_API_KEY ? transcribeWords(env.OPENAI_API_KEY, wav.buffer as ArrayBuffer, 'audio/wav', hint) : Promise.reject(new Error('không có key')),
+      env.AI ? cloudflareWords(env.AI, wav) : Promise.reject(new Error('không có binding AI')),
+    ]);
+    const tOa = oa.status === 'fulfilled' ? alignLyrics(lines, oa.value, duration) : null;
+    const tCf = cf.status === 'fulfilled' ? alignLyrics(lines, cf.value, duration) : null;
+    const count = (t: TimedLine[] | null) => (t ? t.filter(l => l.measured).length : 0);
+    const nOa = count(tOa);
+    const nCf = count(tCf);
+    const parts = [`OpenAI ${oa.status === 'fulfilled' ? `${nOa}/${lines.length}` : 'lỗi'}`, `Cloudflare ${cf.status === 'fulfilled' ? `${nCf}/${lines.length}` : 'lỗi'}`];
+    if (!nOa && !nCf) return done(s, null, null, `Không khớp được lời (${parts.join(', ')})`);
+    // Bang nhau thi uu tien OpenAI (co loi bai lam goi y, chu dung hon)
+    return nOa >= nCf ? done(s, tOa, 'openai', parts.join(', ')) : done(s, tCf, 'cloudflare', parts.join(', '));
+  } catch (e) {
+    const note = `Xử lý giọng tách lỗi: ${msg(e)}`;
+    if (s.processTries >= MAX_PROCESS_TRIES) return done(s, null, null, note);
+    await save(env, k, {...s, note});
+    return {state: 'running'};
+  }
+}
+
+/** Cron: day cac ban dang cho tach giong. `linesOf` lay loi bai cua don. */
+export async function sweepSync(env: Env, linesOf: (orderId: string) => Promise<LyricLine[] | null>) {
+  const list = await env.BLOBS.list<{status?: string}>({prefix: 'sync/', limit: 1000});
+  const open = list.keys.filter(x => x.metadata?.status === 'stem').slice(0, 5);
+  await Promise.all(
+    open.map(async x => {
+      const [, orderId, take] = x.name.split('/');
+      const lines = await linesOf(orderId);
+      if (lines) await lyricSync(env, orderId, take, lines).catch(() => {});
+    }),
+  );
+}
+
+const msg = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 200);
+
+/** Cloudflare Workers AI whisper (ban cu): tra moc tung chu, khong nhan loi goi y. */
+async function cloudflareWords(ai: Ai, wav: Uint8Array): Promise<TimedWord[]> {
+  const out: any = await ai.run('@cf/openai/whisper' as any, {audio: Array.from(wav)} as any);
+  return (Array.isArray(out?.words) ? out.words : []).map((w: any) => ({word: String(w.word), start: Number(w.start), end: Number(w.end)}));
+}

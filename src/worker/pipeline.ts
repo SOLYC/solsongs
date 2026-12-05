@@ -21,6 +21,8 @@ export type Env = {
   /** Gmail gui email "bai hat da xong" (App Password). Thieu thi don ghi email_status = 'unconfigured'. */
   SMTP_GMAIL_USER?: string;
   SMTP_GMAIL_APP_PASSWORD?: string;
+  /** Workers AI (Whisper nghe giong tach de do moc loi). */
+  AI?: Ai;
   /** Ten mien dat trong link email, mac dinh https://v1.solsong.ai. */
   PUBLIC_APP_URL?: string;
 };

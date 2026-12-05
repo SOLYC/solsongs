@@ -18,7 +18,9 @@ Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI vi�
   - Cron chạy mỗi phút để xử lý tiếp các đơn mà khách đã đóng tab.
 - **D1 `songreel`** (`1acf107e-…`): bảng `orders` và `mvs`, xem `migrations/`. `0003_acoustic.sql` thêm cột `orders.acoustic`; `0004_mv_story.sql` thêm `mvs.story` và `mvs.approved_at`.
 - **KV `songreel-blobs`** (`0be48f4b…`): lưu mp3 và ảnh bìa. Dùng KV vì token wrangler không có quyền R2.
-- **Secrets:** `RUNNINGHUB_API_KEY` (key của RoomCraft, tiền trừ ví RoomCraft), `POC_PASSCODE` (mã truy cập ở bước cuối bảng hỏi) và `OPENAI_API_KEY` (Whisper đo mốc lời cho MV Pro; thiếu thì dùng mốc ước lượng). Bản local nằm trong `.dev.vars` (đã gitignore).
+- **Secrets:** `RUNNINGHUB_API_KEY` (key của RoomCraft, tiền trừ ví RoomCraft), `POC_PASSCODE` (mã truy cập ở bước cuối bảng hỏi), `OPENAI_API_KEY` (Whisper đo mốc lời, xem "Mốc lời đo thật"; prod chưa có) và `SMTP_GMAIL_USER` / `SMTP_GMAIL_APP_PASSWORD` (gửi email bài xong). Bản local nằm trong `.dev.vars` (đã gitignore).
+- **Workers AI** (binding `AI`): Whisper `@cf/openai/whisper` đo mốc lời, tính vào account SOLYC (10.000 neuron/ngày miễn phí, ~41 neuron/phút audio).
+- **Gói Cloudflare:** account SOLYC đang ở gói **Free** (CPU 10 ms/request, không có Containers). Bước đo mốc lời cần ~0,7s CPU nên chỉ chạy được khi lên Workers Paid; trên gói Free nó thử 2 lần rồi quay về mốc ước lượng.
 - **RunningHub** (`src/worker/runninghub.ts`) theo developer kit chính thức: https://github.com/HM-RunningHub/ComfyUI_RH_OpenAPI/tree/main/developer-kit (`llms.txt`, `rh-api-contract.md`).
   - Endpoint và tham số chỉ lấy từ `model-registry.public.json` của kit, không tự đặt. Base URL giữ `https://www.runninghub.ai/openapi/v2` (key chạy trên `.ai`).
   - File cục bộ (ảnh khách) upload qua `/media/upload/binary` rồi mới dùng URL. `FAILED` và `CANCEL` đều là lỗi. Chỉ thử lại lỗi mạng, 429, 5xx. Response cuối lưu KV `rhraw/<taskId>` 30 ngày.
@@ -61,8 +63,8 @@ Khách đã có bài → vào Xưởng MV, chọn mức, khổ 9:16/16:9, tuỳ 
 
 Endpoint video: `bytedance/seedance-2.5-token/multimodal-video` (omni reference, 0–30 ảnh tham chiếu, 4–30s, tính theo token). Registry chỉ có bản `-token`; bản `global` chỉ có `draft-to-video`. Clip 4s 480p chạy mất 348 giây (đo thật), nên giới hạn quay clip là 90 phút.
 
-1. **`timing`:** Whisper `whisper-1` nghe bản phối, có lời bài làm gợi ý (`openai.ts`), rồi căn vào lời có sẵn (`align.ts`). Ra danh sách **beat**: mỗi câu hát 1 beat, nhạc dạo dài thành beat riêng (`planShots`).
-   - Thiếu `OPENAI_API_KEY` hoặc căn không khớp thì dùng mốc ước lượng.
+1. **`timing`:** mốc lời đo thật bằng `lyricSync.ts` (tách giọng + Whisper, xem "Mốc lời đo thật"). Bước này nhiều lượt: đang chờ tách giọng thì giữ stage `timing`, cron hỏi tiếp. Ra danh sách **beat**: mỗi câu hát 1 beat, nhạc dạo dài thành beat riêng (`planShots`).
+   - Không đo được thì dùng mốc ước lượng; lý do ghi ở `story.timingNote`.
    - Kiểm tra căn lời trên 1 kết quả Whisper: `node --experimental-strip-types tools/align_check.ts <whisper.json> <lyrics.txt> <duration>`.
 2. **`script`:** GPT-6.1 Sol (`MV_STORY_SYSTEM` trong `prompts.ts`, theo skill cam-mv-scriptwriter / cam-sq-breakdown / cam-asset-minimizer / cam-shot-designer):
    - Trục chuyện 5 bước (setup → desire → obstacle → reversal → payoff), logline, final image. Không minh hoạ từng câu hát.
@@ -94,7 +96,7 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
   - Gói tải về: nút WAV từng bản (giải mã mp3 rồi ghi WAV 16-bit 44,1 kHz ngay trên trình duyệt, `src/web/wav.ts`, giống bản ref) và lời bài TXT. Chưa mua thì có nút mua 99k (`POST /api/orders/:id/download`).
   - WAV làm từ mp3 của Suno nên không thêm chi tiết so với bản gốc. Suno có `audioFormat: wav` nếu sau này cần WAV gốc (file khoảng 20 MB mỗi bản, vẫn vừa giới hạn KV 25 MB).
 - **Trang nghe cho người nhận** `/s/<code>` (`Listen.tsx`, `GET /api/s/:code`): tên người nhận, tên bài, người gửi, lời nhắn, trình phát trọn bài, lời sáng theo câu đang hát. Ai có link đều mở được.
-- **Mốc lời** `GET /api/orders/:id/timing?take=&dur=` (`timing.ts`): có `OPENAI_API_KEY` thì đo bằng Whisper + `align.ts`, không thì ước lượng theo độ dài bài; chia ra mốc từng chữ theo độ dài chữ. Lưu KV `timing/...` 60 ngày.
+- **Mốc lời** `GET /api/orders/:id/timing?take=&dur=` (`timing.ts`): có kết quả đo thật (`lyricSync.ts`) thì trả mốc đo, chưa có thì trả mốc ước lượng và bắt đầu đo ngầm; chia ra mốc từng chữ theo độ dài chữ. Lưu KV `timing/...` 60 ngày. Mở khoá hoặc đổi bản gửi đi cũng bắt đầu đo bản đó.
 - **Album** (`Album.tsx`, `album.ts`, `lyricVideo.ts`): tên album, dành tặng, dòng phụ, ảnh bìa (bắt buộc), kiểu Polaroid sáng/đêm, các bài đã tạo trên trình duyệt này (localStorage `solsongs_orders`).
   - Phòng nghe: video lyric 9:16 vẽ trên canvas, chép `alPaint()` của bản ref (polaroid, lời theo từng chữ, sóng âm theo nhạc, logo). Bài chưa mở khoá chỉ phát đoạn nghe thử 40s.
   - Xuất video lyric: MediaRecorder trên trình duyệt, 720×1280, theo thời gian thật của bài; cần gói tải về của bài đó. Đo thật: bài 2 phút ra MP4 51 MB. **Phải giữ tab hiện trên màn hình**, tab chạy nền thì trình duyệt ngừng vẽ khung hình.
@@ -143,6 +145,7 @@ CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm run deploy
 - `e2e_v18.py <base> <order-id>`: kiểm tra mở khoá, link chia sẻ, mốc lời, gói tải về và album trên 1 đơn đã xong (không gọi AI).
 - `sq_check.ts`: kiểm tra gom beat thành SQ (không gọi API).
 - `assemble_timeline.py <base> <mv-id> [out.mp4]`: ghép MV từ `timeline.json` bằng ffmpeg (cắt thẳng, có nhạc, chưa có phụ đề). Không tốn tiền.
+- `lyric_sync_bench.py <base> <order-id>...`: thử các cách đo mốc lời trên bài thật (tách giọng, OpenAI và Cloudflare Whisper), lưu `out/lyric-bench/` (~$0.07/bài). So kết quả: `node --experimental-strip-types tools/lyric_sync_compare.ts out/lyric-bench`.
 
 ## Việc tiếp theo (cập nhật 2026-11-23 chiều)
 - Sau khi nạp ví: tạo 2 đến 3 bài thật, đo độ dài xem có dưới 1:30 không. Nếu Suno vẫn ra dài thì cân nhắc đo độ dài mp3 ở server và cho Suno làm lại.
@@ -155,38 +158,30 @@ CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm run deploy
 - **"Phân cảnh có vấn đề"** (góp ý của anh Hà, 09:56): chưa rõ ý. Hiện mỗi câu hát là một cảnh khoảng 5–6 giây; nếu ý là cắt quá đều thì có thể ghép 2 câu thành một cảnh ở verse. Hỏi lại anh Hà trước khi sửa.
 - MV Pro `2cce065f6a91` của anh Hà: cảnh cuối bị RunningHub từ chối lúc gửi quay clip (chưa rõ lý do; từ bản này lỗi được lưu vào `clipError` của cảnh).
 
-## Tách giọng trước Whisper (làm ngày 2026-11-24)
+## Mốc lời đo thật (`lyricSync.ts`, làm ngày 2026-12-05)
 
-**Vấn đề.** Bước `timing` cho Whisper nghe bản phối đầy đủ (kèm lời làm gợi ý) thì lúc được lúc không:
-- Bài "Mẹ Ơi, Mừng Sinh Nhật" (đơn local `9a7f9b2a1f8a`): đo được 17/19 câu.
-- Bài "Xa Nhau Vẫn Chung Trời" (đơn live `d4bd30aec86b`): Whisper bịa chữ ("Hãy subscribe cho kênh…"), căn lời được 0 câu nên dùng mốc ước lượng. MV vẫn ra, nhưng phụ đề và cảnh có thể lệch nhạc vài giây.
-- Khi nghe **giọng hát đã tách** (kèm lời gợi ý), Whisper ra gần như đúng hết từng câu, sai số dưới 1 giây (đã thử ngày 2026-11-23 trên bài "Mẹ Ơi").
+**Cách làm** (dùng cho trang nghe, video lyric, MV):
+1. Tách giọng: RunningHub `mureka-ai/stem-song`, model `audio-separation-1` (~30s, $0.06). Không dùng `audio-separation-2` ($0.70, không hơn).
+2. Kết quả là zip ~100 MB. Worker đọc riêng `vocals.wav` bằng HTTP Range (`zipRange.ts`, COS của RunningHub có hỗ trợ), giải nén `deflate-raw`, hạ về 16 kHz mono (`wav.ts`, lọc FIR; bản lọc trung bình đơn giản làm OpenAI căn kém hơn).
+3. Cùng lúc cho OpenAI `whisper-1` (có lời bài làm gợi ý) và Cloudflare `@cf/openai/whisper` (không gợi ý) nghe giọng tách, căn lời từng bên bằng `align.ts`, lấy bên căn được nhiều câu hơn (bằng nhau thì OpenAI).
+4. Hỏng hết thì trả null, nơi gọi dùng mốc ước lượng.
+- Trạng thái lưu KV `sync/<order>/<take>` (metadata `status` để cron liệt kê). Cron `sweepSync` đẩy tối đa 5 bản mỗi phút. Bước nặng ghi `processTries` trước khi chạy, quá 2 lần thì bỏ (để không kẹt nếu worker chết vì hết CPU).
+- **Cần gói Workers Paid**: bước 2–3 tốn ~0,7s CPU (đo bằng node: giải nén ~0,1s, hạ mẫu ~0,6s).
+- Chi phí mỗi bản: ~$0.06 tách giọng + ~$0.012 OpenAI + Cloudflare gần như miễn phí. Chỉ đo khi mở khoá, đổi bản gửi đi, xem trang nghe / video lyric, hoặc dựng MV.
 
-**Kế hoạch** (sửa `src/worker/mvStory.ts` bước `timing`, thêm 1 file xử lý zip/WAV):
-1. Gửi task `mureka-ai/stem-song` (có trong registry; tham số `url` = link nhạc upload qua `/media/upload/binary`, `model: 'audio-separation-1'`).
-   - Đo thật: 43 giây, $0.06.
-   - Kết quả là 1 file **zip 164 MB** chứa `vocals.wav`, `bass.wav`, `drums.wav`, `instrumental.wav`, `other.wav`, `song.wav`, `song.mp3`. Mỗi WAV khoảng 34 MB, nén deflate.
-   - Bước `timing` thành nhiều lượt: lượt 1 gửi task, các lượt sau hỏi trạng thái. Lưu `stemTask`, `stemTries` vào `story`.
-2. **Không tải cả zip** (Worker giới hạn 128 MB bộ nhớ). Dùng HTTP Range:
-   - Đọc khoảng 64 KB cuối file để lấy End of Central Directory và central directory.
-   - Tìm mục `vocals.wav` (offset local header, kích thước nén khoảng 24 MB, method 8 = deflate).
-   - Range tải đúng đoạn đó: đọc 30 byte local header để lấy độ dài tên và extra, rồi tới phần dữ liệu nén.
-   - Giải nén bằng `DecompressionStream('deflate-raw')` (có sẵn trong Worker).
-   - Chưa kiểm tra server COS của RunningHub có nhận Range không; nếu không nhận thì bỏ qua bước này.
-3. `vocals.wav` khoảng 34 MB, vượt giới hạn 25 MB của OpenAI. Cắt phần PCM làm 2 nửa, mỗi nửa ghép header WAV mới (chỉ copy byte, không resample), gửi Whisper 2 lần, cộng offset thời gian cho nửa sau. Giữ lời bài làm `prompt` cho cả 2 nửa.
-4. Ghép các từ của 2 nửa rồi đưa vào `alignLyrics` như hiện tại.
-5. **Đường lùi:** tách giọng lỗi, hết thời gian, hoặc không đọc được zip thì quay về cách hiện tại (Whisper nghe bản phối → không khớp thì mốc ước lượng).
-6. **Rủi ro CPU:** giải nén 24 MB có thể vượt giới hạn CPU nếu tài khoản Cloudflare ở gói miễn phí (10 ms/request). Chưa biết tài khoản đang ở gói nào.
-   - Lỗi vượt CPU làm request chết, không bắt được bằng try/catch.
-   - Vì vậy phải lưu `stemProcessTries` vào DB **trước** khi xử lý nặng; nếu đã thử 2 lần thì đi thẳng đường lùi.
-7. **Kiểm tra:**
-   - Chạy lại đơn `d4bd30aec86b` (hoặc `9a7f9b2a1f8a` ở local) bằng `python tools/e2e_mv.py <base> <order> amateur 9:16`, dừng ở bước duyệt, khoảng $2.
-   - Xem `story.timing` có ra `measured` không, và `story.timingNote`.
-   - Kiểm tra căn lời trên file Whisper tải về bằng `tools/align_check.ts`.
+**Kết quả thử trên 5 bài thật** (2026-12-05, `tools/lyric_sync_bench.py`, mỗi bài ~2 phút, 18 câu):
 
-**Đã loại:**
-- Whisper của Cloudflare Workers AI (`@cf/openai/whisper`, `whisper-large-v3-turbo`): nghe bài hát bịa chữ nặng, kể cả khi đã tách giọng.
-- `rhart-audio/extract-vocal` của RunningHub: trả về gọn hơn nhưng không có trong registry, và tài liệu chính thức ghi chỉ nhận video MP4/MOV.
+| Bài | OpenAI bản phối | OpenAI giọng tách | CF turbo giọng tách | CF whisper giọng tách |
+|---|---|---|---|---|
+| Tối Qua Đau Nay Vẫn Thương (rap) | 0 | 18 | 10 | 15 |
+| Mẹ Giữ Ngày Mưa Cho Con (bolero) | 0 | 0 (lặp câu) | 0 | 15 |
+| Lớp 12I nhớ lần dọn sân (lofi) | 18 | 18 | 0 | 18 |
+| Tớ vẫn thích chơi cùng cậu (ballad nữ) | 0 | 18 | 0 | 16 |
+| Tay Bố Thối Mà Thương Chẳng Vơi (EDM) | 0 | 18 | 0 | 13 |
+
+- Câu cả OpenAI và CF whisper cùng căn được: mốc đầu câu lệch trung vị 0,2–0,4s, gần như tất cả ≤ 1s. CF whisper không có lời gợi ý nên đây là 2 nguồn độc lập. Chưa có người nghe lại để so với bài thật.
+- `whisper-large-v3-turbo` của Cloudflare bịa chữ ("Hãy subscribe cho kênh…"), không dùng.
+- Workflow gốc (`SOLYC/pipeline-studio`, `song_timing.py`) dùng wav2vec2 tiếng Việt + Whisper-small fine-tune lời hát chạy trên máy (~850 MB model). Chưa port: cần Cloudflare Containers (gói Paid) và Docker.
 
 ## Kết quả test thật MV theo CAM (2026-12-01, local)
 

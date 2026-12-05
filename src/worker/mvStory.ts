@@ -8,9 +8,9 @@
 // Ghep video tren trinh duyet, cat thang. Chua lam so voi CAM: chon take, tao lai tung SQ, ghep server (Creatomate).
 import {RELS, type Answers, type LyricSection} from '../shared/catalog';
 import {clipCostUsd, renderSeconds, MV_TIERS, type MvRatio, type MvScene, type MvTier, type MvView} from '../shared/mv';
-import {alignLyrics, estimateLines, planShots, type LyricLine} from './align';
+import {estimateLines, planShots, type LyricLine} from './align';
+import {lyricSync} from './lyricSync';
 import {checkGroups, greedyGroups} from './sq';
-import {transcribeWords} from './openai';
 import {getRow as getOrder, type Brief, type Env} from './pipeline';
 import {MV_STORY_SYSTEM, mvStoryUser} from './prompts';
 import {
@@ -149,18 +149,16 @@ async function stepTiming(env: Env, row: StoryRow, ctx: StoryCtx) {
   const lines: LyricLine[] = sections.flatMap(s => s.lines.map(text => ({section: s.name, text, chorus: s.kind === 'chorus'})));
   const story: Story = JSON.parse(row.story!);
 
+  // Do moc that (tach giong + Whisper, nhieu luot). Dang cho tach giong thi giu buoc 'timing', luot sau hoi tiep.
   let timed = null;
-  if (env.OPENAI_API_KEY) {
-    try {
-      const {value, metadata} = await env.BLOBS.getWithMetadata<{contentType?: string}>(`audio/${row.order_id}/${row.take}`, 'arrayBuffer');
-      if (!value) throw new Error('không tìm thấy file nhạc');
-      const words = await transcribeWords(env.OPENAI_API_KEY, value, metadata?.contentType ?? 'audio/mpeg', lines.map(l => l.text).join('\n'));
-      timed = alignLyrics(lines, words, row.duration);
-      if (!timed) story.timingNote = 'Whisper nghe không khớp lời, dùng mốc ước lượng';
-    } catch (e) {
-      story.timingNote = `Không đo được mốc lời: ${e instanceof Error ? e.message : String(e)}`;
-    }
-  } else story.timingNote = 'Chưa có OPENAI_API_KEY, dùng mốc ước lượng';
+  try {
+    const r = await lyricSync(env, row.order_id, String(row.take), lines);
+    if (r.state === 'running') return;
+    timed = r.timed;
+    story.timingNote = r.timed ? `Mốc đo từ giọng hát (${r.note})` : `${r.note}, dùng mốc ước lượng`;
+  } catch (e) {
+    story.timingNote = `Không đo được mốc lời: ${e instanceof Error ? e.message : String(e)}`;
+  }
   story.timing = timed ? 'measured' : 'estimated';
   const used = timed ?? estimateLines(lines, row.duration);
   const measuredText = new Set(used.filter(l => l.measured).map(l => `${l.start}|${l.text}`));
