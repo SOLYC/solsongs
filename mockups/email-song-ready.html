@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Mockup: email "Bài hát đã sẵn sàng"</title>
+<style>
+body{margin:0;background:#e9e4dc;font-family:system-ui,"Segoe UI",sans-serif;color:#1d2a44}
+.top{padding:22px 28px 6px}
+.top h1{font-size:18px;margin:0 0 6px}
+.top p{margin:0;font-size:13.5px;line-height:1.6;color:#4a5068;max-width:980px}
+.row{display:flex;gap:28px;padding:18px 28px 40px;align-items:flex-start;flex-wrap:wrap}
+.dev b{display:block;font-size:12.5px;margin:0 0 8px;color:#4a5068}
+.inbox{background:#fff;border-radius:10px;padding:12px 14px;margin-bottom:10px;font-size:13px;border:1px solid #d9d2c6}
+.inbox .s{font-weight:700}
+.inbox .p{color:#6f7486}
+iframe{border:0;background:#fff;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.12)}
+.ann{max-width:980px;padding:0 28px 40px;font-size:13.5px;line-height:1.7;color:#33405a}
+.ann b{color:#1d2a44}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>Mockup email báo bài hát đã xong</h1>
+  <p>Bên trái là máy tính (Gmail rộng 600px), bên phải là điện thoại (375px). Dữ liệu lấy theo email thật: bài "Tối Qua Đau Nay Vẫn Thương" tặng "vợ heo". Lời điệp khúc, dịp và ảnh bìa là dữ liệu mẫu.</p>
+</div>
+<div class="row">
+  <div class="dev">
+    <b>Máy tính</b>
+    <div class="inbox" style="width:640px"><span class="s">Sol Songs</span> — <span class="s">🎵 Bài hát tặng vợ heo đã xong</span> <span class="p">— "Tối Qua Đau Nay Vẫn Thương" đang chờ bạn nghe thử…</span></div>
+    <iframe id="d" width="672" height="1040"></iframe>
+  </div>
+  <div class="dev">
+    <b>Điện thoại</b>
+    <div class="inbox" style="width:347px"><span class="s">Sol Songs</span><br><span class="s">🎵 Bài hát tặng vợ heo đã xong</span><br><span class="p">"Tối Qua Đau Nay Vẫn Thương" đang chờ bạn…</span></div>
+    <iframe id="m" width="375" height="1040"></iframe>
+  </div>
+</div>
+<div class="ann">
+  <b>Thay đổi so với email hiện tại:</b><br>
+  • Tên người gửi hiển thị là <b>Sol Songs</b>, không phải địa chỉ cá nhân. Bỏ chữ ký Gmail ("solyc / Tuyên bố về sứ mệnh") ở cuối.<br>
+  • Tiêu đề có tên người nhận: "🎵 Bài hát tặng vợ heo đã xong". Dòng xem trước trong hộp thư là tên bài.<br>
+  • Thân email: logo, ảnh bìa bài hát, tên bài, "Dành tặng vợ heo · dịp", 4 câu điệp khúc trích từ lời, một nút lớn <b>Nghe bài hát</b>.<br>
+  • Dưới nút: 3 bước ngắn (nghe thử 40s → mở khoá bản đầy đủ → gửi link / làm video). Link để nguyên dạng chữ phòng khi nút không bấm được.<br>
+  • Chân email: lý do nhận email, không có thông tin kỹ thuật.<br>
+  <b>Kỹ thuật khi code:</b> viết bằng bảng HTML + style inline (Gmail, Outlook không đọc CSS ngoài, không hiện SVG). Logo xuất thành ảnh PNG đặt trên v1.solsong.ai. Ảnh bìa dùng ảnh bìa Suno của bản 1. Font Gmail không tải được nên tiêu đề dùng Times New Roman (Georgia trên Windows vỡ dấu tiếng Việt), thân dùng Arial. Có bản chữ thuần (text) đi kèm.
+</div>
+<script>
+// Logo Sol Songs (giống lyricVideo.ts). Trong email that se la anh PNG.
+const LOGO_B=[[27.5,108.6,148.1],[42,85.6,157.7],[56.5,73.3,162.9],[71,65.8,166.1],[85.5,61.6,167.8],[100,60.3,168.4],[114.5,61.6,167.8],[129,65.8,166.1],[143.5,73.3,162.9],[158,85.6,157.7],[172.5,108.6,148.1]];
+const logo=(w)=>{const k=w/172;let s=`<svg width="${w}" height="${Math.round(130*k)}" viewBox="0 0 ${w} ${Math.round(130*k)}" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g" x1="0" y1="${8*k}" x2="0" y2="${86*k}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFC63D"/><stop offset="1" stop-color="#F0506E"/></linearGradient></defs>`;
+ for(const[bx,ty,ry]of LOGO_B){const x=((bx-14)*k).toFixed(1);s+=`<line x1="${x}" y1="${((ty-46)*k).toFixed(1)}" x2="${x}" y2="${(85*k).toFixed(1)}" stroke="url(#g)" stroke-width="${(12*k).toFixed(1)}" stroke-linecap="round"/><line x1="${x}" y1="${(95*k).toFixed(1)}" x2="${x}" y2="${((ry-46)*k).toFixed(1)}" stroke="rgba(122,90,248,.55)" stroke-width="${(12*k).toFixed(1)}" stroke-linecap="round"/>`;}
+ return s+'</svg>';};
+
+const D={title:'Tối Qua Đau Nay Vẫn Thương',to:'vợ heo',occ:'Làm lành',url:'https://v1.solsong.ai/?order=842db47fa83a',
+ lyric:['Tối qua mình lỡ lời, đau cả hai đứa','Sáng nay anh vẫn pha ly cà phê em thích','Giận thì giận, thương vẫn còn nguyên đó','Vợ heo ơi, mình về lại bên nhau']};
+
+// Email: bang + style inline, kieu se dung khi code that
+function email(){return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f3ede3">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3ede3"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">
+ <tr><td align="center" style="padding:4px 0 18px">
+  <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="vertical-align:middle;padding-right:10px">${logo(34)}</td>
+  <td style="vertical-align:middle;font:700 20px Arial,sans-serif;color:#2a2440;letter-spacing:-.2px">Sol Songs</td></tr></table>
+ </td></tr>
+ <tr><td style="background:#fffdf9;border-radius:22px;overflow:hidden;border:1px solid #eadfce">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+   <tr><td style="background:#141a2b;background-image:linear-gradient(160deg,#2B1E3F,#141a2b 70%);padding:28px 24px 26px" align="center">
+    <p style="margin:0 0 16px;font:700 11px Arial,sans-serif;letter-spacing:2.5px;color:#f6b27a">BÀI HÁT CỦA BẠN ĐÃ XONG</p>
+    <div style="width:200px;height:200px;border-radius:16px;margin:0 auto;background:linear-gradient(135deg,#f3c9a8,#e7a0b4 55%,#7A5AF8);box-shadow:0 10px 30px rgba(0,0,0,.35);font:56px Arial;color:rgba(255,255,255,.85);line-height:200px;text-align:center">♫</div>
+    <h1 style="margin:20px 0 6px;font:700 26px/1.25 'Times New Roman',Times,serif;color:#ffffff">${D.title}</h1>
+    <p style="margin:0;font:15px Arial,sans-serif;color:#cfd5e3">Dành tặng <b style="color:#fff">${D.to}</b> · ${D.occ}</p>
+   </td></tr>
+   <tr><td style="padding:26px 28px 6px" align="center">
+    <p style="margin:0 0 12px;font:700 11px Arial,sans-serif;letter-spacing:2px;color:#d4682a">TRÍCH ĐIỆP KHÚC</p>
+    <p style="margin:0;font:italic 17px/1.7 'Times New Roman',Times,serif;color:#33405a">${D.lyric.join('<br>')}</p>
+   </td></tr>
+   <tr><td align="center" style="padding:24px 28px 8px">
+    <a href="${D.url}" style="display:inline-block;background:#F0506E;color:#fff;text-decoration:none;font:700 16px Arial,sans-serif;padding:15px 34px;border-radius:999px">▶&nbsp; Nghe bài hát</a>
+   </td></tr>
+   <tr><td style="padding:18px 28px 6px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font:14px/1.5 Arial,sans-serif;color:#33405a">
+     <tr><td width="30" valign="top" style="padding:6px 0"><span style="display:inline-block;width:22px;height:22px;border-radius:11px;background:#fdebd8;color:#d4682a;font-weight:700;font-size:12px;line-height:22px;text-align:center">1</span></td><td style="padding:6px 0">Nghe thử 40 giây cả 2 bản và chọn bản bạn thích.</td></tr>
+     <tr><td width="30" valign="top" style="padding:6px 0"><span style="display:inline-block;width:22px;height:22px;border-radius:11px;background:#fdebd8;color:#d4682a;font-weight:700;font-size:12px;line-height:22px;text-align:center">2</span></td><td style="padding:6px 0">Mở khoá để nghe và tải bản đầy đủ.</td></tr>
+     <tr><td width="30" valign="top" style="padding:6px 0"><span style="display:inline-block;width:22px;height:22px;border-radius:11px;background:#fdebd8;color:#d4682a;font-weight:700;font-size:12px;line-height:22px;text-align:center">3</span></td><td style="padding:6px 0">Gửi link bài hát cho ${D.to}, hoặc làm video lời bài hát.</td></tr>
+    </table>
+   </td></tr>
+   <tr><td style="padding:14px 28px 26px">
+    <p style="margin:0;padding-top:14px;border-top:1px solid #eadfce;font:12.5px/1.6 Arial,sans-serif;color:#6f7486">Nút không bấm được? Mở link này:<br><a href="${D.url}" style="color:#d4682a;word-break:break-all">${D.url}</a></p>
+   </td></tr>
+  </table>
+ </td></tr>
+ <tr><td align="center" style="padding:20px 16px 8px;font:12px/1.6 Arial,sans-serif;color:#8a8296">
+  Bạn nhận email này vì đã tạo bài hát trên Sol Songs.<br>
+  <span style="letter-spacing:2.5px;font-size:10.5px">SOUND YOU CAN SEE</span> · <a href="https://v1.solsong.ai" style="color:#8a8296">solsong.ai</a>
+ </td></tr>
+</table>
+</td></tr></table>
+</body></html>`;}
+document.getElementById('d').srcdoc=email();
+document.getElementById('m').srcdoc=email();
+</script>
+</body>
+</html>

@@ -8,6 +8,7 @@ import {
   type Env,
 } from './pipeline';
 import {songTiming} from './timing';
+import {songReadyEmail} from './email';
 import {storyTimeline} from './mvStory';
 
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
@@ -109,6 +110,19 @@ app.get('/api/orders/:id/timing', async c => {
   const dur = Number(c.req.query('dur'));
   if (!/^(\d|acoustic)$/.test(take) || !(dur > 10 && dur < 900)) return c.json({error: 'Tham số không hợp lệ.'}, 400);
   return c.json(await songTiming(c.env, row.id, take, dur, JSON.parse(row.lyrics).sections));
+});
+
+/** Email "bai hat da xong" cho khach: {subject, preheader, html, text}. `?format=html` tra thang HTML de xem thu. */
+app.get('/api/orders/:id/email', async c => {
+  const row = await getRow(c.env, c.req.param('id'));
+  if (!row) return c.json({error: 'Không tìm thấy đơn.'}, 404);
+  const v = toView(row);
+  if (v.status !== 'ready') return c.json({error: 'Bài hát chưa xong.'}, 409);
+  const u = new URL(c.req.url);
+  // Link trong email luon tro ve ten mien chinh, tru khi chay local
+  const origin = /^(localhost|127\.0\.0\.1)$/.test(u.hostname) ? u.origin : 'https://v1.solsong.ai';
+  const mail = songReadyEmail(v, origin);
+  return c.req.query('format') === 'html' ? c.html(mail.html) : c.json(mail);
 });
 
 // Trang nghe cong khai cho nguoi nhan

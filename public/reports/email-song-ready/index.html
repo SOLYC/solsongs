@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sol Songs · Mẫu email "Bài hát đã xong"</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#e9e4dc;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:#1d2a44}
+header{max-width:1100px;margin:0 auto;padding:28px 24px 8px}
+h1{font-size:22px;margin:0 0 6px}
+header p{margin:0;font-size:14.5px;line-height:1.6;color:#4a5068}
+.row{max-width:1100px;margin:0 auto;display:flex;gap:28px;padding:18px 24px 10px;align-items:flex-start;flex-wrap:wrap;justify-content:center}
+.dev>b{display:block;font-size:13px;margin:0 0 8px;color:#4a5068}
+.inbox{background:#fff;border-radius:10px;padding:12px 14px;margin-bottom:10px;font-size:13px;border:1px solid #d9d2c6;line-height:1.5}
+.inbox .s{font-weight:700}.inbox .p{color:#6f7486}
+iframe{display:block;border:0;background:#f3ede3;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.12)}
+.desk iframe,.desk .inbox{width:640px}
+.mob iframe,.mob .inbox{width:375px}
+.notes{max-width:1100px;margin:0 auto;padding:14px 24px 48px}
+.notes .card{background:#fffdf9;border:1px solid #eadfce;border-radius:16px;padding:18px 22px;font-size:14.5px;line-height:1.7}
+.notes h2{font-size:16px;margin:0 0 6px}
+.notes ul{margin:0;padding-left:20px}
+@media(max-width:720px){.desk{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Mẫu email "Bài hát đã xong"</h1>
+  <p>Email khách nhận khi bài hát tạo xong. Nội dung lấy từ một bài thật: tên bài, người nhận, dịp, ảnh bìa và 4 câu điệp khúc đều tự điền theo từng bài.</p>
+</header>
+<div class="row">
+  <div class="dev desk"><b>Trên máy tính</b>
+    <div class="inbox"><span class="s">Sol Songs</span> · <span class="s">🎵 Bài hát tặng vợ heo đã xong</span> <span class="p">· &quot;Tối Qua Đau Nay Vẫn Thương&quot; đang chờ bạn nghe thử.</span></div>
+    <iframe id="d" src="email.html" height="1180" title="Email trên máy tính"></iframe>
+  </div>
+  <div class="dev mob"><b>Trên điện thoại</b>
+    <div class="inbox"><span class="s">Sol Songs</span><br><span class="s">🎵 Bài hát tặng vợ heo đã xong</span><br><span class="p">&quot;Tối Qua Đau Nay Vẫn Thương&quot; đang chờ bạn nghe thử.</span></div>
+    <iframe id="m" src="email.html" height="1180" title="Email trên điện thoại"></iframe>
+  </div>
+</div>
+<section class="notes"><div class="card">
+  <h2>Thay đổi so với email hiện tại</h2>
+  <ul>
+    <li>Người gửi hiện tên <b>Sol Songs</b>. Tiêu đề có tên người nhận, dòng xem trước trong hộp thư là tên bài.</li>
+    <li>Có logo, ảnh bìa bài hát, tên bài, người nhận và dịp, kèm 4 câu điệp khúc để khách thấy ngay bài của mình.</li>
+    <li>Một nút lớn <b>Nghe bài hát</b>, dưới là 3 bước: nghe thử 40 giây → mở khoá bản đầy đủ → gửi link hoặc làm video.</li>
+    <li>Có sẵn link dạng chữ phòng khi nút không bấm được, và bản chữ thuần cho ứng dụng mail không hiện hình.</li>
+  </ul>
+</div></section>
+
+<script>
+{const fit=f=>{try{const h=f.contentDocument.body.offsetHeight+8;if(h>200)f.style.height=h+'px'}catch(e){}};
+for(const f of document.querySelectorAll('iframe')){f.addEventListener('load',()=>fit(f));fit(f)}
+addEventListener('load',()=>document.querySelectorAll('iframe').forEach(fit))}
+</script>
+</body>
+</html>
