@@ -173,4 +173,7 @@ export type OrderView = {
   sender: string;
   dedication: string;
   occasion: string;
+  /** Email bao bai xong: pending | sending | sent | failed | unconfigured | skipped (don cu). */
+  emailStatus: string;
+  emailError: string | null;
 };

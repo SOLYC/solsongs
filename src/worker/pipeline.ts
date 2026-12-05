@@ -6,6 +6,8 @@ import {
 } from '../shared/catalog';
 import {critique, type Critique} from './critic';
 import {LYRICIST_SYSTEM, lyricistUser} from './prompts';
+import {songReadyEmail} from './email';
+import {sendGmailSmtp} from './gmailSmtp';
 import {chatText, costOf, isFailure, isSuccess, keepRaw, outputsOf, queryTask, submitSunoCustom} from './runninghub';
 
 export type Env = {
@@ -16,6 +18,11 @@ export type Env = {
   POC_PASSCODE?: string;
   /** Whisper de do moc loi cho MV Pro. Khong co thi dung moc uoc luong. */
   OPENAI_API_KEY?: string;
+  /** Gmail gui email "bai hat da xong" (App Password). Thieu thi don ghi email_status = 'unconfigured'. */
+  SMTP_GMAIL_USER?: string;
+  SMTP_GMAIL_APP_PASSWORD?: string;
+  /** Ten mien dat trong link email, mac dinh https://v1.solsong.ai. */
+  PUBLIC_APP_URL?: string;
 };
 
 export type Brief = {
@@ -61,6 +68,13 @@ type Row = {
   dl_paid: number;
   share_code: string | null;
   pick: string | null;
+  /** pending → sending → sent | failed; 'skipped' cho don cu, 'unconfigured' khi thieu SMTP. */
+  email_status: string;
+  email_attempts: number;
+  email_error: string | null;
+  email_sent_at: number | null;
+  email_next_attempt_at: number;
+  email_busy_until: number | null;
 };
 
 /** Trang thai ban acoustic luu trong cot orders.acoustic. */
@@ -191,8 +205,8 @@ export async function createOrder(env: Env, a: Answers): Promise<string> {
   const id = crypto.randomUUID().replace(/-/g, '').slice(0, 12);
   const now = Date.now();
   await env.DB.prepare(
-    `INSERT INTO orders (id, created_at, updated_at, stage, writer, answers, brief, round, cost_usd, llm_tokens)
-     VALUES (?, ?, ?, 'lyrics', ?, ?, ?, 0, 0, 0)`,
+    `INSERT INTO orders (id, created_at, updated_at, stage, writer, answers, brief, round, cost_usd, llm_tokens, email_status)
+     VALUES (?, ?, ?, 'lyrics', ?, ?, ?, 0, 0, 0, 'pending')`,
   )
     .bind(id, now, now, a.writer, JSON.stringify(a), JSON.stringify(brief))
     .run();
@@ -310,6 +324,66 @@ async function stepProducer(env: Env, row: Row) {
     takes.push({audioUrl: `/api/media/${audioKey}`, coverUrl, durationSec: null});
   }
   await save(env, row.id, {stage: 'ready', takes: JSON.stringify(takes), cost_usd: row.cost_usd + costOf(res)});
+  await deliverReadyEmail(env, row.id);
+}
+
+// ── Email "bai hat da xong" ─────────────────────────────────────────────────
+// Gui qua Gmail SMTP, thu lai toi 5 lan (cho 30s, 1, 2, 4 phut...). Cron gui bu don con dang cho.
+const MAX_EMAIL_ATTEMPTS = 5;
+const EMAIL_LEASE_MS = 60_000;
+
+export async function deliverReadyEmail(env: Env, id: string) {
+  const row = await getRow(env, id);
+  if (!row || row.stage !== 'ready' || row.email_status === 'sent' || row.email_status === 'skipped' || row.email_status === 'failed') return;
+  const user = env.SMTP_GMAIL_USER?.trim();
+  const password = env.SMTP_GMAIL_APP_PASSWORD;
+  if (!user || !password) {
+    await env.DB.prepare("UPDATE orders SET email_status = 'unconfigured', email_error = 'Gmail SMTP chưa được cấu hình' WHERE id = ? AND email_status != 'sent'")
+      .bind(id)
+      .run();
+    return;
+  }
+  const now = Date.now();
+  // Giu cho 60s de request khac / cron khong gui trung
+  const claim = await env.DB.prepare(
+    `UPDATE orders SET email_status = 'sending', email_attempts = email_attempts + 1, email_busy_until = ?, email_error = NULL
+     WHERE id = ? AND stage = 'ready' AND email_status IN ('pending','unconfigured','sending')
+       AND email_next_attempt_at <= ? AND (email_busy_until IS NULL OR email_busy_until < ?)`,
+  )
+    .bind(now + EMAIL_LEASE_MS, id, now, now)
+    .run();
+  if (claim.meta.changes !== 1) return;
+  const attempt = (row.email_attempts ?? 0) + 1;
+  const answers: Answers = JSON.parse(row.answers);
+  const origin = (env.PUBLIC_APP_URL || 'https://v1.solsong.ai').replace(/\/+$/, '');
+  const mail = songReadyEmail(toView(row), origin);
+  try {
+    await sendGmailSmtp({user, password, recipient: answers.email.trim(), fromName: 'Sol Songs', subject: mail.subject, text: mail.text, html: mail.html});
+    await env.DB.prepare("UPDATE orders SET email_status = 'sent', email_sent_at = ?, email_error = NULL, email_busy_until = NULL WHERE id = ? AND email_status = 'sending'")
+      .bind(Date.now(), id)
+      .run();
+  } catch (e) {
+    const message = (e instanceof Error ? e.message : String(e)).slice(0, 240);
+    const status = attempt >= MAX_EMAIL_ATTEMPTS ? 'failed' : 'pending';
+    const next = Date.now() + Math.min(6 * 60 * 60_000, 30_000 * 2 ** (attempt - 1));
+    await env.DB.prepare("UPDATE orders SET email_status = ?, email_error = ?, email_next_attempt_at = ?, email_busy_until = NULL WHERE id = ? AND email_status = 'sending'")
+      .bind(status, message, next, id)
+      .run();
+  }
+}
+
+/** Gui lai email (vd sau khi sua cau hinh SMTP). Don da gui hoac don cu (skipped) thi khong gui. */
+export async function retryReadyEmail(env: Env, id: string) {
+  const row = await getRow(env, id);
+  if (!row || row.stage !== 'ready') throw new Error('Bài hát chưa sẵn sàng.');
+  if (row.email_status === 'sent' || row.email_status === 'skipped') throw new Error('Email này không thể gửi lại.');
+  if (row.email_status === 'sending' && (row.email_busy_until ?? 0) > Date.now()) throw new Error('Email đang được gửi.');
+  await env.DB.prepare(
+    "UPDATE orders SET email_status = 'pending', email_attempts = 0, email_error = NULL, email_next_attempt_at = 0, email_busy_until = NULL WHERE id = ? AND email_status != 'sent'",
+  )
+    .bind(id)
+    .run();
+  await deliverReadyEmail(env, id);
 }
 
 // ── Ban acoustic (mua kem) ──────────────────────────────────────────────────
@@ -425,6 +499,8 @@ export function toView(row: Row): OrderView {
     sender: brief.sender,
     dedication: brief.dedication,
     occasion: brief.occLabel,
+    emailStatus: row.email_status,
+    emailError: row.email_error,
   };
 }
 
@@ -509,4 +585,11 @@ export async function sweep(env: Env) {
     .bind(Date.now())
     .all<{id: string}>();
   await Promise.all(acoustic.map(r => advanceAcoustic(env, r.id)));
+  const {results: emailJobs} = await env.DB.prepare(
+    `SELECT id FROM orders WHERE stage = 'ready' AND email_status IN ('pending','unconfigured','sending')
+     AND email_next_attempt_at <= ? AND (email_busy_until IS NULL OR email_busy_until < ?) LIMIT 10`,
+  )
+    .bind(Date.now(), Date.now())
+    .all<{id: string}>();
+  await Promise.all(emailJobs.map(r => deliverReadyEmail(env, r.id)));
 }
