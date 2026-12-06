@@ -67,10 +67,11 @@ export function critique(sections: LyricSection[], name: string): Critique {
   if (of('chorus').length < 3) issues.push(`cần 3 lần điệp khúc gồm Final Chorus (đang có ${of('chorus').length})`);
   for (const k of ['intro', 'bridge', 'outro'] as const) if (!of(k).length) issues.push(`thiếu ${k}`);
   for (const s of sections) if (!s.lines.length) issues.push(`${s.name || s.kind} không có lời`);
+  // Bai ~3 phut: khoang 29 cau ngan
   if (sung.length < 24) issues.push(`chỉ có ${sung.length} câu, bài đủ 10 phần cần ít nhất 24 câu`);
-  if (sung.length > 42) issues.push(`có ${sung.length} câu, bài quá dài (tối đa 42 câu)`);
-  const long = sung.filter(l => syllables(l).length > 12);
-  if (long.length) issues.push(`${long.length} câu dài hơn 12 tiếng`);
+  if (sung.length > 34) issues.push(`có ${sung.length} câu, bài quá dài (tối đa 34 câu)`);
+  const long = sung.filter(l => syllables(l).length > 9);
+  if (long.length) issues.push(`${long.length} câu dài hơn 9 tiếng: ${long.slice(0, 3).map(l => `"${l}"`).join(', ')}`);
 
   // Hai verse va hai pre-chorus hat chung giai dieu
   if (verses.length === 2) issues.push(...comparePair(verses[0], verses[1], 'Verse 1/2'));

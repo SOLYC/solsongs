@@ -93,13 +93,15 @@ const OWN_FIT_LINES = 28;
 
 const isOwn = (a: Partial<Answers>) => a.lyricsMode === 'own';
 
-/**
- * Do dai gui Suno. Bai AI viet du 10 phan (skill sol-songwriting, ~30 cau): de Suno tu quyet theo loi, ep 120 giay se cat bai.
- * Loi khach dan ngan thi van ep 2 phut.
- */
+/** Bai AI viet du 10 phan (skill sol-songwriting, ~29 cau ngan): ~3 phut. Khong ep thi Suno ra hon 4 phut. */
+const FULL_SONG_SECONDS = 180;
+
+/** Do dai gui Suno. Bai AI viet ~3 phut; loi khach dan ngan ep 2 phut, dai thi de Suno tu quyet. */
 function songSeconds(a: Answers, sections: LyricSection[]) {
-  if (!isOwn(a)) return undefined;
-  return sections.reduce((n, s) => n + s.lines.length, 0) <= OWN_FIT_LINES ? SONG_SECONDS : undefined;
+  const lines = sections.reduce((n, s) => n + s.lines.length, 0);
+  // Don cu bo cuc v1.8 (18 cau) tao lai / thu acoustic: van 2 phut
+  if (!isOwn(a)) return lines <= 22 ? SONG_SECONDS : FULL_SONG_SECONDS;
+  return lines <= OWN_FIT_LINES ? SONG_SECONDS : undefined;
 }
 
 // ── Brief ───────────────────────────────────────────────────────────────────
@@ -448,12 +450,14 @@ export async function startAcoustic(env: Env, id: string): Promise<void> {
   const a: Answers = JSON.parse(row.answers);
   const brief: Brief = JSON.parse(row.brief);
   const d = direct(a, brief.voice, true);
+  const sections: LyricSection[] = JSON.parse(row.lyrics).sections;
   const task = await submitSunoCustom(env.RUNNINGHUB_API_KEY, {
     title: `${row.title ?? `Bài hát cho ${brief.name}`} (Acoustic)`,
-    lyrics: tagLyrics(JSON.parse(row.lyrics).sections),
+    lyrics: tagLyrics(sections),
     tags: d.tags,
     negativeTags: `${excludeStyles(a, brief.voice, true)}, drums`,
     vocalGender: d.vocalGender,
+    durationSec: songSeconds(a, sections),
   });
   const acoustic: Acoustic = {status: 'running', task, submittedAt: Date.now()};
   await env.DB.prepare('UPDATE orders SET acoustic = ?, updated_at = ? WHERE id = ?').bind(JSON.stringify(acoustic), Date.now(), id).run();

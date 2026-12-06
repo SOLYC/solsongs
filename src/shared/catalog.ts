@@ -87,9 +87,11 @@ export const moodOptions: Option[] = Object.entries(MOODS).map(([value, m]) => (
 export const decadeOptions: Option[] = Object.entries(DECADES).map(([value, d]) => ({value, label: d[0]}));
 export const instOptions: Option[] = Object.entries(INSTRUMENTS).map(([value, i]) => ({value, label: i[0]}));
 
-/** Model viet loi khach chon. Nhan xet lay tu benchmark 17/11/2026 (/bench). */
+/** Model viet loi. `sol` la mac dinh (bang hoi khong cho chon). Bench skill sol-songwriting 06/12/2026 (tools/bench_skill.ts):
+ * GPT-6.2 Sol dat khung 2 verse ngay lan dau ~36 giay; 6.1 Sol 94–330 giay; Gemini 4 Neon nhanh nhung lech bang/trac sau 3 lan;
+ * Claude Opus 5.5 / Fable 5.2 het token o max 6000 va 60–90 giay moi lan. */
 export const WRITERS = {
-  sol: {label: 'GPT-6.1 Sol', model: 'openai/gpt-6.1-sol', description: 'Vần đều, xưng hô chuẩn nhất. Chậm hơn (~40 giây).'},
+  sol: {label: 'GPT-6.2 Sol', model: 'openai/gpt-6.2-sol', description: 'Khớp khung 2 verse và vần tốt nhất (~40 giây).'},
   claude: {label: 'Claude Sonnet 5.5', model: 'anthropic/claude-sonnet-5.5', description: 'Hình ảnh đời thường, giàu cảm xúc. Nhanh (~10 giây).'},
   gemini: {label: 'Gemini 4 Hydrogen', model: 'google/gemini-4-hydrogen', description: 'Nhanh nhất (~5 giây), lời đơn giản hơn.'},
 } as const;

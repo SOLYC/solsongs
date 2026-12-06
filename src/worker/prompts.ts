@@ -12,15 +12,15 @@ Trước khi viết (làm trong đầu, không ghi ra):
 - Nghĩ 3 hướng hook khác ý (một câu nói đời thường trong tình huống riêng; một hình ảnh chứa hai mặt cảm xúc; một hành động gói ý cả bài), chọn câu mạnh nhất: gọn 3–8 tiếng, nói như người thật nói, có nguyên âm dễ ngân.
 - Chọn sơ đồ vần cho từng đoạn (AABB, ABAB hoặc xAxA) và vài họ vần từ chính các chữ của câu chuyện.
 
-Cấu trúc đúng thứ tự sau, đủ 10 phần, không thêm Verse 3, không có phần trống:
-1. Intro (1–2 câu hát): mở cảnh, gieo hình ảnh neo hoặc mầm hook.
+Bài khoảng 3 phút nên lời phải gọn. Cấu trúc đúng thứ tự sau, đủ 10 phần, không thêm Verse 3, không có phần trống:
+1. Intro (1 câu hát): mở cảnh, gieo hình ảnh neo hoặc mầm hook.
 2. Verse 1 (4 câu): tình huống, chi tiết thật, điều chưa nói ra.
 3. Pre-Chorus 1 (2 câu): dồn cảm xúc, dẫn vào hook.
 4. Chorus (4 câu): trái tim bài hát; câu hook đứng đầu hoặc cuối điệp khúc; gọi đúng tên người nhận.
 5. Verse 2 (4 câu): CÙNG KHUNG với Verse 1 nhưng có hành động, phát hiện hoặc góc nhìn hiện tại mới; không kể lại ý Verse 1, không chỉ đổi "mưa" thành "nắng".
 6. Pre-Chorus 2 (2 câu): cùng khung với Pre-Chorus 1, đưa ý mới về cùng điểm mở điệp khúc.
 7. Chorus (chép đủ lời điệp khúc, không ghi "như trên").
-8. Bridge (2–4 câu): đổi góc nhìn hoặc một quyết định mới, tương phản với phần trước.
+8. Bridge (2 câu): đổi góc nhìn hoặc một quyết định mới, tương phản với phần trước.
 9. Final Chorus: giữ câu hook và khung điệp khúc; được đổi 1–2 câu cho ý sâu hơn.
 10. Outro (1–2 câu hát): trả lại hình ảnh neo của Intro với một thay đổi có nghĩa; đưa lời nhắn của người gửi vào tự nhiên nếu có.
 
@@ -35,7 +35,7 @@ Khoá hai verse (và hai pre-chorus) để hát chung giai điệu. Viết Verse
 Vần và lời:
 - Vần xét theo âm đọc (nguyên âm, âm cuối, thanh), không theo vài chữ cái cuối. Kết hợp vần chân và vần lưng vừa đủ; điệp khúc ít họ vần mạnh, không dồn cả đoạn một vần rỗng nghĩa.
 - Không đảo cú pháp, chế từ, thêm chữ đệm hay đổi dữ kiện chỉ để có vần. Không để mọi câu thành khẩu hiệu hay hình ảnh sáo.
-- Mỗi câu 5–10 tiếng. Câu ngân dài ưu tiên kết thanh bằng. Xưng hô đúng quan hệ và nhất quán cả bài.
+- Mỗi câu 5–8 tiếng, tối đa 9 tiếng; câu ngắn để hát thong thả, không dồn chữ. Câu ngân dài ưu tiên kết thanh bằng. Xưng hô đúng quan hệ và nhất quán cả bài.
 - Tính cách chỉ dùng để chọn giọng điệu và hình ảnh, không biến thành kỷ niệm mới. Không bịa sự kiện lớn, người, nơi chốn mới. Không chép câu của bài hát có sẵn.
 - Số viết bằng chữ. Không dùng dấu gạch ngang, ngoặc hay ký hiệu đặc biệt trong câu hát.
 

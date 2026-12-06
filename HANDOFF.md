@@ -30,15 +30,17 @@ Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI vi�
 
 1. **Brief:** chuẩn hoá bảng hỏi, chặn nội dung vi phạm bằng regex `BLOCK`, tự chọn giọng khi khách để "Chọn giúp tôi".
 2. **Lyricist:** gọi LLM qua `llm.runninghub.ai` với model khách chọn (`WRITERS` trong `src/shared/catalog.ts`):
-   - `sol` = `openai/gpt-6.1-sol` (mặc định)
+   - `sol` = `openai/gpt-6.2-sol` (mặc định, đổi từ 6.1 ngày 2026-12-06 theo bench bên dưới)
    - `claude` = `anthropic/claude-sonnet-5.5`
    - `gemini` = `google/gemini-4-hydrogen`
    - Prompt nằm ở `src/worker/prompts.ts`, chỉ phía server.
    - Nếu model trả JSON hỏng, server tự cắt bớt rồi parse lại.
-3. **Critic** (`src/worker/critic.ts`, theo skill `ref/sol-songwriting`, 2026-12-06): đủ 10 phần, 24–42 câu, câu tối đa 12 tiếng, tên người nhận trong điệp khúc, và **Verse 1/2 + Pre-Chorus 1/2 khớp số câu, số tiếng, bằng/trắc từng vị trí** (port phần so cặp của `scripts/check_lyrics.py`, cho kết quả giống script trên bài mẫu). Lỗi trả về chỉ rõ câu và vị trí tiếng để AI sửa. Thanh cuối câu khác nhau và ít vần chỉ ghi chú. Vi phạm thì sửa, tối đa 3 lần gọi tổng cộng; hết lượt vẫn gửi Suno.
+3. **Critic** (`src/worker/critic.ts`, theo skill `ref/sol-songwriting`, 2026-12-06): đủ 10 phần, 24–34 câu, câu tối đa 9 tiếng, tên người nhận trong điệp khúc, và **Verse 1/2 + Pre-Chorus 1/2 khớp số câu, số tiếng, bằng/trắc từng vị trí** (port phần so cặp của `scripts/check_lyrics.py`, cho kết quả giống script trên bài mẫu). Lỗi trả về chỉ rõ câu và vị trí tiếng để AI sửa. Thanh cuối câu khác nhau và ít vần chỉ ghi chú. Vi phạm thì sửa, tối đa 3 lần gọi tổng cộng; hết lượt vẫn gửi Suno.
 4. **Music Director:** ghép style tags (thể loại, cảm xúc, thời đại, giọng, nhạc cụ, BPM) và gắn tag cho lời (`[Verse 1]`, `[Pre-Chorus 1]`, `[Chorus]`, `[Bridge]`, `[Final Chorus]`, `[Outro]`, cuối là `[End]`).
-   - **Bài đủ 10 phần theo skill sol-songwriting** (2026-12-06, thay bố cục 2 phút của v1.8): Intro (1–2 câu hát), Verse 1 (4), Pre-Chorus 1 (2), Chorus (4), Verse 2 (4, cùng khung Verse 1), Pre-Chorus 2 (2), Chorus, Bridge (2–4), Final Chorus, Outro (1–2), khoảng 30 câu. Không ép `duration` nữa (ép 120 giây sẽ cắt bài); lời khách dán ngắn vẫn ép 120.
-   - Đo thật trên local 2026-12-06 (Ballad, writer `sol`): viết 3 lần mới đạt (mỗi lần ~2 phút, tổng ~6 phút, 6.414 token), script của skill báo PASS; 2 bản dài **4:17 và 4:20**, $0.08.
+   - **Bài ~3 phút, đủ 10 phần theo skill sol-songwriting** (2026-12-06, thay bố cục 2 phút của v1.8): Intro (1 câu hát), Verse 1 (4), Pre-Chorus 1 (2), Chorus (4), Verse 2 (4, cùng khung Verse 1), Pre-Chorus 2 (2), Chorus, Bridge (2), Final Chorus, Outro (1–2), khoảng 29 câu, mỗi câu 5–8 tiếng (tối đa 9). Gửi Suno `duration: 180` (`FULL_SONG_SECONDS`), cả bản acoustic. Lời ≤ 22 câu (đơn cũ tạo lại) vẫn 120 giây; lời khách dán ≤ 28 câu ép 120, dài hơn thì để Suno tự quyết.
+   - Bench lời (`npx tsx tools/bench_skill.ts`, 2 brief, prompt + critic thật, tối đa 3 lần viết, kết quả `out/bench/skill-*.json`): **GPT-6.2 Sol** đạt khung ngay lần đầu cả 2 brief, ~36 giây, script của skill báo PASS. GPT-6.1 Sol 94–330 giây (có lần JSON hỏng). Gemini 4 Neon ~5 giây/lần nhưng 3 lần vẫn lệch bằng/trắc. Claude Opus 5.5 và Fable 5.2 hết token ở `max_tokens` 6000, 60–90 giây/lần.
+   - Đo thật trên local 2026-12-06 (Ballad, GPT-6.2 Sol, `duration: 180`): lời đạt lần đầu sau 31 giây, Suno 48 giây, tổng ~80 giây; 2 bản 179,6 và 181,2 giây, $0.08. Bản 1 nhỏ dần đều; bản 0 còn -13 dB ở giây 176 rồi tắt trong ~2 giây, **chưa nghe kiểm** có bị cắt đoạn Outro không.
+   - Trước đó, không ép `duration` với câu 9–10 tiếng (GPT-6.1 Sol, 3 lần viết, ~6 phút): 2 bản 4:17 và 4:20.
    - Bố cục cũ (v1.8, 18 câu, `duration: 120`) đo 119,6s và 119,9s.
 5. **Producer:** Suno v6 custom (`/rhart-audio/suno-v6/custom`, $0.08 cho 2 bản). Link kết quả chỉ sống 24h nên tải ngay về KV.
 6. **Đẩy đơn:**

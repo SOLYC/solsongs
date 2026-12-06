@@ -71,7 +71,7 @@ const OCCS: [string, string, string, string, string | null, 'near' | 'mid' | 'fa
 
 const FAQ: [string, string][] = [
   ['Tôi có cần tự viết lời không?', 'Không. Bạn chỉ cần kể kỷ niệm bằng lời của mình. Sol Songs viết thành ca từ có vần, có tên người nhận trong điệp khúc, rồi phổ nhạc.'],
-  ['Tôi nhận được những gì?', 'Bài hát trọn vẹn khoảng 2 phút và một đường link chia sẻ riêng — người nhận nghe ngay trên Sol Songs. Muốn tải file WAV chất lượng cao và lời bài hát về máy: thêm 99.000đ.'],
+  ['Tôi nhận được những gì?', 'Bài hát trọn vẹn khoảng 3 phút và một đường link chia sẻ riêng — người nhận nghe ngay trên Sol Songs. Muốn tải file WAV chất lượng cao và lời bài hát về máy: thêm 99.000đ.'],
   ['Mất bao lâu?', 'Bản nghe thử có sau vài phút. Mở khoá xong là có ngay bài hát trọn vẹn và link chia sẻ.'],
   ['Nếu bản đầu tiên chưa ưng thì sao?', 'Bạn được sửa miễn phí: chỉnh câu hát, đổi thể loại, đổi giọng hay viết lại một đoạn. Nếu vẫn chưa hài lòng, chúng tôi hoàn tiền theo chính sách.'],
   ['Ảnh gia đình của tôi được dùng thế nào?', 'Ảnh bìa chỉ dùng để trình bày album và video lyric của bạn. Bạn cần có quyền dùng ảnh và sự đồng ý của người trong ảnh.'],
