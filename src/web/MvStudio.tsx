@@ -9,6 +9,7 @@ import {MOCK} from './api';
 import {approveMv, getMv, type MvRequest} from './mvApi';
 import {clipProgress, createMedia, drawFrame, mediaReady, pickMime, syncMedia, type Media} from './mvRender';
 import {StudioShell} from './StudioShell';
+import {useAccount} from './account';
 
 const POLL_MS = 3000;
 const MAX_PHOTOS = 3;
@@ -63,6 +64,8 @@ export function MvStudio(props: {
   const [approveError, setApproveError] = useState<string | null>(null);
   // Trinh duyet da nho ma truy cap (tu bang hoi) thi khong hoi lai o buoc duyet
   const [hadPasscode] = useState(() => !!props.passcode.trim());
+  // Da dang nhap thi server cho phep, khong can ma truy cap
+  const free = MOCK || !!useAccount().user;
 
   useEffect(() => {
     if (!mvId) {
@@ -282,7 +285,7 @@ export function MvStudio(props: {
   };
   const durationSec = dur || take.durationSec || 0;
   const canCreate =
-    !!durationSec && (photos.length === 0 || hasConsent) && (MOCK || !!props.passcode.trim()) && !props.isCreating && !isBusy;
+    !!durationSec && (photos.length === 0 || hasConsent) && (free || !!props.passcode.trim()) && !props.isCreating && !isBusy;
   const create = () => {
     audioRef.current?.pause();
     setIsPlaying(false);
@@ -312,13 +315,13 @@ export function MvStudio(props: {
               </p>
             </div>
             <div className="review-act">
-              {!MOCK && !hadPasscode && (
+              {!free && !hadPasscode && (
                 <div className="f">
                   <label htmlFor="mvPass2">Mã truy cập bản chạy thử</label>
                   <input id="mvPass2" type="password" value={props.passcode} onChange={e => props.onPasscode(e.target.value)} autoComplete="off" />
                 </div>
               )}
-              <button className="btn primary big" disabled={isApproving || (!MOCK && !props.passcode.trim())} onClick={() => void approve()}>
+              <button className="btn primary big" disabled={isApproving || (!free && !props.passcode.trim())} onClick={() => void approve()}>
                 {isApproving ? 'Đang gửi…' : '🎬 Duyệt và quay video'}
               </button>
               {approveError && <p className="err" role="alert">{approveError}</p>}
@@ -380,7 +383,7 @@ export function MvStudio(props: {
                   <b>{planned.length} cảnh</b>, {planned.filter(s => s.kind === 'clip').length} clip · chi phí AI ước tính ~$
                   {estimateCostUsd(planned, tier).toFixed(2)} · storyboard khoảng 5 phút, duyệt xong mới quay video
                 </div>
-                {!MOCK && (
+                {!free && (
                   <div className="f">
                     <label htmlFor="mvPass">Mã truy cập bản chạy thử</label>
                     <input id="mvPass" type="password" value={props.passcode} onChange={e => props.onPasscode(e.target.value)} autoComplete="off" />

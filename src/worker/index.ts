@@ -1,4 +1,6 @@
-import {Hono} from 'hono';
+import {Hono, type Context} from 'hono';
+import {deleteCookie, getCookie, setCookie} from 'hono/cookie';
+import {AuthError, claimIds, DAILY_ORDER_LIMIT, endSession, ordersToday, REMEMBER_SEC, renameUser, requestCode, SESSION_COOKIE, sessionUser, verifyCode} from './auth';
 import type {Answers} from '../shared/catalog';
 import {isMvTier, type MvRatio} from '../shared/mv';
 import {advanceMv, approveMv, createMv, getMvRow, sweepMv, toMvView} from './mv';
@@ -19,8 +21,97 @@ const MAX_COVER_BYTES = 6 * 1024 * 1024;
 const COVER_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 const passOk = (env: Env, header: string | undefined) => !env.POC_PASSCODE || header?.trim() === env.POC_PASSCODE;
+const DENIED = 'Hãy đăng nhập để tiếp tục.';
 
+type Ctx = Context<{Bindings: Env}>;
 const app = new Hono<{Bindings: Env}>();
+
+/** Tai khoan dang dang nhap (cookie phien), null neu chua. */
+const me = (c: Ctx) => sessionUser(c.env, getCookie(c, SESSION_COOKIE));
+
+/**
+ * Viec ton tien / doi trang thai don: can dang nhap (ma truy cap PoC van dung duoc cho nguoi van hanh).
+ * Don da co chu thi chi chu don duoc lam.
+ */
+async function denied(c: Ctx): Promise<string | null> {
+  const pass = c.env.POC_PASSCODE;
+  if (pass && c.req.header('X-Passcode')?.trim() === pass) return null;
+  const u = await me(c);
+  if (!u) return DENIED;
+  const id = c.req.param('id');
+  if (id && c.req.path.startsWith('/api/orders/')) {
+    const row = await getRow(c.env, id);
+    if (row?.owner_email && row.owner_email !== u.email) return 'Bài hát này thuộc tài khoản khác.';
+  }
+  return null;
+}
+
+function setSession(c: Ctx, token: string, remember: boolean) {
+  setCookie(c, SESSION_COOKIE, token, {
+    path: '/',
+    httpOnly: true,
+    secure: true,
+    sameSite: 'Lax',
+    ...(remember ? {maxAge: REMEMBER_SEC} : {}),
+  });
+}
+
+const authFail = (c: Ctx, e: unknown) =>
+  e instanceof AuthError ? c.json({error: e.message}, e.status) : c.json({error: 'Có lỗi, thử lại sau ít phút.'}, 500);
+
+// ── Tai khoan (v3.2): dang nhap bang ma 6 so qua email ──
+app.post('/api/auth/code', async c => {
+  const b = (await c.req.json().catch(() => ({}))) as {email?: unknown};
+  try {
+    return c.json(await requestCode(c.env, b.email));
+  } catch (e) {
+    return authFail(c, e);
+  }
+});
+
+app.post('/api/auth/verify', async c => {
+  const b = (await c.req.json().catch(() => ({}))) as {email?: unknown; code?: unknown; name?: unknown; remember?: unknown; ids?: unknown};
+  try {
+    const r = await verifyCode(c.env, b);
+    await claimIds(c.env, r.user.email, b.ids);
+    setSession(c, r.token, r.remember);
+    return c.json({user: r.user});
+  } catch (e) {
+    return authFail(c, e);
+  }
+});
+
+app.post('/api/auth/logout', async c => {
+  await endSession(c.env, getCookie(c, SESSION_COOKIE));
+  deleteCookie(c, SESSION_COOKIE, {path: '/', secure: true});
+  return c.json({ok: true});
+});
+
+app.get('/api/me', async c => {
+  const u = await me(c);
+  return u ? c.json({user: u}) : c.json({user: null});
+});
+
+app.post('/api/me', async c => {
+  const u = await me(c);
+  if (!u) return c.json({error: DENIED}, 401);
+  const b = (await c.req.json().catch(() => ({}))) as {name?: unknown};
+  try {
+    return c.json({user: await renameUser(c.env, u.email, b.name)});
+  } catch (e) {
+    return authFail(c, e);
+  }
+});
+
+/** Thu vien: moi don cua tai khoan, moi nhat truoc. `ids` = cac bai tao tren trinh duyet nay truoc khi co tai khoan. */
+app.post('/api/me/songs', async c => {
+  const u = await me(c);
+  if (!u) return c.json({error: DENIED}, 401);
+  const b = (await c.req.json().catch(() => ({}))) as {ids?: unknown};
+  await claimIds(c.env, u.email, b.ids);
+  const {results} = await c.env.DB.prepare('SELECT * FROM orders WHERE owner_email = ? ORDER BY created_at DESC LIMIT 100').bind(u.email).all<OrderRow>();
+  return c.json({songs: results.map(toView)});
+});
 
 /** Sau khi mo khoa / doi ban gui di: do truoc moc loi that cho ban do (dung cho trang nghe, video lyric). */
 async function syncSent(env: Env, row: OrderRow) {
@@ -37,16 +128,18 @@ async function orderLines(env: Env, orderId: string, take: string) {
 }
 
 app.post('/api/orders', async c => {
-  const pass = c.env.POC_PASSCODE;
-  if (pass && c.req.header('X-Passcode')?.trim() !== pass) {
-    return c.json({error: 'Mã truy cập không đúng.'}, 403);
+  // Moi bai ton tien that: bat buoc dang nhap, gioi han so bai moi ngay cho moi tai khoan
+  const u = await me(c);
+  if (!u) return c.json({error: DENIED}, 401);
+  if ((await ordersToday(c.env, u.email)) >= DAILY_ORDER_LIMIT) {
+    return c.json({error: `Mỗi tài khoản tạo tối đa ${DAILY_ORDER_LIMIT} bài trong 24 giờ. Thử lại sau nhé.`}, 429);
   }
   const a = (await c.req.json().catch(() => null)) as Answers | null;
   if (!a) return c.json({error: 'Dữ liệu không hợp lệ.'}, 400);
   const err = validateAnswers(a);
   if (err) return c.json({error: err}, 400);
   try {
-    const id = await createOrder(c.env, a);
+    const id = await createOrder(c.env, a, u.email);
     return c.json({id});
   } catch (e) {
     return c.json({error: e instanceof Error ? e.message : String(e)}, 400);
@@ -70,7 +163,10 @@ app.get('/api/orders/:id', async c => {
 
 /** Gui lai email bai hat (can ma truy cap). */
 app.post('/api/orders/:id/email/retry', async c => {
-  if (!passOk(c.env, c.req.header('X-Passcode'))) return c.json({error: 'Mã truy cập không đúng.'}, 403);
+  {
+    const no = await denied(c);
+    if (no) return c.json({error: no}, 403);
+  }
   const id = c.req.param('id');
   try {
     await retryReadyEmail(c.env, id);
@@ -83,9 +179,9 @@ app.post('/api/orders/:id/email/retry', async c => {
 
 // Ban acoustic mua kem: goi Suno that nen can ma truy cap nhu khi tao don
 app.post('/api/orders/:id/acoustic', async c => {
-  const pass = c.env.POC_PASSCODE;
-  if (pass && c.req.header('X-Passcode')?.trim() !== pass) {
-    return c.json({error: 'Mã truy cập không đúng.'}, 403);
+  {
+    const no = await denied(c);
+    if (no) return c.json({error: no}, 403);
   }
   const id = c.req.param('id');
   try {
@@ -99,7 +195,10 @@ app.post('/api/orders/:id/acoustic', async c => {
 
 // Tao lai sau khi thanh toan (2 luot, moi luot 2 ban): goi LLM/Suno that nen can ma truy cap
 app.post('/api/orders/:id/regen', async c => {
-  if (!passOk(c.env, c.req.header('X-Passcode'))) return c.json({error: 'Mã truy cập không đúng.'}, 403);
+  {
+    const no = await denied(c);
+    if (no) return c.json({error: no}, 403);
+  }
   const id = c.req.param('id');
   const b = (await c.req.json().catch(() => ({}))) as {mode?: unknown};
   if (b.mode !== 'music' && b.mode !== 'lyrics') return c.json({error: 'Cách tạo lại không hợp lệ.'}, 400);
@@ -116,7 +215,10 @@ app.post('/api/orders/:id/regen', async c => {
 
 // ── v1.8: mo khoa (thanh toan gia lap), goi tai ve, link chia se, moc loi ──
 app.post('/api/orders/:id/unlock', async c => {
-  if (!passOk(c.env, c.req.header('X-Passcode'))) return c.json({error: 'Mã truy cập không đúng.'}, 403);
+  {
+    const no = await denied(c);
+    if (no) return c.json({error: no}, 403);
+  }
   const id = c.req.param('id');
   const b = (await c.req.json().catch(() => ({}))) as {chosen?: number; download?: boolean; acoustic?: boolean};
   try {
@@ -131,7 +233,10 @@ app.post('/api/orders/:id/unlock', async c => {
 });
 
 app.post('/api/orders/:id/pick', async c => {
-  if (!passOk(c.env, c.req.header('X-Passcode'))) return c.json({error: 'Mã truy cập không đúng.'}, 403);
+  {
+    const no = await denied(c);
+    if (no) return c.json({error: no}, 403);
+  }
   const id = c.req.param('id');
   const b = (await c.req.json().catch(() => ({}))) as {take?: unknown};
   try {
@@ -145,7 +250,10 @@ app.post('/api/orders/:id/pick', async c => {
 });
 
 app.post('/api/orders/:id/download', async c => {
-  if (!passOk(c.env, c.req.header('X-Passcode'))) return c.json({error: 'Mã truy cập không đúng.'}, 403);
+  {
+    const no = await denied(c);
+    if (no) return c.json({error: no}, 403);
+  }
   const id = c.req.param('id');
   try {
     await buyDownload(c.env, id);
@@ -234,7 +342,10 @@ async function albumForm(form: FormData) {
 }
 
 app.post('/api/albums', async c => {
-  if (!passOk(c.env, c.req.header('X-Passcode'))) return c.json({error: 'Mã truy cập không đúng.'}, 403);
+  {
+    const no = await denied(c);
+    if (no) return c.json({error: no}, 403);
+  }
   try {
     const {input, cover} = await albumForm(await c.req.formData());
     return c.json(await createAlbum(c.env, input, cover));
@@ -259,9 +370,9 @@ app.get('/api/a/:code', async c => {
 });
 
 app.post('/api/mv', async c => {
-  const pass = c.env.POC_PASSCODE;
-  if (pass && c.req.header('X-Passcode')?.trim() !== pass) {
-    return c.json({error: 'Mã truy cập không đúng.'}, 403);
+  {
+    const no = await denied(c);
+    if (no) return c.json({error: no}, 403);
   }
   const form = await c.req.formData().catch(() => null);
   if (!form) return c.json({error: 'Dữ liệu không hợp lệ.'}, 400);
@@ -308,9 +419,9 @@ app.get('/api/mv/:id/timeline', async c => {
 
 // Duyet storyboard (MV ke chuyen): tu day moi quay clip, ton tien that nen can ma truy cap
 app.post('/api/mv/:id/approve', async c => {
-  const pass = c.env.POC_PASSCODE;
-  if (pass && c.req.header('X-Passcode')?.trim() !== pass) {
-    return c.json({error: 'Mã truy cập không đúng.'}, 403);
+  {
+    const no = await denied(c);
+    if (no) return c.json({error: no}, 403);
   }
   const id = c.req.param('id');
   if (!(await approveMv(c.env, id))) return c.json({error: 'MV này không ở bước chờ duyệt.'}, 409);

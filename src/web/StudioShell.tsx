@@ -3,6 +3,8 @@
 // Chu "Sol Songs" (.wm, .wtag) dung chung CSS voi trang chu trong home.css.
 import {createContext, useContext, useEffect, useId, useState, type ReactNode} from 'react';
 import './studio.css';
+import './v32.css';
+import {avatarStyle, initials, useAccount} from './account';
 
 /** Cot song am: 11 vach tren (mat troi) va bong phan chieu ben duoi. */
 const BARS: [number, number][] = [
@@ -57,6 +59,8 @@ export function StudioShell({onHome, onBack, tab = 'song', onSong, onAlbum, wide
 }) {
   const [toast, setToast] = useState<string | null>(null);
   const openSongs = useContext(SongsNav);
+  const acct = useAccount();
+  const u = acct.user;
   const onSongTab = openSongs ?? (tab === 'song' ? undefined : onSong);
   useEffect(() => {
     if (!toast) return;
@@ -97,6 +101,20 @@ export function StudioShell({onHome, onBack, tab = 'song', onSong, onAlbum, wide
                 Album
               </button>
             </nav>
+            <button
+              type="button"
+              className="acct v32"
+              title={u ? `Tài khoản · ${u.email}` : 'Đăng nhập'}
+              onClick={u ? acct.openAccount : acct.openGate}>
+              {u ? (
+                <>
+                  <span className="av s" style={avatarStyle(u.email)}>{initials(u.name)}</span>
+                  <span>{u.name.split(' ').slice(-1)[0]}</span>
+                </>
+              ) : (
+                <span>Đăng nhập</span>
+              )}
+            </button>
           </div>
         </header>
         {toast && <p className="s-toast" role="status">{toast}</p>}
