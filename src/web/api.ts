@@ -295,3 +295,23 @@ const MOCK_LYRICS_NEW: OrderView['lyrics'] = [
   {name: 'Verse 1', kind: 'verse', lines: ['Đèn khuya hắt bóng mẹ bên hiên', 'Nồi cháo nhỏ thơm cả một miền', 'Con ôn bài mà lòng thấy ấm', 'Vì có mẹ ngồi lặng thật yên']},
   {name: 'Chorus', kind: 'chorus', lines: ['Mẹ Lan ơi, bát cháo năm nào', 'Theo con đi qua bao ngọt ngào', 'Hôm nay con hát mừng tuổi mẹ', 'Cảm ơn mẹ đã thức cùng con']},
 ];
+
+/** Karaoke cua 1 ban: nhac nen (bo giong) dang tach hay da xong. */
+export type KaraokeView = {status: 'none' | 'preparing' | 'ready' | 'failed'; error: string | null};
+const mockKaraoke = new Map<string, number>();
+const MOCK_KARAOKE_MS = 5000;
+
+/** Hoi trang thai karaoke; chua co thi server bat dau tach nhac nen. `retry` sau khi loi. */
+export async function getKaraoke(id: string, take: string, retry = false): Promise<KaraokeView> {
+  if (MOCK) {
+    const k = `${id}/${take}`;
+    if (!mockKaraoke.has(k)) mockKaraoke.set(k, Date.now());
+    return {status: Date.now() - mockKaraoke.get(k)! >= MOCK_KARAOKE_MS ? 'ready' : 'preparing', error: null};
+  }
+  const r = await fetch(`/api/orders/${id}/karaoke?take=${take}${retry ? '&retry=1' : ''}`);
+  if (!r.ok) throw new Error(await errorOf(r));
+  return r.json();
+}
+
+/** File WAV nhac nen. Gia lap: dung file mau (con giong). */
+export const beatUrl = (id: string, take: string) => (MOCK ? '/mock/take2.mp3' : `/api/karaoke/${id}/${take}/beat.wav`);

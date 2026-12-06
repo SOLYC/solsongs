@@ -535,3 +535,22 @@ a.btn{text-decoration:none}
 .r-again.stack{display:flex;flex-direction:column;align-items:center;gap:10px}
 .r-again.stack .btn{min-width:260px}
 .r-again.stack small{color:#9a90ad;font-size:12.5px;margin-top:-4px}
+.kara{margin-top:16px;border-top:1px dashed #e0d3c2;padding-top:14px;text-align:left}
+.kara h4{margin:0 0 4px;color:var(--ink);font-size:15px;display:flex;align-items:center;gap:8px}
+.kara h4 .tag.free{background:#E8F7EE;color:#1E7A46;font-size:11px;padding:2px 8px;border-radius:999px;font-weight:700}
+.kara p{margin:0 0 10px;font-size:13px;color:var(--muted)}
+.kara .dl{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start;margin-top:0}
+.kara .prep{display:flex;align-items:center;gap:10px;background:#fff;border:1.5px solid #f0c9a9;border-radius:14px;padding:12px 14px;font-size:13px;color:var(--muted)}
+.kara .prep b{color:var(--ink);display:block}
+.kara .spin{width:18px;height:18px;border-radius:50%;border:2.5px solid #f0c9a9;border-top-color:#E8742A;animation:kspin 1s linear infinite;flex:none}
+@keyframes kspin{to{transform:rotate(360deg)}}
+.kara .rend{margin-top:10px;background:#fff;border:1.5px solid #f0c9a9;border-radius:14px;padding:12px 14px}
+.kara .rend b{color:var(--ink);font-size:13.5px}
+.kara .rend small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.kara .pbar{height:6px;border-radius:99px;background:#f3e6d6;margin-top:8px;overflow:hidden}
+.kara .pbar i{display:block;height:100%;background:linear-gradient(90deg,#FFC63D,#E8742A);border-radius:99px}
+.kara .which{font-size:12.5px;color:var(--muted);margin:-4px 0 10px}
+.kara .which b{color:var(--ink)}
+.kara .prep .btn{margin-left:auto;flex:none}
+.kara .kara-cv{display:block;width:100%;aspect-ratio:16/9;border-radius:10px;background:#000;margin-top:10px}
+.kara .rend .btn{margin-top:8px}

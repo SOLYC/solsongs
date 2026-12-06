@@ -28,6 +28,9 @@ type SyncState = {
   source: string | null;
   note: string;
   lines: TimedLine[] | null;
+  /** Link zip tach giong (song 24 gio) va luc lay duoc: karaoke lay nhac nen tu day, khoi tach lai. */
+  zipUrl?: string;
+  zipAt?: number;
 };
 
 export type SyncResult = {state: 'running'} | {state: 'done'; timed: TimedLine[] | null; note: string; source: string | null};
@@ -46,6 +49,18 @@ export async function syncResult(env: Env, orderId: string, take: string): Promi
   const s = await env.BLOBS.get<SyncState>(key(orderId, take), 'json');
   if (!s) return null;
   return s.status === 'done' ? {state: 'done', timed: s.lines, note: s.note, source: s.source} : {state: 'running'};
+}
+
+/** Task tach giong cua buoc do moc loi khi dang cho (de karaoke doc chung ket qua, khong gui task thu 2). */
+export async function syncStemTask(env: Env, orderId: string, take: string): Promise<string | null> {
+  const s = await env.BLOBS.get<SyncState>(key(orderId, take), 'json');
+  return s?.status === 'stem' && s.task ? s.task : null;
+}
+
+/** Link zip tach giong con dung duoc (RunningHub giu 24 gio, chua 20 gio cho chac). */
+export async function freshStemZip(env: Env, orderId: string, take: string): Promise<string | null> {
+  const s = await env.BLOBS.get<SyncState>(key(orderId, take), 'json');
+  return s?.zipUrl && Date.now() - (s.zipAt ?? 0) < 20 * 3600_000 ? s.zipUrl : null;
 }
 
 /** Tien them 1 buoc. `lines` la loi bai. Do dai bai lay tu file giong tach. */
@@ -90,6 +105,10 @@ export async function lyricSync(env: Env, orderId: string, take: string, lines: 
   try {
     const zipUrl = (res.results ?? []).map(r => r.url || r.outputUrl).find(Boolean);
     if (!zipUrl) throw new Error('Tách giọng không trả file');
+    if (!s.zipUrl) {
+      s = {...s, zipUrl, zipAt: Date.now()};
+      await save(env, k, s);
+    }
     const entries = await zipEntries(zipUrl);
     const entry = entries.find(e => /(^|\/)vocals?\.wav$/i.test(e.name));
     if (!entry) throw new Error('Không có file giọng trong kết quả');

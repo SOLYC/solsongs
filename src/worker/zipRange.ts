@@ -65,3 +65,15 @@ export async function zipRead(url: string, e: Entry): Promise<Uint8Array> {
   if (e.size && out.length !== e.size) throw new Error('Giải nén thiếu dữ liệu');
   return out;
 }
+
+/** Mo 1 file trong zip dang luong (khong giu ca file trong RAM). Tra luong da giai nen. */
+export async function zipStream(url: string, e: Entry): Promise<ReadableStream<Uint8Array>> {
+  const head = await range(url, `${e.offset}-${e.offset + 29}`);
+  if (u32(head, 0) !== 0x04034b50) throw new Error('Zip hỏng (local header)');
+  const start = e.offset + 30 + u16(head, 26) + u16(head, 28);
+  const r = await fetch(url, {headers: {Range: `bytes=${start}-${start + e.compSize - 1}`}});
+  if (r.status !== 206 || !r.body) throw new Error(`Server không hỗ trợ tải từng đoạn (${r.status})`);
+  if (e.method === 0) return r.body;
+  if (e.method !== 8) throw new Error(`Zip nén kiểu ${e.method} chưa hỗ trợ`);
+  return r.body.pipeThrough(new DecompressionStream('deflate-raw'));
+}

@@ -3,6 +3,7 @@
 import {useEffect, useState} from 'react';
 import {MAX_REGENS, PRICES, takeLyrics, type OrderView, type RegenMode, type Take} from '../shared/catalog';
 import {MOCK} from './api';
+import {KaraokeBox} from './KaraokeBox';
 import {StudioShell} from './StudioShell';
 import {saveBlob, toWav} from './wav';
 
@@ -416,6 +417,7 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
                     </div>
                   )}
                 </div>
+                <KaraokeBox order={order} />
                 {acoustic?.status === 'running' && <p className="note">Bản acoustic đang thu, xong sẽ hiện trong trình phát.</p>}
                 {acoustic?.status === 'failed' && <p className="err" role="alert">Chưa thu được bản acoustic: {acoustic.error ?? 'lỗi không rõ'}</p>}
                 {payError && <p className="err" role="alert">{payError}</p>}
@@ -428,6 +430,7 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
                 <ul className="incl">
                   <li>Bài hát trọn vẹn (~2 phút), bản bạn đã chọn</li>
                   <li><b>{1 + MAX_REGENS} lượt tạo — tối đa {2 * (1 + MAX_REGENS)} bản</b> để chọn bản ưng nhất</li>
+                  <li><b>Karaoke miễn phí</b>: video hát theo, beat và lời có mốc</li>
                   <li>Đường link chia sẻ riêng — nghe trực tiếp trên Sol Songs</li>
                   <li>Chỉnh sửa miễn phí nếu chưa ưng</li>
                 </ul>
