@@ -1,5 +1,6 @@
 import {Hono, type Context} from 'hono';
 import {deleteCookie, getCookie, setCookie} from 'hono/cookie';
+import {addMember, convCount, directWith, findUser, listConvs, postMessage, setListening, thread, toggleHeart} from './chat';
 import {AuthError, claimIds, DAILY_ORDER_LIMIT, endSession, ordersToday, REMEMBER_SEC, renameUser, requestCode, SESSION_COOKIE, sessionUser, verifyCode} from './auth';
 import type {Answers} from '../shared/catalog';
 import {isMvTier, type MvRatio} from '../shared/mv';
@@ -89,7 +90,84 @@ app.post('/api/auth/logout', async c => {
 
 app.get('/api/me', async c => {
   const u = await me(c);
-  return u ? c.json({user: u}) : c.json({user: null});
+  return u ? c.json({user: u, convs: await convCount(c.env, u.email)}) : c.json({user: null});
+});
+
+// ── Tro chuyen (v3.2) ──
+app.get('/api/chat', async c => {
+  const u = await me(c);
+  if (!u) return c.json({error: DENIED}, 401);
+  return c.json(await listConvs(c.env, u));
+});
+
+app.get('/api/chat/users', async c => {
+  const u = await me(c);
+  if (!u) return c.json({error: DENIED}, 401);
+  return c.json({user: await findUser(c.env, c.req.query('email'))});
+});
+
+app.post('/api/chat/direct', async c => {
+  const u = await me(c);
+  if (!u) return c.json({error: DENIED}, 401);
+  const b = (await c.req.json().catch(() => ({}))) as {email?: unknown};
+  try {
+    return c.json({id: await directWith(c.env, u, b.email)});
+  } catch (e) {
+    return authFail(c, e);
+  }
+});
+
+app.get('/api/chat/:conv', async c => {
+  const u = await me(c);
+  if (!u) return c.json({error: DENIED}, 401);
+  try {
+    return c.json(await thread(c.env, u, c.req.param('conv')));
+  } catch (e) {
+    return authFail(c, e);
+  }
+});
+
+app.post('/api/chat/:conv/members', async c => {
+  const u = await me(c);
+  if (!u) return c.json({error: DENIED}, 401);
+  const b = (await c.req.json().catch(() => ({}))) as {email?: unknown};
+  try {
+    await addMember(c.env, u, c.req.param('conv'), b.email);
+    return c.json(await thread(c.env, u, c.req.param('conv')));
+  } catch (e) {
+    return authFail(c, e);
+  }
+});
+
+app.post('/api/chat/:conv/messages', async c => {
+  const u = await me(c);
+  if (!u) return c.json({error: DENIED}, 401);
+  const b = (await c.req.json().catch(() => ({}))) as {type?: unknown; text?: unknown; orderId?: unknown};
+  try {
+    await postMessage(c.env, u, c.req.param('conv'), b);
+    return c.json(await thread(c.env, u, c.req.param('conv')));
+  } catch (e) {
+    return authFail(c, e);
+  }
+});
+
+app.post('/api/chat/:conv/listen', async c => {
+  const u = await me(c);
+  if (!u) return c.json({error: DENIED}, 401);
+  const b = (await c.req.json().catch(() => ({}))) as {title?: unknown};
+  await setListening(c.env, u, c.req.param('conv'), b.title);
+  return c.json({ok: true});
+});
+
+app.post('/api/chat/messages/:msg/heart', async c => {
+  const u = await me(c);
+  if (!u) return c.json({error: DENIED}, 401);
+  try {
+    await toggleHeart(c.env, u, c.req.param('msg'));
+    return c.json({ok: true});
+  } catch (e) {
+    return authFail(c, e);
+  }
 });
 
 app.post('/api/me', async c => {

@@ -163,7 +163,18 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - Gom bài: đăng nhập xong tự nhận mọi đơn chưa có chủ có email bảng hỏi trùng, và các bài đã tạo trên trình duyệt đó (danh sách id trong localStorage).
 - Trang tài khoản (`AccountPage.tsx`, `?account=1`, thay trang "Bài hát của bạn" cũ): tab Bài hát đã mua / Bản nháp, thống kê, đổi tên, đăng xuất, nghe ngay trên thẻ (bản nháp giới hạn 40 giây), chép link, mở bài.
 - CSS: `src/web/v32.css` sinh bởi `tools/gen_v32_css.py` từ ref (phần trò chuyện + tài khoản), selector bọc `.studio`, biến màu v3.2 đặt trên lớp `.v32`.
-- Chưa có: xoá tài khoản; trò chuyện (đợt sau); "Giọng của tôi" (đang thử Mureka).
+- Chưa có: xoá tài khoản; "Giọng của tôi" (đang thử Mureka).
+
+## Trò chuyện (thiết kế `ref/solsongs-v3.2.html`, làm 2026-12-06)
+
+- Người dùng tìm nhau bằng email chính xác (không gợi ý, không liệt kê), nhắn tin 1-1, thêm người thành nhóm (tối đa 20), gửi bài hát của chính mình, thả tim, xem lời, thấy ai "đang nghe". Backend `src/worker/chat.ts`, kiểu dữ liệu `src/shared/chat.ts`, migration `0009_chat.sql` (bảng `convs`, `conv_members`, `messages`, `hearts`, `listening`).
+- Chưa có đẩy tin realtime: client hỏi lại server, cuộc đang mở 3 giây/lần, danh sách 5 giây khi cửa sổ mở, 20 giây khi đóng (để hiện số tin chưa đọc trên tab "Trò chuyện").
+- "Đang nghe": phát bài trong cuộc trò chuyện thì báo nhịp 3 giây/lần, quá 8 giây không có nhịp thì hết.
+- Bài gửi vào trò chuyện: bài đã mở khoá nghe cả bài, chưa mở khoá nghe thử 40 giây (khoá phía client như màn kết quả).
+- Giới hạn 20 tin/phút/người, tin chữ tối đa 1000 ký tự. Người không có tài khoản: nút "Gửi lời mời tham gia" chỉ chép lời mời kèm link trang chủ để khách tự gửi qua Zalo/Messenger.
+- UI: `Chat.tsx` (nút nổi `.fab` + cửa sổ `.cw`), tab "Trò chuyện" trên thanh trên, nút "Gửi vào trò chuyện" ở màn kết quả và thẻ bài trong trang tài khoản. Không hiện ở trang chủ và ở `?mock=1`.
+- Bỏ so với v3.2: nút "Tạo 2 tài khoản thử" và các trả lời tự động của tài khoản thử.
+- Chưa có: thông báo đẩy / email khi có tin mới, chặn hoặc báo cáo người dùng, xoá tin, rời nhóm.
 
 ## Chạy và deploy
 

@@ -2,6 +2,7 @@
 // (kem goi tai ve WAV + loi bai, ban acoustic), sau khi mo khoa la link chia se, trang nghe va goi tai ve. Thanh toan van gia lap.
 import {useEffect, useState} from 'react';
 import {MAX_REGENS, PRICES, takeLyrics, type OrderView, type RegenMode, type Take} from '../shared/catalog';
+import {useAccount} from './account';
 import {MOCK} from './api';
 import {KaraokeBox} from './KaraokeBox';
 import {StudioShell} from './StudioShell';
@@ -170,6 +171,7 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
   };
 
   const shareUrl = order.shareCode ? shareUrlOf(order.shareCode) : '';
+  const {openChat} = useAccount();
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(shareUrl);
@@ -295,6 +297,14 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
                   </div>
                 )}
               </div>
+              {openChat && (
+                <div className="res-share v32">
+                  <button className="btn primary sm" type="button" onClick={() => openChat({orderId: order.id, title: order.title ?? 'Bài hát của bạn'})}>
+                    💬 Gửi vào trò chuyện
+                  </button>
+                  <span className="note" style={{color: '#cfc6dd', alignSelf: 'center', fontSize: 12.5}}>Người thân nghe ngay trong cửa sổ trò chuyện</span>
+                </div>
+              )}
               <div className="regen">
                 {!isPaid ? (
                   <p>Chưa ưng? Sau khi mở khoá bạn có thêm <b>{MAX_REGENS} lượt tạo lại</b>, mỗi lượt 2 bản mới.</p>

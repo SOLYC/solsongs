@@ -9,6 +9,7 @@ import {Listen} from './Listen';
 import {MvStudio} from './MvStudio';
 import {Account, fetchMe, fetchSongs, logout, type User} from './account';
 import {AccountPage} from './AccountPage';
+import {Chat, useChatUnread, type ShareSong} from './Chat';
 import {Gate} from './Gate';
 import {createMv, type MvRequest} from './mvApi';
 import {Result, type Purchase} from './Result';
@@ -79,6 +80,9 @@ function Studio() {
   // Tai khoan: undefined = dang hoi server, null = chua dang nhap
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [gateAsked, setGateAsked] = useState(false);
+  // Tro chuyen (v3.2): cua so noi tren moi man ben trong khi da dang nhap
+  const [chatOpen, setChatOpen] = useState(() => location.hash === '#chat');
+  const [share, setShare] = useState<ShareSong | null>(null);
   const [answers, setAnswers] = useState<Answers>(EMPTY_ANSWERS);
   const [orderId, setOrderId] = useState<string | null>(() => new URLSearchParams(location.search).get('order'));
   const [order, setOrder] = useState<OrderView | null>(null);
@@ -329,11 +333,50 @@ function Studio() {
   const isHome = !orderId && !isStarted && !isAlbum && !isSongs;
   // Cac man ben trong bat buoc dang nhap (v3.2); trang chu chi mo cua so khi khach bam "Dang nhap"
   const showGate = user === null && (!isHome || gateAsked);
-  const ctx = {user: user ?? null, openAccount: openSongs, openGate: () => setGateAsked(true)};
+  const chatUser = user && !MOCK ? user : null;
+  const chat = useChatUnread(chatUser, chatOpen);
+  const openChat = (s?: ShareSong) => {
+    setShare(s ?? null);
+    setChatOpen(true);
+  };
+  const ctx = {
+    user: user ?? null,
+    openAccount: openSongs,
+    openGate: () => setGateAsked(true),
+    openChat: chatUser ? openChat : null,
+    unread: chat.unread,
+    convCount: chat.convs.length,
+  };
 
   return (
     <Account.Provider value={ctx}>
       <SongsNav.Provider value={user ? openSongs : null}>{page()}</SongsNav.Provider>
+      {chatUser && !isHome && (
+        <div className="studio" style={{minHeight: 0}}>
+          <Chat
+            user={chatUser}
+            open={chatOpen}
+            convs={chat.convs}
+            refresh={chat.refresh}
+            share={share}
+            ids={mine}
+            onOpen={() => setChatOpen(true)}
+            onClose={() => {
+              setChatOpen(false);
+              setShare(null);
+            }}
+            onShareDone={() => setShare(null)}
+            onMake={() => {
+              setChatOpen(false);
+              reset();
+            }}
+            onLogout={() => {
+              setChatOpen(false);
+              void signOut();
+            }}
+          />
+        </div>
+      )}
       {showGate && (
         // .studio boc ngoai de CSS v32 (scoped .studio) ap dung; cua so la position: fixed nen khung cao 0
         <div className="studio" style={{minHeight: 0}}>

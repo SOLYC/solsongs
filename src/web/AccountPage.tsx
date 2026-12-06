@@ -2,7 +2,7 @@
 // Thu vien lay tu server: moi don cua tai khoan, chia "Bai hat da mua" / "Ban nhap chua mua".
 import {useEffect, useRef, useState, type FormEvent} from 'react';
 import {PRICES, type OrderView} from '../shared/catalog';
-import {avatarStyle, fetchSongs, initials, rename, type User} from './account';
+import {avatarStyle, fetchSongs, initials, rename, useAccount, type User} from './account';
 import {StudioShell} from './StudioShell';
 
 const PREVIEW_SEC = 40;
@@ -41,6 +41,8 @@ export function AccountPage({user, ids, onUser, onOpen, onNew, onLogout, onHome,
   const [copied, setCopied] = useState<string | null>(null);
   const [play, setPlay] = useState<{id: string; t: number; dur: number} | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
+  const {openChat, convCount} = useAccount();
+  const toChat = (o: OrderView) => openChat?.({orderId: o.id, title: o.title ?? `Bài hát cho ${o.recipient}`});
 
   useEffect(() => {
     let stop = false;
@@ -162,12 +164,13 @@ export function AccountPage({user, ids, onUser, onOpen, onNew, onLogout, onHome,
               <small>đã thanh toán</small>
             </div>
             <div>
-              <b>{drafts.length}</b>
-              <small>bản nháp</small>
+              <b>{convCount}</b>
+              <small>cuộc trò chuyện</small>
             </div>
           </div>
           <div className="aact">
             <button className="btn primary sm" type="button" onClick={onNew}>+ Tạo bài hát mới</button>
+            {openChat && <button className="btn ghost sm" type="button" onClick={() => openChat()}>💬 Trò chuyện</button>}
             <button className="btn ghost sm" type="button" onClick={onLogout}>Đăng xuất</button>
           </div>
         </div>
@@ -234,14 +237,18 @@ export function AccountPage({user, ids, onUser, onOpen, onNew, onLogout, onHome,
                         </button>
                       )}
                       <button type="button" onClick={() => onOpen(o.id)}>Mở bài</button>
+                      {openChat && <button type="button" onClick={() => toChat(o)}>Gửi vào trò chuyện</button>}
                     </div>
                   </>
                 ) : (
                   <div className="ft">
                     {o.status === 'ready' ? (
-                      <button type="button" className="buy" onClick={() => onOpen(o.id)}>
-                        Mở khoá {vnd(PRICES.song)}
-                      </button>
+                      <>
+                        <button type="button" className="buy" onClick={() => onOpen(o.id)}>
+                          Mở khoá {vnd(PRICES.song)}
+                        </button>
+                        {openChat && <button type="button" onClick={() => toChat(o)}>Gửi nghe thử</button>}
+                      </>
                     ) : (
                       <button type="button" onClick={() => onOpen(o.id)}>{o.status === 'running' ? 'Xem tiến độ' : 'Xem chi tiết'}</button>
                     )}
