@@ -88,6 +88,9 @@ function Studio() {
   // Tai khoan: undefined = dang hoi server, null = chua dang nhap
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [gateAsked, setGateAsked] = useState(false);
+  // Server tat bat buoc dang nhap (REQUIRE_LOGIN=0): khong hien cong, khach nhap ma truy cap khi tao bai
+  const [requireLogin, setRequireLogin] = useState(true);
+  const needPass = !MOCK && !requireLogin && user === null;
   // Tro chuyen (v3.2): cua so noi tren moi man ben trong khi da dang nhap
   const [chatOpen, setChatOpen] = useState(() => location.hash === '#chat');
   const [share, setShare] = useState<ShareSong | null>(null);
@@ -142,7 +145,13 @@ function Studio() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
   useEffect(() => {
-    fetchMe().then(setUser, () => setUser(null));
+    fetchMe().then(
+      m => {
+        setRequireLogin(m.requireLogin);
+        setUser(m.user);
+      },
+      () => setUser(null),
+    );
   }, []);
   // Dang nhap xong: gom bai tren trinh duyet nay vao tai khoan, album dung thu vien tren server
   useEffect(() => {
@@ -359,7 +368,7 @@ function Studio() {
 
   const isHome = !orderId && !isStarted && !isAlbum && !isSongs;
   // Cac man ben trong bat buoc dang nhap (v3.2); trang chu chi mo cua so khi khach bam "Dang nhap"
-  const showGate = user === null && (!isHome || gateAsked);
+  const showGate = user === null && ((requireLogin && !isHome) || gateAsked);
   const chatUser = user && !MOCK ? user : null;
   const chat = useChatUnread(chatUser, chatOpen);
   const openChat = (s?: ShareSong) => {
@@ -415,7 +424,7 @@ function Studio() {
           }}
           onHome={() => {
             setGateAsked(false);
-            goHome();
+            if (requireLogin) goHome();
           }}
         />
         </div>
@@ -433,7 +442,7 @@ function Studio() {
     if (isAlbum) {
       return <AlbumStudio orderIds={mine} passcode={passcode} onHome={goHome} onSong={closeAlbum} onNewSong={() => reset()} />;
     }
-    if (!orderId && !isStarted) return <Home onStart={start} onAlbum={openAlbum} onMine={user ? openSongs : mine.length ? openSongs : undefined} />;
+    if (!orderId && !isStarted) return <Home onStart={start} onAlbum={openAlbum} onMine={user ? openSongs : mine.length ? () => setGateAsked(true) : undefined} />;
     if (!orderId && path === 'entry') {
       return <Entry onOwn={() => goPath('own')} onWrite={() => goPath('write')} onHome={goHome} onAlbum={openAlbum} />;
     }
@@ -443,7 +452,9 @@ function Studio() {
           key={user?.email ?? ''}
           initial={answers.studio ? answers : undefined}
           email={user?.email ?? ''}
-          onSubmit={a => void submit(a, passcode)}
+          needPass={needPass}
+          passcode={passcode}
+          onSubmit={(a, code) => void submit(a, code)}
           isSubmitting={isSubmitting}
           submitError={submitError}
           onEntry={() => goPath('entry')}
@@ -457,6 +468,8 @@ function Studio() {
         <Wizard
           key={`${answers.occ}|${answers.rel}|${user?.email ?? ''}`}
           initial={{...answers, email: answers.email || user?.email || ''}}
+          needPass={needPass}
+          initialPass={passcode}
           onSubmit={submit}
           isSubmitting={isSubmitting}
           submitError={submitError}

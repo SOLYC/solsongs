@@ -23,6 +23,8 @@ const COVER_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 const passOk = (env: Env, header: string | undefined) => !env.POC_PASSCODE || header?.trim() === env.POC_PASSCODE;
 const DENIED = 'Hãy đăng nhập để tiếp tục.';
+/** REQUIRE_LOGIN = '0': tam tat bat buoc dang nhap (cho sep test), tao bai bang ma truy cap PoC nhu truoc. */
+const loginRequired = (env: Env) => env.REQUIRE_LOGIN !== '0';
 
 type Ctx = Context<{Bindings: Env}>;
 const app = new Hono<{Bindings: Env}>();
@@ -90,7 +92,8 @@ app.post('/api/auth/logout', async c => {
 
 app.get('/api/me', async c => {
   const u = await me(c);
-  return u ? c.json({user: u, convs: await convCount(c.env, u.email)}) : c.json({user: null});
+  const requireLogin = loginRequired(c.env);
+  return u ? c.json({user: u, convs: await convCount(c.env, u.email), requireLogin}) : c.json({user: null, requireLogin});
 });
 
 // ── Tro chuyen (v3.2) ──
@@ -208,8 +211,11 @@ async function orderLines(env: Env, orderId: string, take: string) {
 app.post('/api/orders', async c => {
   // Moi bai ton tien that: bat buoc dang nhap, gioi han so bai moi ngay cho moi tai khoan
   const u = await me(c);
-  if (!u) return c.json({error: DENIED}, 401);
-  if ((await ordersToday(c.env, u.email)) >= DAILY_ORDER_LIMIT) {
+  // Tat dang nhap: khach chua dang nhap tao bai bang ma truy cap (khong gioi han theo ngay, don khong co chu)
+  if (!u && (loginRequired(c.env) || !c.env.POC_PASSCODE || !passOk(c.env, c.req.header('X-Passcode')))) {
+    return c.json({error: loginRequired(c.env) ? DENIED : 'Mã truy cập chưa đúng.'}, 401);
+  }
+  if (u && (await ordersToday(c.env, u.email)) >= DAILY_ORDER_LIMIT) {
     return c.json({error: `Mỗi tài khoản tạo tối đa ${DAILY_ORDER_LIMIT} bài trong 24 giờ. Thử lại sau nhé.`}, 429);
   }
   const a = (await c.req.json().catch(() => null)) as Answers | null;
@@ -217,7 +223,7 @@ app.post('/api/orders', async c => {
   const err = validateAnswers(a);
   if (err) return c.json({error: err}, 400);
   try {
-    const id = await createOrder(c.env, a, u.email);
+    const id = await createOrder(c.env, a, u?.email ?? null);
     return c.json({id});
   } catch (e) {
     return c.json({error: e instanceof Error ? e.message : String(e)}, 400);
