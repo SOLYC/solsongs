@@ -113,6 +113,11 @@ export type Answers = {
   sender: string;
   email: string;
   phone: string;
+  /** 'own': khach dan loi co san (Hat loi cua ban). Don cu khong co truong nay = 'write'. */
+  lyricsMode?: 'write' | 'own';
+  ownLyrics?: string;
+  ownTitle?: string;
+  ownRights?: boolean;
 };
 
 export const EMPTY_ANSWERS: Answers = {
@@ -120,6 +125,7 @@ export const EMPTY_ANSWERS: Answers = {
   rel: '', name: '', occ: '', genre: '', voice: '',
   tempo: 'vua', mood: 'cam_dong', decade: '2020s', inst: 'auto',
   qualities: '', memories: '', dedication: '', sender: '', email: '', phone: '',
+  lyricsMode: 'write', ownLyrics: '', ownTitle: '', ownRights: false,
 };
 
 /** Trang thai don hang ma API tra ve cho client. */
@@ -164,6 +170,8 @@ export const PRICES = {song: 149_000, download: 99_000, acoustic: 49_000, film: 
 export type OrderView = {
   id: string;
   writer: WriterKey;
+  /** Khach tu dan loi: khong co buoc viet/soat loi, tao lai chi doi giai dieu. */
+  ownLyrics: boolean;
   round: number;
   critic: {score: number; issues: string[]; notes: string[]} | null;
   status: OrderStatus;

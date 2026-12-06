@@ -5,6 +5,7 @@ import {
   type AcousticView, type RegenMode, type RegenView, type AgentKey, type Answers, type LyricSection, type OrderView, type Take, type WriterKey,
 } from '../shared/catalog';
 import {critique, type Critique} from './critic';
+import {checkOwnLyrics, ownTitle, parseOwnLyrics} from '../shared/ownLyrics';
 import {LYRICIST_SYSTEM, lyricistUser, NEW_VERSION_FEEDBACK} from './prompts';
 import {songReadyEmail} from './email';
 import {sendGmailSmtp} from './gmailSmtp';
@@ -87,6 +88,16 @@ const MAX_ROUNDS = 3; // 1 lan viet + toi da 2 lan sua
 const SUNO_TIMEOUT_MS = 15 * 60_000;
 /** Bai khoang 2 phut theo v1.8 (tham so duration cua Suno v6). */
 const SONG_SECONDS = 120;
+/** Loi khach dan dai hon so cau nay thi khong ep 2 phut (Suno se hat qua nhanh hoac cat bot). */
+const OWN_FIT_LINES = 28;
+
+const isOwn = (a: Partial<Answers>) => a.lyricsMode === 'own';
+
+/** Do dai gui Suno: bai thuong 2 phut; loi khach dan qua dai thi de Suno tu quyet. */
+function songSeconds(a: Answers, sections: LyricSection[]) {
+  if (!isOwn(a)) return SONG_SECONDS;
+  return sections.reduce((n, s) => n + s.lines.length, 0) <= OWN_FIT_LINES ? SONG_SECONDS : undefined;
+}
 
 // ── Brief ───────────────────────────────────────────────────────────────────
 const BLOCK = [/\bgiết\b/, /khủng bố/, /ma túy/, /khiêu dâm/, /lừa đảo/, /lời bài hát của/, /cover bài/];
@@ -98,19 +109,27 @@ export function validateAnswers(a: Partial<Answers>): string | null {
   if (!a.occ || !(a.occ in OCCASIONS)) return 'Chọn dịp tặng.';
   if (!a.genre || !(a.genre in GENRES)) return 'Chọn thể loại.';
   if (!a.voice || !['male', 'female', 'duet', 'auto'].includes(a.voice)) return 'Chọn giọng hát.';
-  if (!a.memories || a.memories.trim().length < 20) return 'Kể ít nhất 20 ký tự kỷ niệm.';
-  if (a.memories.length > 1500) return 'Kỷ niệm tối đa 1500 ký tự.';
+  if (isOwn(a)) {
+    const c = checkOwnLyrics(a.ownLyrics ?? '');
+    if (c.error) return c.error;
+    if (!a.ownRights) return 'Xác nhận bạn có quyền sử dụng lời bài hát này.';
+    if ((a.ownTitle ?? '').length > 80) return 'Tên bài tối đa 80 ký tự.';
+  } else {
+    if (!a.memories || a.memories.trim().length < 20) return 'Kể ít nhất 20 ký tự kỷ niệm.';
+    if (a.memories.length > 1500) return 'Kỷ niệm tối đa 1500 ký tự.';
+  }
   if (!a.email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(a.email.trim())) return 'Email không hợp lệ.';
   return null;
 }
 
 export function makeBrief(a: Answers): Brief {
-  const memories = a.memories
+  const memories = (a.memories ?? '')
     .split(/\n+|(?<=[.!?])\s+/)
     .map(x => x.trim().replace(/\d{6,}/g, ''))
     .filter(x => x.length > 3);
   const qualities = a.qualities.trim();
-  const text = `${a.name} ${memories.join(' ')} ${qualities} ${a.dedication}`.toLowerCase();
+  const own = isOwn(a) ? `${a.ownTitle ?? ''} ${a.ownLyrics ?? ''}` : '';
+  const text = `${a.name} ${memories.join(' ')} ${qualities} ${a.dedication} ${own}`.toLowerCase();
   if (BLOCK.some(r => r.test(text))) throw new Error('Nội dung chưa phù hợp chính sách nội dung.');
   const voice =
     a.voice === 'auto' ? (['vo', 'nguoi_yeu_nu', 'me', 'con_gai'].includes(a.rel) ? 'male' : 'female') : a.voice;
@@ -255,6 +274,27 @@ async function stepLyrics(env: Env, row: Row) {
   const brief: Brief = JSON.parse(row.brief);
   const prev: LyricSection[] | undefined = row.lyrics ? JSON.parse(row.lyrics).sections : undefined;
   const round = row.round + 1;
+
+  if (isOwn(a)) {
+    // Loi khach dan: giu nguyen, chi chia doan. Khong qua AI viet loi va soat loi.
+    const sections = parseOwnLyrics(a.ownLyrics ?? '');
+    if (!sections.length) throw new Error('Không đọc được lời bài hát.');
+    const title = ownTitle(a.ownTitle ?? '', sections) || `Bài hát cho ${brief.name}`;
+    const d = direct(a, brief.voice);
+    const taskId = await submitSunoCustom(env.RUNNINGHUB_API_KEY, {
+      title,
+      lyrics: tagLyrics(sections),
+      tags: d.tags,
+      negativeTags: excludeStyles(a, brief.voice),
+      vocalGender: d.vocalGender,
+      durationSec: songSeconds(a, sections),
+    });
+    await save(env, row.id, {
+      stage: 'producer', round, lyrics: JSON.stringify({title, sections}), critic: null, title, tags: d.tags,
+      feedback: null, rh_task_id: taskId, submitted_at: Date.now(),
+    });
+    return;
+  }
 
   let parsed: {title: string; sections: LyricSection[]};
   let tokens = row.llm_tokens;
@@ -492,6 +532,7 @@ export async function startRegen(env: Env, id: string, mode: RegenMode): Promise
   const list = regensOf(row);
   if (list.some(r => r.status === 'lyrics' || r.status === 'running')) throw new Error('Đang tạo lại, chờ xong lượt này nhé.');
   if (usedRegens(row) >= MAX_REGENS) throw new Error('Đã dùng hết lượt tạo lại.');
+  if (mode === 'lyrics' && isOwn(JSON.parse(row.answers))) throw new Error('Bài dùng lời của bạn chỉ tạo lại giai điệu.');
   const kept = list.filter(r => r.status !== 'failed');
   let next: Regen;
   if (mode === 'music') {
@@ -518,7 +559,7 @@ function submitRegen(env: Env, row: Row, sections: LyricSection[]) {
     tags: d.tags,
     negativeTags: excludeStyles(a, brief.voice),
     vocalGender: d.vocalGender,
-    durationSec: SONG_SECONDS,
+    durationSec: songSeconds(a, sections),
   });
 }
 
@@ -623,15 +664,17 @@ async function putUrl(env: Env, key: string, url: string, contentType: string) {
 // ── View cho client ─────────────────────────────────────────────────────────
 export function toView(row: Row): OrderView {
   const brief: Brief = JSON.parse(row.brief);
+  const own = isOwn(JSON.parse(row.answers));
   let stage: AgentKey = 'lyricist';
-  if (row.stage === 'lyrics') stage = row.round === 0 ? 'lyricist' : 'critic';
+  if (row.stage === 'lyrics') stage = own ? 'director' : row.round === 0 ? 'lyricist' : 'critic';
   else if (row.stage === 'producer') stage = 'producer';
   else if (row.stage === 'ready') stage = 'qc';
-  else if (row.stage === 'failed') stage = row.rh_task_id ? 'producer' : row.lyrics ? 'critic' : 'lyricist';
+  else if (row.stage === 'failed') stage = row.rh_task_id ? 'producer' : own ? 'director' : row.lyrics ? 'critic' : 'lyricist';
   const lyrics = row.lyrics ? (JSON.parse(row.lyrics).sections as LyricSection[]) : null;
   return {
     id: row.id,
     writer: row.writer,
+    ownLyrics: own,
     round: row.round,
     critic: row.critic ? JSON.parse(row.critic) : null,
     status: row.stage === 'ready' ? 'ready' : row.stage === 'failed' ? 'failed' : 'running',

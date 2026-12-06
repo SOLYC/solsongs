@@ -72,7 +72,7 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
   const showRounds = roundCount > 1 || !!runningRegen;
   const used = 1 + order.regens.filter(g => g.status !== 'failed').length;
   const left = Math.max(0, 1 + MAX_REGENS - used);
-  const roundKind = (r: number) => (r === 0 ? 'Lời gốc' : readyRegens[r - 1]?.mode === 'lyrics' ? 'Lời mới' : 'Giữ lời, nhạc mới');
+  const roundKind = (r: number) => (r === 0 ? (order.ownLyrics ? 'Lời của bạn' : 'Lời gốc') : readyRegens[r - 1]?.mode === 'lyrics' ? 'Lời mới' : 'Giữ lời, nhạc mới');
   const roundOf = (i: number) => (i < order.takes.length ? (order.takes[i].round ?? 0) : 0);
   /** Loi cua ban dang chon: ban tao lai dung loi cua luot do, ban acoustic dung loi goc. */
   const lyricsAt = (i: number) => takeLyrics(order, i < order.takes.length ? String(i) : 'acoustic');
@@ -84,7 +84,7 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
     setIsRegenning(true);
     setRegenError(null);
     try {
-      await onRegen(mode);
+      await onRegen(order.ownLyrics ? 'music' : mode);
       setChoosing(false);
     } catch (e) {
       setRegenError(e instanceof Error ? e.message : String(e));
@@ -324,6 +324,19 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
               </div>
               {isPaid && choosing && !runningRegen && left > 0 && (
                 <div className="choose" role="dialog" aria-label="Chọn cách tạo lại">
+                  {order.ownLyrics ? (
+                    <>
+                      <h4>Tạo lại với lời của bạn</h4>
+                      <p className="hint2">Giữ nguyên lời, phổ thành giai điệu và cách hát khác · dùng 1 trong {left} lượt còn lại · khoảng 1–3 phút</p>
+                      <div className="opts" style={{gridTemplateColumns: '1fr'}}>
+                        <button className="opt sel" aria-pressed>
+                          <b>♫ Giữ lời, đổi giai điệu</b>
+                          <small>Bài hát dùng lời bạn đã dán nên không có lựa chọn “Viết lời mới”.</small>
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                  <>
                   <h4>Bạn muốn tạo lại thế nào?</h4>
                   <p className="hint2">Dùng 1 trong {left} lượt còn lại · không tính thêm tiền · khoảng 1–3 phút</p>
                   <div className="opts">
@@ -338,6 +351,8 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
                       <em>Hợp khi muốn lời khác đi</em>
                     </button>
                   </div>
+                  </>
+                  )}
                   <div className="acts">
                     <button className="btn ghost sm" onClick={() => setChoosing(false)}>Huỷ</button>
                     <button className="btn primary sm" disabled={isRegenning} onClick={() => void regen()}>

@@ -1,22 +1,32 @@
-// Bang hoi 8 chuong, dung theo ref/solsongs-v1.6.1.html: cot tien trinh ben trai, the cau hoi dang kinh ben phai.
+// Bang hoi 8 chuong (7 chuong khi khach dan loi co san), dung theo ref/solsongs-v1.6.1.html: cot tien trinh ben trai, the cau hoi dang kinh ben phai.
 import {useEffect, useRef, useState, type KeyboardEvent} from 'react';
 import {
   GENRES, MOODS, OCCASIONS, PRON, RELS, VOICES,
   decadeOptions, genreOptions, instOptions, moodOptions, occOptions, relOptions,
   tempoOptions, voiceOptions, type Answers, type Option,
 } from '../shared/catalog';
+import {checkOwnLyrics, OWN_LONG_WORDS, OWN_MAX_CHARS} from '../shared/ownLyrics';
 import {StudioShell, WaveMark} from './StudioShell';
 
-const TOTAL = 8;
 const BAR_COUNT = 11;
 const MIN_MEMORY = 20;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-const CHAPTERS = ['Người ấy', 'Tên gọi', 'Khoảnh khắc', 'Giai điệu', 'Điều đặc biệt', 'Kỷ niệm', 'Lời nhắn', 'Trao gửi'];
-const LINES = [
-  'Câu chuyện của bạn bắt đầu', 'Một cái tên sắp thành giai điệu', 'Chọn ngày để nhớ', 'Chọn ánh sáng cho thước phim',
-  'Những điều chỉ bạn biết', 'Trái tim của bài hát', 'Nốt lặng cuối cùng', 'Sắp vang lên rồi',
-];
+type StepKey = 'rel' | 'name' | 'occ' | 'music' | 'qual' | 'mem' | 'own' | 'ded' | 'send';
+const STEPS_WRITE: StepKey[] = ['rel', 'name', 'occ', 'music', 'qual', 'mem', 'ded', 'send'];
+/** Khach co loi san: 2 chuong Dieu dac biet + Ky niem gop thanh 1 chuong Loi bai hat. */
+const STEPS_OWN: StepKey[] = ['rel', 'name', 'occ', 'music', 'own', 'ded', 'send'];
+const CHAPTER: Record<StepKey, [string, string]> = {
+  rel: ['Người ấy', 'Câu chuyện của bạn bắt đầu'],
+  name: ['Tên gọi', 'Một cái tên sắp thành giai điệu'],
+  occ: ['Khoảnh khắc', 'Chọn ngày để nhớ'],
+  music: ['Giai điệu', 'Chọn ánh sáng cho thước phim'],
+  qual: ['Điều đặc biệt', 'Những điều chỉ bạn biết'],
+  mem: ['Kỷ niệm', 'Trái tim của bài hát'],
+  own: ['Lời bài hát', 'Lời của bạn, giọng hát của Sol Songs'],
+  ded: ['Lời nhắn', 'Nốt lặng cuối cùng'],
+  send: ['Trao gửi', 'Sắp vang lên rồi'],
+};
 const VOICE_EMOJI: Record<string, string> = {male: '🎙️', female: '🎤', duet: '🎶', auto: '✨'};
 const QUALITY_SPARKS = ['Luôn lo cho người khác', 'Hay cười', 'Chu đáo từng chút', 'Mạnh mẽ, kiên nhẫn', 'Hài hước'];
 const MEMORY_SPARKS = ['Lần đầu gặp nhau, ', 'Có một ngày mưa, ', 'Câu nói quen thuộc nhất là “', 'Món ăn của nhà mình là ', 'Chuyến đi đáng nhớ nhất là '];
@@ -68,15 +78,22 @@ export function Wizard({initial, onSubmit, isSubmitting, submitError, onHome, on
 
   const set = <K extends keyof Answers>(k: K) => (v: Answers[K]) => setA(prev => ({...prev, [k]: v}));
 
+  const isOwn = a.lyricsMode === 'own';
+  const steps = isOwn ? STEPS_OWN : STEPS_WRITE;
+  const TOTAL = steps.length;
+  const key = steps[step - 1];
   const name = a.name.trim();
   const memLen = a.memories.trim().length;
+  const own = checkOwnLyrics(a.ownLyrics ?? '');
   const isValid = (n: number) => {
-    if (n === 1) return !!a.rel;
-    if (n === 2) return name.length >= 2;
-    if (n === 3) return !!a.occ;
-    if (n === 4) return !!a.genre && !!a.voice;
-    if (n === 6) return memLen >= MIN_MEMORY;
-    if (n === 8) return EMAIL_PATTERN.test(a.email.trim());
+    const k = steps[n - 1];
+    if (k === 'rel') return !!a.rel;
+    if (k === 'name') return name.length >= 2;
+    if (k === 'occ') return !!a.occ;
+    if (k === 'music') return !!a.genre && !!a.voice;
+    if (k === 'mem') return memLen >= MIN_MEMORY;
+    if (k === 'own') return !own.error && !!a.ownRights;
+    if (k === 'send') return EMAIL_PATTERN.test(a.email.trim());
     return true;
   };
   const canNext = isValid(step) && !isSubmitting;
@@ -95,7 +112,7 @@ export function Wizard({initial, onSubmit, isSubmitting, submitError, onHome, on
       setStep(step + 1);
       return;
     }
-    const bad = CHAPTERS.findIndex((_, i) => !isValid(i + 1));
+    const bad = steps.findIndex((_, i) => !isValid(i + 1));
     if (bad >= 0) {
       setStep(bad + 1);
       return;
@@ -124,13 +141,16 @@ export function Wizard({initial, onSubmit, isSubmitting, submitError, onHome, on
   // Cot tien trinh
   const lit = Math.round((step / TOTAL) * BAR_COUNT);
   const barClass = (kind: 'b' | 'r', i: number) => `${kind}${i < lit ? ' on' : ''}${kind === 'b' && i === lit - 1 ? ' now' : ''}`;
-  const values = [
-    RELS[a.rel] ?? '', name, OCCASIONS[a.occ] ?? '',
-    a.genre ? `${GENRES[a.genre][0]}${a.voice ? ` · ${VOICES[a.voice]}` : ''}` : '',
-    cut(a.qualities.trim()), cut(a.memories.trim()), cut(a.dedication.trim()) || a.sender.trim(), a.email.trim(),
-  ];
+  const firstLine = own.sections[0]?.lines[0] ?? '';
+  const values: Record<StepKey, string> = {
+    rel: RELS[a.rel] ?? '', name, occ: OCCASIONS[a.occ] ?? '',
+    music: a.genre ? `${GENRES[a.genre][0]}${a.voice ? ` · ${VOICES[a.voice]}` : ''}` : '',
+    qual: cut(a.qualities.trim()), mem: cut(a.memories.trim()),
+    own: own.lines ? `${(a.ownTitle ?? '').trim() || cut(firstLine, 30)} · ${own.lines} câu` : '',
+    ded: cut(a.dedication.trim()) || a.sender.trim(), send: a.email.trim(),
+  };
   const pron = PRON[a.rel] ?? ['người', 'mình'];
-  const quote = (a.memories.trim() || a.qualities.trim()).split(/[.!?\n]/)[0].trim();
+  const quote = isOwn ? firstLine : (a.memories.trim() || a.qualities.trim()).split(/[.!?\n]/)[0].trim();
   const posterTags = [a.genre && GENRES[a.genre][0], a.voice && VOICES[a.voice], a.mood && MOODS[a.mood][0]].filter(Boolean) as string[];
 
   return (
@@ -141,20 +161,20 @@ export function Wizard({initial, onSubmit, isSubmitting, submitError, onHome, on
             <div className="wave"><WaveMark width={74} height={57} barClass={barClass} /></div>
             <div>
               <p className="rail-k">Chương {step}/{TOTAL}</p>
-              <p className="rail-p"><b>{CHAPTERS[step - 1]}</b> · {LINES[step - 1]}</p>
+              <p className="rail-p"><b>{CHAPTER[key][0]}</b> · {CHAPTER[key][1]}</p>
             </div>
           </div>
           <div className="rail-prog"><i style={{width: `${(step / TOTAL) * 100}%`}} /></div>
           <ol className="chapters">
-            {CHAPTERS.map((t, i) => {
+            {steps.map((sk, i) => {
               const k = i + 1;
               const isDone = k < step;
               return (
-                <li key={t} className={isDone ? 'done' : k === step ? 'cur' : undefined} onClick={isDone ? () => setStep(k) : undefined}>
+                <li key={sk} className={isDone ? 'done' : k === step ? 'cur' : undefined} onClick={isDone ? () => setStep(k) : undefined}>
                   <span className="n">{isDone ? '✓' : k}</span>
                   <div>
-                    <b>{t}</b>
-                    {k <= step && values[i] && <small>{values[i]}</small>}
+                    <b>{CHAPTER[sk][0]}</b>
+                    {k <= step && values[sk] && <small>{values[sk]}</small>}
                   </div>
                 </li>
               );
@@ -162,7 +182,7 @@ export function Wizard({initial, onSubmit, isSubmitting, submitError, onHome, on
           </ol>
           <div className="poster" aria-live="polite">
             <p className="pk">BẢN NHÁP THƯỚC PHIM</p>
-            <h3>{name ? `Bài hát cho ${name}` : 'Một bài hát đang chờ được kể'}</h3>
+            <h3>{isOwn && a.ownTitle?.trim() ? cut(a.ownTitle.trim(), 40) : name ? `Bài hát cho ${name}` : 'Một bài hát đang chờ được kể'}</h3>
             <p className="pfor">{[RELS[a.rel], OCCASIONS[a.occ]].filter(Boolean).join(' · ') || 'Chọn người nhận để bắt đầu'}</p>
             <div className="ptags">{posterTags.map(t => <span key={t}>{t}</span>)}</div>
             {quote && <blockquote>“{cut(quote, 90)}”</blockquote>}
@@ -171,17 +191,27 @@ export function Wizard({initial, onSubmit, isSubmitting, submitError, onHome, on
         </aside>
 
         <div className="qcard" ref={cardRef} onKeyDown={onKeyDown}>
-          {step === 1 && (
+          {key === 'rel' && (
             <section className="step on">
               <p className="ch">CHƯƠNG 1 · NGƯỜI ẤY</p>
               <h1 className="q">Bài hát này dành cho ai?</h1>
               <p className="sub">Mỗi bài hát bắt đầu từ một người: người mà chỉ cần nghĩ tới, bạn đã muốn mỉm cười.</p>
+              <div className="mode" role="group" aria-label="Cách tạo lời">
+                <button type="button" className={!isOwn ? 'on' : undefined} aria-pressed={!isOwn} onClick={() => set('lyricsMode')('write')}>
+                  <b><span className="em">✎</span>Viết lời giúp tôi</b>
+                  <small>Kể câu chuyện, Sol Songs viết lời và phổ nhạc.</small>
+                </button>
+                <button type="button" className={isOwn ? 'on' : undefined} aria-pressed={isOwn} onClick={() => set('lyricsMode')('own')}>
+                  <b><span className="em">♪</span>Tôi đã có lời</b>
+                  <small>Dán lời bạn viết, Sol Songs phổ nhạc và hát.</small>
+                </button>
+              </div>
               <Chips label="Người nhận" variant="big" options={relOptions} value={a.rel} onPick={pickAndAdvance('rel')} />
               <p className="whisper">“Âm nhạc nói giúp những điều ta chưa kịp nói.”</p>
             </section>
           )}
 
-          {step === 2 && (
+          {key === 'name' && (
             <section className="step on">
               <p className="ch">CHƯƠNG 2 · TÊN GỌI</p>
               <h1 className="q">Bạn vẫn gọi người ấy là gì?</h1>
@@ -204,7 +234,7 @@ export function Wizard({initial, onSubmit, isSubmitting, submitError, onHome, on
             </section>
           )}
 
-          {step === 3 && (
+          {key === 'occ' && (
             <section className="step on">
               <p className="ch">CHƯƠNG 3 · KHOẢNH KHẮC</p>
               <h1 className="q">Bài hát sẽ đến vào dịp nào?</h1>
@@ -213,7 +243,7 @@ export function Wizard({initial, onSubmit, isSubmitting, submitError, onHome, on
             </section>
           )}
 
-          {step === 4 && (
+          {key === 'music' && (
             <section className="step on">
               <p className="ch">CHƯƠNG 4 · GIAI ĐIỆU</p>
               <h1 className="q">Câu chuyện của bạn nghe như thế nào?</h1>
@@ -238,7 +268,7 @@ export function Wizard({initial, onSubmit, isSubmitting, submitError, onHome, on
             </section>
           )}
 
-          {step === 5 && (
+          {key === 'qual' && (
             <section className="step on">
               <p className="ch">CHƯƠNG 5 · ĐIỀU ĐẶC BIỆT</p>
               <h1 className="q">Điều gì khiến người ấy thật đặc biệt?</h1>
@@ -259,7 +289,7 @@ export function Wizard({initial, onSubmit, isSubmitting, submitError, onHome, on
             </section>
           )}
 
-          {step === 6 && (
+          {key === 'mem' && (
             <section className="step on">
               <p className="ch">CHƯƠNG 6 · KỶ NIỆM</p>
               <h1 className="q">Kể cho chúng tôi một kỷ niệm.</h1>
@@ -284,9 +314,58 @@ export function Wizard({initial, onSubmit, isSubmitting, submitError, onHome, on
             </section>
           )}
 
-          {step === 7 && (
+          {key === 'own' && (
             <section className="step on">
-              <p className="ch">CHƯƠNG 7 · LỜI NHẮN</p>
+              <p className="ch">CHƯƠNG {step} · LỜI BÀI HÁT</p>
+              <h1 className="q">Dán lời bài hát của bạn.</h1>
+              <p className="sub">Sol Songs giữ nguyên từng chữ, chỉ chia đoạn để phổ nhạc. Bên phải là cách bài hát sẽ được hát.</p>
+              <div className="field wide own-title">
+                <label htmlFor="f_title">Tên bài hát <small>(không bắt buộc)</small></label>
+                <input id="f_title" value={a.ownTitle ?? ''} maxLength={80} onChange={e => set('ownTitle')(e.target.value)} placeholder="Để trống: dùng câu đầu điệp khúc" />
+              </div>
+              <div className="own-grid">
+                <div>
+                  <textarea
+                    aria-label="Lời bài hát"
+                    value={a.ownLyrics ?? ''}
+                    onChange={e => set('ownLyrics')(e.target.value)}
+                    placeholder={'[Verse 1]\nCâu thứ nhất…\n\n[Điệp khúc]\n…'}
+                  />
+                  <p className="own-tip">Mẹo: ghi <code>[Điệp khúc]</code> hoặc <code>[Verse]</code> trên mỗi đoạn; không ghi thì chia theo dòng trống.</p>
+                </div>
+                <div className="own-prev" aria-live="polite">
+                  <p className="ph">BẢN XEM TRƯỚC</p>
+                  {own.sections.length ? (
+                    own.sections.map((sec, i) => (
+                      <div key={i}>
+                        <div className={sec.kind === 'chorus' ? 'sec ch' : 'sec'}><span>{sec.name}</span><span>{sec.lines.length} câu</span></div>
+                        {sec.lines.map((l, j) => <div key={j} className={l.split(/\s+/).length > OWN_LONG_WORDS ? 'ln long' : 'ln'}>{l}</div>)}
+                      </div>
+                    ))
+                  ) : (
+                    <p className="empty">Lời bạn dán sẽ hiện ở đây, chia theo từng đoạn.</p>
+                  )}
+                  {own.sections.length > 0 && (
+                    <p className="own-stats">
+                      <span><b>{own.sections.length}</b> đoạn</span>
+                      <span><b>{own.lines}</b> câu</span>
+                      <span><b>{own.chars.toLocaleString('vi-VN')}</b>/{OWN_MAX_CHARS.toLocaleString('vi-VN')} ký tự</span>
+                    </p>
+                  )}
+                </div>
+              </div>
+              {own.chars > 0 && own.error && <p className="own-warn e">{own.error}</p>}
+              {own.warning && <p className="own-warn w">{own.warning}</p>}
+              <label className="rights">
+                <input type="checkbox" checked={!!a.ownRights} onChange={e => set('ownRights')(e.target.checked)} />
+                <span>Tôi là người viết lời này hoặc được phép sử dụng. Sol Songs không phổ nhạc cho lời bài hát của người khác khi chưa được phép.</span>
+              </label>
+            </section>
+          )}
+
+          {key === 'ded' && (
+            <section className="step on">
+              <p className="ch">CHƯƠNG {step} · LỜI NHẮN</p>
               <h1 className="q">Bạn muốn nói điều gì ở cuối bài?</h1>
               <p className="sub">Một câu thôi, sẽ là nốt lặng cuối cùng người ấy nghe được.</p>
               <div className="field wide">
@@ -304,9 +383,9 @@ export function Wizard({initial, onSubmit, isSubmitting, submitError, onHome, on
             </section>
           )}
 
-          {step === 8 && (
+          {key === 'send' && (
             <section className="step on">
-              <p className="ch">CHƯƠNG 8 · TRAO GỬI</p>
+              <p className="ch">CHƯƠNG {step} · TRAO GỬI</p>
               <h1 className="q">Vài phút nữa, câu chuyện sẽ thành bài hát.</h1>
               <p className="sub">Để lại email, chúng tôi gửi link bài hát khi bản đầy đủ sẵn sàng.</p>
               <div className="field">

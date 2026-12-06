@@ -1,6 +1,7 @@
 import {useEffect, useState} from 'react';
 import {EMPTY_ANSWERS, type Answers, type OrderView, type RegenMode} from '../shared/catalog';
 import {isMvTier, type MvTier} from '../shared/mv';
+import {parseOwnLyrics} from '../shared/ownLyrics';
 import {AlbumPublic, AlbumStudio} from './Album';
 import {buyDownload, createOrder, getOrder, MOCK, pickTake, startRegen, unlockOrder} from './api';
 import {Home, type StartPrefill} from './Home';
@@ -350,6 +351,6 @@ function Studio() {
         />
       );
     }
-    return <Waiting order={order} story={`${answers.memories}. ${answers.qualities}`} onRetry={() => reset(true)} onHome={goHome} onAlbum={openAlbum} />;
+    return <Waiting order={order} story={answers.lyricsMode === 'own' ? parseOwnLyrics(answers.ownLyrics ?? '').flatMap(s => s.lines).join('\n') :`${answers.memories}. ${answers.qualities}`} onRetry={() => reset(true)} onHome={goHome} onAlbum={openAlbum} />;
   }
 }
