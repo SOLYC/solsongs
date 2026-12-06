@@ -443,7 +443,7 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
                 <h3>Giữ bài hát này mãi mãi</h3>
                 <div className="price">{vnd(PRICES.song)}</div>
                 <ul className="incl">
-                  <li>Bài hát trọn vẹn (~2 phút), bản bạn đã chọn</li>
+                  <li>Bài hát trọn vẹn (~3 phút), bản bạn đã chọn</li>
                   <li><b>{1 + MAX_REGENS} lượt tạo — tối đa {2 * (1 + MAX_REGENS)} bản</b> để chọn bản ưng nhất</li>
                   <li><b>Karaoke miễn phí</b>: video hát theo, beat và lời có mốc</li>
                   <li>Đường link chia sẻ riêng — nghe trực tiếp trên Sol Songs</li>

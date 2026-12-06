@@ -86,17 +86,22 @@ type Acoustic = {status: AcousticView['status']; task: string; submittedAt: numb
 
 const MAX_ROUNDS = 3; // 1 lan viet + toi da 2 lan sua
 const SUNO_TIMEOUT_MS = 15 * 60_000;
-/** Bai khoang 2 phut theo v1.8 (tham so duration cua Suno v6). */
+/** Ep 2 phut (tham so duration cua Suno v6): chi con dung cho loi khach dan ngan. */
 const SONG_SECONDS = 120;
 /** Loi khach dan dai hon so cau nay thi khong ep 2 phut (Suno se hat qua nhanh hoac cat bot). */
 const OWN_FIT_LINES = 28;
 
 const isOwn = (a: Partial<Answers>) => a.lyricsMode === 'own';
 
-/** Do dai gui Suno: bai thuong 2 phut; loi khach dan qua dai thi de Suno tu quyet. */
+/** Bai AI viet du 10 phan (skill sol-songwriting, ~29 cau ngan): ~3 phut. Khong ep thi Suno ra hon 4 phut. */
+const FULL_SONG_SECONDS = 180;
+
+/** Do dai gui Suno. Bai AI viet ~3 phut; loi khach dan ngan ep 2 phut, dai thi de Suno tu quyet. */
 function songSeconds(a: Answers, sections: LyricSection[]) {
-  if (!isOwn(a)) return SONG_SECONDS;
-  return sections.reduce((n, s) => n + s.lines.length, 0) <= OWN_FIT_LINES ? SONG_SECONDS : undefined;
+  const lines = sections.reduce((n, s) => n + s.lines.length, 0);
+  // Don cu bo cuc v1.8 (18 cau) tao lai / thu acoustic: van 2 phut
+  if (!isOwn(a)) return lines <= 22 ? SONG_SECONDS : FULL_SONG_SECONDS;
+  return lines <= OWN_FIT_LINES ? SONG_SECONDS : undefined;
 }
 
 // ── Brief ───────────────────────────────────────────────────────────────────
@@ -212,9 +217,16 @@ const TAG: Record<LyricSection['kind'], string> = {
 
 function tagLyrics(sections: LyricSection[]) {
   let verse = 0;
+  let pre = 0;
+  const choruses = sections.filter(s => s.kind === 'chorus').length;
+  const pres = sections.filter(s => s.kind === 'prechorus').length;
+  let chorus = 0;
   return sections
     .map(s => {
-      const tag = s.kind === 'verse' ? `Verse ${++verse}` : TAG[s.kind];
+      let tag = s.kind === 'verse' ? `Verse ${++verse}` : TAG[s.kind];
+      if (s.kind === 'prechorus' && pres > 1) tag = `Pre-Chorus ${++pre}`;
+      // Bai du 10 phan: dieu khuc cuoi la Final Chorus
+      if (s.kind === 'chorus' && ++chorus === choruses && choruses >= 3) tag = 'Final Chorus';
       return `[${tag}]\n${s.lines.join('\n')}`;
     })
     .concat('[End]') // Suno dung sau Outro thay vi hat them mot dieu khuc
@@ -333,7 +345,7 @@ async function stepLyrics(env: Env, row: Row) {
     tags: d.tags,
     negativeTags: excludeStyles(a, brief.voice),
     vocalGender: d.vocalGender,
-    durationSec: SONG_SECONDS,
+    durationSec: songSeconds(a, parsed.sections),
   });
   await save(env, row.id, {
     stage: 'producer', round, lyrics: lyricsJson, critic: criticJson, title, tags: d.tags, llm_tokens: tokens,
@@ -438,12 +450,14 @@ export async function startAcoustic(env: Env, id: string): Promise<void> {
   const a: Answers = JSON.parse(row.answers);
   const brief: Brief = JSON.parse(row.brief);
   const d = direct(a, brief.voice, true);
+  const sections: LyricSection[] = JSON.parse(row.lyrics).sections;
   const task = await submitSunoCustom(env.RUNNINGHUB_API_KEY, {
     title: `${row.title ?? `Bài hát cho ${brief.name}`} (Acoustic)`,
-    lyrics: tagLyrics(JSON.parse(row.lyrics).sections),
+    lyrics: tagLyrics(sections),
     tags: d.tags,
     negativeTags: `${excludeStyles(a, brief.voice, true)}, drums`,
     vocalGender: d.vocalGender,
+    durationSec: songSeconds(a, sections),
   });
   const acoustic: Acoustic = {status: 'running', task, submittedAt: Date.now()};
   await env.DB.prepare('UPDATE orders SET acoustic = ?, updated_at = ? WHERE id = ?').bind(JSON.stringify(acoustic), Date.now(), id).run();
