@@ -8,7 +8,8 @@ import {
   type Env,
 } from './pipeline';
 import {kickSync, linesOf, songTiming} from './timing';
-import {sweepSync} from './lyricSync';
+import {canSync, sweepSync, syncResult} from './lyricSync';
+import {advanceBeat, beatResponse, beatView, sweepBeat} from './karaoke';
 import {songReadyEmail} from './email';
 import {storyTimeline} from './mvStory';
 import {sharePage} from './sharePreview';
@@ -163,6 +164,41 @@ app.get('/api/orders/:id/timing', async c => {
   const dur = Number(c.req.query('dur'));
   if (!/^(\d|acoustic)$/.test(take) || !(dur > 10 && dur < 900)) return c.json({error: 'Tham số không hợp lệ.'}, 400);
   return c.json(await songTiming(c.env, row.id, take, dur, lyricsOf(row, take), p => c.executionCtx.waitUntil(p)));
+});
+
+/** Karaoke (mien phi sau khi mo khoa): trang thai nhac nen cua 1 ban; chua co thi bat dau tach. `retry=1` thu lai sau khi loi. */
+app.get('/api/orders/:id/karaoke', async c => {
+  const row = await getRow(c.env, c.req.param('id'));
+  if (!row?.lyrics || row.stage !== 'ready') return c.json({error: 'Bài hát chưa xong.'}, 404);
+  if (!row.unlocked_at) return c.json({error: 'Mở khoá bài hát để dùng karaoke.'}, 403);
+  const take = c.req.query('take') ?? '0';
+  if (!/^(\d|acoustic)$/.test(take)) return c.json({error: 'Tham số không hợp lệ.'}, 400);
+  // Moc loi: video va LRC/SRT cho do xong (measured); do khong duoc thi dung uoc luong (estimated)
+  const sync = canSync(c.env) ? await syncResult(c.env, row.id, take) : null;
+  const timing = !canSync(c.env) ? 'estimated' : !sync || sync.state === 'running' ? 'measuring' : sync.timed ? 'measured' : 'estimated';
+  const cur = {...(await beatView(c.env, row.id, take)), timing};
+  if (cur.status === 'ready') {
+    if (timing === 'measuring') c.executionCtx.waitUntil(kickSync(c.env, row.id, take, lyricsOf(row, take)).catch(() => {}));
+    return c.json(cur);
+  }
+  // Thu lai: gui lai ngay (nhanh) de lan hoi sau khong doc phai trang thai loi cu
+  if (cur.status === 'failed') return c.json(c.req.query('retry') === '1' ? {...(await advanceBeat(c.env, row.id, take, true)), timing} : cur);
+  // Bat dau do moc loi neu chua co (video karaoke can moc tung chu); nhac nen dung chung lan tach giong do
+  c.executionCtx.waitUntil(
+    kickSync(c.env, row.id, take, lyricsOf(row, take))
+      .catch(() => {})
+      .then(() => advanceBeat(c.env, row.id, take))
+      .catch(() => {}),
+  );
+  return c.json({...cur, status: 'preparing'});
+});
+
+app.get('/api/karaoke/:id/:take/beat.wav', async c => {
+  const {id, take} = c.req.param();
+  const row = await getRow(c.env, id);
+  if (!row?.unlocked_at) return c.notFound();
+  const res = await beatResponse(c.env, id, take, `${(row.title ?? 'Sol Songs').replace(/[\\/:*?"<>|]+/g, ' ').trim()} - beat karaoke.wav`);
+  return res ?? c.notFound();
 });
 
 /** Email "bai hat da xong" cho khach: {subject, preheader, html, text}. `?format=html` tra thang HTML de xem thu. */
@@ -320,6 +356,6 @@ app.notFound(c => (c.req.path.startsWith('/api/') ? c.text('404 Not Found', 404)
 export default {
   fetch: app.fetch,
   scheduled: (_e: ScheduledController, env: Env, ctx: ExecutionContext) => {
-    ctx.waitUntil(Promise.all([sweep(env), sweepMv(env), sweepSync(env, (id, take) => orderLines(env, id, take))]));
+    ctx.waitUntil(Promise.all([sweep(env), sweepMv(env), sweepSync(env, (id, take) => orderLines(env, id, take)), sweepBeat(env)]));
   },
 } satisfies ExportedHandler<Env>;

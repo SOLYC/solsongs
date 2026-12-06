@@ -17,6 +17,16 @@ const TTL_SEC = 60 * 86400;
 const STEM_TIMEOUT_MS = 10 * 60_000;
 /** Buoc giai nen + Whisper nang: ghi so lan thu truoc khi chay, qua 2 lan (vd chet vi het CPU) thi bo. */
 const MAX_PROCESS_TRIES = 2;
+const MAX_STEM_TRIES = 2;
+
+/** Gui file nhac cua ban len RunningHub tach giong, tra task id. Dung chung voi karaoke. */
+export async function submitStem(env: Env, orderId: string, take: string): Promise<string> {
+  const audio = await env.BLOBS.getWithMetadata<{contentType?: string}>(`audio/${orderId}/${take}`, 'arrayBuffer');
+  if (!audio.value) throw new Error('Không tìm thấy file nhạc');
+  const mime = audio.metadata?.contentType ?? 'audio/mpeg';
+  const url = await uploadMedia(env.RUNNINGHUB_API_KEY, audio.value, mime, mime.includes('mp4') ? 'song.m4a' : 'song.mp3');
+  return submit(env.RUNNINGHUB_API_KEY, 'mureka-ai/stem-song', {url, model: 'audio-separation-1'});
+}
 
 type SyncState = {
   status: 'stem' | 'done';
@@ -28,6 +38,11 @@ type SyncState = {
   source: string | null;
   note: string;
   lines: TimedLine[] | null;
+  /** Link zip tach giong (song 24 gio) va luc lay duoc: karaoke lay nhac nen tu day, khoi tach lai. */
+  zipUrl?: string;
+  zipAt?: number;
+  /** So lan da gui tach giong (thieu = 1). */
+  stemTries?: number;
 };
 
 export type SyncResult = {state: 'running'} | {state: 'done'; timed: TimedLine[] | null; note: string; source: string | null};
@@ -48,6 +63,31 @@ export async function syncResult(env: Env, orderId: string, take: string): Promi
   return s.status === 'done' ? {state: 'done', timed: s.lines, note: s.note, source: s.source} : {state: 'running'};
 }
 
+/** Task tach giong cua buoc do moc loi khi dang cho (de karaoke doc chung ket qua, khong gui task thu 2). */
+export async function syncStemTask(env: Env, orderId: string, take: string): Promise<string | null> {
+  const s = await env.BLOBS.get<SyncState>(key(orderId, take), 'json');
+  return s?.status === 'stem' && s.task ? s.task : null;
+}
+
+/**
+ * Karaoke vua tach giong ban nay xong: neu buoc do moc loi chua co ket qua do (dang cho task hoac da dung uoc luong),
+ * mo lai voi zip nay de do. Cron (sweepSync) lam tiep.
+ */
+export async function adoptStemZip(env: Env, orderId: string, take: string, zipUrl: string) {
+  if (!canSync(env)) return;
+  const k = key(orderId, take);
+  const s = await env.BLOBS.get<SyncState>(k, 'json');
+  if ((s?.status === 'done' && s.lines) || (s?.zipUrl && s.status === 'stem')) return;
+  const base: SyncState = {status: 'stem', startedAt: Date.now(), processTries: 0, costUsd: 0, source: null, note: '', lines: null};
+  await save(env, k, {...base, ...(s?.status === 'stem' ? s : {}), status: 'stem', zipUrl, zipAt: Date.now()});
+}
+
+/** Link zip tach giong con dung duoc (RunningHub giu 24 gio, chua 20 gio cho chac). */
+export async function freshStemZip(env: Env, orderId: string, take: string): Promise<string | null> {
+  const s = await env.BLOBS.get<SyncState>(key(orderId, take), 'json');
+  return s?.zipUrl && Date.now() - (s.zipAt ?? 0) < 20 * 3600_000 ? s.zipUrl : null;
+}
+
 /** Tien them 1 buoc. `lines` la loi bai. Do dai bai lay tu file giong tach. */
 export async function lyricSync(env: Env, orderId: string, take: string, lines: LyricLine[]): Promise<SyncResult> {
   const k = key(orderId, take);
@@ -62,12 +102,8 @@ export async function lyricSync(env: Env, orderId: string, take: string, lines: 
 
   // 1. Gui task tach giong
   if (!s) {
-    const audio = await env.BLOBS.getWithMetadata<{contentType?: string}>(`audio/${orderId}/${take}`, 'arrayBuffer');
-    if (!audio.value) return done(blank, null, null, 'Không tìm thấy file nhạc');
     try {
-      const mime = audio.metadata?.contentType ?? 'audio/mpeg';
-      const url = await uploadMedia(env.RUNNINGHUB_API_KEY, audio.value, mime, mime.includes('mp4') ? 'song.m4a' : 'song.mp3');
-      const task = await submit(env.RUNNINGHUB_API_KEY, 'mureka-ai/stem-song', {url, model: 'audio-separation-1'});
+      const task = await submitStem(env, orderId, take);
       await save(env, k, {...blank, task});
       return {state: 'running'};
     } catch (e) {
@@ -76,19 +112,36 @@ export async function lyricSync(env: Env, orderId: string, take: string, lines: 
   }
 
   // 2. Cho tach giong xong
-  const res = await queryTask(env.RUNNINGHUB_API_KEY, s.task!);
-  if (isFailure(res.status)) return done(s, null, null, `Tách giọng lỗi: ${res.errorMessage || res.status}`);
-  if (!isSuccess(res.status)) {
-    if (Date.now() - s.startedAt > STEM_TIMEOUT_MS) return done(s, null, null, 'Tách giọng quá lâu');
-    return {state: 'running'};
+  // Da co zip (karaoke tach giong ban nay va gui sang) thi khoi hoi task
+  let zipUrl = s.zipUrl && Date.now() - (s.zipAt ?? 0) < 20 * 3600_000 ? s.zipUrl : null;
+  if (!zipUrl) {
+    const res = await queryTask(env.RUNNINGHUB_API_KEY, s.task!);
+    if (isFailure(res.status)) {
+      // RunningHub hay bao qua tai: gui lai 1 lan truoc khi chiu dung moc uoc luong
+      if ((s.stemTries ?? 1) < MAX_STEM_TRIES) {
+        try {
+          const task = await submitStem(env, orderId, take);
+          await save(env, k, {...s, task, startedAt: Date.now(), stemTries: (s.stemTries ?? 1) + 1});
+          return {state: 'running'};
+        } catch {
+          /* roi xuong done */
+        }
+      }
+      return done(s, null, null, `Tách giọng lỗi: ${res.errorMessage || res.status}`);
+    }
+    if (!isSuccess(res.status)) {
+      if (Date.now() - s.startedAt > STEM_TIMEOUT_MS) return done(s, null, null, 'Tách giọng quá lâu');
+      return {state: 'running'};
+    }
+    zipUrl = (res.results ?? []).map(r => r.url || r.outputUrl).find(Boolean) ?? null;
+    s = {...s, costUsd: costOf(res), ...(zipUrl ? {zipUrl, zipAt: Date.now()} : {})};
   }
   if (s.processTries >= MAX_PROCESS_TRIES) return done(s, null, null, 'Xử lý giọng tách lỗi nhiều lần');
-  s = {...s, processTries: s.processTries + 1, costUsd: costOf(res)};
+  s = {...s, processTries: s.processTries + 1};
   await save(env, k, s);
 
   // 3. Lay giong, cho 2 ben nghe
   try {
-    const zipUrl = (res.results ?? []).map(r => r.url || r.outputUrl).find(Boolean);
     if (!zipUrl) throw new Error('Tách giọng không trả file');
     const entries = await zipEntries(zipUrl);
     const entry = entries.find(e => /(^|\/)vocals?\.wav$/i.test(e.name));
