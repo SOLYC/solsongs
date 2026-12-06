@@ -297,7 +297,12 @@ const MOCK_LYRICS_NEW: OrderView['lyrics'] = [
 ];
 
 /** Karaoke cua 1 ban: nhac nen (bo giong) dang tach hay da xong. */
-export type KaraokeView = {status: 'none' | 'preparing' | 'ready' | 'failed'; error: string | null};
+export type KaraokeView = {
+  status: 'none' | 'preparing' | 'ready' | 'failed';
+  error: string | null;
+  /** Moc loi: dang do / da do that / dung uoc luong (do khong duoc). */
+  timing: 'measuring' | 'measured' | 'estimated';
+};
 const mockKaraoke = new Map<string, number>();
 const MOCK_KARAOKE_MS = 5000;
 
@@ -306,7 +311,8 @@ export async function getKaraoke(id: string, take: string, retry = false): Promi
   if (MOCK) {
     const k = `${id}/${take}`;
     if (!mockKaraoke.has(k)) mockKaraoke.set(k, Date.now());
-    return {status: Date.now() - mockKaraoke.get(k)! >= MOCK_KARAOKE_MS ? 'ready' : 'preparing', error: null};
+    const t = Date.now() - mockKaraoke.get(k)!;
+    return {status: t >= MOCK_KARAOKE_MS ? 'ready' : 'preparing', error: null, timing: t >= MOCK_KARAOKE_MS * 1.6 ? 'measured' : 'measuring'};
   }
   const r = await fetch(`/api/orders/${id}/karaoke?take=${take}${retry ? '&retry=1' : ''}`);
   if (!r.ok) throw new Error(await errorOf(r));

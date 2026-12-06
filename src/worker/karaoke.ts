@@ -2,8 +2,8 @@
 // Ban da do moc loi trong 20 gio qua thi dung lai zip do (khong ton them); khong thi tach lai (~30s, $0.06).
 // File WAV ~21 MB cho 2 phut, lon hon gioi han 1 value KV khi bai dai, nen luu thanh nhieu phan `beatpart/<id>/<take>/<i>`.
 import type {Env} from './pipeline';
-import {freshStemZip, syncStemTask} from './lyricSync';
-import {costOf, isFailure, isSuccess, queryTask, submit, uploadMedia} from './runninghub';
+import {adoptStemZip, freshStemZip, submitStem, syncStemTask} from './lyricSync';
+import {costOf, isFailure, isSuccess, queryTask} from './runninghub';
 import {zipEntries, zipStream} from './zipRange';
 
 const TTL_SEC = 60 * 86400;
@@ -67,12 +67,8 @@ export async function advanceBeat(env: Env, id: string, take: string, retry = fa
     if (zip) s = {...base, status: 'extract', zipUrl: zip};
     else if (shared) s = {...base, task: shared, shared: true};
     else {
-      const audio = await env.BLOBS.getWithMetadata<{contentType?: string}>(`audio/${id}/${take}`, 'arrayBuffer');
-      if (!audio.value) return fail(base, 'Không tìm thấy file nhạc');
       try {
-        const mime = audio.metadata?.contentType ?? 'audio/mpeg';
-        const url = await uploadMedia(env.RUNNINGHUB_API_KEY, audio.value, mime, mime.includes('mp4') ? 'song.m4a' : 'song.mp3');
-        s = {...base, task: await submit(env.RUNNINGHUB_API_KEY, 'mureka-ai/stem-song', {url, model: 'audio-separation-1'})};
+        s = {...base, task: await submitStem(env, id, take)};
       } catch (e) {
         return fail(base, `Tách giọng lỗi: ${msg(e)}`);
       }
@@ -90,6 +86,8 @@ export async function advanceBeat(env: Env, id: string, take: string, retry = fa
     if (!zipUrl) return fail(s, 'Tách giọng không trả file');
     s = {...s, status: 'extract', zipUrl, costUsd: s.shared ? 0 : costOf(res)};
     await save(env, id, take, s);
+    // Task rieng cua karaoke: dua zip sang buoc do moc loi (no co the da hong vi RunningHub qua tai)
+    if (!s.shared) await adoptStemZip(env, id, take, zipUrl);
   }
 
   // 3. Lay instrumental.wav theo luong, cat thanh tung phan luu KV

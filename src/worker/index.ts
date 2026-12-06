@@ -8,7 +8,7 @@ import {
   type Env,
 } from './pipeline';
 import {kickSync, linesOf, songTiming} from './timing';
-import {sweepSync} from './lyricSync';
+import {canSync, sweepSync, syncResult} from './lyricSync';
 import {advanceBeat, beatResponse, beatView, sweepBeat} from './karaoke';
 import {songReadyEmail} from './email';
 import {storyTimeline} from './mvStory';
@@ -173,10 +173,16 @@ app.get('/api/orders/:id/karaoke', async c => {
   if (!row.unlocked_at) return c.json({error: 'Mở khoá bài hát để dùng karaoke.'}, 403);
   const take = c.req.query('take') ?? '0';
   if (!/^(\d|acoustic)$/.test(take)) return c.json({error: 'Tham số không hợp lệ.'}, 400);
-  const cur = await beatView(c.env, row.id, take);
-  if (cur.status === 'ready') return c.json(cur);
+  // Moc loi: video va LRC/SRT cho do xong (measured); do khong duoc thi dung uoc luong (estimated)
+  const sync = canSync(c.env) ? await syncResult(c.env, row.id, take) : null;
+  const timing = !canSync(c.env) ? 'estimated' : !sync || sync.state === 'running' ? 'measuring' : sync.timed ? 'measured' : 'estimated';
+  const cur = {...(await beatView(c.env, row.id, take)), timing};
+  if (cur.status === 'ready') {
+    if (timing === 'measuring') c.executionCtx.waitUntil(kickSync(c.env, row.id, take, lyricsOf(row, take)).catch(() => {}));
+    return c.json(cur);
+  }
   // Thu lai: gui lai ngay (nhanh) de lan hoi sau khong doc phai trang thai loi cu
-  if (cur.status === 'failed') return c.json(c.req.query('retry') === '1' ? await advanceBeat(c.env, row.id, take, true) : cur);
+  if (cur.status === 'failed') return c.json(c.req.query('retry') === '1' ? {...(await advanceBeat(c.env, row.id, take, true)), timing} : cur);
   // Bat dau do moc loi neu chua co (video karaoke can moc tung chu); nhac nen dung chung lan tach giong do
   c.executionCtx.waitUntil(
     kickSync(c.env, row.id, take, lyricsOf(row, take))

@@ -44,7 +44,7 @@ export function KaraokeBox({order}: {order: OrderView}) {
         const v = await getKaraoke(order.id, take, retry);
         if (stop) return;
         setKv(v);
-        if (v.status === 'preparing' || v.status === 'none') timer = window.setTimeout(() => void tick(), POLL_MS);
+        if (v.status === 'preparing' || v.status === 'none' || (v.status === 'ready' && v.timing === 'measuring')) timer = window.setTimeout(() => void tick(), POLL_MS);
       } catch (e) {
         if (!stop) setErr(e instanceof Error ? e.message : String(e));
       }
@@ -111,6 +111,8 @@ export function KaraokeBox({order}: {order: OrderView}) {
 
   const pct = rec?.total ? Math.round((rec.sec / rec.total) * 100) : 0;
   const ready = kv?.status === 'ready';
+  // Video va file loi can moc tung chu: cho do xong cho khop nhac
+  const syncing = kv?.timing === 'measuring';
   return (
     <div className="kara">
       <h4>Karaoke <span className="tag free">Miễn phí</span></h4>
@@ -119,7 +121,7 @@ export function KaraokeBox({order}: {order: OrderView}) {
         <div className="prep">
           <div><b>{kv.error ?? 'Chưa tách được nhạc nền.'}</b></div>
           <button className="btn outline sm" onClick={() => {
-            setKv({status: 'preparing', error: null});
+            setKv(k => ({status: 'preparing', error: null, timing: k?.timing ?? 'measuring'}));
             void getKaraoke(order.id, take, true).then(setKv, e => setErr(String(e)));
           }}>Thử lại</button>
         </div>
@@ -130,14 +132,18 @@ export function KaraokeBox({order}: {order: OrderView}) {
         </div>
       ) : (
         <div className="dl">
-          <button className="btn primary sm" disabled={!!busy} onClick={() => void video()}>
+          <button className="btn primary sm" disabled={!!busy || syncing} onClick={() => void video()}>
             {busy === 'video' ? 'Đang xuất video…' : '🎤 Video karaoke · MP4'}
           </button>
           <a className="btn outline sm" href={beatUrl(order.id, take)} download={`${fileName(title)} - beat karaoke.wav`}>⬇ Beat · WAV</a>
-          <button className="btn outline sm" disabled={!!busy} onClick={() => void saveText('lrc')}>⬇ Lời · LRC</button>
-          <button className="btn outline sm" disabled={!!busy} onClick={() => void saveText('srt')}>⬇ Phụ đề · SRT</button>
+          <button className="btn outline sm" disabled={!!busy || syncing} onClick={() => void saveText('lrc')}>⬇ Lời · LRC</button>
+          <button className="btn outline sm" disabled={!!busy || syncing} onClick={() => void saveText('srt')}>⬇ Phụ đề · SRT</button>
         </div>
       )}
+      {ready && syncing && (
+        <p className="note" aria-live="polite"><span className="spin" aria-hidden="true" /> Đang khớp lời với giọng hát, khoảng 1 phút nữa là xuất được video và file lời.</p>
+      )}
+      {ready && kv?.timing === 'estimated' && <p className="note">Chưa khớp được lời với giọng hát của bản này, chữ trong video có thể lệch nhịp một chút.</p>}
       {rec && (
         <div className="rend" aria-live="polite">
           <b>Đang xuất video karaoke… {pct}%</b>

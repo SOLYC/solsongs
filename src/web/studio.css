@@ -554,3 +554,5 @@ a.btn{text-decoration:none}
 .kara .prep .btn{margin-left:auto;flex:none}
 .kara .kara-cv{display:block;width:100%;aspect-ratio:16/9;border-radius:10px;background:#000;margin-top:10px}
 .kara .rend .btn{margin-top:8px}
+.kara .note{display:flex;align-items:center;gap:8px;margin:10px 0 0;font-size:12.5px;color:var(--muted)}
+.kara .note .spin{width:14px;height:14px;border-width:2px}
