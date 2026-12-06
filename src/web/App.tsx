@@ -7,7 +7,9 @@ import {buyDownload, createOrder, getOrder, MOCK, pickTake, startRegen, unlockOr
 import {Home, type StartPrefill} from './Home';
 import {Listen} from './Listen';
 import {MvStudio} from './MvStudio';
-import {MySongs} from './MySongs';
+import {Account, fetchMe, fetchSongs, logout, type User} from './account';
+import {AccountPage} from './AccountPage';
+import {Gate} from './Gate';
 import {createMv, type MvRequest} from './mvApi';
 import {Result, type Purchase} from './Result';
 import {SongsNav} from './StudioShell';
@@ -69,7 +71,14 @@ export function App() {
 }
 
 function Studio() {
-  const [isSongs, setIsSongs] = useState(() => new URLSearchParams(location.search).has('songs'));
+  // ?songs=1 (trang "Bai hat cua ban" cu) nay mo trang tai khoan
+  const [isSongs, setIsSongs] = useState(() => {
+    const p = new URLSearchParams(location.search);
+    return p.has('account') || p.has('songs');
+  });
+  // Tai khoan: undefined = dang hoi server, null = chua dang nhap
+  const [user, setUser] = useState<User | null | undefined>(undefined);
+  const [gateAsked, setGateAsked] = useState(false);
   const [answers, setAnswers] = useState<Answers>(EMPTY_ANSWERS);
   const [orderId, setOrderId] = useState<string | null>(() => new URLSearchParams(location.search).get('order'));
   const [order, setOrder] = useState<OrderView | null>(null);
@@ -112,12 +121,21 @@ function Studio() {
       });
       setIsStarted(p.has('start'));
       setIsAlbum(p.has('album'));
-      setIsSongs(p.has('songs'));
+      setIsSongs(p.has('account') || p.has('songs'));
       setStudio(readStudio());
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
+  useEffect(() => {
+    fetchMe().then(setUser, () => setUser(null));
+  }, []);
+  // Dang nhap xong: gom bai tren trinh duyet nay vao tai khoan, album dung thu vien tren server
+  useEffect(() => {
+    if (!user) return;
+    fetchSongs(readMine()).then(list => setMine(list.map(o => o.id)), () => {});
+  }, [user?.email]);
+
   useEffect(() => {
     document.body.dataset.page = !orderId && !isStarted && !isAlbum && !isSongs ? 'home' : 'studio';
   }, [orderId, isStarted, isAlbum, isSongs]);
@@ -263,9 +281,9 @@ function Studio() {
     window.scrollTo({top: 0});
   };
 
-  /** Trang danh sach cac bai da tao tren trinh duyet nay. */
+  /** Trang tai khoan: thu vien bai hat tren server (thay trang "Bai hat cua ban" luu tren trinh duyet). */
   const openSongs = () => {
-    history.pushState(null, '', qs('songs=1'));
+    history.pushState(null, '', qs('account=1'));
     setIsSongs(true);
     setIsAlbum(false);
     setStudio(null);
@@ -296,19 +314,61 @@ function Studio() {
     setIsStarted(true);
   };
 
-  return <SongsNav.Provider value={mine.length ? openSongs : null}>{page()}</SongsNav.Provider>;
+  const signOut = async () => {
+    await logout().catch(() => {});
+    try {
+      localStorage.removeItem(MINE_KEY);
+    } catch {
+      /* trinh duyet chan luu */
+    }
+    setMine([]);
+    setUser(null);
+    goHome();
+  };
+
+  const isHome = !orderId && !isStarted && !isAlbum && !isSongs;
+  // Cac man ben trong bat buoc dang nhap (v3.2); trang chu chi mo cua so khi khach bam "Dang nhap"
+  const showGate = user === null && (!isHome || gateAsked);
+  const ctx = {user: user ?? null, openAccount: openSongs, openGate: () => setGateAsked(true)};
+
+  return (
+    <Account.Provider value={ctx}>
+      <SongsNav.Provider value={user ? openSongs : null}>{page()}</SongsNav.Provider>
+      {showGate && (
+        // .studio boc ngoai de CSS v32 (scoped .studio) ap dung; cua so la position: fixed nen khung cao 0
+        <div className="studio" style={{minHeight: 0}}>
+        <Gate
+          ids={mine}
+          onDone={u => {
+            setUser(u);
+            setGateAsked(false);
+          }}
+          onHome={() => {
+            setGateAsked(false);
+            goHome();
+          }}
+        />
+        </div>
+      )}
+    </Account.Provider>
+  );
 
   function page() {
-    if (isSongs) return <MySongs orderIds={mine} onOpen={openSong} onNew={() => reset()} onHome={goHome} onAlbum={openAlbum} />;
+    if (isSongs) {
+      if (!user) return <div className="studio" />;
+      return (
+        <AccountPage user={user} ids={mine} onUser={setUser} onOpen={openSong} onNew={() => reset()} onLogout={() => void signOut()} onHome={goHome} onAlbum={openAlbum} />
+      );
+    }
     if (isAlbum) {
       return <AlbumStudio orderIds={mine} passcode={passcode} onHome={goHome} onSong={closeAlbum} onNewSong={() => reset()} />;
     }
-    if (!orderId && !isStarted) return <Home onStart={start} onAlbum={openAlbum} onMine={mine.length ? openSongs : undefined} />;
+    if (!orderId && !isStarted) return <Home onStart={start} onAlbum={openAlbum} onMine={user ? openSongs : mine.length ? openSongs : undefined} />;
     if (!orderId) {
       return (
         <Wizard
-          key={`${answers.occ}|${answers.rel}`}
-          initial={answers}
+          key={`${answers.occ}|${answers.rel}|${user?.email ?? ''}`}
+          initial={{...answers, email: answers.email || user?.email || ''}}
           onSubmit={submit}
           isSubmitting={isSubmitting}
           submitError={submitError}

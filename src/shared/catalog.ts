@@ -189,6 +189,8 @@ export type OrderView = {
   createdAt: number;
   /** Da mo khoa (thanh toan gia lap, luu o server). */
   unlocked: boolean;
+  /** Luc mo khoa (ms), null neu chua. */
+  unlockedAt: number | null;
   /** Ban khach chon khi mo khoa. */
   chosen: number | null;
   /** Ban gui di (link chia se, album): '0', '1' hoac 'acoustic'. Co sau khi mo khoa. */

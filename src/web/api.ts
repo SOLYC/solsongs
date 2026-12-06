@@ -251,6 +251,7 @@ function mockView(id: string): OrderView {
         ? null
         : {status: acReady ? 'ready' : 'running', take: acReady ? {audioUrl: '/mock/take1.mp3', coverUrl: '/mock/cover1.jpg', durationSec: 192} : null, error: null},
     unlocked: mockUnlock.has(id),
+    unlockedAt: mockUnlock.has(id) ? Date.now() : null,
     chosen: mockUnlock.get(id)?.chosen ?? null,
     pick: mockUnlock.has(id) ? (mockPick.get(id) ?? String(mockUnlock.get(id)?.chosen ?? 0)) : null,
     dlPaid: !!mockUnlock.get(id)?.dlPaid,
@@ -325,3 +326,8 @@ export async function getKaraoke(id: string, take: string, retry = false): Promi
 
 /** File WAV nhac nen. Gia lap: dung file mau (con giong). */
 export const beatUrl = (id: string, take: string) => (MOCK ? '/mock/take2.mp3' : `/api/karaoke/${id}/${take}/beat.wav`);
+
+/** Che do gia lap: cac don da tao trong phien nay (cho trang tai khoan). */
+export function mockSongs(): OrderView[] {
+  return [...mockOrders.keys()].reverse().map(mockView);
+}

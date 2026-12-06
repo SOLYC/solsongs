@@ -152,6 +152,19 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
   - Lời bài mờ từ sau điệp khúc đầu.
 - Khoá nghe thử chỉ làm phía client. File mp3 đầy đủ vẫn tải được qua `/api/media/...` nếu biết link.
 
+## Tài khoản (thiết kế `ref/solsongs-v3.2.html`, làm 2026-12-06)
+
+- Đăng nhập bằng mã 6 số gửi qua email (Gmail SMTP như email "bài hát đã xong"), không mật khẩu. Backend: `src/worker/auth.ts`, migration `0008_accounts.sql` (bảng `users`, `login_codes`, `sessions`, cột `orders.owner_email`).
+  - Mã hết hạn sau 10 phút, sai 5 lần phải gửi lại, gửi lại cách nhau 30 giây, tối đa 10 mã/email/ngày. Mã và token phiên chỉ lưu hash.
+  - Cookie `ss_sid` (HttpOnly, Secure, SameSite=Lax). "Ghi nhớ đăng nhập": 30 ngày; không tick: phiên trình duyệt, server giữ tối đa 1 ngày.
+  - Local: `.dev.vars` có `DEV_LOGIN_CODES=1` thì API trả mã luôn (hiện ở "hộp thư demo" trong cửa sổ đăng nhập), không gửi email. **Không bao giờ đặt biến này trên production.** `?mock=1` cũng có hộp thư demo.
+- Bắt đăng nhập ngay khi vào các màn bên trong (bảng hỏi, kết quả, album, tài khoản), như v3.2. Trang chủ và trang nghe `/s/`, `/a/` không cần.
+- Tạo đơn bắt buộc đăng nhập, mỗi tài khoản tối đa 10 bài/24 giờ (`DAILY_ORDER_LIMIT`). Các API còn lại (mở khoá, tạo lại, acoustic, album, MV) cho qua nếu đã đăng nhập hoặc có mã truy cập PoC (`X-Passcode`, giữ cho người vận hành). Đơn đã có chủ thì tài khoản khác không làm được.
+- Gom bài: đăng nhập xong tự nhận mọi đơn chưa có chủ có email bảng hỏi trùng, và các bài đã tạo trên trình duyệt đó (danh sách id trong localStorage).
+- Trang tài khoản (`AccountPage.tsx`, `?account=1`, thay trang "Bài hát của bạn" cũ): tab Bài hát đã mua / Bản nháp, thống kê, đổi tên, đăng xuất, nghe ngay trên thẻ (bản nháp giới hạn 40 giây), chép link, mở bài.
+- CSS: `src/web/v32.css` sinh bởi `tools/gen_v32_css.py` từ ref (phần trò chuyện + tài khoản), selector bọc `.studio`, biến màu v3.2 đặt trên lớp `.v32`.
+- Chưa có: xoá tài khoản; trò chuyện (đợt sau); "Giọng của tôi" (đang thử Mureka).
+
 ## Chạy và deploy
 
 ```bash

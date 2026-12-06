@@ -1,6 +1,7 @@
 // Album theo ref/solsongs-v1.8.html: ten album, danh tang, dong phu, anh bia polaroid, kieu sang/dem,
 // danh sach bai, phong nghe (video lyric 9:16 ve tren canvas), xuat video lyric, link album /a/<code>.
 // AlbumPublic la trang nguoi nhan mo tu link album: chi xem va nghe.
+import {useAccount} from './account';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import type {AlbumInput, AlbumTheme, LyricTiming} from '../shared/album';
 import {PRICES, takeLyrics, type LyricSection, type OrderView} from '../shared/catalog';
@@ -236,6 +237,7 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
   onSong: () => void;
   onNewSong: () => void;
 }) {
+  const {user} = useAccount();
   const [orders, setOrders] = useState<OrderView[]>([]);
   const [title, setTitle] = useState('');
   const [forName, setForName] = useState('');
@@ -327,7 +329,7 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
         if (saved) {
           await updateAlbum(saved.code, saved.token, input, coverFile);
         } else {
-          if (!passcode && !MOCK) {
+          if (!passcode && !MOCK && !user) {
             setStatus('Cần mã truy cập (nhập ở bước cuối bảng hỏi) để lưu album và lấy link.');
             return;
           }

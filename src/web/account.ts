@@ -1,0 +1,106 @@
+// Tai khoan (thiet ke ref/solsongs-v3.2.html): goi API dang nhap bang ma email, va context "toi la ai" cho cac man.
+import {createContext, useContext} from 'react';
+import type {OrderView} from '../shared/catalog';
+import {MOCK, mockSongs} from './api';
+
+export type User = {email: string; name: string; createdAt: number};
+
+const MOCK_KEY = 'solsongs_mock_me';
+const mockCodes = new Map<string, string>();
+
+const errorOf = async (r: Response) => ((await r.json().catch(() => null)) as {error?: string} | null)?.error ?? `Lỗi ${r.status}`;
+
+async function post<T>(url: string, body: unknown): Promise<T> {
+  const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  if (!r.ok) throw new Error(await errorOf(r));
+  return r.json();
+}
+
+function mockMe(): User | null {
+  try {
+    return JSON.parse(localStorage.getItem(MOCK_KEY) ?? 'null');
+  } catch {
+    return null;
+  }
+}
+
+function setMockMe(u: User | null) {
+  try {
+    if (u) localStorage.setItem(MOCK_KEY, JSON.stringify(u));
+    else localStorage.removeItem(MOCK_KEY);
+  } catch {
+    /* trinh duyet chan luu */
+  }
+}
+
+export async function fetchMe(): Promise<User | null> {
+  if (MOCK) return mockMe();
+  const r = await fetch('/api/me');
+  if (!r.ok) throw new Error(await errorOf(r));
+  return ((await r.json()) as {user: User | null}).user;
+}
+
+/** Gui ma 6 so. `devCode` chi co khi chay local (DEV_LOGIN_CODES) hoac ?mock=1, de hien o "hop thu demo". */
+export async function sendCode(email: string): Promise<{known: boolean; devCode?: string}> {
+  if (MOCK) {
+    const code = String(Math.floor(Math.random() * 1e6)).padStart(6, '0');
+    mockCodes.set(email, code);
+    return {known: mockMe()?.email === email, devCode: code};
+  }
+  return post('/api/auth/code', {email});
+}
+
+export async function verifyCode(b: {email: string; code: string; name?: string; remember: boolean; ids: string[]}): Promise<User> {
+  if (MOCK) {
+    if (mockCodes.get(b.email) !== b.code) throw new Error('Mã chưa đúng, kiểm tra lại email nhé.');
+    const old = mockMe();
+    const u = old?.email === b.email ? old : {email: b.email, name: b.name?.trim() || 'Khách thử', createdAt: Date.now()};
+    setMockMe(u);
+    return u;
+  }
+  return (await post<{user: User}>('/api/auth/verify', b)).user;
+}
+
+export async function logout(): Promise<void> {
+  if (MOCK) return setMockMe(null);
+  await post('/api/auth/logout', {});
+}
+
+export async function rename(name: string): Promise<User> {
+  if (MOCK) {
+    const u = {...mockMe()!, name: name.trim()};
+    setMockMe(u);
+    return u;
+  }
+  return (await post<{user: User}>('/api/me', {name})).user;
+}
+
+/** Thu vien bai hat cua tai khoan. `ids`: cac bai tao tren trinh duyet nay truoc khi dang nhap, server gom vao tai khoan. */
+export async function fetchSongs(ids: string[]): Promise<OrderView[]> {
+  if (MOCK) return mockSongs();
+  return (await post<{songs: OrderView[]}>('/api/me/songs', {ids})).songs;
+}
+
+export const normEmail = (s: string) => s.trim().toLowerCase().replace(/^mailto:/, '').replace(/[<>\s]/g, '');
+export const isEmail = (s: string) => /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(s);
+
+/** Mau avatar theo email va chu cai dau (giong v3.2). */
+const COLORS: [string, string][] = [
+  ['#FFC63D', '#F0506E'], ['#7A5AF8', '#F0506E'], ['#e47a35', '#c95a1e'], ['#3fbf9f', '#2f7ad8'],
+  ['#F0506E', '#7A5AF8'], ['#ffb36b', '#e05a7a'], ['#5aa0f8', '#7A5AF8'],
+];
+export function avatarStyle(email: string) {
+  let h = 0;
+  for (const ch of email) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const c = COLORS[h % COLORS.length];
+  return {background: `linear-gradient(135deg,${c[0]},${c[1]})`};
+}
+export function initials(name: string) {
+  const w = name.replace(/\(.*?\)/g, '').trim().split(/\s+/);
+  return (w.length > 1 ? w[0][0] + w[w.length - 1][0] : w[0].slice(0, 2)) || '?';
+}
+
+/** Ai dang dang nhap + cac hanh dong tai khoan, App cung cap cho moi man ben trong. */
+export type AccountCtx = {user: User | null; openAccount: () => void; openGate: () => void};
+export const Account = createContext<AccountCtx>({user: null, openAccount: () => {}, openGate: () => {}});
+export const useAccount = () => useContext(Account);

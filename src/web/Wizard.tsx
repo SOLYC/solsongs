@@ -393,8 +393,6 @@ export function Wizard({initial, onSubmit, isSubmitting, submitError, onHome, on
                 <input id="f_email" type="email" value={a.email} onChange={e => set('email')(e.target.value)} placeholder="ban@email.com" autoComplete="email" />
                 <label htmlFor="f_phone">Số Zalo <small>(không bắt buộc)</small></label>
                 <input id="f_phone" type="tel" value={a.phone} onChange={e => set('phone')(e.target.value)} placeholder="09xx xxx xxx" autoComplete="tel" />
-                <label htmlFor="f_pass">Mã truy cập</label>
-                <input id="f_pass" value={passcode} onChange={e => setPasscode(e.target.value)} autoComplete="off" />
               </div>
               <ul className="promise">
                 <li><b>🎧</b>Nghe thử miễn phí 2 bản</li>

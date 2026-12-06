@@ -17,6 +17,8 @@ export type Env = {
   ASSETS: Fetcher;
   RUNNINGHUB_API_KEY: string;
   POC_PASSCODE?: string;
+  /** Chay local: '1' thi tra ma dang nhap trong API thay vi gui email. Khong bao gio dat tren production. */
+  DEV_LOGIN_CODES?: string;
   /** Whisper de do moc loi cho MV Pro. Khong co thi dung moc uoc luong. */
   OPENAI_API_KEY?: string;
   /** Gmail gui email "bai hat da xong" (App Password). Thieu thi don ghi email_status = 'unconfigured'. */
@@ -78,6 +80,8 @@ type Row = {
   email_sent_at: number | null;
   email_next_attempt_at: number;
   email_busy_until: number | null;
+  /** Tai khoan so huu (migration 0008). NULL: don cu chua gom. */
+  owner_email: string | null;
   regens: string | null;
 };
 
@@ -234,15 +238,15 @@ function tagLyrics(sections: LyricSection[]) {
 }
 
 // ── State ───────────────────────────────────────────────────────────────────
-export async function createOrder(env: Env, a: Answers): Promise<string> {
+export async function createOrder(env: Env, a: Answers, owner: string | null = null): Promise<string> {
   const brief = makeBrief(a);
   const id = crypto.randomUUID().replace(/-/g, '').slice(0, 12);
   const now = Date.now();
   await env.DB.prepare(
-    `INSERT INTO orders (id, created_at, updated_at, stage, writer, answers, brief, round, cost_usd, llm_tokens, email_status)
-     VALUES (?, ?, ?, 'lyrics', ?, ?, ?, 0, 0, 0, 'pending')`,
+    `INSERT INTO orders (id, created_at, updated_at, stage, writer, answers, brief, round, cost_usd, llm_tokens, email_status, owner_email)
+     VALUES (?, ?, ?, 'lyrics', ?, ?, ?, 0, 0, 0, 'pending', ?)`,
   )
-    .bind(id, now, now, a.writer, JSON.stringify(a), JSON.stringify(brief))
+    .bind(id, now, now, a.writer, JSON.stringify(a), JSON.stringify(brief), owner)
     .run();
   return id;
 }
@@ -702,6 +706,7 @@ export function toView(row: Row): OrderView {
     regens: regenViews(row),
     createdAt: row.created_at,
     unlocked: !!row.unlocked_at,
+    unlockedAt: row.unlocked_at,
     chosen: row.chosen ?? null,
     pick: row.unlocked_at ? sentTake(row) : null,
     dlPaid: !!row.dl_paid,
