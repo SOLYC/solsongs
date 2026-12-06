@@ -163,7 +163,7 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - Gom bài: đăng nhập xong tự nhận mọi đơn chưa có chủ có email bảng hỏi trùng, và các bài đã tạo trên trình duyệt đó (danh sách id trong localStorage).
 - Trang tài khoản (`AccountPage.tsx`, `?account=1`, thay trang "Bài hát của bạn" cũ): tab Bài hát đã mua / Bản nháp, thống kê, đổi tên, đăng xuất, nghe ngay trên thẻ (bản nháp giới hạn 40 giây), chép link, mở bài.
 - CSS: `src/web/v32.css` sinh bởi `tools/gen_v32_css.py` từ ref (phần trò chuyện + tài khoản), selector bọc `.studio`, biến màu v3.2 đặt trên lớp `.v32`.
-- Chưa có: xoá tài khoản; "Giọng của tôi" (đang thử Mureka).
+- Chưa có: xoá tài khoản. "Giọng của tôi" đã bỏ (xem phần Studio).
 
 ## Trò chuyện (thiết kế `ref/solsongs-v3.2.html`, làm 2026-12-06)
 
@@ -175,6 +175,16 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - UI: `Chat.tsx` (nút nổi `.fab` + cửa sổ `.cw`), tab "Trò chuyện" trên thanh trên, nút "Gửi vào trò chuyện" ở màn kết quả và thẻ bài trong trang tài khoản. Không hiện ở trang chủ và ở `?mock=1`.
 - Bỏ so với v3.2: nút "Tạo 2 tài khoản thử" và các trả lời tự động của tài khoản thử.
 - Chưa có: thông báo đẩy / email khi có tin mới, chặn hoặc báo cáo người dùng, xoá tin, rời nhóm.
+
+## Studio "Hát lời của bạn" (thiết kế `ref/solsongs-v3.2.html`, làm 2026-12-06)
+
+- Luồng vào: `?start=1` là màn "Bạn đã có lời bài hát chưa?" (2 cửa). Cửa "Hát lời của bạn" → `?start=own` (`OwnStudio.tsx`, 4 bước), cửa "Kể câu chuyện" → `?start=write` (bảng hỏi cũ `Wizard.tsx`). Chọn dịp/người nhận ở trang chủ thì vào thẳng `?start=write`. Bảng hỏi cũ bỏ nút chọn "Tôi đã có lời".
+- 4 bước: lời (dán, tải .txt/.docx/.lrc, tự nhận điệp khúc, lời mẫu, tối thiểu 4 câu, bắt buộc tên bài) → phong cách (12 thể loại, 6 cảm xúc, tempo 56–140, nhạc cụ chính) → giọng ca sĩ mẫu (6 giọng) + tone (tự chọn theo quãng giọng hoặc chọn 1 trong 12 nốt, trưởng/thứ) → xem lại + email. Bấm "Phổ nhạc" coi như xác nhận quyền dùng lời (dòng pháp lý dưới nút).
+- Dữ liệu: `Answers.studio` (`src/shared/studio.ts`: danh mục, `autoKey`, `studioError`) cùng `lyricsMode: 'own'`. Đơn studio không có người nhận/dịp (`brief.name = ''`); các màn hiện "Lời của bạn" thay cho "Dành tặng …".
+- Worker: `validateStudio` + `directStudio` trong `pipeline.ts` đổi lựa chọn sang Style của Suno (thể loại, cảm xúc, nhạc cụ, chất giọng, `key of E major`, BPM). Chữ tiếng Anh gửi Suno chỉ nằm ở worker. Tạo lại / bản acoustic dùng cùng hàm.
+- CSS: `src/web/v32studio.css` sinh bởi `tools/gen_v32_css.py` (phần "chung" → "chờ" của v3.2), bọc trong `.studio .v32s`.
+- Bỏ so với v3.2: "Giọng của tôi" (thu giọng, tạo giọng mẫu: Mureka hát tiếng Việt không tốt, chưa có API đổi giọng phù hợp), nút ▶ nghe mẫu giọng (v3.2 dùng synth trong trình duyệt). Màn chờ và kết quả giữ bản hiện có (2 bản Suno thật), không dùng bản phác thảo dựng trong trình duyệt của v3.2.
+- Đã chạy thật local 1 đơn (Acoustic, Nam ấm áp, Mi trưởng): ra 2 bản, $0.08. Chưa nghe đánh giá Suno có theo đúng tone yêu cầu không.
 
 ## Chạy và deploy
 

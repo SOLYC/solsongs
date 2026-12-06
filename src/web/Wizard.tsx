@@ -196,16 +196,6 @@ export function Wizard({initial, onSubmit, isSubmitting, submitError, onHome, on
               <p className="ch">CHƯƠNG 1 · NGƯỜI ẤY</p>
               <h1 className="q">Bài hát này dành cho ai?</h1>
               <p className="sub">Mỗi bài hát bắt đầu từ một người: người mà chỉ cần nghĩ tới, bạn đã muốn mỉm cười.</p>
-              <div className="mode" role="group" aria-label="Cách tạo lời">
-                <button type="button" className={!isOwn ? 'on' : undefined} aria-pressed={!isOwn} onClick={() => set('lyricsMode')('write')}>
-                  <b><span className="em">✎</span>Viết lời giúp tôi</b>
-                  <small>Kể câu chuyện, Sol Songs viết lời và phổ nhạc.</small>
-                </button>
-                <button type="button" className={isOwn ? 'on' : undefined} aria-pressed={isOwn} onClick={() => set('lyricsMode')('own')}>
-                  <b><span className="em">♪</span>Tôi đã có lời</b>
-                  <small>Dán lời bạn viết, Sol Songs phổ nhạc và hát.</small>
-                </button>
-              </div>
               <Chips label="Người nhận" variant="big" options={relOptions} value={a.rel} onPick={pickAndAdvance('rel')} />
               <p className="whisper">“Âm nhạc nói giúp những điều ta chưa kịp nói.”</p>
             </section>

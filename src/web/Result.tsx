@@ -204,7 +204,7 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
   };
   const shownLyrics = lyricsAt(takeIdx);
   const saveLyrics = () => {
-    const txt = `${title}\nDành tặng ${order.recipient}\n\n${(shownLyrics ?? []).map(s => `[${s.name}]\n${s.lines.join('\n')}`).join('\n\n')}\n`;
+    const txt = `${title}\n${order.recipient ? `Dành tặng ${order.recipient}\n` : ''}\n${(shownLyrics ?? []).map(s => `[${s.name}]\n${s.lines.join('\n')}`).join('\n\n')}\n`;
     saveBlob(new Blob([txt], {type: 'text/plain;charset=utf-8'}), `${fileName(title)} - loi bai hat.txt`);
   };
 
@@ -230,7 +230,7 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
             <div className="player">
               <p className="pk">♪ BÀI HÁT CỦA BẠN</p>
               <h3>{order.title ?? 'Bài hát của bạn'}</h3>
-              <div className="for">Dành tặng {order.recipient}{order.sender ? ` · từ ${order.sender}` : ''}</div>
+              <div className="for">{order.recipient ? `Dành tặng ${order.recipient}` : 'Lời của bạn'}{order.sender ? ` · từ ${order.sender}` : ''}</div>
               <div className="takes">
                 {tracks.map(({take, label}, i) => {
                   const dur = durationOf(take);

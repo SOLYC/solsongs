@@ -88,7 +88,7 @@ export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
   useEffect(() => {
     if (!song) return;
     mediaSession(
-      {title: song.title, artist: song.sender ? `${song.sender} tặng ${song.recipient}` : `Tặng ${song.recipient}`, cover: song.coverUrl},
+      {title: song.title, artist: !song.recipient ? song.sender || 'Sol Songs' : song.sender ? `${song.sender} tặng ${song.recipient}` : `Tặng ${song.recipient}`, cover: song.coverUrl},
       {
         play: () => audio.current?.paused && ctl.current.toggle(),
         pause: () => !audio.current?.paused && ctl.current.toggle(),
@@ -141,7 +141,7 @@ export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
         <div className="pl-meta">
           <div>
             <h2>{song?.title ?? '…'}</h2>
-            {song && <p>{song.sender ? <><b>{song.sender}</b> tặng {song.recipient}</> : <>Tặng <b>{song.recipient}</b></>}</p>}
+            {song && song.recipient && <p>{song.sender ? <><b>{song.sender}</b> tặng {song.recipient}</> : <>Tặng <b>{song.recipient}</b></>}</p>}
           </div>
           <IconBtn label="Chia sẻ bài hát" onClick={() => void share()}>{Icon.share}</IconBtn>
         </div>

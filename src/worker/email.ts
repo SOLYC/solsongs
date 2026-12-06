@@ -21,16 +21,16 @@ const SERIF = "'Times New Roman',Times,serif";
 const SANS = 'Arial,Helvetica,sans-serif';
 
 export function songReadyEmail(v: OrderView, origin: string): SongEmail {
-  const title = v.title?.trim() || `Bài hát cho ${v.recipient}`;
+  const title = v.title?.trim() || (v.recipient ? `Bài hát cho ${v.recipient}` : 'Bài hát của bạn');
   const to = v.recipient.trim();
   const url = `${origin}/?order=${v.id}`;
   const cover = abs(origin, v.takes[0]?.coverUrl ?? null);
   const lines = chorusLines(v);
-  const meta = [`Dành tặng <b style="color:#ffffff">${esc(to)}</b>`, v.occasion ? esc(v.occasion) : '']
+  const meta = [to ? `Dành tặng <b style="color:#ffffff">${esc(to)}</b>` : 'Lời của bạn', v.occasion ? esc(v.occasion) : '']
     .filter(Boolean)
     .join(' · ');
 
-  const subject = `🎵 Bài hát tặng ${to} đã xong`;
+  const subject = to ? `🎵 Bài hát tặng ${to} đã xong` : `🎵 Bài hát "${title}" đã xong`;
   const preheader = `"${title}" đang chờ bạn nghe thử.`;
 
   const step = (n: number, body: string) =>

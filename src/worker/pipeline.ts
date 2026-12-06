@@ -6,6 +6,7 @@ import {
 } from '../shared/catalog';
 import {critique, type Critique} from './critic';
 import {checkOwnLyrics, ownTitle, parseOwnLyrics} from '../shared/ownLyrics';
+import {NOTE, STUDIO_STYLES, STUDIO_VOICES, studioError, type Studio} from '../shared/studio';
 import {LYRICIST_SYSTEM, lyricistUser, NEW_VERSION_FEEDBACK} from './prompts';
 import {songReadyEmail} from './email';
 import {sendGmailSmtp} from './gmailSmtp';
@@ -112,6 +113,7 @@ function songSeconds(a: Answers, sections: LyricSection[]) {
 const BLOCK = [/\bgiết\b/, /khủng bố/, /ma túy/, /khiêu dâm/, /lừa đảo/, /lời bài hát của/, /cover bài/];
 
 export function validateAnswers(a: Partial<Answers>): string | null {
+  if (a.studio !== undefined) return validateStudio(a);
   if (!a.writer || !(a.writer in WRITERS)) return 'Chọn model viết lời.';
   if (!a.rel || !(a.rel in PRON)) return 'Chọn người nhận.';
   if (!a.name || a.name.trim().length < 2 || a.name.trim().length > 40) return 'Tên người nhận 2–40 ký tự.';
@@ -131,6 +133,23 @@ export function validateAnswers(a: Partial<Answers>): string | null {
   return null;
 }
 
+/** Don tu studio "Hat loi cua ban": chi co loi, ten bai, lua chon nhac va email (khong hoi nguoi nhan, dip). */
+function validateStudio(a: Partial<Answers>): string | null {
+  if (a.lyricsMode !== 'own') return 'Studio chỉ nhận lời có sẵn.';
+  const e = studioError(a.studio);
+  if (e) return e;
+  if (!(a.ownTitle ?? '').trim()) return 'Đặt tên cho bài hát.';
+  if ((a.ownTitle ?? '').length > 80) return 'Tên bài tối đa 80 ký tự.';
+  const c = checkOwnLyrics(a.ownLyrics ?? '', STUDIO_MIN_LINES);
+  if (c.error) return c.error;
+  if (!a.ownRights) return 'Xác nhận bạn có quyền sử dụng lời bài hát này.';
+  if (!a.email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(a.email.trim())) return 'Email không hợp lệ.';
+  return null;
+}
+
+/** Studio v3.2 cho phep tu 4 cau. */
+const STUDIO_MIN_LINES = 4;
+
 export function makeBrief(a: Answers): Brief {
   const memories = (a.memories ?? '')
     .split(/\n+|(?<=[.!?])\s+/)
@@ -140,6 +159,13 @@ export function makeBrief(a: Answers): Brief {
   const own = isOwn(a) ? `${a.ownTitle ?? ''} ${a.ownLyrics ?? ''}` : '';
   const text = `${a.name} ${memories.join(' ')} ${qualities} ${a.dedication} ${own}`.toLowerCase();
   if (BLOCK.some(r => r.test(text))) throw new Error('Nội dung chưa phù hợp chính sách nội dung.');
+  if (a.studio) {
+    return {
+      name: '', you: '', me: '', occLabel: '', genreLabel: STUDIO_STYLES[a.studio.style][0],
+      sender: (a.sender ?? '').trim(), dedication: '', memories: [], qualities: '',
+      voice: STUDIO_VOICES[a.studio.voice].gender,
+    };
+  }
   const voice =
     a.voice === 'auto' ? (['vo', 'nguoi_yeu_nu', 'me', 'con_gai'].includes(a.rel) ? 'male' : 'female') : a.voice;
   const [you, me] = PRON[a.rel] ?? PRON.khac;
@@ -189,7 +215,49 @@ function parseLyricsJson(text: string): {title: string; sections: LyricSection[]
 // ── Music Director ──────────────────────────────────────────────────────────
 const ACOUSTIC_STYLE = 'Vietnamese acoustic unplugged version, fingerstyle acoustic guitar, soft felt piano, intimate, no drums, Vietnamese vocals';
 
+// Studio v3.2: phong cach, nhac cu, chat giong cua ca si mau -> Style cua Suno
+const STUDIO_STYLE_TAGS: Record<string, string> = {
+  ballad: 'Vietnamese pop ballad, emotional, slow build',
+  pop: 'V-pop, modern Vietnamese pop, catchy chorus, clean drums',
+  acoustic: 'Vietnamese acoustic pop, intimate, warm',
+  bolero: 'Vietnamese bolero, slow rumba rhythm, nostalgic',
+  rnb: 'Vietnamese R&B, smooth groove, warm bass',
+  rap: 'Vietnamese melodic rap, boom bap beat, sung hook, clear flow',
+  lofi: 'Vietnamese lofi pop, dusty keys, mellow beat, cozy',
+  edm: 'Vietnamese EDM pop, festive drops, bright synths',
+  rock: 'Vietnamese pop rock, driving electric guitars, live drums',
+  danca: 'contemporary Vietnamese folk, modern pads',
+  jazz: 'Vietnamese jazz pop, swing feel, brushed drums, upright bass',
+  kids: "Vietnamese children's song, playful, claps, simple melody",
+};
+const STUDIO_MOOD_TAGS: Record<string, string> = {
+  cam_dong: 'heartfelt, emotional', vui_tuoi: 'joyful, uplifting', lang_man: 'romantic, tender',
+  hoai_niem: 'nostalgic, bittersweet', binh_yen: 'calm, peaceful', hao_hung: 'energetic, exciting',
+};
+const STUDIO_INST_TAGS: Record<string, string> = {
+  piano: 'piano lead', guitar: 'acoustic guitar lead', strings: 'string section', synth: 'synth lead',
+  tranh: 'dan tranh lead', sao: 'bamboo flute lead',
+};
+const STUDIO_VOICE_TAGS: Record<string, string> = {
+  nu_trong: 'bright clear female vocals, high register',
+  nu_am: 'warm deep female vocals, alto',
+  nam_am: 'warm round male baritone vocals',
+  nam_cao: 'bright clear male tenor vocals',
+  nam_rock: 'raspy powerful male rock vocals',
+  duet: 'male and female duet, harmonies in chorus',
+};
+
+function directStudio(s: Studio, isAcoustic: boolean) {
+  const key = `key of ${NOTE[s.key]} ${s.mode}`;
+  const parts = isAcoustic
+    ? [ACOUSTIC_STYLE, STUDIO_MOOD_TAGS[s.mood], STUDIO_VOICE_TAGS[s.voice], key, `${s.bpm} BPM`]
+    : [`${STUDIO_STYLE_TAGS[s.style]}, Vietnamese vocals`, STUDIO_MOOD_TAGS[s.mood], STUDIO_INST_TAGS[s.inst], STUDIO_VOICE_TAGS[s.voice], key, `${s.bpm} BPM`];
+  const g = STUDIO_VOICES[s.voice].gender;
+  return {tags: parts.join(', '), vocalGender: g === 'male' ? ('m' as const) : g === 'female' ? ('f' as const) : undefined};
+}
+
 function direct(a: Answers, voice: Brief['voice'], isAcoustic = false) {
+  if (a.studio) return directStudio(a.studio, isAcoustic);
   const [, bpm, style] = GENRES[a.genre];
   const tempo = Math.round(bpm * TEMPOS[a.tempo][1]);
   // Ban acoustic: giu nhip va tam trang cua ban chinh, doi phoi khi sang guitar/piano moc
@@ -210,8 +278,9 @@ function excludeStyles(a: Answers, voice: Brief['voice'], isAcoustic = false) {
   const out = ['english lyrics'];
   if (voice === 'male') out.push('female vocals');
   if (voice === 'female') out.push('male vocals');
-  if (a.genre !== 'rap') out.push('rap', 'spoken word');
-  if (isAcoustic || ['acoustic', 'lullaby', 'bolero', 'ballad'].includes(a.genre)) out.push('edm', 'heavy drums', 'heavy bass');
+  const genre = a.studio?.style ?? a.genre;
+  if (genre !== 'rap') out.push('rap', 'spoken word');
+  if (isAcoustic || ['acoustic', 'lullaby', 'bolero', 'ballad', 'jazz', 'danca'].includes(genre)) out.push('edm', 'heavy drums', 'heavy bass');
   return out.join(', ');
 }
 

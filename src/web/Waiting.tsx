@@ -61,7 +61,7 @@ export function Waiting({order, story, onRetry, onHome, onAlbum}: {
             <WaveMark width={130} height={100} barClass={kind => (isFailed ? '' : kind)} />
           </div>
           <p className="ch light">{isFailed ? 'CHƯA XONG' : 'ĐANG SÁNG TÁC'}</p>
-          <h1 className="q">{isFailed ? 'Chưa tạo được bài hát' : <>Bài hát cho <span>{order?.recipient ?? '…'}</span></>}</h1>
+          <h1 className="q">{isFailed ? 'Chưa tạo được bài hát' : order && !order.recipient ? <>“<span>{order.title ?? 'Lời của bạn'}</span>” đang thành bài hát</> : <>Bài hát cho <span>{order?.recipient ?? '…'}</span></>}</h1>
           <p className="sub">
             {isFailed
               ? 'Có lỗi trong lúc tạo bài. Bạn có thể sửa thông tin và thử lại.'

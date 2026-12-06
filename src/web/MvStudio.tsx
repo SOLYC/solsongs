@@ -301,7 +301,7 @@ export function MvStudio(props: {
             <p className="eyebrow">XƯỞNG MV</p>
             <h1>Mỗi bài hát,<br /><em>một câu chuyện có hình.</em></h1>
           </div>
-          <p>{title} · tặng {order.recipient}</p>
+          <p>{title}{order.recipient ? ` · tặng ${order.recipient}` : ''}</p>
         </div>
 
         {isReview && mv && (
