@@ -100,6 +100,11 @@ export function StudioShell({onHome, onBack, tab = 'song', onSong, onAlbum, wide
                 onClick={tab === 'album' ? undefined : onAlbum ?? (() => setToast('Tạo bài hát xong rồi gom vào album.'))}>
                 Album
               </button>
+              {acct.openChat && (
+                <button onClick={() => acct.openChat!()}>
+                  Trò chuyện{acct.unread > 0 && <span className="bd">{Math.min(99, acct.unread)}</span>}
+                </button>
+              )}
             </nav>
             <button
               type="button"

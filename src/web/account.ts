@@ -101,6 +101,14 @@ export function initials(name: string) {
 }
 
 /** Ai dang dang nhap + cac hanh dong tai khoan, App cung cap cho moi man ben trong. */
-export type AccountCtx = {user: User | null; openAccount: () => void; openGate: () => void};
-export const Account = createContext<AccountCtx>({user: null, openAccount: () => {}, openGate: () => {}});
+export type AccountCtx = {
+  user: User | null;
+  openAccount: () => void;
+  openGate: () => void;
+  /** Mo cua so tro chuyen; co `share` thi hien goi y gui bai do. Null khi khong co tro chuyen (chua dang nhap, ?mock=1). */
+  openChat: ((share?: {orderId: string; title: string}) => void) | null;
+  unread: number;
+  convCount: number;
+};
+export const Account = createContext<AccountCtx>({user: null, openAccount: () => {}, openGate: () => {}, openChat: null, unread: 0, convCount: 0});
 export const useAccount = () => useContext(Account);
