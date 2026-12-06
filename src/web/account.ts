@@ -33,11 +33,13 @@ function setMockMe(u: User | null) {
   }
 }
 
-export async function fetchMe(): Promise<User | null> {
-  if (MOCK) return mockMe();
+/** `requireLogin` false: server dang tat bat buoc dang nhap, tao bai bang ma truy cap PoC. */
+export async function fetchMe(): Promise<{user: User | null; requireLogin: boolean}> {
+  if (MOCK) return {user: mockMe(), requireLogin: true};
   const r = await fetch('/api/me');
   if (!r.ok) throw new Error(await errorOf(r));
-  return ((await r.json()) as {user: User | null}).user;
+  const j = (await r.json()) as {user: User | null; requireLogin?: boolean};
+  return {user: j.user, requireLogin: j.requireLogin !== false};
 }
 
 /** Gui ma 6 so. `devCode` chi co khi chay local (DEV_LOGIN_CODES) hoac ?mock=1, de hien o "hop thu demo". */

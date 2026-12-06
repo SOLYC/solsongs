@@ -61,8 +61,11 @@ function Sparks({items, onAdd}: {items: string[]; onAdd: (text: string) => void}
   );
 }
 
-export function Wizard({initial, onSubmit, isSubmitting, submitError, onHome, onAlbum}: {
+export function Wizard({initial, needPass = false, initialPass = '', onSubmit, isSubmitting, submitError, onHome, onAlbum}: {
   initial: Answers;
+  /** Chua dang nhap va server tat bat buoc dang nhap: hoi ma truy cap PoC. */
+  needPass?: boolean;
+  initialPass?: string;
   onSubmit: (a: Answers, passcode: string) => void;
   isSubmitting: boolean;
   submitError: string | null;
@@ -71,7 +74,7 @@ export function Wizard({initial, onSubmit, isSubmitting, submitError, onHome, on
 }) {
   const [step, setStep] = useState(1);
   const [a, setA] = useState<Answers>(initial);
-  const [passcode, setPasscode] = useState('');
+  const [passcode, setPasscode] = useState(initialPass);
   const cardRef = useRef<HTMLDivElement>(null);
   const qualRef = useRef<HTMLTextAreaElement>(null);
   const memRef = useRef<HTMLTextAreaElement>(null);
@@ -93,7 +96,7 @@ export function Wizard({initial, onSubmit, isSubmitting, submitError, onHome, on
     if (k === 'music') return !!a.genre && !!a.voice;
     if (k === 'mem') return memLen >= MIN_MEMORY;
     if (k === 'own') return !own.error && !!a.ownRights;
-    if (k === 'send') return EMAIL_PATTERN.test(a.email.trim());
+    if (k === 'send') return EMAIL_PATTERN.test(a.email.trim()) && (!needPass || !!passcode.trim());
     return true;
   };
   const canNext = isValid(step) && !isSubmitting;
@@ -383,6 +386,12 @@ export function Wizard({initial, onSubmit, isSubmitting, submitError, onHome, on
                 <input id="f_email" type="email" value={a.email} onChange={e => set('email')(e.target.value)} placeholder="ban@email.com" autoComplete="email" />
                 <label htmlFor="f_phone">Số Zalo <small>(không bắt buộc)</small></label>
                 <input id="f_phone" type="tel" value={a.phone} onChange={e => set('phone')(e.target.value)} placeholder="09xx xxx xxx" autoComplete="tel" />
+                {needPass && (
+                  <>
+                    <label htmlFor="f_pass">Mã truy cập</label>
+                    <input id="f_pass" value={passcode} onChange={e => setPasscode(e.target.value)} autoComplete="off" />
+                  </>
+                )}
               </div>
               <ul className="promise">
                 <li><b>🎧</b>Nghe thử miễn phí 2 bản</li>

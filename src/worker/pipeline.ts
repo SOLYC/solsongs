@@ -20,6 +20,8 @@ export type Env = {
   POC_PASSCODE?: string;
   /** Chay local: '1' thi tra ma dang nhap trong API thay vi gui email. Khong bao gio dat tren production. */
   DEV_LOGIN_CODES?: string;
+  /** '0' thi khong bat dang nhap: tao bai bang ma truy cap PoC (X-Passcode). Mac dinh bat. */
+  REQUIRE_LOGIN?: string;
   /** Whisper de do moc loi cho MV Pro. Khong co thi dung moc uoc luong. */
   OPENAI_API_KEY?: string;
   /** Gmail gui email "bai hat da xong" (App Password). Thieu thi don ghi email_status = 'unconfigured'. */

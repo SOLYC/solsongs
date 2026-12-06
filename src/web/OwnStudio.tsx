@@ -215,11 +215,14 @@ function fromAnswers(a: Answers | undefined, email: string): St {
   };
 }
 
-export function OwnStudio({initial, email, onSubmit, isSubmitting, submitError, onEntry, onHome, onAlbum}: {
+export function OwnStudio({initial, email, needPass = false, passcode: initialPass = '', onSubmit, isSubmitting, submitError, onEntry, onHome, onAlbum}: {
   /** Don cu (thu lai / sua): mo lai voi lua chon cu. */
   initial?: Answers;
   email: string;
-  onSubmit: (a: Answers) => void;
+  /** Chua dang nhap va server tat bat buoc dang nhap: hoi ma truy cap PoC o buoc 4. */
+  needPass?: boolean;
+  passcode?: string;
+  onSubmit: (a: Answers, passcode: string) => void;
   isSubmitting: boolean;
   submitError: string | null;
   /** Quay ve man loi vao. */
@@ -231,6 +234,7 @@ export function OwnStudio({initial, email, onSubmit, isSubmitting, submitError, 
   const [step, setStep] = useState(1);
   const [fileMsg, setFileMsg] = useState<string | null>(null);
   const [isOver, setIsOver] = useState(false);
+  const [pass, setPass] = useState(initialPass);
   const up = (p: Partial<St>) => setSt(s => ({...s, ...p}));
 
   const ly = useMemo(() => {
@@ -248,7 +252,7 @@ export function OwnStudio({initial, email, onSubmit, isSubmitting, submitError, 
   const tonic = voice && key ? tonicFor(voice, key.pc) : 0;
 
   const valid = (n: number) =>
-    n === 1 ? !!st.title.trim() && !ly.error : n === 2 ? !!st.style : n === 3 ? !!st.voice : n === 4 ? isEmail(st.email) : true;
+    n === 1 ? !!st.title.trim() && !ly.error : n === 2 ? !!st.style : n === 3 ? !!st.voice : n === 4 ? isEmail(st.email) && (!needPass || !!pass.trim()) : true;
   const summary = (n: number) =>
     [
       ly.lines ? `${ly.lines} câu · ${ly.sections.length} đoạn` : '',
@@ -306,7 +310,7 @@ export function OwnStudio({initial, email, onSubmit, isSubmitting, submitError, 
       ownRights: true,
       email: st.email.trim(),
       studio,
-    });
+    }, pass.trim());
   };
 
   const next = () => {
@@ -558,6 +562,12 @@ export function OwnStudio({initial, email, onSubmit, isSubmitting, submitError, 
                   </div>
                   <label className="lbl" htmlFor="os_email">Email nhận link bài hát</label>
                   <input id="os_email" type="email" placeholder="ban@email.com" autoComplete="email" value={st.email} onChange={e => up({email: e.target.value})} />
+                  {needPass && (
+                    <>
+                      <label className="lbl" htmlFor="os_pass">Mã truy cập</label>
+                      <input id="os_pass" value={pass} onChange={e => setPass(e.target.value)} autoComplete="off" />
+                    </>
+                  )}
                   <p className="note">Nghe thử miễn phí trước khi thanh toán · Sửa miễn phí · Hoàn tiền nếu chưa ưng.</p>
                   {submitError && <p className="note" style={{color: 'var(--bad)'}}>{submitError}</p>}
                 </section>
