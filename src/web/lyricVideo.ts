@@ -32,18 +32,22 @@ function drawMark(c: CanvasRenderingContext2D, x: number, y: number, s: number, 
   const g = c.createLinearGradient(0, 8 * k, 0, 86 * k);
   g.addColorStop(0, '#FFC63D');
   g.addColorStop(1, '#F0506E');
-  for (const [bx, ty, ry] of LOGO_B) {
-    c.strokeStyle = g;
-    c.beginPath();
+  // Ve het thanh mau trong 1 path roi moi ve bong tim: Safari iOS khi doi strokeStyle qua lai gradient <-> mau
+  // theo tung thanh thi chi thanh dau dung gradient, cac thanh sau bi to tim.
+  c.strokeStyle = g;
+  c.beginPath();
+  for (const [bx, ty] of LOGO_B) {
     c.moveTo((bx - 14) * k, (ty - 46) * k);
     c.lineTo((bx - 14) * k, (131 - 46) * k);
-    c.stroke();
-    c.strokeStyle = 'rgba(122,90,248,.55)';
-    c.beginPath();
+  }
+  c.stroke();
+  c.strokeStyle = 'rgba(122,90,248,.55)';
+  c.beginPath();
+  for (const [bx, , ry] of LOGO_B) {
     c.moveTo((bx - 14) * k, (141 - 46) * k);
     c.lineTo((bx - 14) * k, (ry - 46) * k);
-    c.stroke();
   }
+  c.stroke();
   c.restore();
 }
 
