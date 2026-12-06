@@ -1,5 +1,5 @@
 import type {AlbumInput, AlbumView, LyricTiming, ShareView} from '../shared/album';
-import {EMPTY_ANSWERS, type AgentKey, type Answers, type OrderView} from '../shared/catalog';
+import {EMPTY_ANSWERS, type AgentKey, type Answers, type OrderView, type RegenMode, type RegenView, type Take} from '../shared/catalog';
 
 // ?mock=1: gia lap don hang (khong goi AI, khong ton tien), dung de demo giao dien.
 export const MOCK = new URLSearchParams(location.search).has('mock');
@@ -82,6 +82,26 @@ export async function pickTake(id: string, take: string, passcode: string): Prom
     method: 'POST',
     headers: {'Content-Type': 'application/json', 'X-Passcode': passcode},
     body: JSON.stringify({take}),
+  });
+  if (!r.ok) throw new Error(await errorOf(r));
+  return r.json();
+}
+
+const mockRegens = new Map<string, {mode: RegenMode; at: number}[]>();
+const MOCK_REGEN_MS = 7000;
+
+/** Tao lai sau khi thanh toan: giu loi doi giai dieu ('music') hoac viet loi moi ('lyrics'). Tra ve don moi nhat. */
+export async function startRegen(id: string, mode: RegenMode, passcode: string): Promise<OrderView> {
+  if (MOCK) {
+    const list = mockRegens.get(id) ?? [];
+    if (list.length >= 2) throw new Error('Đã dùng hết lượt tạo lại.');
+    mockRegens.set(id, [...list, {mode, at: Date.now()}]);
+    return mockView(id);
+  }
+  const r = await fetch(`/api/orders/${id}/regen`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json', 'X-Passcode': passcode},
+    body: JSON.stringify({mode}),
   });
   if (!r.ok) throw new Error(await errorOf(r));
   return r.json();
@@ -189,6 +209,18 @@ function mockView(id: string): OrderView {
   const name = o.answers.name.trim() || 'Lan';
   const acAt = mockAcoustic.get(id);
   const acReady = acAt !== undefined && Date.now() - acAt >= MOCK_ACOUSTIC_MS;
+  // Gia lap tao lai: dung lai 2 file mau, luot viet loi moi doi vai cau
+  const regens: RegenView[] = (mockRegens.get(id) ?? []).map(g => {
+    const ready = Date.now() - g.at >= MOCK_REGEN_MS;
+    const lyrics = g.mode === 'lyrics' ? MOCK_LYRICS_NEW : MOCK_LYRICS;
+    return {mode: g.mode, status: ready ? 'ready' : 'running', stage: !ready && g.mode === 'lyrics' && Date.now() - g.at < 3000 ? 'lyrics' : 'music', lyrics: ready ? lyrics : null, error: null};
+  });
+  const extra: Take[] = regens
+    .filter(g => g.status === 'ready')
+    .flatMap((_, k) => [
+      {audioUrl: '/mock/take2.mp3', coverUrl: '/mock/cover2.jpg', durationSec: 215, round: k + 1},
+      {audioUrl: '/mock/take1.mp3', coverUrl: '/mock/cover1.jpg', durationSec: 192, round: k + 1},
+    ]);
   return {
     id,
     writer: o.answers.writer,
@@ -205,8 +237,10 @@ function mockView(id: string): OrderView {
       ? [
           {audioUrl: '/mock/take1.mp3', coverUrl: '/mock/cover1.jpg', durationSec: 192},
           {audioUrl: '/mock/take2.mp3', coverUrl: '/mock/cover2.jpg', durationSec: 215},
+          ...extra,
         ]
       : [],
+    regens,
     // Gia lap: dung lai file ban 1 lam ban acoustic
     acoustic:
       acAt === undefined
@@ -255,4 +289,9 @@ const MOCK_LYRICS: OrderView['lyrics'] = [
     'Lòng con vẫn về bên mẹ Lan ơi',
   ]},
   {name: 'Outro', kind: 'outro', lines: ['Mẹ Lan ơi, con thương mẹ nhiều']},
+];
+
+const MOCK_LYRICS_NEW: OrderView['lyrics'] = [
+  {name: 'Verse 1', kind: 'verse', lines: ['Đèn khuya hắt bóng mẹ bên hiên', 'Nồi cháo nhỏ thơm cả một miền', 'Con ôn bài mà lòng thấy ấm', 'Vì có mẹ ngồi lặng thật yên']},
+  {name: 'Chorus', kind: 'chorus', lines: ['Mẹ Lan ơi, bát cháo năm nào', 'Theo con đi qua bao ngọt ngào', 'Hôm nay con hát mừng tuổi mẹ', 'Cảm ơn mẹ đã thức cùng con']},
 ];

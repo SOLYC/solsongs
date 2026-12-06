@@ -138,7 +138,22 @@ export type OrderStatus = 'running' | 'ready' | 'failed';
 
 export type LyricSection = {name: string; kind: 'intro' | 'verse' | 'prechorus' | 'chorus' | 'bridge' | 'outro'; lines: string[]};
 
-export type Take = {audioUrl: string; coverUrl: string | null; durationSec: number | null};
+export type Take = {
+  audioUrl: string;
+  coverUrl: string | null;
+  durationSec: number | null;
+  /** Luot tao ra ban nay: 0 = luc dien bang hoi, 1-2 = tao lai sau khi thanh toan. */
+  round?: number;
+};
+
+/** Cach tao lai: giu loi doi giai dieu, hoac viet loi moi roi pho nhac. */
+export type RegenMode = 'music' | 'lyrics';
+
+/** 1 luot tao lai. `lyrics` la loi cua 2 ban luot do. */
+export type RegenView = {mode: RegenMode; status: OrderStatus; stage: 'lyrics' | 'music'; lyrics: LyricSection[] | null; error: string | null};
+
+/** Moi goi 3 luot tao: 1 luot dau + toi da 2 luot tao lai. */
+export const MAX_REGENS = 2;
 
 /** Ban acoustic mua kem: thu sau khi thanh toan, cung loi voi 2 ban chinh. */
 export type AcousticView = {status: OrderStatus; take: Take | null; error: string | null};
@@ -159,6 +174,8 @@ export type OrderView = {
   lyrics: LyricSection[] | null;
   takes: Take[];
   acoustic: AcousticView | null;
+  /** Cac luot tao lai (luot that bai van hien de bao loi, khong tinh vao so luot). */
+  regens: RegenView[];
   createdAt: number;
   /** Da mo khoa (thanh toan gia lap, luu o server). */
   unlocked: boolean;
@@ -177,3 +194,9 @@ export type OrderView = {
   emailStatus: string;
   emailError: string | null;
 };
+
+/** Loi cua 1 ban phia client: ban tao lai dung loi cua luot do, con lai (va ban acoustic) dung loi goc. Giong lyricsOf phia worker. */
+export function takeLyrics(o: OrderView, take: string): LyricSection[] | null {
+  const r = /^\d+$/.test(take) ? (o.takes[Number(take)]?.round ?? 0) : 0;
+  return (r && o.regens.filter(g => g.status === 'ready')[r - 1]?.lyrics) || o.lyrics;
+}

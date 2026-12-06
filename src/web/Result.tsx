@@ -1,7 +1,7 @@
 // Man ket qua, dung theo ref/solsongs-v1.8.html: trinh phat va loi ben trai; ben phai la mo khoa
 // (kem goi tai ve WAV + loi bai, ban acoustic), sau khi mo khoa la link chia se, trang nghe va goi tai ve. Thanh toan van gia lap.
 import {useEffect, useState} from 'react';
-import {PRICES, type OrderView, type Take} from '../shared/catalog';
+import {MAX_REGENS, PRICES, takeLyrics, type OrderView, type RegenMode, type Take} from '../shared/catalog';
 import {MOCK} from './api';
 import {StudioShell} from './StudioShell';
 import {saveBlob, toWav} from './wav';
@@ -22,12 +22,14 @@ const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 /** Diem bat dau nghe thu. Chua co moc dieu khuc tu Suno nen lay khoang 1/4 bai. */
 const previewStart = (dur: number) => Math.max(0, Math.min(dur * 0.25, dur - PREVIEW_SEC));
 
-export function Result({order, onPay, onBuyDownload, onPick, payError, onNew, onHome, onAlbum}: {
+export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, onNew, onHome, onAlbum}: {
   order: OrderView;
   onPay: (p: Purchase) => Promise<void>;
   onBuyDownload: () => Promise<void>;
   /** Doi ban gui di (link chia se, album) sau khi mo khoa. */
   onPick: (take: string) => void;
+  /** Tao lai 2 ban moi (chi sau khi mo khoa). */
+  onRegen: (mode: RegenMode) => Promise<void>;
   payError: string | null;
   onNew: () => void;
   onHome: () => void;
@@ -59,6 +61,36 @@ export function Result({order, onPay, onBuyDownload, onPick, payError, onNew, on
     ...order.takes.map((take, i) => ({take, label: `Bản ${i + 1}`})),
     ...(acoustic?.take ? [{take: acoustic.take, label: 'Bản acoustic'}] : []),
   ];
+
+  // Tao lai: moi luot 2 ban. Luot 1 la luc dien bang hoi; luot loi khong tinh
+  const readyRegens = order.regens.filter(g => g.status === 'ready');
+  const runningRegen = order.regens.find(g => g.status === 'running') ?? null;
+  const lastRegen = order.regens.at(-1);
+  const failedRegen = lastRegen?.status === 'failed' ? lastRegen : null;
+  const roundCount = 1 + readyRegens.length;
+  const showRounds = roundCount > 1 || !!runningRegen;
+  const used = 1 + order.regens.filter(g => g.status !== 'failed').length;
+  const left = Math.max(0, 1 + MAX_REGENS - used);
+  const roundKind = (r: number) => (r === 0 ? 'Lời gốc' : readyRegens[r - 1]?.mode === 'lyrics' ? 'Lời mới' : 'Giữ lời, nhạc mới');
+  const roundOf = (i: number) => (i < order.takes.length ? (order.takes[i].round ?? 0) : 0);
+  /** Loi cua ban dang chon: ban tao lai dung loi cua luot do, ban acoustic dung loi goc. */
+  const lyricsAt = (i: number) => takeLyrics(order, i < order.takes.length ? String(i) : 'acoustic');
+  const [choosing, setChoosing] = useState(false);
+  const [mode, setMode] = useState<RegenMode>('music');
+  const [isRegenning, setIsRegenning] = useState(false);
+  const [regenError, setRegenError] = useState<string | null>(null);
+  const regen = async () => {
+    setIsRegenning(true);
+    setRegenError(null);
+    try {
+      await onRegen(mode);
+      setChoosing(false);
+    } catch (e) {
+      setRegenError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setIsRegenning(false);
+    }
+  };
 
   // Suno khong tra do dai bai: doc tu file mp3
   const [measured, setMeasured] = useState<Record<string, number>>({});
@@ -167,13 +199,14 @@ export function Result({order, onPay, onBuyDownload, onPick, payError, onNew, on
       setMaking(null);
     }
   };
+  const shownLyrics = lyricsAt(takeIdx);
   const saveLyrics = () => {
-    const txt = `${title}\nDành tặng ${order.recipient}\n\n${(order.lyrics ?? []).map(s => `[${s.name}]\n${s.lines.join('\n')}`).join('\n\n')}\n`;
+    const txt = `${title}\nDành tặng ${order.recipient}\n\n${(shownLyrics ?? []).map(s => `[${s.name}]\n${s.lines.join('\n')}`).join('\n\n')}\n`;
     saveBlob(new Blob([txt], {type: 'text/plain;charset=utf-8'}), `${fileName(title)} - loi bai hat.txt`);
   };
 
   // Khi chua mo khoa: chi hien ro tu dau den het dieu khuc dau tien
-  const firstChorus = order.lyrics?.findIndex(s => s.kind === 'chorus') ?? -1;
+  const firstChorus = shownLyrics?.findIndex(s => s.kind === 'chorus') ?? -1;
   return (
     <StudioShell onHome={onHome} onAlbum={onAlbum}>
       <section className="step on" data-step="result">
@@ -181,7 +214,11 @@ export function Result({order, onPay, onBuyDownload, onPick, payError, onNew, on
           <div className="res-head">
             <span className="badge">{isPaid ? '✓ Bản đầy đủ đã mở khoá' : '🎁 Bản nghe thử miễn phí · 40 giây'}</span>
             <h1 className="q">Bài hát của bạn đã sẵn sàng.</h1>
-            <p className="sub">{isPaid ? 'Cảm ơn bạn! Đây là bài hát trọn vẹn.' : `Nghe thử ${order.takes.length} bản và chọn bản bạn thích nhất.`}</p>
+            <p className="sub">{isPaid
+                ? roundCount > 1
+                  ? `Bạn có ${order.takes.length} bản từ ${roundCount} lượt tạo. Chọn bản ưng nhất để gửi.`
+                  : 'Cảm ơn bạn! Đây là bài hát trọn vẹn.'
+                : `Nghe thử ${order.takes.length} bản và chọn bản bạn thích nhất.`}</p>
           </div>
         </div>
 
@@ -194,7 +231,16 @@ export function Result({order, onPay, onBuyDownload, onPick, payError, onNew, on
               <div className="takes">
                 {tracks.map(({take, label}, i) => {
                   const dur = durationOf(take);
-                  return (
+                  const r = roundOf(i);
+                  const isAcoustic = i >= order.takes.length;
+                  const head =
+                    showRounds && (isAcoustic ? i === order.takes.length : i === 0 || roundOf(i - 1) !== r) ? (
+                      <div key={`h${i}`} className="round-h">
+                        {isAcoustic ? <>THÊM <span>· Bản phối mộc</span></> : <>LƯỢT {r + 1} <span>· {roundKind(r)}</span></>}
+                      </div>
+                    ) : null;
+                  return [
+                    head,
                     <div key={take.audioUrl + label} className={i === takeIdx ? 'take sel' : 'take'} onClick={() => setTakeIdx(i)}>
                       <div className="row">
                         <button
@@ -211,14 +257,33 @@ export function Result({order, onPay, onBuyDownload, onPick, payError, onNew, on
                           <b>{label}</b>
                           {label === 'Bản acoustic' && <span className="tag">Bản phối mộc</span>}
                           {i === 0 && <span className="tag">Gợi ý</span>}
+                          {r > 0 && roundKind(r) === 'Lời mới' && <span className="tag new">Lời mới</span>}
                           <br />
                           <small>{isPaid ? `Trọn bài${dur ? ` · ${mmss(dur)}` : ''}` : `Nghe thử ${PREVIEW_SEC} giây`}</small>
                         </div>
                       </div>
                       <div className="bar"><i style={{width: playing === i ? `${progress * 100}%` : 0}} /></div>
-                    </div>
-                  );
+                    </div>,
+                  ];
                 })}
+                {runningRegen && (
+                  <>
+                    <div className="round-h">LƯỢT {roundCount + 1} <span>· {runningRegen.mode === 'lyrics' ? 'Lời mới' : 'Giữ lời, nhạc mới'}</span></div>
+                    {[1, 2].map(k => (
+                      <div key={k} className="take wait-take" aria-live="polite">
+                        <div className="row">
+                          <span className="pbtn" aria-hidden="true">♪</span>
+                          <div>
+                            <b>Bản {order.takes.length + k}</b>
+                            <br />
+                            <small>{runningRegen.stage === 'lyrics' ? 'Đang viết lời mới…' : 'Đang phổ nhạc, khoảng 1 đến 3 phút…'}</small>
+                          </div>
+                        </div>
+                        <div className="bar"><i className="indeterminate" /></div>
+                      </div>
+                    ))}
+                  </>
+                )}
                 {acoustic?.status === 'running' && (
                   <div className="take wait-take" aria-live="polite">
                     <div className="row">
@@ -229,10 +294,71 @@ export function Result({order, onPay, onBuyDownload, onPick, payError, onNew, on
                   </div>
                 )}
               </div>
+              <div className="regen">
+                {!isPaid ? (
+                  <p>Chưa ưng? Sau khi mở khoá bạn có thêm <b>{MAX_REGENS} lượt tạo lại</b>, mỗi lượt 2 bản mới.</p>
+                ) : (
+                  <>
+                    <p>
+                      {runningRegen ? (
+                        <>Đang tạo lượt {roundCount + 1} <Dots used={used} /><br />Bạn có thể đóng trang, bài xong sẽ hiện trong “Bài hát của bạn”.</>
+                      ) : left ? (
+                        <>Chưa ưng? Còn <b>{left} lượt tạo lại</b>, mỗi lượt 2 bản mới <Dots used={used} /></>
+                      ) : (
+                        <>Đã dùng hết {1 + MAX_REGENS} lượt tạo <Dots used={used} /></>
+                      )}
+                    </p>
+                    <button
+                      className="btn regen-btn"
+                      disabled={!!runningRegen || !left}
+                      aria-expanded={choosing}
+                      onClick={() => {
+                        setChoosing(c => !c);
+                        setRegenError(null);
+                      }}>
+                      {runningRegen ? '↻ Đang tạo…' : '↻ Tạo lại'}
+                    </button>
+                  </>
+                )}
+              </div>
+              {isPaid && choosing && !runningRegen && left > 0 && (
+                <div className="choose" role="dialog" aria-label="Chọn cách tạo lại">
+                  <h4>Bạn muốn tạo lại thế nào?</h4>
+                  <p className="hint2">Dùng 1 trong {left} lượt còn lại · không tính thêm tiền · khoảng 1–3 phút</p>
+                  <div className="opts">
+                    <button className={mode === 'music' ? 'opt sel' : 'opt'} aria-pressed={mode === 'music'} onClick={() => setMode('music')}>
+                      <b>♫ Giữ lời, đổi giai điệu</b>
+                      <small>Cùng lời bài hiện tại, phổ thành giai điệu và cách hát khác.</small>
+                      <em>Hợp khi bạn ưng lời nhưng chưa ưng nhạc</em>
+                    </button>
+                    <button className={mode === 'lyrics' ? 'opt sel' : 'opt'} aria-pressed={mode === 'lyrics'} onClick={() => setMode('lyrics')}>
+                      <b>✎ Viết lời mới</b>
+                      <small>Viết lại lời từ câu chuyện bạn đã kể, rồi phổ nhạc mới.</small>
+                      <em>Hợp khi muốn lời khác đi</em>
+                    </button>
+                  </div>
+                  <div className="acts">
+                    <button className="btn ghost sm" onClick={() => setChoosing(false)}>Huỷ</button>
+                    <button className="btn primary sm" disabled={isRegenning} onClick={() => void regen()}>
+                      {isRegenning ? 'Đang gửi…' : 'Tạo 2 bản mới'}
+                    </button>
+                  </div>
+                </div>
+              )}
+              {regenError && <p className="err" role="alert">{regenError}</p>}
+              {isPaid && failedRegen && !runningRegen && (
+                <p className="err" role="alert">Lượt tạo lại vừa rồi chưa thành công nên không tính lượt. Bạn thử lại nhé.</p>
+              )}
             </div>
 
             <div className={isPaid ? 'lyrics' : 'lyrics locked'}>
-              {order.lyrics?.map((sec, si) => {
+              {showRounds && (
+                <div className="ly-round">
+                  <span>Lời của <b>{tracks[takeIdx]?.label ?? 'Bản 1'}</b> · lượt {roundOf(takeIdx) + 1}</span>
+                  <span>{roundKind(roundOf(takeIdx)) === 'Lời mới' ? 'Lời mới' : 'Lời gốc'}</span>
+                </div>
+              )}
+              {shownLyrics?.map((sec, si) => {
                 const isLate = !isPaid && firstChorus >= 0 && si > firstChorus;
                 return (
                   <div key={si} aria-hidden={isLate || undefined}>
@@ -249,7 +375,7 @@ export function Result({order, onPay, onBuyDownload, onPick, payError, onNew, on
               <div className="done-card">
                 <p className="pk dark">ĐÃ MỞ KHOÁ</p>
                 <h3 className="serif">Bài hát đã sẵn sàng để trao tặng 🎉</h3>
-                <p className="sub">Gửi đường link này — người nhận nghe trọn bài ngay trên Sol Songs, không cần cài đặt.</p>
+                <p className="sub">Gửi đường link này — người nhận nghe {tracks.length > 1 && <b>{tracks[takeIdx]?.label} </b>}trọn bài ngay trên Sol Songs, không cần cài đặt.</p>
                 <div className="share">
                   <input id="shareUrl" readOnly value={shareUrl} aria-label="Đường link chia sẻ" onFocus={e => e.currentTarget.select()} />
                   <button className="btn primary sm" onClick={() => void copy()}>{copied ? 'Đã chép ✓' : 'Sao chép'}</button>
@@ -301,6 +427,7 @@ export function Result({order, onPay, onBuyDownload, onPick, payError, onNew, on
                 <div className="price">{vnd(PRICES.song)}</div>
                 <ul className="incl">
                   <li>Bài hát trọn vẹn (~2 phút), bản bạn đã chọn</li>
+                  <li><b>{1 + MAX_REGENS} lượt tạo — tối đa {2 * (1 + MAX_REGENS)} bản</b> để chọn bản ưng nhất</li>
                   <li>Đường link chia sẻ riêng — nghe trực tiếp trên Sol Songs</li>
                   <li>Chỉnh sửa miễn phí nếu chưa ưng</li>
                 </ul>
@@ -330,8 +457,21 @@ export function Result({order, onPay, onBuyDownload, onPick, payError, onNew, on
           </div>
         </div>
 
-        <p className="r-again"><button className="btn ghost" onClick={onNew}>Tạo bài hát khác</button></p>
+        <div className="r-again stack">
+          <button className="btn primary" onClick={onAlbum}>Tạo album từ bài hát này</button>
+          <small>Gom các bài đã tạo thành album có ảnh người ấy và video lyric</small>
+          <button className="btn ghost" onClick={onNew}>Tạo bài hát khác</button>
+        </div>
       </section>
     </StudioShell>
+  );
+}
+
+/** Cham tron: so luot tao da dung tren tong so luot cua goi. */
+function Dots({used}: {used: number}) {
+  return (
+    <span className="dots" aria-label={`Đã dùng ${used}/${1 + MAX_REGENS} lượt`}>
+      {Array.from({length: 1 + MAX_REGENS}, (_, i) => <i key={i} className={i < used ? 'used' : ''} />)}
+    </span>
   );
 }

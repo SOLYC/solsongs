@@ -500,3 +500,38 @@ a.btn{text-decoration:none}
 .pl-auto .sw:after{content:"";position:absolute;top:3px;left:21px;width:22px;height:22px;border-radius:50%;background:#fff;transition:left .2s}
 .pl-auto .sw.off{background:rgba(255,255,255,.2)}.pl-auto .sw.off:after{left:3px}
 @media(prefers-reduced-motion:reduce){.pl-trk .eq i{animation:none;height:12px}}
+.round-h{grid-column:1/-1;display:flex;align-items:center;gap:8px;font-size:11px;letter-spacing:.16em;font-weight:800;color:#FFC63D;margin:6px 0 -2px}
+.round-h span{font-weight:600;letter-spacing:0;color:#cfc6dd;font-size:12px}
+.round-h:first-child{margin-top:0}
+.tag.new{background:#7A5AF8;color:#fff}
+/* hang tao lai trong khung player */
+.regen{margin-top:14px;padding-top:14px;border-top:1px solid rgba(255,255,255,.12);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.regen p{margin:0;font-size:13px;color:#d9cfe6}
+.regen p b{color:#fff}
+.dots{display:inline-flex;gap:4px;vertical-align:middle;margin-left:6px}
+.dots i{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.25)}
+.dots i.used{background:#FFC63D}
+.btn.regen-btn{background:rgba(255,255,255,.12);border:1.5px solid rgba(255,198,61,.6);color:#fff;padding:9px 16px;font-size:13.5px}
+.btn.regen-btn:hover{background:rgba(255,198,61,.18)}
+.btn.regen-btn:disabled{opacity:.45;cursor:default;background:transparent;border-color:rgba(255,255,255,.25)}
+/* hop chon cach tao lai */
+.choose{margin-top:12px;background:rgba(15,10,30,.45);border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:14px}
+.choose h4{margin:0 0 4px;font-size:15px;color:#fff}
+.choose .hint2{margin:0 0 10px;font-size:12.5px;color:#cfc6dd}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:560px){.opts{grid-template-columns:1fr}}
+.opt{display:block;text-align:left;font:inherit;color:#fff;background:rgba(255,255,255,.07);border:1.5px solid rgba(255,255,255,.18);border-radius:14px;padding:12px;cursor:pointer}
+.opt:hover{border-color:#FFC63D}
+.opt.sel{border-color:#FFC63D;background:rgba(255,198,61,.12)}
+.opt b{display:block;font-size:14.5px}
+.opt small{display:block;color:#d9cfe6;font-size:12.5px;margin-top:3px;line-height:1.45}
+.opt em{display:inline-block;font-style:normal;font-size:11px;color:#FFC63D;margin-top:6px}
+.choose .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+.choose .acts .btn.ghost{border-color:#3a4460;color:#e8e0d0}
+/* nhan loi theo luot */
+.ly-round{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-4px 0 4px;font-size:12px;color:var(--muted)}
+.ly-round b{color:var(--ink)}
+/* cuoi trang */
+.r-again.stack{display:flex;flex-direction:column;align-items:center;gap:10px}
+.r-again.stack .btn{min-width:260px}
+.r-again.stack small{color:#9a90ad;font-size:12.5px;margin-top:-4px}

@@ -2,7 +2,7 @@
 // Ai co link /a/<code> deu xem duoc; sua album can edit_token tra ve luc tao.
 import type {AlbumInput, AlbumTheme, AlbumView} from '../shared/album';
 import type {LyricSection} from '../shared/catalog';
-import {getRow, newCode, sentCover, sentTake, type Env, type OrderRow} from './pipeline';
+import {getRow, lyricsOf, newCode, sentCover, sentTake, type Env, type OrderRow} from './pipeline';
 
 const MAX_TRACKS = 20;
 
@@ -85,7 +85,7 @@ export async function albumView(env: Env, code: string): Promise<AlbumView | nul
         coverUrl: sentCover(o),
         take,
         shareCode: o.share_code,
-        lyrics: o.lyrics ? (JSON.parse(o.lyrics).sections as LyricSection[]) : [],
+        lyrics: lyricsOf(o, take),
         dlPaid: !!o.dl_paid,
       };
     }),

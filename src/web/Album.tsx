@@ -3,7 +3,7 @@
 // AlbumPublic la trang nguoi nhan mo tu link album: chi xem va nghe.
 import {useCallback, useEffect, useRef, useState} from 'react';
 import type {AlbumInput, AlbumTheme, LyricTiming} from '../shared/album';
-import {PRICES, type LyricSection, type OrderView} from '../shared/catalog';
+import {PRICES, takeLyrics, type LyricSection, type OrderView} from '../shared/catalog';
 import {buyDownload, createAlbum, getAlbum, getOrder, getTiming, MOCK, updateAlbum} from './api';
 import {loadImage, paint, recorderMime, type Frame} from './lyricVideo';
 import {BEDS, instrumental} from './homeBed';
@@ -216,7 +216,7 @@ const trackOf = (o: OrderView): AlbumTrack | null =>
         title: o.title ?? `Bài hát cho ${o.recipient}`,
         recipient: o.recipient,
         ...sentOf(o),
-        lyrics: o.lyrics ?? [],
+        lyrics: takeLyrics(o, sentOf(o).take) ?? [],
         unlocked: o.unlocked,
         dlPaid: o.dlPaid,
       };

@@ -1,11 +1,11 @@
 // Pipeline tao bai: Brief -> Lyricist (+ Critic, toi da 2 vong sua) -> Music Director -> Producer (Suno) -> luu ket qua.
 // Moi buoc nang (goi LLM, hoi Suno) chay trong advance(): duoc goi tu GET /api/orders/:id va tu cron.
 import {
-  DECADES, GENRES, INSTRUMENTS, MOODS, OCCASIONS, PRON, TEMPOS, VOCAL_STYLE, WRITERS,
-  type AcousticView, type AgentKey, type Answers, type LyricSection, type OrderView, type Take, type WriterKey,
+  DECADES, GENRES, INSTRUMENTS, MAX_REGENS, MOODS, OCCASIONS, PRON, TEMPOS, VOCAL_STYLE, WRITERS,
+  type AcousticView, type RegenMode, type RegenView, type AgentKey, type Answers, type LyricSection, type OrderView, type Take, type WriterKey,
 } from '../shared/catalog';
 import {critique, type Critique} from './critic';
-import {LYRICIST_SYSTEM, lyricistUser} from './prompts';
+import {LYRICIST_SYSTEM, lyricistUser, NEW_VERSION_FEEDBACK} from './prompts';
 import {songReadyEmail} from './email';
 import {sendGmailSmtp} from './gmailSmtp';
 import {chatText, costOf, isFailure, isSuccess, keepRaw, outputsOf, queryTask, submitSunoCustom} from './runninghub';
@@ -77,6 +77,7 @@ type Row = {
   email_sent_at: number | null;
   email_next_attempt_at: number;
   email_busy_until: number | null;
+  regens: string | null;
 };
 
 /** Trang thai ban acoustic luu trong cot orders.acoustic. */
@@ -457,6 +458,155 @@ export async function advanceAcoustic(env: Env, id: string): Promise<void> {
   }
 }
 
+// ── Tao lai sau khi thanh toan (toi da 2 luot, moi luot 2 ban moi) ─────────
+/** 1 luot tao lai luu trong orders.regens. status: 'lyrics' (dang viet loi) → 'running' (Suno) → 'ready' | 'failed'. */
+type Regen = {
+  mode: RegenMode;
+  status: 'lyrics' | 'running' | 'ready' | 'failed';
+  task?: string;
+  submittedAt?: number;
+  lyrics?: {title: string; sections: LyricSection[]};
+  error?: string;
+};
+
+const regensOf = (row: Row): Regen[] => (row.regens ? JSON.parse(row.regens) : []);
+/** Luot da dung: luot loi khong tinh. */
+const usedRegens = (row: Row) => regensOf(row).filter(r => r.status !== 'failed').length;
+
+/** Loi cua 1 ban: ban tao lai dung loi cua luot do, con lai (va ban acoustic) dung loi goc. */
+export function lyricsOf(row: Row, take: string): LyricSection[] {
+  const base: LyricSection[] = row.lyrics ? JSON.parse(row.lyrics).sections : [];
+  if (!/^\d+$/.test(take)) return base;
+  const takes: Take[] = row.takes ? JSON.parse(row.takes) : [];
+  const r = takes[Number(take)]?.round ?? 0;
+  if (!r) return base;
+  const done = regensOf(row).filter(x => x.status === 'ready');
+  return done[r - 1]?.lyrics?.sections ?? base;
+}
+
+/** Bat dau 1 luot tao lai. Giu loi: loi cua ban dang chon gui di; viet loi moi: AI viet o buoc sau (cron / lan hoi tiep). */
+export async function startRegen(env: Env, id: string, mode: RegenMode): Promise<void> {
+  const row = await getRow(env, id);
+  if (!row || row.stage !== 'ready' || !row.lyrics) throw new Error('Bài hát chưa xong.');
+  if (!row.unlocked_at) throw new Error('Mở khoá bài hát trước khi tạo lại.');
+  const list = regensOf(row);
+  if (list.some(r => r.status === 'lyrics' || r.status === 'running')) throw new Error('Đang tạo lại, chờ xong lượt này nhé.');
+  if (usedRegens(row) >= MAX_REGENS) throw new Error('Đã dùng hết lượt tạo lại.');
+  const kept = list.filter(r => r.status !== 'failed');
+  let next: Regen;
+  if (mode === 'music') {
+    const sections = lyricsOf(row, sentTake(row));
+    const task = await submitRegen(env, row, sections);
+    next = {mode, status: 'running', task, submittedAt: Date.now(), lyrics: {title: row.title ?? '', sections}};
+  } else {
+    next = {mode, status: 'lyrics', submittedAt: Date.now()};
+  }
+  // Ghi co dieu kien: 2 request cung luc thi chi 1 luot duoc ghi
+  const r = await env.DB.prepare('UPDATE orders SET regens = ?, updated_at = ? WHERE id = ? AND COALESCE(regens, \'\') = ?')
+    .bind(JSON.stringify([...kept, next]), Date.now(), id, row.regens ?? '')
+    .run();
+  if (r.meta.changes !== 1) throw new Error('Đang tạo lại, chờ xong lượt này nhé.');
+}
+
+function submitRegen(env: Env, row: Row, sections: LyricSection[]) {
+  const a: Answers = JSON.parse(row.answers);
+  const brief: Brief = JSON.parse(row.brief);
+  const d = direct(a, brief.voice);
+  return submitSunoCustom(env.RUNNINGHUB_API_KEY, {
+    title: row.title ?? `Bài hát cho ${brief.name}`,
+    lyrics: tagLyrics(sections),
+    tags: d.tags,
+    negativeTags: excludeStyles(a, brief.voice),
+    vocalGender: d.vocalGender,
+    durationSec: SONG_SECONDS,
+  });
+}
+
+/** Viet loi moi cho luot tao lai: 1 lan viet + toi da 1 lan sua theo critic (it hon luot dau cho nhanh). */
+async function writeNewLyrics(env: Env, row: Row): Promise<{parsed: {title: string; sections: LyricSection[]}; tokens: number}> {
+  const brief: Brief = JSON.parse(row.brief);
+  const prev: LyricSection[] = row.lyrics ? JSON.parse(row.lyrics).sections : [];
+  let feedback = NEW_VERSION_FEEDBACK;
+  let tokens = 0;
+  let last: {title: string; sections: LyricSection[]} | null = null;
+  for (let i = 0; i < 2; i++) {
+    const out = await chatText(env.RUNNINGHUB_API_KEY, {model: WRITERS[row.writer].model, system: LYRICIST_SYSTEM, user: lyricistUser(brief, feedback, prev)});
+    tokens += out.usage.input + out.usage.output;
+    last = parseLyricsJson(out.text);
+    const c = critique(last.sections, brief.name);
+    if (!c.issues.length) break;
+    feedback = `${NEW_VERSION_FEEDBACK} ${[...c.issues, ...c.notes].join('; ')}`;
+  }
+  return {parsed: last!, tokens};
+}
+
+/** Day luot tao lai dang do. Dung chung khoa busy_until voi ban acoustic (don da 'ready'). */
+export async function advanceRegen(env: Env, id: string): Promise<void> {
+  const row = await getRow(env, id);
+  if (!row?.regens || row.stage !== 'ready') return;
+  const list = regensOf(row);
+  const i = list.findIndex(r => r.status === 'lyrics' || r.status === 'running');
+  if (i < 0) return;
+  const cur = list[i];
+  const now = Date.now();
+  const locked = await env.DB.prepare('UPDATE orders SET busy_until = ? WHERE id = ? AND (busy_until IS NULL OR busy_until < ?)')
+    .bind(now + (cur.status === 'lyrics' ? 180_000 : 90_000), id, now)
+    .run();
+  if (locked.meta.changes !== 1) return;
+  const put = async (next: Regen, extra: {takes?: Take[]; cost?: number; tokens?: number} = {}) => {
+    const all = list.map((r, j) => (j === i ? next : r));
+    await env.DB.prepare(
+      'UPDATE orders SET regens = ?, takes = COALESCE(?, takes), cost_usd = cost_usd + ?, llm_tokens = llm_tokens + ?, updated_at = ?, busy_until = NULL WHERE id = ?',
+    )
+      .bind(JSON.stringify(all), extra.takes ? JSON.stringify(extra.takes) : null, extra.cost ?? 0, extra.tokens ?? 0, Date.now(), id)
+      .run();
+  };
+  try {
+    if (cur.status === 'lyrics') {
+      const {parsed, tokens} = await writeNewLyrics(env, row);
+      const task = await submitRegen(env, row, parsed.sections);
+      await put({...cur, status: 'running', task, submittedAt: Date.now(), lyrics: {title: parsed.title, sections: parsed.sections}}, {tokens});
+      return;
+    }
+    const res = await queryTask(env.RUNNINGHUB_API_KEY, cur.task!);
+    await keepRaw(env.BLOBS, res);
+    if (isFailure(res.status)) return void (await put({...cur, status: 'failed', error: `Suno lỗi: ${res.errorMessage || res.errorCode || res.status}`}));
+    if (!isSuccess(res.status)) {
+      if (now - (cur.submittedAt ?? now) > SUNO_TIMEOUT_MS) await put({...cur, status: 'failed', error: 'Suno quá 15 phút chưa xong'});
+      else await env.DB.prepare('UPDATE orders SET busy_until = NULL WHERE id = ?').bind(id).run();
+      return;
+    }
+    const audios = outputsOf(res, 'audio');
+    const covers = outputsOf(res, 'image');
+    if (!audios.length) return void (await put({...cur, status: 'failed', error: 'Suno không trả file nhạc'}));
+    const takes: Take[] = row.takes ? JSON.parse(row.takes) : [];
+    const round = list.filter((r, j) => j < i && r.status === 'ready').length + 1;
+    for (let k = 0; k < Math.min(2, audios.length); k++) {
+      const n = takes.length;
+      await putUrl(env, `audio/${id}/${n}`, audios[k].url, audios[k].mime);
+      let coverUrl: string | null = null;
+      if (covers[k]) {
+        await putUrl(env, `cover/${id}/${n}`, covers[k].url, covers[k].mime);
+        coverUrl = `/api/media/cover/${id}/${n}`;
+      }
+      takes.push({audioUrl: `/api/media/audio/${id}/${n}`, coverUrl, durationSec: null, round});
+    }
+    await put({...cur, status: 'ready'}, {takes, cost: costOf(res)});
+  } catch (e) {
+    await put({...cur, status: 'failed', error: e instanceof Error ? e.message : String(e)});
+  }
+}
+
+function regenViews(row: Row): RegenView[] {
+  return regensOf(row).map(r => ({
+    mode: r.mode,
+    status: r.status === 'ready' ? 'ready' : r.status === 'failed' ? 'failed' : 'running',
+    stage: r.status === 'lyrics' ? 'lyrics' : 'music',
+    lyrics: r.status === 'ready' ? (r.lyrics?.sections ?? null) : null,
+    error: r.error ?? null,
+  }));
+}
+
 function acousticView(raw: string | null): AcousticView | null {
   if (!raw) return null;
   const ac: Acoustic = JSON.parse(raw);
@@ -492,6 +642,7 @@ export function toView(row: Row): OrderView {
     lyrics: row.stage === 'ready' ? lyrics : null,
     takes: row.takes ? JSON.parse(row.takes) : [],
     acoustic: acousticView(row.acoustic),
+    regens: regenViews(row),
     createdAt: row.created_at,
     unlocked: !!row.unlocked_at,
     chosen: row.chosen ?? null,
@@ -572,7 +723,7 @@ export function shareView(row: Row) {
     recipient: brief.name,
     sender: brief.sender,
     dedication: brief.dedication,
-    lyrics: row.lyrics ? (JSON.parse(row.lyrics).sections as LyricSection[]) : [],
+    lyrics: lyricsOf(row, take),
     audioUrl: `/api/media/audio/${row.id}/${take}`,
     coverUrl: sentCover(row),
     take,
@@ -597,6 +748,13 @@ export async function sweep(env: Env) {
     .bind(Date.now())
     .all<{id: string}>();
   await Promise.all(acoustic.map(r => advanceAcoustic(env, r.id)));
+  const {results: regens} = await env.DB.prepare(
+    `SELECT id FROM orders WHERE stage = 'ready' AND (regens LIKE '%"status":"lyrics"%' OR regens LIKE '%"status":"running"%')
+     AND (busy_until IS NULL OR busy_until < ?) LIMIT 10`,
+  )
+    .bind(Date.now())
+    .all<{id: string}>();
+  await Promise.all(regens.map(r => advanceRegen(env, r.id)));
   const {results: emailJobs} = await env.DB.prepare(
     `SELECT id FROM orders WHERE stage = 'ready' AND email_status IN ('pending','unconfigured','sending')
      AND email_next_attempt_at <= ? AND (email_busy_until IS NULL OR email_busy_until < ?) LIMIT 10`,

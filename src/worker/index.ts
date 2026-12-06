@@ -4,7 +4,7 @@ import {isMvTier, type MvRatio} from '../shared/mv';
 import {advanceMv, approveMv, createMv, getMvRow, sweepMv, toMvView} from './mv';
 import {albumView, createAlbum, parseAlbumInput, updateAlbum} from './album';
 import {
-  advance, advanceAcoustic, buyDownload, sentTake, type OrderRow, createOrder, deliverReadyEmail, retryReadyEmail, getByShareCode, getRow, pickTake, shareView, startAcoustic, sweep, toView, unlockOrder, validateAnswers,
+  advance, advanceAcoustic, advanceRegen, buyDownload, lyricsOf, startRegen, sentTake, type OrderRow, createOrder, deliverReadyEmail, retryReadyEmail, getByShareCode, getRow, pickTake, shareView, startAcoustic, sweep, toView, unlockOrder, validateAnswers,
   type Env,
 } from './pipeline';
 import {kickSync, linesOf, songTiming} from './timing';
@@ -26,13 +26,13 @@ async function syncSent(env: Env, row: OrderRow) {
   if (!row.lyrics || row.stage !== 'ready' || !row.unlocked_at) return;
   const take = sentTake(row);
   if (take === 'acoustic' && JSON.parse(row.acoustic ?? '{}').status !== 'ready') return;
-  await kickSync(env, row.id, take, JSON.parse(row.lyrics).sections).catch(() => {});
+  await kickSync(env, row.id, take, lyricsOf(row, take)).catch(() => {});
 }
 
-/** Loi bai cua don (cron dung de day buoc do moc). */
-async function orderLines(env: Env, orderId: string) {
+/** Loi cua 1 ban nhac (cron dung de day buoc do moc). Ban tao lai co the co loi rieng. */
+async function orderLines(env: Env, orderId: string, take: string) {
   const row = await getRow(env, orderId);
-  return row?.lyrics ? linesOf(JSON.parse(row.lyrics).sections) : null;
+  return row?.lyrics ? linesOf(lyricsOf(row, take)) : null;
 }
 
 app.post('/api/orders', async c => {
@@ -57,6 +57,7 @@ app.get('/api/orders/:id', async c => {
   // Chay buoc tiep theo ngay trong request (viet loi co the mat ~40s), cron lo don bi bo do
   await advance(c.env, id);
   await advanceAcoustic(c.env, id);
+  await advanceRegen(c.env, id);
   let row = await getRow(c.env, id);
   if (!row) return c.json({error: 'Không tìm thấy đơn.'}, 404);
   if (row.stage === 'ready' && ['pending', 'unconfigured', 'sending'].includes(row.email_status)) {
@@ -91,6 +92,23 @@ app.post('/api/orders/:id/acoustic', async c => {
   } catch (e) {
     return c.json({error: e instanceof Error ? e.message : String(e)}, 400);
   }
+  const row = await getRow(c.env, id);
+  return row ? c.json(toView(row)) : c.json({error: 'Không tìm thấy đơn.'}, 404);
+});
+
+// Tao lai sau khi thanh toan (2 luot, moi luot 2 ban): goi LLM/Suno that nen can ma truy cap
+app.post('/api/orders/:id/regen', async c => {
+  if (!passOk(c.env, c.req.header('X-Passcode'))) return c.json({error: 'Mã truy cập không đúng.'}, 403);
+  const id = c.req.param('id');
+  const b = (await c.req.json().catch(() => ({}))) as {mode?: unknown};
+  if (b.mode !== 'music' && b.mode !== 'lyrics') return c.json({error: 'Cách tạo lại không hợp lệ.'}, 400);
+  try {
+    await startRegen(c.env, id, b.mode);
+  } catch (e) {
+    return c.json({error: e instanceof Error ? e.message : String(e)}, 400);
+  }
+  // Viet loi moi mat ~30-60s: chay sau khi tra loi, cron / lan hoi sau lam tiep neu bi ngat
+  c.executionCtx.waitUntil(advanceRegen(c.env, id));
   const row = await getRow(c.env, id);
   return row ? c.json(toView(row)) : c.json({error: 'Không tìm thấy đơn.'}, 404);
 });
@@ -144,7 +162,7 @@ app.get('/api/orders/:id/timing', async c => {
   const take = c.req.query('take') ?? '0';
   const dur = Number(c.req.query('dur'));
   if (!/^(\d|acoustic)$/.test(take) || !(dur > 10 && dur < 900)) return c.json({error: 'Tham số không hợp lệ.'}, 400);
-  return c.json(await songTiming(c.env, row.id, take, dur, JSON.parse(row.lyrics).sections, p => c.executionCtx.waitUntil(p)));
+  return c.json(await songTiming(c.env, row.id, take, dur, lyricsOf(row, take), p => c.executionCtx.waitUntil(p)));
 });
 
 /** Email "bai hat da xong" cho khach: {subject, preheader, html, text}. `?format=html` tra thang HTML de xem thu. */
@@ -302,6 +320,6 @@ app.notFound(c => (c.req.path.startsWith('/api/') ? c.text('404 Not Found', 404)
 export default {
   fetch: app.fetch,
   scheduled: (_e: ScheduledController, env: Env, ctx: ExecutionContext) => {
-    ctx.waitUntil(Promise.all([sweep(env), sweepMv(env), sweepSync(env, id => orderLines(env, id))]));
+    ctx.waitUntil(Promise.all([sweep(env), sweepMv(env), sweepSync(env, (id, take) => orderLines(env, id, take))]));
   },
 } satisfies ExportedHandler<Env>;
