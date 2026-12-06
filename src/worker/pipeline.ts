@@ -536,6 +536,14 @@ export function sentTake(row: Row): string {
   return String(Math.max(0, row.chosen ?? 0));
 }
 
+/** Anh bia cua ban gui di (trang nghe, album, preview link). */
+export function sentCover(row: Row): string | null {
+  const take = sentTake(row);
+  if (take === 'acoustic') return acousticView(row.acoustic)?.take?.coverUrl ?? null;
+  const takes: Take[] = row.takes ? JSON.parse(row.takes) : [];
+  return takes[Number(take)]?.coverUrl ?? takes.find(t => t.coverUrl)?.coverUrl ?? null;
+}
+
 /** Khach doi ban gui di sau khi da mo khoa. */
 export async function pickTake(env: Env, id: string, take: string) {
   const row = await getRow(env, id);
@@ -566,7 +574,9 @@ export function shareView(row: Row) {
     dedication: brief.dedication,
     lyrics: row.lyrics ? (JSON.parse(row.lyrics).sections as LyricSection[]) : [],
     audioUrl: `/api/media/audio/${row.id}/${take}`,
+    coverUrl: sentCover(row),
     take,
+    dlPaid: !!row.dl_paid,
   };
 }
 

@@ -16,9 +16,12 @@ export type ShareView = {
   dedication: string;
   lyrics: LyricSection[];
   audioUrl: string;
+  coverUrl: string | null;
   /** Ban nhac dang phat: so ban hoac 'acoustic' (de lay moc loi). */
   take: string;
   orderId: string;
+  /** Nguoi gui da mua goi tai ve: trang nghe hien nut tai bai. */
+  dlPaid: boolean;
 };
 
 export type AlbumTheme = 'light' | 'dark';
@@ -28,6 +31,7 @@ export type AlbumTrack = {
   title: string;
   recipient: string;
   audioUrl: string;
+  coverUrl: string | null;
   take: string;
   shareCode: string | null;
   lyrics: LyricSection[];

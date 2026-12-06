@@ -1,26 +1,32 @@
 // Trang nghe cho nguoi nhan (/s/<code>), theo hop thoai "Trang nghe" cua ref/solsongs-v1.8.html, lam thanh trang rieng
 // de link mo duoc o moi thiet bi. Phat tron bai, loi sang theo cau dang hat.
+// Trinh phat kieu app nghe nhac (mockups/player-playlist.html): khung video lyric, thanh tua, lui/toi 10 giay, lap lai.
 import {useEffect, useRef, useState} from 'react';
 import type {LyricTiming, ShareView} from '../shared/album';
 import {getShare, getTiming} from './api';
+import {loadImage, paint} from './lyricVideo';
+import {Icon, IconBtn, mediaSession, PlayBtn, RepeatBtn, Seek, shareLink} from './PlayerControls';
 import './studio.css';
-
-const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
   const [song, setSong] = useState<ShareView | null>(null);
+  const [cover, setCover] = useState<HTMLImageElement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [timing, setTiming] = useState<LyricTiming | null>(null);
   const [t, setT] = useState(0);
   const [dur, setDur] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [loop, setLoop] = useState(false);
+  const [note, setNote] = useState('');
   const audio = useRef<HTMLAudioElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     getShare(code)
       .then(s => {
         setSong(s);
         document.title = `${s.title} · Sol Songs`;
+        if (s.coverUrl) loadImage(s.coverUrl).then(setCover, () => setCover(null));
       })
       .catch(e => setError(e instanceof Error ? e.message : String(e)));
   }, [code]);
@@ -31,11 +37,75 @@ export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
     getTiming(song.orderId, song.take, dur, song.lyrics).then(setTiming).catch(() => setTiming(null));
   }, [song, dur]);
 
+  // Ve khung video lyric: chay theo nhac khi dang phat, dung yen o vi tri hien tai khi tam dung
+  const draw = () => {
+    const c = canvas.current?.getContext('2d', {alpha: false});
+    const a = audio.current;
+    if (!c || !song) return;
+    const now = a?.currentTime ?? 0;
+    const started = isPlaying || now > 0;
+    paint(c, now, {
+      title: song.title,
+      forName: song.recipient,
+      sub: song.sender ? `Từ ${song.sender}` : '',
+      theme: 'light',
+      cover,
+      lines: started ? (timing?.lines ?? []) : null,
+      dur: dur || 1,
+      levels: null,
+      hint: 'Bấm ▶ để nghe',
+    });
+  };
+  useEffect(() => {
+    if (!isPlaying) return void draw();
+    let raf = 0;
+    const loopFn = () => {
+      draw();
+      raf = requestAnimationFrame(loopFn);
+    };
+    loopFn();
+    return () => cancelAnimationFrame(raf);
+  }, [isPlaying, song, cover, timing, dur]);
+  useEffect(() => {
+    if (!isPlaying) draw();
+  }, [t]);
+
   const toggle = () => {
     const a = audio.current;
     if (!a) return;
     if (a.paused) void a.play().catch(() => setIsPlaying(false));
     else a.pause();
+  };
+  const seek = (sec: number) => {
+    const a = audio.current;
+    if (!a) return;
+    a.currentTime = Math.max(0, Math.min(sec, (dur || a.duration || 0) - 0.1));
+    setT(a.currentTime);
+  };
+
+  const ctl = useRef({toggle, seek});
+  ctl.current = {toggle, seek};
+  useEffect(() => {
+    if (!song) return;
+    mediaSession(
+      {title: song.title, artist: song.sender ? `${song.sender} tặng ${song.recipient}` : `Tặng ${song.recipient}`, cover: song.coverUrl},
+      {
+        play: () => audio.current?.paused && ctl.current.toggle(),
+        pause: () => !audio.current?.paused && ctl.current.toggle(),
+        seekbackward: () => ctl.current.seek((audio.current?.currentTime ?? 0) - 10),
+        seekforward: () => ctl.current.seek((audio.current?.currentTime ?? 0) + 10),
+        seekto: sec => ctl.current.seek(sec),
+      },
+    );
+    return () => mediaSession(null, {});
+  }, [song]);
+
+  const share = async () => {
+    const r = await shareLink(song?.title ?? 'Sol Songs');
+    if (r === 'copied') {
+      setNote('Đã chép link bài hát');
+      setTimeout(() => setNote(''), 2000);
+    }
   };
 
   if (error) {
@@ -60,35 +130,48 @@ export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
 
   return (
     <div className="studio sp-page">
-      <div className="sp">
-        <div className="sp-hero">
-          <p className="pk">MỘT BÀI HÁT DÀNH TẶNG</p>
-          <h2>{song?.recipient ?? '…'}</h2>
-          {song && <h3>“{song.title}”</h3>}
-          {song?.sender && <p>Từ {song.sender}</p>}
-          <div className="sp-player">
-            <button className="pbtn" aria-label={isPlaying ? 'Dừng' : 'Phát bài hát'} disabled={!song} onClick={toggle}>
-              {isPlaying ? '❚❚' : '▶'}
-            </button>
-            <div className="bar" style={{flex: 1, margin: 0}}>
-              <i style={{width: dur ? `${Math.min(100, (t / dur) * 100)}%` : 0}} />
-            </div>
-            <span>{mmss(t)}</span>
+      <div className="sp pl">
+        <div className="pl-top">
+          <span className="pl-logo"><i />Sol Songs</span>
+          <span>MỘT BÀI HÁT DÀNH TẶNG</span>
+        </div>
+        <div className="pl-art" onClick={toggle}>
+          <canvas ref={canvas} width={540} height={960} aria-label="Video lời bài hát" />
+        </div>
+        <div className="pl-meta">
+          <div>
+            <h2>{song?.title ?? '…'}</h2>
+            {song && <p>{song.sender ? <><b>{song.sender}</b> tặng {song.recipient}</> : <>Tặng <b>{song.recipient}</b></>}</p>}
           </div>
-          {song?.dedication && <blockquote>“{song.dedication}”</blockquote>}
-          {song && (
-            <audio
-              ref={audio}
-              src={song.audioUrl}
-              preload="metadata"
-              onLoadedMetadata={e => setDur(e.currentTarget.duration)}
-              onTimeUpdate={e => setT(e.currentTarget.currentTime)}
-              onPlay={() => setIsPlaying(true)}
-              onPause={() => setIsPlaying(false)}
-              onEnded={() => setIsPlaying(false)}
-            />
+          <IconBtn label="Chia sẻ bài hát" onClick={() => void share()}>{Icon.share}</IconBtn>
+        </div>
+        {note && <p className="pl-note" aria-live="polite">{note}</p>}
+        <Seek t={t} dur={dur} onSeek={seek} />
+        <div className="pl-ctl">
+          <RepeatBtn mode={loop ? 2 : 0} label={loop ? 'Lặp lại bài: bật' : 'Lặp lại bài: tắt'} onClick={() => setLoop(v => !v)} />
+          <IconBtn label="Lùi 10 giây" big disabled={!song} onClick={() => seek(t - 10)}>{Icon.back10}</IconBtn>
+          <PlayBtn playing={isPlaying} disabled={!song} onClick={toggle} />
+          <IconBtn label="Tới 10 giây" big disabled={!song} onClick={() => seek(t + 10)}>{Icon.fwd10}</IconBtn>
+          {song?.dlPaid ? (
+            <a className="pl-ico" href={song.audioUrl} download={`${song.title}.mp3`} title="Tải bài hát" aria-label="Tải bài hát">{Icon.download}</a>
+          ) : (
+            <span className="pl-ico" aria-hidden="true" />
           )}
         </div>
+        {song?.dedication && <blockquote className="pl-ded">“{song.dedication}”</blockquote>}
+        {song && (
+          <audio
+            ref={audio}
+            src={song.audioUrl}
+            preload="metadata"
+            loop={loop}
+            onLoadedMetadata={e => setDur(e.currentTarget.duration)}
+            onTimeUpdate={e => setT(e.currentTarget.currentTime)}
+            onPlay={() => setIsPlaying(true)}
+            onPause={() => setIsPlaying(false)}
+            onEnded={() => setIsPlaying(false)}
+          />
+        )}
         <div className="sp-lyrics">
           {song?.lyrics
             .filter(s => s.lines.length)

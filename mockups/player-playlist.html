@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mockup: trình phát kiểu playlist (trang album và trang nghe)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Lora:ital,wght@0,500;0,600;1,500&display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0f0c18;color:#cfc6dd;font-family:"Be Vietnam Pro",system-ui,sans-serif;padding:28px 20px 60px}
+.intro{max-width:1100px;margin:0 auto 24px}
+.intro h1{color:#fff;font-size:20px;margin:0 0 6px}
+.intro p{margin:0;font-size:14px;line-height:1.6;max-width:820px}
+.row{display:flex;flex-wrap:wrap;gap:36px;justify-content:center}
+.col{display:flex;flex-direction:column;align-items:center;gap:10px}
+.col>b{color:#fff;font-size:14px}
+.col>small{color:#9a90ad;font-size:12.5px;max-width:390px;text-align:center}
+.phone{width:390px;height:844px;border-radius:44px;overflow:hidden;border:10px solid #000;box-shadow:0 30px 80px rgba(0,0,0,.6);position:relative;background:#1b1530}
+.scr{height:100%;overflow-y:auto;scrollbar-width:none}
+.scr::-webkit-scrollbar{display:none}
+
+/* ===== Trang cong khai (giu tong mau .sp hien tai) ===== */
+.sp{min-height:100%;background:radial-gradient(600px 400px at 50% 0,#5a2434,#2B1E3F 60%,#1b1530);color:#f3ead9;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;justify-content:space-between;padding:14px 18px 6px;font-size:11px;letter-spacing:.22em;color:#cfc6dd}
+.top .logo{display:flex;align-items:center;gap:7px;letter-spacing:0;font-weight:700;font-size:14px;color:#fff}
+.top .logo i{width:18px;height:14px;background:linear-gradient(#FFC63D,#F0506E);border-radius:3px 3px 6px 6px;display:block}
+
+/* Khung hinh: anh bia / video lyric */
+.art{margin:6px 18px 0;border-radius:18px;overflow:hidden;position:relative;aspect-ratio:4/5;background:#f7f1e8;box-shadow:0 20px 50px rgba(0,0,0,.45)}
+.art .pol{position:absolute;left:50%;top:9%;width:60%;transform:translateX(-50%) rotate(-2.5deg);background:#fff;padding:9px 9px 34px;box-shadow:0 10px 24px rgba(0,0,0,.18)}
+.art .pol div{aspect-ratio:1;background:var(--cov)}
+.art .pol span{position:absolute;bottom:8px;left:0;right:0;text-align:center;font-family:Lora,serif;font-style:italic;color:#7a6f80;font-size:13px}
+.art .lyr{position:absolute;left:0;right:0;bottom:15%;text-align:center;font-family:Lora,serif;font-size:19px;color:#2a2440;padding:0 22px;line-height:1.35}
+.art .lyr em{font-style:normal;color:#F0506E}
+.art .wave{position:absolute;left:50%;bottom:6.5%;transform:translateX(-50%);display:flex;gap:4px;align-items:center;height:26px}
+.art .wave i{width:3px;border-radius:2px;background:linear-gradient(#FFC63D,#F0506E);height:30%;transition:height .25s}
+.art.big .pol{width:66%}
+
+/* Ten bai */
+.meta{display:flex;align-items:flex-end;gap:12px;padding:18px 22px 0}
+.meta div{flex:1;min-width:0}
+.meta h2{margin:0;font-size:22px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta p{margin:3px 0 0;font-size:14px;color:#cfc6dd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta p b{color:#FFC63D;font-weight:600}
+.ico{background:none;border:0;color:#fff;padding:6px;cursor:pointer;display:grid;place-items:center;border-radius:999px}
+.ico svg{width:24px;height:24px}
+.ico:disabled{opacity:.3;cursor:default}
+.ico.on{color:#FFC63D}
+.ico .one{position:absolute;font-size:9px;font-weight:800;margin:1px 0 0}
+
+/* Thanh tua */
+.seek{padding:16px 22px 0}
+.seek .track{position:relative;height:22px;cursor:pointer;touch-action:none}
+.seek .track:before{content:"";position:absolute;left:0;right:0;top:9px;height:4px;border-radius:2px;background:rgba(255,255,255,.22)}
+.seek .fill{position:absolute;left:0;top:9px;height:4px;border-radius:2px;background:#fff}
+.seek .knob{position:absolute;top:4px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.4);transform:scale(.0);transition:transform .15s}
+.seek .track:hover .knob,.seek .track.drag .knob{transform:scale(1)}
+.seek .track.drag:before,.seek .track.drag .fill{height:6px;top:8px}
+.seek .times{display:flex;justify-content:space-between;font-size:12px;color:#cfc6dd;font-variant-numeric:tabular-nums;margin-top:2px}
+
+/* Nut dieu khien */
+.ctl{display:flex;align-items:center;justify-content:space-between;padding:12px 26px 0}
+.ctl .ico svg{width:26px;height:26px}
+.ctl .skip svg{width:34px;height:34px}
+.play{width:72px;height:72px;border-radius:50%;border:0;background:#fff;color:#1b1530;display:grid;place-items:center;cursor:pointer;box-shadow:0 10px 26px rgba(0,0,0,.35)}
+.play svg{width:30px;height:30px}
+.play:active{transform:scale(.96)}
+
+/* Danh sach phat */
+.list{margin:22px 0 0;background:rgba(0,0,0,.22);border-radius:22px 22px 0 0;padding:8px 0 6px}
+.list .grab{width:38px;height:4px;border-radius:2px;background:rgba(255,255,255,.25);margin:4px auto 12px}
+.list h3{margin:0;padding:0 20px;font-size:17px;color:#fff;font-weight:700}
+.list .sub{padding:2px 20px 10px;font-size:12.5px;color:#9a90ad}
+.trk{display:grid;grid-template-columns:52px 1fr auto;gap:12px;align-items:center;padding:8px 20px;cursor:pointer}
+.trk:hover{background:rgba(255,255,255,.04)}
+.trk .th{width:52px;height:52px;border-radius:8px;background:var(--cov);position:relative;overflow:hidden}
+.trk .th .eq{position:absolute;inset:0;background:rgba(27,21,48,.55);display:none;align-items:flex-end;justify-content:center;gap:3px;padding-bottom:14px}
+.trk .th .eq i{width:3px;background:#fff;border-radius:1px;animation:eq .9s ease-in-out infinite}
+.trk .th .eq i:nth-child(2){animation-delay:-.3s}.trk .th .eq i:nth-child(3){animation-delay:-.6s}
+@keyframes eq{0%,100%{height:5px}50%{height:20px}}
+.trk.cur .th .eq{display:flex}
+.trk.cur.paused .th .eq i{animation-play-state:paused}
+.trk b{display:block;font-size:15px;font-weight:600;color:#f3ead9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trk.cur b{color:#FFC63D}
+.trk small{font-size:12.5px;color:#9a90ad}
+.trk .dur{font-size:12.5px;color:#9a90ad;font-variant-numeric:tabular-nums}
+.trk .no{font-family:Lora,serif;font-weight:600;color:#9a90ad;font-size:13px}
+.auto{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px 6px;border-top:1px solid rgba(255,255,255,.07);margin-top:6px}
+.auto b{display:block;color:#f3ead9;font-size:14.5px}
+.auto small{color:#9a90ad;font-size:12px}
+.sw{width:46px;height:28px;border-radius:999px;background:#F0506E;position:relative;flex:none;cursor:pointer;border:0}
+.sw:after{content:"";position:absolute;top:3px;left:21px;width:22px;height:22px;border-radius:50%;background:#fff;transition:left .2s}
+.sw.off{background:rgba(255,255,255,.2)}.sw.off:after{left:3px}
+
+/* Loi bai (trang 1 bai) */
+.lyrics{padding:22px 26px 10px;text-align:center;font-family:Lora,serif;font-size:18px;line-height:1.7;color:rgba(255,255,255,.42)}
+.lyrics .sec{font-family:"Be Vietnam Pro",sans-serif;font-size:10.5px;letter-spacing:.2em;color:#FFC63D;margin:14px 0 2px}
+.lyrics .on{color:#fff}
+.ded{font-family:Lora,serif;font-style:italic;font-size:16px;color:#ffe2b8;text-align:center;margin:18px 26px 0}
+
+.foot{margin-top:auto;padding:22px 26px 30px;text-align:center;border-top:1px solid rgba(255,255,255,.08)}
+.foot p{color:#cfc6dd;font-size:13px;margin:0 0 12px}
+.cta{border:0;border-radius:999px;padding:13px 20px;font:700 14.5px "Be Vietnam Pro",sans-serif;color:#fff;background:linear-gradient(90deg,#F0506E,#f08a4b);cursor:pointer}
+
+.notes{max-width:1100px;margin:30px auto 0;font-size:13.5px;line-height:1.7}
+.notes b{color:#fff}
+.notes ul{margin:6px 0 0;padding-left:20px}
+</style>
+</head>
+<body>
+<div class="intro">
+  <h1>Mockup: trình phát kiểu playlist cho trang người nhận mở</h1>
+  <p>Hai màn hình này bấm thử được: phát/dừng, kéo thanh tua, chuyển bài, trộn bài, lặp lại, bấm vào bài trong danh sách. Chỉ thay phần trình phát và danh sách; màu nền, chữ và nút "Tạo bài hát" giữ như trang hiện tại. Ảnh bìa và lời trong mockup là giả.</p>
+</div>
+
+<div class="row">
+  <!-- ===== Trang album /a/<code> ===== -->
+  <div class="col">
+    <b>Trang album <code>/a/…</code></b>
+    <small>Khung video lyric ở trên (thu về 4:5 để thấy nút và danh sách ngay màn đầu), điều khiển kiểu app nghe nhạc, danh sách bài bên dưới.</small>
+    <div class="phone"><div class="scr"><div class="sp" id="album">
+      <div class="top"><span class="logo"><i></i>Sol Songs</span><span>ALBUM DÀNH TẶNG</span></div>
+      <div class="art" data-art><div class="pol"><div></div><span>Mẹ Thu</span></div><div class="lyr" data-lyr></div><div class="wave" data-wave></div></div>
+      <div class="meta">
+        <div><h2 data-title></h2><p data-sub></p></div>
+        <button class="ico" title="Chia sẻ album" aria-label="Chia sẻ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v13"/></svg></button>
+      </div>
+      <div class="seek"><div class="track" data-seek><div class="fill"></div><div class="knob"></div></div><div class="times"><span data-t></span><span data-d></span></div></div>
+      <div class="ctl">
+        <button class="ico" data-shuffle title="Trộn bài"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg></button>
+        <button class="ico skip" data-prev title="Bài trước"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2.2v14H6zM20 5.5v13L9.5 12z"/></svg></button>
+        <button class="play" data-play aria-label="Phát"></button>
+        <button class="ico skip" data-next title="Bài sau"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.8 5H18v14h-2.2zM4 5.5v13L14.5 12z"/></svg></button>
+        <button class="ico" data-repeat title="Lặp lại"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg><span class="one" hidden>1</span></button>
+      </div>
+      <div class="list">
+        <div class="grab"></div>
+        <h3>Bình Yên Trong Tôi</h3>
+        <div class="sub" data-count></div>
+        <div data-tracks></div>
+        <div class="auto"><div><b>Tự động phát bài tiếp</b><small>Hết bài này sẽ sang bài sau trong album</small></div><button class="sw" data-auto aria-label="Tự động phát"></button></div>
+      </div>
+      <div class="foot"><p>Được tạo trên <b>Sol Songs</b> — Sound you can see.</p><button class="cta">Tạo bài hát tặng người bạn thương →</button></div>
+    </div></div></div>
+  </div>
+
+  <!-- ===== Trang 1 bai /s/<code> ===== -->
+  <div class="col">
+    <b>Trang nghe 1 bài <code>/s/…</code></b>
+    <small>Cùng kiểu điều khiển. Chỉ có 1 bài nên đổi "bài trước/sau" thành lùi/tới 10 giây và bỏ trộn bài; lời bài sáng theo câu đang hát như hiện tại.</small>
+    <div class="phone"><div class="scr"><div class="sp" id="single">
+      <div class="top"><span class="logo"><i></i>Sol Songs</span><span>MỘT BÀI HÁT DÀNH TẶNG</span></div>
+      <div class="art big" data-art><div class="pol"><div></div><span>Lan</span></div><div class="lyr" data-lyr></div><div class="wave" data-wave></div></div>
+      <div class="meta">
+        <div><h2 data-title></h2><p data-sub></p></div>
+        <button class="ico" title="Chia sẻ" aria-label="Chia sẻ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v13"/></svg></button>
+      </div>
+      <div class="seek"><div class="track" data-seek><div class="fill"></div><div class="knob"></div></div><div class="times"><span data-t></span><span data-d></span></div></div>
+      <div class="ctl">
+        <button class="ico" data-repeat title="Lặp lại"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg><span class="one" hidden>1</span></button>
+        <button class="ico skip" data-back title="Lùi 10 giây"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><text x="12" y="15.5" font-size="7" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none" font-family="Be Vietnam Pro">10</text></svg></button>
+        <button class="play" data-play aria-label="Phát"></button>
+        <button class="ico skip" data-fwd title="Tới 10 giây"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/><text x="12" y="15.5" font-size="7" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none" font-family="Be Vietnam Pro">10</text></svg></button>
+        <button class="ico" title="Tải về" aria-label="Tải về"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg></button>
+      </div>
+      <p class="ded">“Chúc mẹ tuổi mới luôn khoẻ”</p>
+      <div class="lyrics" data-lyrics></div>
+      <div class="foot"><p>Được tạo trên <b>Sol Songs</b> — Sound you can see.</p><button class="cta">Tạo bài hát tặng người bạn thương →</button></div>
+    </div></div></div>
+  </div>
+</div>
+
+<div class="notes">
+  <b>Ghi chú khi làm thật</b>
+  <ul>
+    <li>Album: khung ở trên vẫn là video lyric đang có (canvas), chỉ đổi khung hiển thị; nút xuất video ở trang tạo album không đổi.</li>
+    <li>Thanh tua kéo được bằng tay trên điện thoại; thời gian bên phải là độ dài bài.</li>
+    <li>Lặp lại bấm xoay vòng: tắt → lặp cả album → lặp 1 bài. Trộn bài chỉ có ở album.</li>
+    <li>Màn hình khoá điện thoại hiện tên bài, ảnh bìa và nút bài trước/sau (Media Session), giống app nghe nhạc.</li>
+  </ul>
+</div>
+
+<script>
+const PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>';
+const PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z"/></svg>';
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const covers = [
+  'linear-gradient(135deg,#f6c39a,#e58aa6)', 'linear-gradient(135deg,#9ad1c8,#5f87c9)', 'linear-gradient(135deg,#ffd98a,#f08a4b)',
+  'linear-gradient(135deg,#c7b4f2,#7A5AF8)', 'linear-gradient(135deg,#f2b8c6,#c0566e)',
+];
+const albumTracks = [
+  {title: 'Bát cháo đêm thi', to: 'Mẹ Thu', dur: 182, lines: ['Năm thi đại học mẹ thức đêm dài', 'Bát cháo còn thơm trong con đến mai', 'Bát cháo đêm thi ấm lòng con']},
+  {title: 'Chiều mưa canh chua', to: 'Mẹ Thu', dur: 205, lines: ['Chiều mưa con nhớ canh chua mẹ nấu', 'Nhớ tiếng ầu ơ nhớ câu ví dầu']},
+  {title: 'Bàn tay của mẹ', to: 'Mẹ Thu', dur: 167, lines: ['Bàn tay mẹ ấm như nắng sớm', 'Con lớn lên trong tiếng mẹ ru']},
+  {title: 'Mẹ là bình yên', to: 'Mẹ Thu', dur: 214, lines: ['Đi đâu xa con cũng nhớ về', 'Mẹ là bình yên giữa bộn bề']},
+  {title: 'Sinh nhật tuổi sáu mươi', to: 'Mẹ Thu', dur: 190, lines: ['Sáu mươi năm mẹ vẫn cười tươi', 'Con hát mừng mẹ tuổi mới']},
+];
+const single = [{title: 'Bát cháo đêm thi', to: 'Lan', from: 'Con gái Mai', dur: 176, sections: [
+  ['Verse 1', ['Năm thi đại học mẹ thức đêm dài', 'Bát cháo còn thơm trong con đến mai', 'Con nhớ bàn tay bên nồi cháo trắng', 'Thương mẹ thức giữa đêm khuya im vắng']],
+  ['Chorus', ['Bát cháo đêm thi ấm lòng con', 'Mẹ Lan ơi con thương mẹ vẹn tròn', 'Con hát mừng mẹ bước sang tuổi mới', 'Hơi cháo đêm thi theo con muôn lối']],
+]}];
+
+function player(root, tracks, isAlbum) {
+  const $ = s => root.querySelector(s);
+  const st = {cur: 0, t: 0, playing: false, shuffle: false, repeat: 0, auto: true};
+  const wave = $('[data-wave]');
+  for (let i = 0; i < 21; i++) wave.appendChild(document.createElement('i'));
+  const T = () => tracks[st.cur];
+  const allLines = tr => tr.lines ?? tr.sections.flatMap(s => s[1]);
+  function drawList() {
+    if (!isAlbum) return;
+    const total = tracks.reduce((a, t) => a + t.dur, 0);
+    $('[data-count]').textContent = `Dành tặng Mẹ Thu · ${tracks.length} bài · ${Math.round(total / 60)} phút`;
+    $('[data-tracks]').innerHTML = tracks.map((t, i) => `
+      <div class="trk${i === st.cur ? ' cur' : ''}${i === st.cur && !st.playing ? ' paused' : ''}" data-i="${i}">
+        <div class="th" style="--cov:${covers[i % covers.length]}"><div class="eq"><i></i><i></i><i></i></div></div>
+        <div><b>${t.title}</b><small>${String(i + 1).padStart(2, '0')} · Tặng ${t.to}</small></div>
+        <span class="dur">${mmss(t.dur)}</span>
+      </div>`).join('');
+    root.querySelectorAll('.trk').forEach(el => el.onclick = () => { go(+el.dataset.i); st.playing = true; draw(); });
+  }
+  function drawLyrics() {
+    if (isAlbum) return;
+    let k = 0;
+    const on = curLine();
+    $('[data-lyrics]').innerHTML = T().sections.map(([n, ls]) => `<div class="sec">${n.toUpperCase()}</div>` + ls.map(l => `<div class="${k++ === on ? 'on' : ''}">${l}</div>`).join('')).join('');
+  }
+  const curLine = () => Math.min(allLines(T()).length - 1, Math.floor(st.t / (T().dur / allLines(T()).length)));
+  function draw() {
+    const tr = T();
+    root.style.setProperty('--cov', covers[st.cur % covers.length]);
+    root.querySelector('.art .pol div').style.background = covers[st.cur % covers.length];
+    $('[data-title]').textContent = tr.title;
+    $('[data-sub]').innerHTML = isAlbum ? `Tặng <b>${tr.to}</b> · Bài ${st.cur + 1}/${tracks.length}` : `<b>${tr.from}</b> tặng ${tr.to}`;
+    const p = st.t / tr.dur * 100;
+    $('[data-seek] .fill').style.width = p + '%';
+    $('[data-seek] .knob').style.left = p + '%';
+    $('[data-t]').textContent = mmss(st.t);
+    $('[data-d]').textContent = mmss(tr.dur);
+    $('[data-play]').innerHTML = st.playing ? PAUSE : PLAY;
+    const ln = allLines(tr)[curLine()];
+    const w = ln.split(' ');
+    const h = Math.floor((st.t % (tr.dur / allLines(tr).length)) / (tr.dur / allLines(tr).length) * w.length);
+    $('[data-lyr]').innerHTML = w.map((x, i) => i <= h && (st.playing || st.t) ? `<em>${x}</em>` : x).join(' ');
+    const sh = $('[data-shuffle]'); if (sh) sh.classList.toggle('on', st.shuffle);
+    const rp = $('[data-repeat]'); rp.classList.toggle('on', st.repeat > 0); rp.querySelector('.one').hidden = st.repeat !== 2;
+    rp.title = ['Lặp lại: tắt', isAlbum ? 'Lặp cả album' : 'Lặp lại bài', 'Lặp 1 bài'][st.repeat];
+    const au = $('[data-auto]'); if (au) au.classList.toggle('off', !st.auto);
+    drawList();
+    drawLyrics();
+  }
+  function go(i) { st.cur = (i + tracks.length) % tracks.length; st.t = 0; }
+  function next(user) {
+    if (!user && st.repeat === 2) { st.t = 0; return; }
+    if (!isAlbum) { st.t = 0; if (!user && st.repeat === 0) st.playing = false; return; }
+    if (st.shuffle) { let n; do n = Math.floor(Math.random() * tracks.length); while (n === st.cur && tracks.length > 1); go(n); return; }
+    if (!user && st.cur === tracks.length - 1 && st.repeat === 0) { st.t = 0; st.playing = false; return; }
+    if (!user && !st.auto) { st.t = 0; st.playing = false; return; }
+    go(st.cur + 1);
+  }
+  $('[data-play]').onclick = () => { st.playing = !st.playing; draw(); };
+  const pv = $('[data-prev]'); if (pv) pv.onclick = () => { st.t > 3 ? st.t = 0 : go(st.cur - 1); draw(); };
+  const nx = $('[data-next]'); if (nx) nx.onclick = () => { next(true); draw(); };
+  const bk = $('[data-back]'); if (bk) bk.onclick = () => { st.t = Math.max(0, st.t - 10); draw(); };
+  const fw = $('[data-fwd]'); if (fw) fw.onclick = () => { st.t = Math.min(T().dur - 1, st.t + 10); draw(); };
+  const sh = $('[data-shuffle]'); if (sh) sh.onclick = () => { st.shuffle = !st.shuffle; draw(); };
+  $('[data-repeat]').onclick = () => { st.repeat = isAlbum ? (st.repeat + 1) % 3 : (st.repeat ? 0 : 2); draw(); };
+  const au = $('[data-auto]'); if (au) au.onclick = () => { st.auto = !st.auto; draw(); };
+  const sk = $('[data-seek]');
+  const seekTo = e => { const r = sk.getBoundingClientRect(); st.t = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * T().dur; draw(); };
+  sk.onpointerdown = e => { sk.setPointerCapture(e.pointerId); sk.classList.add('drag'); seekTo(e); };
+  sk.onpointermove = e => { if (sk.classList.contains('drag')) seekTo(e); };
+  sk.onpointerup = sk.onpointercancel = () => sk.classList.remove('drag');
+  setInterval(() => {
+    if (st.playing) { st.t += 0.25; if (st.t >= T().dur) next(false); }
+    wave.querySelectorAll('i').forEach((b, j) => {
+      const m = Math.abs(j - 10) / 10;
+      b.style.height = (st.playing ? (25 + 70 * Math.random()) * (1 - m * 0.5) : 25 * (1 - m * 0.4)) + '%';
+    });
+    draw();
+  }, 250);
+  draw();
+}
+player(document.getElementById('album'), albumTracks, true);
+player(document.getElementById('single'), single, false);
+</script>
+</body>
+</html>

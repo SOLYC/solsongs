@@ -110,7 +110,7 @@ export async function getTiming(orderId: string, take: string, dur: number, lyri
 export async function getShare(code: string): Promise<ShareView> {
   if (MOCK) {
     return {code, orderId: 'demo', title: 'Mẹ Ơi, Mừng Sinh Nhật', recipient: 'Mẹ Lan', sender: 'Con gái Mai', dedication: 'Chúc mẹ tuổi mới luôn khoẻ',
-      lyrics: MOCK_LYRICS ?? [], audioUrl: '/mock/take1.mp3', take: '0'};
+      lyrics: MOCK_LYRICS ?? [], audioUrl: '/mock/take1.mp3', coverUrl: '/mock/cover1.jpg', take: '0', dlPaid: true};
   }
   const r = await fetch(`/api/s/${encodeURIComponent(code)}`);
   if (!r.ok) throw new Error(await errorOf(r));
@@ -140,7 +140,10 @@ export async function updateAlbum(code: string, token: string, input: AlbumInput
 export async function getAlbum(code: string): Promise<AlbumView> {
   if (MOCK) {
     return {code, title: 'Bình Yên Trong Tôi', forName: 'Mẹ Lan', sub: 'Sinh nhật', theme: 'light', coverUrl: '/mock/cover1.jpg',
-      tracks: [{orderId: 'demo', title: 'Mẹ Ơi, Mừng Sinh Nhật', recipient: 'Mẹ Lan', audioUrl: '/mock/take1.mp3', take: '0', shareCode: 'demo1234', lyrics: MOCK_LYRICS ?? [], dlPaid: true}]};
+      tracks: [
+        {orderId: 'demo', title: 'Mẹ Ơi, Mừng Sinh Nhật', recipient: 'Mẹ Lan', audioUrl: '/mock/take1.mp3', coverUrl: '/mock/cover1.jpg', take: '0', shareCode: 'demo1234', lyrics: MOCK_LYRICS ?? [], dlPaid: true},
+        {orderId: 'demo2', title: 'Bàn Tay Của Mẹ', recipient: 'Mẹ Lan', audioUrl: '/mock/take2.mp3', coverUrl: '/mock/cover2.jpg', take: '1', shareCode: 'demo5678', lyrics: MOCK_LYRICS ?? [], dlPaid: false},
+      ]};
   }
   const r = await fetch(`/api/a/${encodeURIComponent(code)}`);
   if (!r.ok) throw new Error(await errorOf(r));
