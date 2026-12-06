@@ -8,6 +8,7 @@ import {buyDownload, createAlbum, getAlbum, getOrder, getTiming, MOCK, updateAlb
 import {loadImage, paint, recorderMime, type Frame} from './lyricVideo';
 import {BEDS, instrumental} from './homeBed';
 import {StudioShell} from './StudioShell';
+import {Icon, IconBtn, mediaSession, PlayBtn, RepeatBtn, Seek, shareLink} from './PlayerControls';
 
 const PREVIEW_SEC = 40;
 const ALBUM_KEY = 'solsongs_album';
@@ -27,6 +28,7 @@ export type AlbumTrack = {
   lyrics: LyricSection[];
   unlocked: boolean;
   dlPaid: boolean;
+  coverUrl?: string | null;
   /** Bai mau khi trinh duyet chua co bai nao (nhac nen tao tren trinh duyet, khong luu vao album). */
   sample?: true;
 };
@@ -128,9 +130,9 @@ function useLyricPlayer(canvas: React.RefObject<HTMLCanvasElement | null>, meta:
     setIsPlaying(false);
   }, []);
 
-  /** Phat 1 bai; `dest` la dau ra ghi video (xuat file). Tra ve true neu bai het tu nhien, false neu bi dung. */
+  /** Phat 1 bai tu giay `from`; `dest` la dau ra ghi video (xuat file). Tra ve true neu bai het tu nhien, false neu bi dung. */
   const play = useCallback(
-    async (t: AlbumTrack, dest?: MediaStreamAudioDestinationNode, onTick?: (sec: number, total: number) => void) => {
+    async (t: AlbumTrack, dest?: MediaStreamAudioDestinationNode, onTick?: (sec: number, total: number) => void, from = 0) => {
       stop();
       const my = turn.current;
       // Hien nut dung ngay tu luc tai bai, de bam dung khi dang tai khong bi hieu la bam phat lan nua
@@ -153,8 +155,9 @@ function useLyricPlayer(canvas: React.RefObject<HTMLCanvasElement | null>, meta:
       src.buffer = P.buf;
       src.connect(an);
       an.connect(dest ?? ctx.destination);
+      const off = Math.max(0, Math.min(from, P.D - 0.25));
       const t0 = ctx.currentTime + 0.05;
-      src.start(t0, P.rs, P.D);
+      src.start(t0, P.rs + off, P.D - off);
       let finish: (ended: boolean) => void = () => undefined;
       const ended = new Promise<boolean>(ok => {
         finish = ok;
@@ -164,7 +167,7 @@ function useLyricPlayer(canvas: React.RefObject<HTMLCanvasElement | null>, meta:
       const c = canvas.current!.getContext('2d', {alpha: false})!;
       const loop = () => {
         an.getByteFrequencyData(lv);
-        const now = Math.max(0, ctx.currentTime - t0);
+        const now = off + Math.max(0, ctx.currentTime - t0);
         paint(c, now, frame(P.lines, P.D, lv));
         onTick?.(now, P.D);
         p.raf = requestAnimationFrame(loop);
@@ -641,8 +644,17 @@ export function AlbumPublic({code, onCreate}: {code: string; onCreate: () => voi
   const [tracks, setTracks] = useState<AlbumTrack[]>([]);
   const [cur, setCur] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [pos, setPos] = useState(0);
+  const [durs, setDurs] = useState<Record<string, number>>({});
+  const [shuffle, setShuffle] = useState(false);
+  const [repeat, setRepeat] = useState(0);
+  const [auto, setAuto] = useState(true);
+  const [note, setNote] = useState('');
   const canvas = useRef<HTMLCanvasElement>(null);
   const player = useLyricPlayer(canvas, meta ?? {title: '', forName: '', sub: '', theme: 'light', cover: null}, 'Bấm ▶ để nghe album');
+  // Gia tri moi nhat cho cac ham goi lai sau khi bai het (tranh dong gia tri cu)
+  const live = useRef({tracks, cur, pos, shuffle, repeat, auto});
+  live.current = {tracks, cur, pos, shuffle, repeat, auto};
 
   useEffect(() => {
     getAlbum(code)
@@ -655,46 +667,160 @@ export function AlbumPublic({code, onCreate}: {code: string; onCreate: () => voi
       .catch(e => setError(e instanceof Error ? e.message : String(e)));
   }, [code]);
 
+  // Do dai tung bai cho danh sach (chi tai phan dau file)
   useEffect(() => {
-    if (meta && !player.isPlaying) player.still();
-  }, [meta, cur, player.isPlaying]);
+    for (const t of tracks) {
+      const a = new Audio();
+      a.preload = 'metadata';
+      a.onloadedmetadata = () => setDurs(d => ({...d, [t.orderId]: a.duration}));
+      a.src = t.audioUrl;
+    }
+  }, [tracks]);
+
+  useEffect(() => {
+    if (meta && !player.isPlaying && pos === 0) player.still();
+  }, [meta, cur]);
 
   const T = tracks[cur];
-  const playFrom = async (i: number) => {
-    if (!tracks[i]) return;
+  const dur = (T && durs[T.orderId]) || 0;
+  const tick = useRef(-1);
+  const onTick = (sec: number) => {
+    const q = Math.floor(sec * 4);
+    if (q !== tick.current) {
+      tick.current = q;
+      setPos(sec);
+    }
+  };
+
+  const playFrom = async (i: number, from = 0) => {
+    const L = live.current.tracks;
+    if (!L[i]) return;
     setCur(i);
-    const ended = await player.play(tracks[i]).catch(() => false);
-    if (ended && i + 1 < tracks.length) void playFrom(i + 1);
+    setPos(from);
+    const ended = await player.play(L[i], undefined, onTick, from).catch(() => false);
+    if (ended) afterEnd(i);
   };
-  const toggle = () => (player.isPlaying ? player.stop() : void playFrom(cur));
-  const move = (d: number) => {
+  const randomOther = (i: number) => {
+    const n = live.current.tracks.length;
+    if (n < 2) return i;
+    let j = i;
+    while (j === i) j = Math.floor(Math.random() * n);
+    return j;
+  };
+  function afterEnd(i: number) {
+    const {tracks: L, shuffle: sh, repeat: rp, auto: au} = live.current;
+    if (rp === 2) return void playFrom(i);
+    const last = i === L.length - 1;
+    if (au && (sh || !last || rp === 1)) return void playFrom(sh ? randomOther(i) : (i + 1) % L.length);
+    setPos(0);
+  }
+  const toggle = () => {
+    if (player.isPlaying) return player.stop();
+    const {cur: c, pos: p} = live.current;
+    void playFrom(c, dur && p >= dur - 0.5 ? 0 : p);
+  };
+  const seek = (sec: number) => {
+    if (player.isPlaying) void playFrom(cur, sec);
+    else setPos(sec);
+  };
+  const skip = (d: number) => {
     if (!tracks.length) return;
-    void playFrom((cur + d + tracks.length) % tracks.length);
+    if (d < 0 && pos > 3) return void playFrom(cur);
+    void playFrom(shuffle && d > 0 ? randomOther(cur) : (cur + d + tracks.length) % tracks.length);
   };
+
+  // Man hinh khoa dien thoai
+  const ctl = useRef({toggle, skip, seek});
+  ctl.current = {toggle, skip, seek};
+  useEffect(() => {
+    if (!T) return;
+    mediaSession(
+      {title: T.title, artist: `Tặng ${T.recipient}`, album: meta?.title || 'Sol Songs', cover: T.coverUrl ?? null},
+      {
+        play: () => !player.isPlaying && ctl.current.toggle(),
+        pause: () => player.isPlaying && ctl.current.toggle(),
+        previoustrack: () => ctl.current.skip(-1),
+        nexttrack: () => ctl.current.skip(1),
+        seekto: sec => ctl.current.seek(sec),
+      },
+    );
+  }, [T, meta, player.isPlaying]);
+  useEffect(() => () => mediaSession(null, {}), []);
+
+  const share = async () => {
+    const r = await shareLink(meta?.title || 'Album Sol Songs');
+    if (r === 'copied') {
+      setNote('Đã chép link album');
+      setTimeout(() => setNote(''), 2000);
+    }
+  };
+  const total = tracks.reduce((a, t) => a + (durs[t.orderId] ?? 0), 0);
+  const repeatLabel = ['Lặp lại: tắt', 'Lặp lại: cả album', 'Lặp lại: 1 bài'][repeat];
 
   return (
     <div className="studio sp-page">
-      <div className="sp">
-        <div className="sp-hero">
-          <p className="pk">ALBUM DÀNH TẶNG</p>
-          <h2>{error ? 'Không mở được album' : meta?.forName || '…'}</h2>
-          {meta?.title && <h3>“{meta.title}”</h3>}
-          {error && <p>{error}. Kiểm tra lại đường link người gửi chia sẻ.</p>}
+      <div className="sp pl">
+        <div className="pl-top">
+          <span className="pl-logo"><i />Sol Songs</span>
+          <span>ALBUM DÀNH TẶNG</span>
         </div>
-        {!error && (
-          <div style={{padding: '0 18px'}}>
-            <div className="stage" style={{maxWidth: 360, margin: '0 auto'}}>
-              <canvas ref={canvas} width={540} height={960} aria-label="Video lyric của album" />
-              <button className="transport" aria-label={player.isPlaying ? 'Dừng' : 'Phát'} disabled={!tracks.length} onClick={toggle}>
-                {player.isPlaying ? '❚❚' : '▶'}
-              </button>
-            </div>
-            <div className="alnav">
-              <button className="btn ghost sm" onClick={() => move(-1)}>⏮ Bài trước</button>
-              <span>{T ? `Bài ${cur + 1}/${tracks.length} · ${T.title}` : 'Album chưa có bài nào'}</span>
-              <button className="btn ghost sm" onClick={() => move(1)}>Bài sau ⏭</button>
-            </div>
+        {error ? (
+          <div className="sp-hero">
+            <h2>Không mở được album</h2>
+            <p>{error}. Kiểm tra lại đường link người gửi chia sẻ.</p>
           </div>
+        ) : (
+          <>
+            <div className="pl-art" onClick={toggle}>
+              <canvas ref={canvas} width={540} height={960} aria-label="Video lyric của album" />
+            </div>
+            <div className="pl-meta">
+              <div>
+                <h2>{T?.title ?? (tracks.length || !meta ? '…' : 'Album chưa có bài nào')}</h2>
+                {T && <p>Tặng <b>{T.recipient}</b> · Bài {cur + 1}/{tracks.length}</p>}
+              </div>
+              <IconBtn label="Chia sẻ album" onClick={() => void share()}>{Icon.share}</IconBtn>
+            </div>
+            {note && <p className="pl-note" aria-live="polite">{note}</p>}
+            <Seek t={pos} dur={dur} onSeek={seek} />
+            <div className="pl-ctl">
+              <IconBtn label={shuffle ? 'Trộn bài: bật' : 'Trộn bài: tắt'} on={shuffle} disabled={tracks.length < 2} onClick={() => setShuffle(v => !v)}>{Icon.shuffle}</IconBtn>
+              <IconBtn label="Bài trước" big disabled={!tracks.length} onClick={() => skip(-1)}>{Icon.prev}</IconBtn>
+              <PlayBtn playing={player.isPlaying} disabled={!tracks.length} onClick={toggle} />
+              <IconBtn label="Bài sau" big disabled={!tracks.length} onClick={() => skip(1)}>{Icon.next}</IconBtn>
+              <RepeatBtn mode={repeat} label={repeatLabel} onClick={() => setRepeat(r => (r + 1) % 3)} />
+            </div>
+            {tracks.length > 0 && (
+              <div className="pl-list">
+                <div className="grab" />
+                <h3>{meta?.title || 'Album'}</h3>
+                <p className="pl-sub">
+                  {[meta?.forName && `Dành tặng ${meta.forName}`, `${tracks.length} bài`, total ? `${Math.max(1, Math.round(total / 60))} phút` : ''].filter(Boolean).join(' · ')}
+                </p>
+                {tracks.map((t, i) => (
+                  <button
+                    type="button"
+                    key={t.orderId}
+                    className={['pl-trk', i === cur && 'cur', i === cur && !player.isPlaying && 'paused'].filter(Boolean).join(' ')}
+                    aria-current={i === cur}
+                    onClick={() => (i === cur ? toggle() : void playFrom(i))}>
+                    <span className="th">
+                      {t.coverUrl ? <img src={t.coverUrl} alt="" loading="lazy" /> : null}
+                      <span className="eq"><i /><i /><i /></span>
+                    </span>
+                    <span className="txt"><b>{t.title}</b><small>{String(i + 1).padStart(2, '0')} · Tặng {t.recipient}</small></span>
+                    <span className="dur">{durs[t.orderId] ? tsec(durs[t.orderId]) : ''}</span>
+                  </button>
+                ))}
+                {tracks.length > 1 && (
+                  <div className="pl-auto">
+                    <div><b>Tự động phát bài tiếp</b><small>Hết bài này sẽ sang bài sau trong album</small></div>
+                    <button type="button" role="switch" aria-checked={auto} aria-label="Tự động phát bài tiếp" className={auto ? 'sw' : 'sw off'} onClick={() => setAuto(v => !v)} />
+                  </div>
+                )}
+              </div>
+            )}
+          </>
         )}
         <div className="sp-foot">
           <p>Được tạo trên <b>Sol Songs</b> — Sound you can see.</p>
