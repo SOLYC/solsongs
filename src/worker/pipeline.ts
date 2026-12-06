@@ -86,16 +86,19 @@ type Acoustic = {status: AcousticView['status']; task: string; submittedAt: numb
 
 const MAX_ROUNDS = 3; // 1 lan viet + toi da 2 lan sua
 const SUNO_TIMEOUT_MS = 15 * 60_000;
-/** Bai khoang 2 phut theo v1.8 (tham so duration cua Suno v6). */
+/** Ep 2 phut (tham so duration cua Suno v6): chi con dung cho loi khach dan ngan. */
 const SONG_SECONDS = 120;
 /** Loi khach dan dai hon so cau nay thi khong ep 2 phut (Suno se hat qua nhanh hoac cat bot). */
 const OWN_FIT_LINES = 28;
 
 const isOwn = (a: Partial<Answers>) => a.lyricsMode === 'own';
 
-/** Do dai gui Suno: bai thuong 2 phut; loi khach dan qua dai thi de Suno tu quyet. */
+/**
+ * Do dai gui Suno. Bai AI viet du 10 phan (skill sol-songwriting, ~30 cau): de Suno tu quyet theo loi, ep 120 giay se cat bai.
+ * Loi khach dan ngan thi van ep 2 phut.
+ */
 function songSeconds(a: Answers, sections: LyricSection[]) {
-  if (!isOwn(a)) return SONG_SECONDS;
+  if (!isOwn(a)) return undefined;
   return sections.reduce((n, s) => n + s.lines.length, 0) <= OWN_FIT_LINES ? SONG_SECONDS : undefined;
 }
 
@@ -212,9 +215,16 @@ const TAG: Record<LyricSection['kind'], string> = {
 
 function tagLyrics(sections: LyricSection[]) {
   let verse = 0;
+  let pre = 0;
+  const choruses = sections.filter(s => s.kind === 'chorus').length;
+  const pres = sections.filter(s => s.kind === 'prechorus').length;
+  let chorus = 0;
   return sections
     .map(s => {
-      const tag = s.kind === 'verse' ? `Verse ${++verse}` : TAG[s.kind];
+      let tag = s.kind === 'verse' ? `Verse ${++verse}` : TAG[s.kind];
+      if (s.kind === 'prechorus' && pres > 1) tag = `Pre-Chorus ${++pre}`;
+      // Bai du 10 phan: dieu khuc cuoi la Final Chorus
+      if (s.kind === 'chorus' && ++chorus === choruses && choruses >= 3) tag = 'Final Chorus';
       return `[${tag}]\n${s.lines.join('\n')}`;
     })
     .concat('[End]') // Suno dung sau Outro thay vi hat them mot dieu khuc
@@ -333,7 +343,7 @@ async function stepLyrics(env: Env, row: Row) {
     tags: d.tags,
     negativeTags: excludeStyles(a, brief.voice),
     vocalGender: d.vocalGender,
-    durationSec: SONG_SECONDS,
+    durationSec: songSeconds(a, parsed.sections),
   });
   await save(env, row.id, {
     stage: 'producer', round, lyrics: lyricsJson, critic: criticJson, title, tags: d.tags, llm_tokens: tokens,
