@@ -103,3 +103,7 @@ export function mvStoryUser(o: {
       .join('\n')}`
   );
 }
+
+/** Tao lai bang loi moi: viet phien ban khac han ban truoc, giu cau chuyen va ten nguoi nhan. */
+export const NEW_VERSION_FEEDBACK =
+  'Khách muốn một phiên bản lời MỚI cho cùng câu chuyện. Giữ tên người nhận, dịp và các kỷ niệm có thật, nhưng chọn ký ức khác làm điểm nhấn, đổi hình ảnh, cách kể và viết câu điệp khúc mới hoàn toàn. Không lặp lại câu nào của bản trước.';

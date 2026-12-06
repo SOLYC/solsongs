@@ -11,7 +11,7 @@ import {clipCostUsd, renderSeconds, MV_TIERS, type MvRatio, type MvScene, type M
 import {estimateLines, planShots, type LyricLine} from './align';
 import {lyricSync} from './lyricSync';
 import {checkGroups, greedyGroups} from './sq';
-import {getRow as getOrder, type Brief, type Env} from './pipeline';
+import {getRow as getOrder, lyricsOf, type Brief, type Env} from './pipeline';
 import {MV_STORY_SYSTEM, mvStoryUser} from './prompts';
 import {
   BALANCE_MESSAGE, chatText, costOf, isBalanceError, isFailure, isSuccess, keepRaw, outputsOf, queryTask, rethrowBalance, RhError,
@@ -145,7 +145,7 @@ export async function advanceStory(env: Env, row: StoryRow, ctx: StoryCtx) {
 // ── 1. Moc loi va chia beat ─────────────────────────────────────────────────
 async function stepTiming(env: Env, row: StoryRow, ctx: StoryCtx) {
   const order = (await getOrder(env, row.order_id))!;
-  const sections: LyricSection[] = JSON.parse(order.lyrics!).sections;
+  const sections: LyricSection[] = lyricsOf(order, String(row.take));
   const lines: LyricLine[] = sections.flatMap(s => s.lines.map(text => ({section: s.name, text, chorus: s.kind === 'chorus'})));
   const story: Story = JSON.parse(row.story!);
 

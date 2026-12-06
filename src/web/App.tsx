@@ -1,8 +1,8 @@
 import {useEffect, useState} from 'react';
-import {EMPTY_ANSWERS, type Answers, type OrderView} from '../shared/catalog';
+import {EMPTY_ANSWERS, type Answers, type OrderView, type RegenMode} from '../shared/catalog';
 import {isMvTier, type MvTier} from '../shared/mv';
 import {AlbumPublic, AlbumStudio} from './Album';
-import {buyDownload, createOrder, getOrder, MOCK, pickTake, unlockOrder} from './api';
+import {buyDownload, createOrder, getOrder, MOCK, pickTake, startRegen, unlockOrder} from './api';
 import {Home, type StartPrefill} from './Home';
 import {Listen} from './Listen';
 import {MvStudio} from './MvStudio';
@@ -129,7 +129,7 @@ function Studio() {
         const o = await getOrder(orderId);
         if (stop) return;
         setOrder(o);
-        if (o.status === 'running' || o.acoustic?.status === 'running') window.setTimeout(tick, POLL_MS);
+        if (o.status === 'running' || o.acoustic?.status === 'running' || o.regens.some(g => g.status === 'running')) window.setTimeout(tick, POLL_MS);
       } catch {
         if (!stop) window.setTimeout(tick, POLL_MS * 2);
       }
@@ -162,6 +162,13 @@ function Studio() {
     } catch (e) {
       setPayError(e instanceof Error ? e.message : String(e));
     }
+  };
+
+  // Tao lai: loi tra ve cho Result hien canh nut
+  const regen = async (mode: RegenMode) => {
+    if (!order) return;
+    setOrder(await startRegen(order.id, mode, passcode));
+    setPollKey(k => k + 1);
   };
 
   // Doi ban gui di sau khi mo khoa; loi thi bo qua (van giu ban cu)
@@ -335,6 +342,7 @@ function Studio() {
           onPay={pay}
           onBuyDownload={payDownload}
           onPick={take => void pick(take)}
+          onRegen={regen}
           payError={payError}
           onNew={() => reset()}
           onHome={goHome}

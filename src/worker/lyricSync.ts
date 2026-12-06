@@ -118,13 +118,13 @@ export async function lyricSync(env: Env, orderId: string, take: string, lines: 
 }
 
 /** Cron: day cac ban dang cho tach giong. `linesOf` lay loi bai cua don. */
-export async function sweepSync(env: Env, linesOf: (orderId: string) => Promise<LyricLine[] | null>) {
+export async function sweepSync(env: Env, linesOf: (orderId: string, take: string) => Promise<LyricLine[] | null>) {
   const list = await env.BLOBS.list<{status?: string}>({prefix: 'sync/', limit: 1000});
   const open = list.keys.filter(x => x.metadata?.status === 'stem').slice(0, 5);
   await Promise.all(
     open.map(async x => {
       const [, orderId, take] = x.name.split('/');
-      const lines = await linesOf(orderId);
+      const lines = await linesOf(orderId, take);
       if (lines) await lyricSync(env, orderId, take, lines).catch(() => {});
     }),
   );
