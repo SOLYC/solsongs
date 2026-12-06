@@ -93,7 +93,7 @@ export function KaraokeBox({order}: {order: OrderView}) {
         t.coverUrl ? loadImage(t.coverUrl).catch(() => null) : Promise.resolve(null),
       ]);
       const {lines} = await timing(buf.duration);
-      const sub = `Dành tặng ${order.recipient}${order.sender ? ` · từ ${order.sender}` : ''}`;
+      const sub = `${order.recipient ? `Dành tặng ${order.recipient}` : 'Lời của bạn'}${order.sender ? ` · từ ${order.sender}` : ''}`;
       const r = recordKaraoke(ac, canvas.current!, buf, {title, sub, cover, lines}, (sec, total) => setRec({sec, total}));
       handed = true;
       cancel.current = r.cancel;

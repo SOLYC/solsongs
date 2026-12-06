@@ -581,7 +581,7 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
                       </span>
                       <input type="checkbox" checked={!off[t.orderId]} onChange={e => setOff(o => ({...o, [t.orderId]: !e.target.checked}))} />
                       <span className="no">{String(i + 1).padStart(2, '0')}</span>
-                      <div><b>{t.title}</b><small>{t.sample ? 'Bài mẫu · nhạc nền' : `Tặng ${t.recipient}`}</small></div>
+                      <div><b>{t.title}</b><small>{t.sample ? 'Bài mẫu · nhạc nền' : t.recipient ? `Tặng ${t.recipient}` : 'Lời của bạn'}</small></div>
                       <span className={s.ok ? 'st2 ok' : 'st2'}>{s.label}</span>
                     </label>
                   );
@@ -737,7 +737,7 @@ export function AlbumPublic({code, onCreate}: {code: string; onCreate: () => voi
   useEffect(() => {
     if (!T) return;
     mediaSession(
-      {title: T.title, artist: `Tặng ${T.recipient}`, album: meta?.title || 'Sol Songs', cover: T.coverUrl ?? null},
+      {title: T.title, artist: T.recipient ? `Tặng ${T.recipient}` : 'Sol Songs', album: meta?.title || 'Sol Songs', cover: T.coverUrl ?? null},
       {
         play: () => !player.isPlaying && ctl.current.toggle(),
         pause: () => player.isPlaying && ctl.current.toggle(),
@@ -779,7 +779,7 @@ export function AlbumPublic({code, onCreate}: {code: string; onCreate: () => voi
             <div className="pl-meta">
               <div>
                 <h2>{T?.title ?? (tracks.length || !meta ? '…' : 'Album chưa có bài nào')}</h2>
-                {T && <p>Tặng <b>{T.recipient}</b> · Bài {cur + 1}/{tracks.length}</p>}
+                {T && <p>{T.recipient ? <>Tặng <b>{T.recipient}</b> · </> : null}Bài {cur + 1}/{tracks.length}</p>}
               </div>
               <IconBtn label="Chia sẻ album" onClick={() => void share()}>{Icon.share}</IconBtn>
             </div>
@@ -810,7 +810,7 @@ export function AlbumPublic({code, onCreate}: {code: string; onCreate: () => voi
                       {t.coverUrl ? <img src={t.coverUrl} alt="" loading="lazy" /> : null}
                       <span className="eq"><i /><i /><i /></span>
                     </span>
-                    <span className="txt"><b>{t.title}</b><small>{String(i + 1).padStart(2, '0')} · Tặng {t.recipient}</small></span>
+                    <span className="txt"><b>{t.title}</b><small>{String(i + 1).padStart(2, '0')}{t.recipient ? ` · Tặng ${t.recipient}` : ''}</small></span>
                     <span className="dur">{durs[t.orderId] ? tsec(durs[t.orderId]) : ''}</span>
                   </button>
                 ))}

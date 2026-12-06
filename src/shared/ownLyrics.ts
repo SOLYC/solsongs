@@ -69,7 +69,7 @@ export function parseOwnLyrics(text: string): LyricSection[] {
 export type OwnCheck = {sections: LyricSection[]; lines: number; chars: number; longLines: number; error: string | null; warning: string | null};
 
 /** Kiem tra loi khach dan. `error` chan buoc tiep, `warning` chi nhac. */
-export function checkOwnLyrics(text: string): OwnCheck {
+export function checkOwnLyrics(text: string, minLines = OWN_MIN_LINES): OwnCheck {
   const sections = parseOwnLyrics(text);
   const lines = sections.reduce((n, s) => n + s.lines.length, 0);
   const chars = text.trim().length;
@@ -77,7 +77,7 @@ export function checkOwnLyrics(text: string): OwnCheck {
   let error: string | null = null;
   let warning: string | null = null;
   if (!chars) error = 'Dán lời bài hát của bạn vào ô bên trên.';
-  else if (lines < OWN_MIN_LINES) error = `Lời hơi ngắn: cần ít nhất ${OWN_MIN_LINES} câu để thành một bài hát.`;
+  else if (lines < minLines) error = `Lời hơi ngắn: cần ít nhất ${minLines} câu để thành một bài hát.`;
   else if (chars > OWN_MAX_CHARS) error = `Lời dài ${chars.toLocaleString('vi-VN')} ký tự, vượt giới hạn ${OWN_MAX_CHARS.toLocaleString('vi-VN')}. Hãy rút bớt vài đoạn.`;
   else if (lines > OWN_LONG_LINES) warning = `Lời có ${lines} câu: bài sẽ dài hơn 2 phút hoặc hát khá nhanh. Nên giữ khoảng 12–28 câu.`;
   else if (longLines) warning = `${longLines} câu khá dài (tô cam bên phải), có thể hát hơi dồn. Bạn có thể ngắt thành 2 dòng.`;

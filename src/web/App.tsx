@@ -16,6 +16,7 @@ import {Result, type Purchase} from './Result';
 import {SongsNav} from './StudioShell';
 import {Waiting} from './Waiting';
 import {Wizard} from './Wizard';
+import {Entry, OwnStudio} from './OwnStudio';
 
 /** Giu ?mock=1 khi doi URL de tai lai trang van o che do gia lap. */
 const qs = (s: string) => (MOCK ? `?mock=1&${s}` : `?${s}`);
@@ -60,6 +61,13 @@ function readStudio(): Studio | null {
   if (!mvId && !p.has('studio')) return null;
   const tier = p.get('tier');
   return {takeIdx: Number(p.get('take')) || 0, mvId, tier: isMvTier(tier) ? tier : 'amateur'};
+}
+
+/** ?start=1: man loi vao "Bạn đã có lời chưa?"; ?start=own: studio "Hát lời của bạn"; ?start=write: bang hoi viet loi. */
+type StartPath = 'entry' | 'own' | 'write';
+function pathOf(search: string): StartPath {
+  const v = new URLSearchParams(search).get('start');
+  return v === 'own' || v === 'write' ? v : 'entry';
 }
 
 export function App() {
@@ -114,6 +122,7 @@ function Studio() {
   const [mvError, setMvError] = useState<string | null>(null);
   // Trang chu hien truoc; ?start=1 (hoac dang co don) thi vao thang bang hoi
   const [isStarted, setIsStarted] = useState(() => new URLSearchParams(location.search).has('start'));
+  const [path, setPath] = useState<StartPath>(() => pathOf(location.search));
   useEffect(() => {
     const onPop = () => {
       const p = new URLSearchParams(location.search);
@@ -124,6 +133,7 @@ function Studio() {
         return id;
       });
       setIsStarted(p.has('start'));
+      setPath(pathOf(location.search));
       setIsAlbum(p.has('album'));
       setIsSongs(p.has('account') || p.has('songs'));
       setStudio(readStudio());
@@ -214,7 +224,10 @@ function Studio() {
   const closeAlbum = () => {
     history.pushState(null, '', order ? qs(`order=${order.id}`) : qs('start=1'));
     setIsAlbum(false);
-    if (!order) setIsStarted(true);
+    if (!order) {
+      setIsStarted(true);
+      setPath('entry');
+    }
     window.scrollTo({top: 0});
   };
 
@@ -270,7 +283,19 @@ function Studio() {
     // Bai moi: form trong, chi giu dip/nguoi nhan khach chon san o trang chu
     setAnswers({...EMPTY_ANSWERS, ...(p?.occ ? {occ: p.occ} : {}), ...(p?.rel ? {rel: p.rel} : {})});
     setIsStarted(true);
-    history.pushState(null, '', qs('start=1'));
+    // Chon dip/nguoi nhan o trang chu: vao thang bang hoi viet loi; con lai hoi "đã có lời chưa?"
+    const next: StartPath = p?.occ || p?.rel ? 'write' : 'entry';
+    setPath(next);
+    history.pushState(null, '', qs(next === 'write' ? 'start=write' : 'start=1'));
+    window.scrollTo({top: 0});
+  };
+
+  /** Tu man loi vao sang studio hoac bang hoi (form trong). */
+  const goPath = (next: StartPath) => {
+    if (next === 'own' || !answers.occ) setAnswers(EMPTY_ANSWERS);
+    setSubmitError(null);
+    setPath(next);
+    history.pushState(null, '', qs(`start=${next}`));
     window.scrollTo({top: 0});
   };
 
@@ -308,7 +333,9 @@ function Studio() {
 
   /** Bai moi: form trong. `keep` = bai loi, mo lai bang hoi voi noi dung cu de sua va gui lai. */
   const reset = (keep = false) => {
-    history.replaceState(null, '', qs('start=1'));
+    const next: StartPath = keep ? (answers.studio ? 'own' : 'write') : 'entry';
+    history.replaceState(null, '', qs(next === 'entry' ? 'start=1' : `start=${next}`));
+    setPath(next);
     if (!keep) setAnswers(EMPTY_ANSWERS);
     setOrderId(null);
     setOrder(null);
@@ -407,6 +434,24 @@ function Studio() {
       return <AlbumStudio orderIds={mine} passcode={passcode} onHome={goHome} onSong={closeAlbum} onNewSong={() => reset()} />;
     }
     if (!orderId && !isStarted) return <Home onStart={start} onAlbum={openAlbum} onMine={user ? openSongs : mine.length ? openSongs : undefined} />;
+    if (!orderId && path === 'entry') {
+      return <Entry onOwn={() => goPath('own')} onWrite={() => goPath('write')} onHome={goHome} onAlbum={openAlbum} />;
+    }
+    if (!orderId && path === 'own') {
+      return (
+        <OwnStudio
+          key={user?.email ?? ''}
+          initial={answers.studio ? answers : undefined}
+          email={user?.email ?? ''}
+          onSubmit={a => void submit(a, passcode)}
+          isSubmitting={isSubmitting}
+          submitError={submitError}
+          onEntry={() => goPath('entry')}
+          onHome={goHome}
+          onAlbum={openAlbum}
+        />
+      );
+    }
     if (!orderId) {
       return (
         <Wizard

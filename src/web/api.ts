@@ -209,7 +209,7 @@ function mockView(id: string): OrderView {
     }
     t -= s.ms;
   }
-  const name = o.answers.name.trim() || 'Lan';
+  const name = o.answers.studio ? '' : o.answers.name.trim() || 'Lan';
   const acAt = mockAcoustic.get(id);
   const acReady = acAt !== undefined && Date.now() - acAt >= MOCK_ACOUSTIC_MS;
   // Gia lap tao lai: dung lai 2 file mau, luot viet loi moi doi vai cau
@@ -258,7 +258,7 @@ function mockView(id: string): OrderView {
     shareCode: mockUnlock.has(id) ? 'demo1234' : null,
     sender: o.answers.sender || 'Con gái Mai',
     dedication: o.answers.dedication || 'Chúc mẹ tuổi mới luôn khoẻ',
-    occasion: 'Sinh nhật',
+    occasion: o.answers.studio ? '' : 'Sinh nhật',
     emailStatus: 'sent',
     emailError: null,
   };

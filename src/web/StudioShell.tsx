@@ -15,15 +15,16 @@ const BARS: [number, number][] = [
 const TOAST_MS = 3200;
 
 /** Logo song am. `barClass` gan class cho tung vach ('b' = tren, 'r' = bong) de tao hieu ung tien trinh. */
-export function WaveMark({width, height, barClass}: {
+export function WaveMark({width, height, barClass, className = 'lmark'}: {
   width: number;
   height: number;
+  className?: string;
   barClass?: (kind: 'b' | 'r', i: number) => string;
 }) {
   const gid = useId();
   const x = (i: number) => 27.5 + i * 14.5;
   return (
-    <svg className="lmark" xmlns="http://www.w3.org/2000/svg" viewBox="14 46 172 132" width={width} height={height} aria-hidden="true">
+    <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="14 46 172 132" width={width} height={height} aria-hidden="true">
       <defs>
         <linearGradient id={gid} x1="0" y1="54" x2="0" y2="132" gradientUnits="userSpaceOnUse">
           <stop offset="0" stopColor="#FFC63D" />

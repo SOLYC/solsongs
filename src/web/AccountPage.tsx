@@ -21,7 +21,7 @@ function audioOf(o: OrderView): string | null {
   return o.takes[n].audioUrl;
 }
 
-const metaOf = (o: OrderView) => [o.occasion, `Tặng ${o.recipient}`, o.ownLyrics ? 'Lời của bạn' : ''].filter(Boolean).join(' · ');
+const metaOf = (o: OrderView) => [o.occasion, o.recipient ? `Tặng ${o.recipient}` : '', o.ownLyrics ? 'Lời của bạn' : ''].filter(Boolean).join(' · ');
 
 export function AccountPage({user, ids, onUser, onOpen, onNew, onLogout, onHome, onAlbum}: {
   user: User;

@@ -266,7 +266,7 @@ export function Chat({user, open, convs, refresh, share, ids, onOpen, onClose, o
     setLibOpen(true);
     try {
       const list = await fetchSongs(ids);
-      setLib(list.filter(o => o.status === 'ready').map(o => ({orderId: o.id, title: o.title ?? `Bài hát cho ${o.recipient}`, meta: [o.occasion, `Tặng ${o.recipient}`].filter(Boolean).join(' · ')})));
+      setLib(list.filter(o => o.status === 'ready').map(o => ({orderId: o.id, title: o.title ?? `Bài hát cho ${o.recipient}`, meta: [o.occasion, o.recipient ? `Tặng ${o.recipient}` : 'Lời của bạn'].filter(Boolean).join(' · ')})));
     } catch {
       setLib([]);
     }

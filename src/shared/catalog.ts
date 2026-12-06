@@ -1,5 +1,7 @@
 // Danh muc lua chon, port tu ref/songreel-studio-v1.03.html. Dung chung cho web va worker.
 
+import type {Studio} from './studio';
+
 export type Option = {value: string; label: string};
 
 const opts = (m: Record<string, string>): Option[] =>
@@ -120,6 +122,8 @@ export type Answers = {
   ownLyrics?: string;
   ownTitle?: string;
   ownRights?: boolean;
+  /** Studio "Hat loi cua ban" (v3.2): co thi phong cach/giong/tone lay tu day, bo qua rel/name/occ/genre/voice. */
+  studio?: Studio;
 };
 
 export const EMPTY_ANSWERS: Answers = {
