@@ -556,3 +556,35 @@ a.btn{text-decoration:none}
 .kara .rend .btn{margin-top:8px}
 .kara .note{display:flex;align-items:center;gap:8px;margin:10px 0 0;font-size:12.5px;color:var(--muted)}
 .kara .note .spin{width:14px;height:14px;border-width:2px}
+
+/* Hat loi cua ban (mockups/own-lyrics.html) */
+.qcard .mode{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:4px 0 22px}
+@media(max-width:640px){.qcard .mode{grid-template-columns:1fr}}
+.qcard .mode button{display:block;text-align:left;font:inherit;color:#fff;background:rgba(255,255,255,.1);border:1.5px solid rgba(255,255,255,.25);border-radius:18px;padding:14px 16px;cursor:pointer}
+.qcard .mode button:hover{border-color:#FFC63D}
+.qcard .mode button.on{border-color:#FFC63D;background:rgba(255,198,61,.16);box-shadow:0 0 0 3px rgba(255,198,61,.15)}
+.qcard .mode b{display:block;font-size:16px}
+.qcard .mode small{display:block;color:rgba(255,255,255,.8);font-size:13px;margin-top:3px;line-height:1.45}
+.qcard .mode .em{font-size:20px;margin-right:6px}
+.qcard .own-title{margin-bottom:12px}
+.qcard .own-title label{display:block;font-size:13px;font-weight:600;color:#ffe2b8;margin-bottom:4px}.qcard .own-title label small{color:rgba(255,255,255,.7);font-weight:400}
+.qcard .own-title input{width:100%}
+.qcard .own-grid{display:grid;grid-template-columns:1.25fr .9fr;gap:14px;align-items:start}
+@media(max-width:760px){.qcard .own-grid{grid-template-columns:1fr}}
+.qcard .own-grid textarea{width:100%;min-height:400px;font-size:15px;line-height:1.6;border-radius:16px;padding:14px 16px}
+.qcard .own-prev{background:#fff;border:1.5px solid #ece3d6;border-radius:16px;padding:12px 14px;max-height:430px;overflow:auto}
+.qcard .own-prev .ph{font-size:11px;letter-spacing:.14em;font-weight:800;color:#E8742A;margin:0 0 8px}
+.qcard .own-prev .sec{display:flex;justify-content:space-between;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#8a7f96;margin:10px 0 3px}
+.qcard .own-prev .sec.ch{color:#7A5AF8}
+.qcard .own-prev .ln{font-size:13.5px;color:#2B1E3F;line-height:1.5}
+.qcard .own-prev .ln.long{color:#B5541C}
+.qcard .own-prev .empty{color:#9a90ad;font-size:13px}
+.qcard .own-stats{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:#7a6f86;margin:8px 0 0}
+.qcard .own-stats b{color:#2B1E3F}
+.qcard .own-warn{margin:10px 0 0;padding:9px 12px;border-radius:12px;font-size:13px;line-height:1.45}
+.qcard .own-warn.w{background:#FFF4D6;color:#7A5600}
+.qcard .own-warn.e{background:#FDECEC;color:#9A2B2B}
+.qcard .own-tip{font-size:12.5px;color:rgba(255,255,255,.82);margin:8px 0 0}
+.qcard .own-tip code{background:rgba(255,255,255,.15);color:#ffe2b8;border-radius:6px;padding:1px 6px;font-size:12px}
+.qcard .rights{display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-size:13.5px;color:rgba(255,255,255,.88);line-height:1.5}
+.qcard .rights input{margin-top:3px;width:18px;height:18px;flex:none}

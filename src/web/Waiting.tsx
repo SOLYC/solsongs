@@ -38,13 +38,16 @@ export function Waiting({order, story, onRetry, onHome, onAlbum}: {
   onHome: () => void;
   onAlbum: () => void;
 }) {
-  const active = order ? AGENTS.findIndex(a => a.key === order.stage) : 0;
+  // Loi khach dan: khong co buoc viet va soat loi
+  const agents = order?.ownLyrics ? AGENTS.filter(a => a.key !== 'lyricist' && a.key !== 'critic') : AGENTS;
+  const active = order ? agents.findIndex(a => a.key === order.stage) : 0;
   const isFailed = order?.status === 'failed';
   const lines = story.split(/[.!?\n]+/).map(s => s.trim()).filter(s => s.length > 8);
   const {line, isVisible} = useRotating(lines);
 
   const describe = (key: string, fallback: string) => {
     if (!order) return fallback;
+    if (key === 'brief' && order.ownLyrics) return 'Đọc lời của bạn, chia đoạn để phổ nhạc';
     if (key === 'lyricist') return `${fallback} · ${WRITERS[order.writer].label}`;
     if (key === 'critic' && order.stage === 'critic' && order.round > 1) return `${fallback} · đang sửa lời lần ${order.round}`;
     return fallback;
@@ -62,12 +65,14 @@ export function Waiting({order, story, onRetry, onHome, onAlbum}: {
           <p className="sub">
             {isFailed
               ? 'Có lỗi trong lúc tạo bài. Bạn có thể sửa thông tin và thử lại.'
-              : 'Các AI agent đang viết lời, chấm vần và thu âm. Thường mất 1 đến 3 phút, cứ giữ trang này mở.'}
+              : order?.ownLyrics
+                ? 'Các AI agent đang phổ nhạc và thu âm lời của bạn. Thường mất 1 đến 3 phút, cứ giữ trang này mở.'
+                : 'Các AI agent đang viết lời, chấm vần và thu âm. Thường mất 1 đến 3 phút, cứ giữ trang này mở.'}
           </p>
           {!isFailed && <p className="w-mem" aria-live="polite" style={{opacity: isVisible ? 1 : 0}}>{line && `“${cut(line, 110)}”`}</p>}
           <div className="agents">
             <ul>
-              {AGENTS.map((a, i) => (
+              {agents.map((a, i) => (
                 <li key={a.key}>
                   <span className={`st${i < active ? ' ok' : i === active ? (isFailed ? ' err' : ' run') : ''}`} />
                   <div>

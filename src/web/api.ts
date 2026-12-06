@@ -1,4 +1,5 @@
 import type {AlbumInput, AlbumView, LyricTiming, ShareView} from '../shared/album';
+import {ownTitle, parseOwnLyrics} from '../shared/ownLyrics';
 import {EMPTY_ANSWERS, type AgentKey, type Answers, type OrderView, type RegenMode, type RegenView, type Take} from '../shared/catalog';
 
 // ?mock=1: gia lap don hang (khong goi AI, khong ton tien), dung de demo giao dien.
@@ -198,7 +199,9 @@ function mockView(id: string): OrderView {
   let t = Date.now() - o.start;
   let stage: AgentKey = 'qc';
   let done = true;
-  for (const s of MOCK_STAGES) {
+  const own = o.answers.lyricsMode === 'own';
+  const ownSecs = own ? parseOwnLyrics(o.answers.ownLyrics ?? '') : [];
+  for (const s of own ? MOCK_STAGES.filter(x => x.stage !== 'lyricist' && x.stage !== 'critic') : MOCK_STAGES) {
     if (t < s.ms) {
       stage = s.stage;
       done = false;
@@ -212,7 +215,7 @@ function mockView(id: string): OrderView {
   // Gia lap tao lai: dung lai 2 file mau, luot viet loi moi doi vai cau
   const regens: RegenView[] = (mockRegens.get(id) ?? []).map(g => {
     const ready = Date.now() - g.at >= MOCK_REGEN_MS;
-    const lyrics = g.mode === 'lyrics' ? MOCK_LYRICS_NEW : MOCK_LYRICS;
+    const lyrics = own ? ownSecs : g.mode === 'lyrics' ? MOCK_LYRICS_NEW : MOCK_LYRICS;
     return {mode: g.mode, status: ready ? 'ready' : 'running', stage: !ready && g.mode === 'lyrics' && Date.now() - g.at < 3000 ? 'lyrics' : 'music', lyrics: ready ? lyrics : null, error: null};
   });
   const extra: Take[] = regens
@@ -224,15 +227,16 @@ function mockView(id: string): OrderView {
   return {
     id,
     writer: o.answers.writer,
+    ownLyrics: own,
     round: 1,
-    critic: done ? {score: 96, issues: [], notes: []} : null,
+    critic: done && !own ? {score: 96, issues: [], notes: []} : null,
     status: done ? 'ready' : 'running',
     stage,
     error: null,
-    title: 'Mẹ Ơi, Mừng Sinh Nhật',
+    title: own ? ownTitle(o.answers.ownTitle ?? '', ownSecs) : 'Mẹ Ơi, Mừng Sinh Nhật',
     recipient: name,
     createdAt: o.start,
-    lyrics: done ? MOCK_LYRICS : null,
+    lyrics: done ? (own ? ownSecs : MOCK_LYRICS) : null,
     takes: done
       ? [
           {audioUrl: '/mock/take1.mp3', coverUrl: '/mock/cover1.jpg', durationSec: 192},
