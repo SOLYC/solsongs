@@ -6,6 +6,7 @@ import type {LyricTiming, ShareView} from '../shared/album';
 import {getShare, getTiming} from './api';
 import {loadImage, paint} from './lyricVideo';
 import {Icon, IconBtn, mediaSession, PlayBtn, RepeatBtn, Seek, shareLink} from './PlayerControls';
+import {WaveMark} from './StudioShell';
 import './studio.css';
 
 export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
@@ -132,7 +133,7 @@ export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
     <div className="studio sp-page">
       <div className="sp pl">
         <div className="pl-top">
-          <span className="pl-logo"><i />Sol Songs</span>
+          <span className="pl-logo"><WaveMark width={22} height={17} className="pl-mark" />Sol Songs</span>
           <span>MỘT BÀI HÁT DÀNH TẶNG</span>
         </div>
         <div className="pl-art" onClick={toggle}>
