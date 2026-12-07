@@ -802,6 +802,7 @@ export function toView(row: Row): OrderView {
     occasion: brief.occLabel,
     emailStatus: row.email_status,
     emailError: row.email_error,
+    ...(row.stage === 'failed' ? {answers: {...(JSON.parse(row.answers) as Answers), email: '', phone: ''}} : {}),
   };
 }
 
