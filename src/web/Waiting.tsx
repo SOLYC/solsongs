@@ -48,7 +48,6 @@ export function Waiting({order, story, onRetry, onHome, onAlbum}: {
   const describe = (key: string, fallback: string) => {
     if (!order) return fallback;
     if (key === 'brief' && order.ownLyrics) return 'Đọc lời của bạn, chia đoạn để phổ nhạc';
-    if (key === 'lyricist') return `${fallback} · ${WRITERS[order.writer].label}`;
     if (key === 'critic' && order.stage === 'critic' && order.round > 1) return `${fallback} · đang sửa lời lần ${order.round}`;
     return fallback;
   };

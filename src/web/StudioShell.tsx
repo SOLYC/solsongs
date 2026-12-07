@@ -111,7 +111,7 @@ export function StudioShell({onHome, onBack, tab = 'song', onSong, onAlbum, wide
               type="button"
               className="acct v32"
               title={u ? `Tài khoản · ${u.email}` : 'Đăng nhập'}
-              onClick={u ? acct.openAccount : acct.openGate}>
+              onClick={() => (u ? acct.openAccount() : acct.openGate({kind: 'acct', then: acct.openAccount}))}>
               {u ? (
                 <>
                   <span className="av s" style={avatarStyle(u.email)}>{initials(u.name)}</span>

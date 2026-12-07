@@ -17,6 +17,9 @@ const WORDS = '(?:đk|điệp khúc|diep khuc|chorus|verse|lời|loi|đoạn|doa
 // Ngoac vuong: nhan bat ky. Ngoac tron va chu tran: chi nhan quen thuoc, de "(x2)", "(cười)" van la loi.
 const LABEL = new RegExp(`^\\s*(?:\\[([^\\]]{1,40})\\]|\\((${WORDS})\\)|(${WORDS})\\s*:?)\\s*$`, 'i');
 
+/** Loi da co nhan doan (ngoac vuong, ngoac tron hoac chu tran nhu "Chorus", "ĐK:"). */
+export const hasOwnLabels = (text: string) => text.replace(/\r/g, '').split('\n').some(l => LABEL.test(l.trim()));
+
 function kindOf(label: string): Kind {
   const l = label.toLowerCase();
   if (/pre-?chorus|tiền điệp/.test(l)) return 'prechorus';
@@ -92,3 +95,52 @@ export function ownTitle(title: string, sections: LyricSection[]): string {
   const clean = first.replace(/[,.;:!?…]+$/, '');
   return clean.length <= 60 ? clean : `${clean.slice(0, 60).replace(/\s+\S*$/, '')}…`;
 }
+
+const normL = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/**
+ * Gan nhan doan. Loi da co nhan (ke ca nhan tran "Chorus", "ĐK:") thi giu nguyen, chi chuan hoa thanh [..].
+ * Chua co nhan: chia theo dong trong (khong co dong trong thi 4 cau mot doan), khoi lap lai
+ * (hoac giong >60%) la dieu khuc, khoi ngan cuoi bai la Outro.
+ */
+export function autoTag(text: string): string {
+  if (hasOwnLabels(text)) return parseOwnLyrics(text).map(s => `[${s.name}]\n${s.lines.join('\n')}`).join('\n\n');
+  let blocks = parseOwnLyrics(text).map(s => s.lines);
+  if (blocks.length === 1 && blocks[0].length >= 8) {
+    const all = blocks[0];
+    blocks = [];
+    for (let i = 0; i < all.length; i += 4) blocks.push(all.slice(i, i + 4));
+  }
+  const keyOf = (b: string[]) => normL(b.join(' '));
+  const cnt = new Map<string, number>();
+  blocks.forEach(b => cnt.set(keyOf(b), (cnt.get(keyOf(b)) ?? 0) + 1));
+  let chorusKey = [...cnt].find(([, c]) => c > 1)?.[0];
+  if (!chorusKey && blocks.length >= 3) {
+    const sim = (a: string, b: string) => {
+      const A = new Set(a.split(' '));
+      const B = b.split(' ');
+      return B.filter(x => A.has(x)).length / Math.max(1, B.length);
+    };
+    let best = 0;
+    blocks.forEach((b, i) =>
+      blocks.forEach((c, j) => {
+        if (i < j) {
+          const s = sim(keyOf(b), keyOf(c));
+          if (s > best && s > 0.6) {
+            best = s;
+            chorusKey = keyOf(b);
+          }
+        }
+      }),
+    );
+  }
+  let v = 0;
+  return blocks
+    .map((b, i) => {
+      const isC = chorusKey && keyOf(b) === chorusKey;
+      const name = isC ? 'Chorus' : i === blocks.length - 1 && b.length <= 2 && blocks.length > 2 ? 'Outro' : `Verse ${++v}`;
+      return `[${name}]\n${b.join('\n')}`;
+    })
+    .join('\n\n');
+}
+

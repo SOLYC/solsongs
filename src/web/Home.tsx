@@ -73,7 +73,7 @@ const FAQ: [string, string][] = [
   ['Tôi có cần tự viết lời không?', 'Không. Bạn chỉ cần kể kỷ niệm bằng lời của mình. Sol Songs viết thành ca từ có vần, có tên người nhận trong điệp khúc, rồi phổ nhạc.'],
   ['Tôi nhận được những gì?', 'Bài hát trọn vẹn khoảng 3 phút và một đường link chia sẻ riêng — người nhận nghe ngay trên Sol Songs. Muốn tải file WAV chất lượng cao và lời bài hát về máy: thêm 99.000đ.'],
   ['Mất bao lâu?', 'Bản nghe thử có sau vài phút. Mở khoá xong là có ngay bài hát trọn vẹn và link chia sẻ.'],
-  ['Nếu bản đầu tiên chưa ưng thì sao?', 'Bạn được sửa miễn phí: chỉnh câu hát, đổi thể loại, đổi giọng hay viết lại một đoạn. Nếu vẫn chưa hài lòng, chúng tôi hoàn tiền theo chính sách.'],
+  ['Nếu bản đầu tiên chưa ưng thì sao?', 'Bạn được nghe thử miễn phí trước khi thanh toán, chưa ưng thì chưa cần trả tiền. Sau khi thanh toán, nếu vẫn chưa hài lòng, chúng tôi hoàn tiền theo chính sách.'],
   ['Ảnh gia đình của tôi được dùng thế nào?', 'Ảnh bìa chỉ dùng để trình bày album và video lyric của bạn. Bạn cần có quyền dùng ảnh và sự đồng ý của người trong ảnh.'],
   ['Tôi có được chia sẻ bài hát không?', 'Có. Bạn được tặng, phát trong gia đình và đăng lên mạng xã hội cá nhân. Sử dụng thương mại theo điều khoản riêng.'],
 ];
@@ -81,7 +81,6 @@ const FAQ: [string, string][] = [
 const Trust = ({center}: {center?: boolean}) => (
   <p className={center ? 'h-trust center' : 'h-trust'}>
     <span><b>🎧</b>{center ? 'Nghe thử miễn phí' : 'Nghe thử miễn phí trước khi thanh toán'}</span>
-    <span><b>↺</b>Sửa miễn phí</span>
     <span><b>✓</b>Hoàn tiền nếu chưa ưng</span>
   </p>
 );
@@ -282,7 +281,7 @@ export function Home({onStart, onAlbum, onMine}: {
           <div className="h-herotext">
             <p className="h-eye">SỐNG LẠI KHOẢNH KHẮC</p>
             <h1>
-              Có những khoảnh khắc <em>đáng được sống lại.</em>
+              Có những khoảnh khắc <em>đáng được sống&nbsp;lại.</em>
             </h1>
             <p className="h-tagline">Sound you can see.</p>
             <p className="h-lead">
@@ -444,7 +443,6 @@ export function Home({onStart, onAlbum, onMine}: {
         <div className="h-wrap">
           <div className="h-promise">
             <article><b>🎧</b><h3>Nghe trước, trả sau</h3><p>Nghe thử bài hát trước khi thanh toán.</p></article>
-            <article><b>↺</b><h3>Sửa đến khi ưng</h3><p>Chỉnh lời, đổi giọng, đổi thể loại — miễn phí.</p></article>
             <article><b>✓</b><h3>Hoàn tiền</h3><p>Nếu bản cuối vẫn chưa chạm được bạn.</p></article>
             <article><b>🔒</b><h3>Kỷ niệm là của riêng bạn</h3><p>Câu chuyện và ảnh chỉ dùng để làm bài hát của bạn.</p></article>
           </div>

@@ -145,7 +145,8 @@ function validateStudio(a: Partial<Answers>): string | null {
   const c = checkOwnLyrics(a.ownLyrics ?? '', STUDIO_MIN_LINES);
   if (c.error) return c.error;
   if (!a.ownRights) return 'Xác nhận bạn có quyền sử dụng lời bài hát này.';
-  if (!a.email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(a.email.trim())) return 'Email không hợp lệ.';
+  // v3.4: nghe thu khong can dang nhap, nen email co the trong
+  if (a.email?.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(a.email.trim())) return 'Email không hợp lệ.';
   return null;
 }
 
@@ -465,6 +466,12 @@ const EMAIL_LEASE_MS = 60_000;
 export async function deliverReadyEmail(env: Env, id: string) {
   const row = await getRow(env, id);
   if (!row || row.stage !== 'ready' || row.email_status === 'sent' || row.email_status === 'skipped' || row.email_status === 'failed') return;
+  const recipient = ((JSON.parse(row.answers) as Answers).email ?? '').trim() || row.owner_email || '';
+  if (!recipient) {
+    // Don studio chua dang nhap: khong co dia chi de gui
+    await env.DB.prepare("UPDATE orders SET email_status = 'skipped' WHERE id = ? AND email_status != 'sent'").bind(id).run();
+    return;
+  }
   const user = env.SMTP_GMAIL_USER?.trim();
   const password = env.SMTP_GMAIL_APP_PASSWORD;
   if (!user || !password) {
@@ -484,11 +491,10 @@ export async function deliverReadyEmail(env: Env, id: string) {
     .run();
   if (claim.meta.changes !== 1) return;
   const attempt = (row.email_attempts ?? 0) + 1;
-  const answers: Answers = JSON.parse(row.answers);
   const origin = (env.PUBLIC_APP_URL || 'https://v1.solsong.ai').replace(/\/+$/, '');
   const mail = songReadyEmail(toView(row), origin);
   try {
-    await sendGmailSmtp({user, password, recipient: answers.email.trim(), fromName: 'Sol Songs', subject: mail.subject, text: mail.text, html: mail.html});
+    await sendGmailSmtp({user, password, recipient, fromName: 'Sol Songs', subject: mail.subject, text: mail.text, html: mail.html});
     await env.DB.prepare("UPDATE orders SET email_status = 'sent', email_sent_at = ?, email_error = NULL, email_busy_until = NULL WHERE id = ? AND email_status = 'sending'")
       .bind(Date.now(), id)
       .run();
@@ -733,14 +739,14 @@ function regenViews(row: Row): RegenView[] {
     status: r.status === 'ready' ? 'ready' : r.status === 'failed' ? 'failed' : 'running',
     stage: r.status === 'lyrics' ? 'lyrics' : 'music',
     lyrics: r.status === 'ready' ? (r.lyrics?.sections ?? null) : null,
-    error: r.error ?? null,
+    error: publicError(r.error ?? null),
   }));
 }
 
 function acousticView(raw: string | null): AcousticView | null {
   if (!raw) return null;
   const ac: Acoustic = JSON.parse(raw);
-  return {status: ac.status, take: ac.take ?? null, error: ac.error ?? null};
+  return {status: ac.status, take: ac.take ?? null, error: publicError(ac.error ?? null)};
 }
 
 async function putUrl(env: Env, key: string, url: string, contentType: string) {
@@ -751,6 +757,15 @@ async function putUrl(env: Env, key: string, url: string, contentType: string) {
 }
 
 // ── View cho client ─────────────────────────────────────────────────────────
+/** Loi do code minh viet cho khach (kiem tra noi dung, doc loi): giu nguyen. Con lai (nha cung cap, mang, model) thi khong lo ra. */
+const CUSTOMER_ERRORS = [/^Nội dung chưa phù hợp/, /^Không đọc được lời/, /^Bài dùng lời của bạn/];
+
+/** Loi hien cho khach. Loi goc van nam trong D1 (orders.error) de nguoi van hanh xem. */
+export function publicError(e: string | null): string | null {
+  if (!e) return null;
+  if (CUSTOMER_ERRORS.some(r => r.test(e))) return e;
+  return 'Hệ thống tạo nhạc đang tạm gián đoạn. Bạn thử lại sau ít phút nhé.';
+}
 export function toView(row: Row): OrderView {
   const brief: Brief = JSON.parse(row.brief);
   const own = isOwn(JSON.parse(row.answers));
@@ -768,7 +783,7 @@ export function toView(row: Row): OrderView {
     critic: row.critic ? JSON.parse(row.critic) : null,
     status: row.stage === 'ready' ? 'ready' : row.stage === 'failed' ? 'failed' : 'running',
     stage,
-    error: row.error,
+    error: publicError(row.error),
     title: row.title,
     recipient: brief.name,
     lyrics: row.stage === 'ready' ? lyrics : null,

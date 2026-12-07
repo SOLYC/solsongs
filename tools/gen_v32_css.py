@@ -7,7 +7,7 @@ Chay: python -X utf8 tools/gen_v32_css.py
 import io
 import re
 
-SRC = 'ref/solsongs-v3.2.html'
+SRC = 'ref/solsongs-v3.4-v3.html'
 OUT = 'src/web/v32.css'
 START = '/* ================= V3.1 · TRÒ CHUYỆN ================= */'
 END = '</style>'

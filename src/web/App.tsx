@@ -8,6 +8,7 @@ import {Home, type StartPrefill} from './Home';
 import {Listen} from './Listen';
 import {MvStudio} from './MvStudio';
 import {Account, fetchMe, fetchSongs, logout, type User} from './account';
+import type {GateKind} from './Gate';
 import {AccountPage} from './AccountPage';
 import {Chat, useChatUnread, type ShareSong} from './Chat';
 import {Gate} from './Gate';
@@ -87,7 +88,9 @@ function Studio() {
   });
   // Tai khoan: undefined = dang hoi server, null = chua dang nhap
   const [user, setUser] = useState<User | null | undefined>(undefined);
-  const [gateAsked, setGateAsked] = useState(false);
+  // Cong dang nhap do khach mo (nut Đăng nhập, nghe trọn, thanh toán); `then` chay sau khi dang nhap xong
+  const [gateReq, setGateReq] = useState<{kind?: GateKind; title?: string; then?: () => void} | null>(null);
+  const gateAsked = !!gateReq;
   // Server tat bat buoc dang nhap (REQUIRE_LOGIN=0): khong hien cong, khach nhap ma truy cap khi tao bai
   const [requireLogin, setRequireLogin] = useState(true);
   const needPass = !MOCK && !requireLogin && user === null;
@@ -378,7 +381,7 @@ function Studio() {
   const ctx = {
     user: user ?? null,
     openAccount: openSongs,
-    openGate: () => setGateAsked(true),
+    openGate: (o?: {kind?: GateKind; title?: string; then?: () => void}) => setGateReq(o ?? {}),
     openChat: chatUser ? openChat : null,
     unread: chat.unread,
     convCount: chat.convs.length,
@@ -418,14 +421,19 @@ function Studio() {
         <div className="studio" style={{minHeight: 0}}>
         <Gate
           ids={mine}
+          kind={gateReq?.kind}
+          title={gateReq?.title}
           onDone={u => {
+            const then = gateReq?.then;
             setUser(u);
-            setGateAsked(false);
+            setGateReq(null);
+            if (then) window.setTimeout(then, 60);
           }}
           onHome={() => {
-            setGateAsked(false);
+            setGateReq(null);
             if (requireLogin) goHome();
           }}
+          onClose={requireLogin && !isHome ? undefined : () => setGateReq(null)}
         />
         </div>
       )}
@@ -442,7 +450,7 @@ function Studio() {
     if (isAlbum) {
       return <AlbumStudio orderIds={mine} passcode={passcode} onHome={goHome} onSong={closeAlbum} onNewSong={() => reset()} />;
     }
-    if (!orderId && !isStarted) return <Home onStart={start} onAlbum={openAlbum} onMine={user ? openSongs : mine.length ? () => setGateAsked(true) : undefined} />;
+    if (!orderId && !isStarted) return <Home onStart={start} onAlbum={openAlbum} onMine={user ? openSongs : mine.length ? () => setGateReq({kind: 'acct', then: openSongs}) : undefined} />;
     if (!orderId && path === 'entry') {
       return <Entry onOwn={() => goPath('own')} onWrite={() => goPath('write')} onHome={goHome} onAlbum={openAlbum} />;
     }

@@ -2,7 +2,7 @@
 // CSS sinh vao v32studio.css, boc trong .v32s). Bo phan "Giọng của tôi" (thu giong): chi dung giong ca si mau cua Suno.
 import {useMemo, useState, type KeyboardEvent} from 'react';
 import {EMPTY_ANSWERS, type Answers} from '../shared/catalog';
-import {checkOwnLyrics} from '../shared/ownLyrics';
+import {autoTag, checkOwnLyrics, hasOwnLabels} from '../shared/ownLyrics';
 import {
   autoKey, BPM_MAX, BPM_MIN, keyName, keyShort, NOTE, noteName, STUDIO_INSTS, STUDIO_MOODS, STUDIO_STYLES, STUDIO_VOICES,
   tonicFor, type Studio, type StudioMode,
@@ -42,7 +42,6 @@ Dù con đi xa bao nhiêu năm tháng
 Bình yên là lúc con được ôm mẹ`;
 
 const tsec = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const isEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s.trim());
 
 // ── Man loi vao ─────────────────────────────────────────────────────────────
 export function Entry({onOwn, onWrite, onHome, onAlbum}: {onOwn: () => void; onWrite: () => void; onHome: () => void; onAlbum: () => void}) {
@@ -81,7 +80,6 @@ export function Entry({onOwn, onWrite, onHome, onAlbum}: {onOwn: () => void; onW
               <ul>
                 <li>Khoảng 2 phút</li>
                 <li>Nghe thử miễn phí 2 bản</li>
-                <li>Sửa miễn phí đến khi ưng</li>
               </ul>
               <span className="go">Kể câu chuyện của tôi →</span>
             </button>
@@ -141,48 +139,6 @@ async function readDocx(file: File): Promise<string> {
   throw new Error('Không tìm thấy nội dung trong tệp .docx');
 }
 
-const normL = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-
-/** Gan nhan doan: khoi lap lai (hoac giong >60%) la dieu khuc, khoi ngan cuoi bai la Outro. */
-function autoTag(text: string): string {
-  const blocks = text
-    .replace(/\r/g, '')
-    .split(/\n\s*\n/)
-    .map(b => b.split('\n').map(x => x.trim()).filter(x => x && !/^\[.*\]$/.test(x)))
-    .filter(b => b.length);
-  const keyOf = (b: string[]) => normL(b.join(' '));
-  const cnt = new Map<string, number>();
-  blocks.forEach(b => cnt.set(keyOf(b), (cnt.get(keyOf(b)) ?? 0) + 1));
-  let chorusKey = [...cnt].find(([, c]) => c > 1)?.[0];
-  if (!chorusKey && blocks.length >= 3) {
-    const sim = (a: string, b: string) => {
-      const A = new Set(a.split(' '));
-      const B = b.split(' ');
-      return B.filter(x => A.has(x)).length / Math.max(1, B.length);
-    };
-    let best = 0;
-    blocks.forEach((b, i) =>
-      blocks.forEach((c, j) => {
-        if (i < j) {
-          const s = sim(keyOf(b), keyOf(c));
-          if (s > best && s > 0.6) {
-            best = s;
-            chorusKey = keyOf(b);
-          }
-        }
-      }),
-    );
-  }
-  let v = 0;
-  return blocks
-    .map((b, i) => {
-      const isC = chorusKey && keyOf(b) === chorusKey;
-      const name = isC ? 'Chorus' : i === blocks.length - 1 && b.length <= 2 && blocks.length > 2 ? 'Outro' : `Verse ${++v}`;
-      return `[${name}]\n${b.join('\n')}`;
-    })
-    .join('\n\n');
-}
-
 // ── Studio 4 buoc ───────────────────────────────────────────────────────────
 type St = {
   title: string;
@@ -211,7 +167,8 @@ function fromAnswers(a: Answers | undefined, email: string): St {
     keyAuto: s?.keyAuto ?? true,
     keyPc: s?.key ?? 0,
     mode: s?.mode ?? 'major',
-    email: a?.email || email,
+    // Khong hoi email: da dang nhap thi gan email tai khoan, chua thi de trong
+    email: email || a?.email || '',
   };
 }
 
@@ -252,7 +209,7 @@ export function OwnStudio({initial, email, needPass = false, passcode: initialPa
   const tonic = voice && key ? tonicFor(voice, key.pc) : 0;
 
   const valid = (n: number) =>
-    n === 1 ? !!st.title.trim() && !ly.error : n === 2 ? !!st.style : n === 3 ? !!st.voice : n === 4 ? isEmail(st.email) && (!needPass || !!pass.trim()) : true;
+    n === 1 ? !!st.title.trim() && !ly.error : n === 2 ? !!st.style : n === 3 ? !!st.voice : n === 4 ? !needPass || !!pass.trim() : true;
   const summary = (n: number) =>
     [
       ly.lines ? `${ly.lines} câu · ${ly.sections.length} đoạn` : '',
@@ -283,7 +240,7 @@ export function OwnStudio({initial, email, needPass = false, passcode: initialPa
       const ls = t.trim().split('\n');
       const f0 = ls[0].trim();
       if (
-        !title.trim() && ls.length > 4 && f0.split(/\s+/).length <= 6 && !/^\[/.test(f0) &&
+        !title.trim() && ls.length > 4 && f0.split(/\s+/).length <= 6 && !/^\[/.test(f0) && !hasOwnLabels(f0) &&
         (ls[1].trim() === '' || f0 === f0.toUpperCase() || /^(tên bài|bài hát|title)/i.test(f0) || /\.docx$/i.test(f.name))
       ) {
         title = f0.replace(/^(tên bài|bài hát|title)\s*[:-]\s*/i, '').slice(0, 70);
@@ -292,7 +249,7 @@ export function OwnStudio({initial, email, needPass = false, passcode: initialPa
       if (!title.trim()) title = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').slice(0, 70);
       // Bo moc thoi gian cua .lrc
       t = t.replace(/\[\d{1,2}:\d{2}(?:[.:]\d{1,3})?\]/g, '').trim();
-      up({title, lyrics: /\[.+\]/.test(t) ? t : autoTag(t)});
+      up({title, lyrics: autoTag(t)});
       setFileMsg(`${f.name} · đã đọc ${t.split('\n').filter(Boolean).length} dòng`);
     } catch (e) {
       setFileMsg(`Không đọc được: ${e instanceof Error ? e.message : String(e)}`);
@@ -560,15 +517,13 @@ export function OwnStudio({initial, email, needPass = false, passcode: initialPa
                       </div>
                     ))}
                   </div>
-                  <label className="lbl" htmlFor="os_email">Email nhận link bài hát</label>
-                  <input id="os_email" type="email" placeholder="ban@email.com" autoComplete="email" value={st.email} onChange={e => up({email: e.target.value})} />
                   {needPass && (
                     <>
                       <label className="lbl" htmlFor="os_pass">Mã truy cập</label>
                       <input id="os_pass" value={pass} onChange={e => setPass(e.target.value)} autoComplete="off" />
                     </>
                   )}
-                  <p className="note">Nghe thử miễn phí trước khi thanh toán · Sửa miễn phí · Hoàn tiền nếu chưa ưng.</p>
+                  <p className="note">Nghe thử miễn phí, không cần đăng nhập. Ưng rồi mới đăng nhập bằng email để mở khoá — bài hát được lưu vào tài khoản của bạn · Hoàn tiền nếu chưa ưng.</p>
                   {submitError && <p className="note" style={{color: 'var(--bad)'}}>{submitError}</p>}
                 </section>
               )}
