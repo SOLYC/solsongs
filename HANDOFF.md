@@ -158,7 +158,7 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
   - Mã hết hạn sau 10 phút, sai 5 lần phải gửi lại, gửi lại cách nhau 30 giây, tối đa 10 mã/email/ngày. Mã và token phiên chỉ lưu hash.
   - Cookie `ss_sid` (HttpOnly, Secure, SameSite=Lax). "Ghi nhớ đăng nhập": 30 ngày; không tick: phiên trình duyệt, server giữ tối đa 1 ngày.
   - Local: `.dev.vars` có `DEV_LOGIN_CODES=1` thì API trả mã luôn (hiện ở "hộp thư demo" trong cửa sổ đăng nhập), không gửi email. **Không bao giờ đặt biến này trên production.** `?mock=1` cũng có hộp thư demo.
-- Bắt đăng nhập ngay khi vào các màn bên trong (bảng hỏi, kết quả, album, tài khoản), như v3.2. Trang chủ và trang nghe `/s/`, `/a/` không cần.
+- Bắt đăng nhập ngay khi vào các màn bên trong (bảng hỏi, kết quả, album, tài khoản), như v3.2, khi `REQUIRE_LOGIN="1"`. Trang chủ và trang nghe `/s/`, `/a/` không cần.
 - Tạo đơn bắt buộc đăng nhập, mỗi tài khoản tối đa 10 bài/24 giờ (`DAILY_ORDER_LIMIT`). Các API còn lại (mở khoá, tạo lại, acoustic, album, MV) cho qua nếu đã đăng nhập hoặc có mã truy cập PoC (`X-Passcode`, giữ cho người vận hành). Đơn đã có chủ thì tài khoản khác không làm được.
 - Gom bài: đăng nhập xong tự nhận mọi đơn chưa có chủ có email bảng hỏi trùng, và các bài đã tạo trên trình duyệt đó (danh sách id trong localStorage).
 - Trang tài khoản (`AccountPage.tsx`, `?account=1`, thay trang "Bài hát của bạn" cũ): tab Bài hát đã mua / Bản nháp, thống kê, đổi tên, đăng xuất, nghe ngay trên thẻ (bản nháp giới hạn 40 giây), chép link, mở bài.
@@ -185,6 +185,16 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - CSS: `src/web/v32studio.css` sinh bởi `tools/gen_v32_css.py` (phần "chung" → "chờ" của v3.2), bọc trong `.studio .v32s`.
 - Bỏ so với v3.2: "Giọng của tôi" (thu giọng, tạo giọng mẫu: Mureka hát tiếng Việt không tốt, chưa có API đổi giọng phù hợp), nút ▶ nghe mẫu giọng (v3.2 dùng synth trong trình duyệt). Màn chờ và kết quả giữ bản hiện có (2 bản Suno thật), không dùng bản phác thảo dựng trong trình duyệt của v3.2.
 - Đã chạy thật local 1 đơn (Acoustic, Nam ấm áp, Mi trưởng): ra 2 bản, $0.08. Chưa nghe đánh giá Suno có theo đúng tone yêu cầu không.
+
+## Đăng nhập sau nghe thử (thiết kế `ref/solsongs-v3.4-full.html`, làm 2026-12-07)
+
+- `solsongs-v3.4-full.html` là trang bọc 2 iframe base64. Đã giải ra `ref/solsongs-v3.4-v1.html` (trang chủ, câu chuyện, album) và `ref/solsongs-v3.4-v3.html` (lời của bạn, tài khoản, trò chuyện). `tools/gen_v32_css.py` giờ đọc `v3.4-v3`.
+- Khi `REQUIRE_LOGIN="0"` (production hiện tại): tạo bài và nghe thử không cần đăng nhập (vẫn cần mã truy cập PoC). Studio bước 4 không hỏi email nữa; đơn không có email và chưa có chủ thì bỏ qua email "bài hát đã xong" (`email_status = 'skipped'`).
+- Màn kết quả: chưa đăng nhập nghe thử 40 giây mỗi bản, lời bị mờ. Hết 40 giây hoặc bấm "Đăng nhập để nghe trọn bài" thì mở cửa sổ đăng nhập (`Gate` có `kind`: `listen`, `pay`, `chat`, `acct`, nút ✕ và "Để sau"). Đăng nhập xong nghe trọn cả 2 bản và đọc đủ lời, bài được gom vào tài khoản theo id. Thanh toán bắt buộc đăng nhập trước.
+- `publicError` trong `pipeline.ts`: khách chỉ thấy lỗi nội dung/lời; lỗi nhà cung cấp (hết tiền ví, lỗi mạng…) hiện "Hệ thống tạo nhạc đang tạm gián đoạn…". Lỗi gốc vẫn nằm trong D1. Màn chờ không hiện tên model.
+- Đã bỏ mọi câu "Sửa miễn phí / Sửa đến khi ưng" (trang chủ, bảng hỏi, studio, màn kết quả). Tiêu đề trang chủ đổi theo v3.4.
+- Tự nhận đoạn (`autoTag`, nay ở `src/shared/ownLyrics.ts`): lời đã có nhãn (kể cả nhãn trần như `Chorus`, `ĐK:`, `Verse 2`) thì giữ nguyên, chỉ đổi sang dạng `[..]`. Lời không có dòng trống thì chia 4 câu một đoạn rồi mới tìm điệp khúc. Tải tệp cũng qua hàm này, và dòng đầu là nhãn thì không bị lấy làm tên bài.
+- `?mock=1` giờ coi như `REQUIRE_LOGIN="0"` để thử đúng luồng này.
 
 ## Chạy và deploy
 

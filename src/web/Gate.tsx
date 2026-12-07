@@ -15,11 +15,26 @@ const readLast = () => {
   }
 };
 
-export function Gate({ids, onDone, onHome}: {
+/** Ly do mo cong dang nhap (v3.4): tieu de va loi moi khac nhau. */
+export type GateKind = 'acct' | 'listen' | 'pay' | 'chat';
+
+const HEAD: Record<GateKind, [string, string, (t: string) => string]> = {
+  acct: ['Đăng nhập bằng ', 'email của bạn', () => 'Tài khoản lưu lại những bài hát bạn đã mua và giúp người thân tìm thấy bạn trong mục Trò chuyện.'],
+  listen: ['Đăng nhập để ', 'nghe trọn bài', t => `Bạn đã nghe 40 giây của “${t}”. Đăng nhập bằng email để nghe trọn cả 2 bản — bài hát được lưu vào tài khoản của bạn.`],
+  pay: ['Đăng nhập để ', 'mở khoá bài hát', t => `Bạn đã nghe thử “${t}”. Đăng nhập bằng email để thanh toán — bài hát sẽ được lưu vào tài khoản, nghe lại và chia sẻ bất cứ lúc nào.`],
+  chat: ['Đăng nhập để ', 'trò chuyện', () => 'Người thân tìm thấy bạn bằng email, cùng nghe và gửi bài hát cho nhau.'],
+};
+
+export function Gate({ids, kind = 'acct', title, onDone, onHome, onClose}: {
   /** Bai da tao tren trinh duyet nay truoc khi dang nhap (gom vao tai khoan). */
   ids: string[];
+  kind?: GateKind;
+  /** Ten bai dang nghe (cho loi moi "nghe trọn" / "mở khoá"). */
+  title?: string;
   onDone: (u: User) => void;
   onHome: () => void;
+  /** Co thi hien nut dong va "Để sau" (dang nhap khong bat buoc). */
+  onClose?: () => void;
 }) {
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [email, setEmail] = useState(readLast);
@@ -38,6 +53,13 @@ export function Gate({ids, onDone, onHome}: {
     document.body.classList.add('locked');
     return () => document.body.classList.remove('locked');
   }, []);
+  useEffect(() => {
+    if (!onClose) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  const head = HEAD[kind];
   useEffect(() => {
     window.setTimeout(() => firstRef.current?.focus(), 30);
   }, [step]);
@@ -99,14 +121,20 @@ export function Gate({ids, onDone, onHome}: {
   return (
     <div className="gate v32" role="dialog" aria-modal="true" aria-label="Đăng nhập Sol Songs">
       <div className="gcard">
+        {onClose && (
+          <button className="gx" type="button" aria-label="Đóng" onClick={onClose}>
+            ✕
+          </button>
+        )}
         <WaveMark width={64} height={49} />
         {step === 'email' ? (
           <>
             <p className="gk">BƯỚC 1 / 2</p>
             <h2>
-              Đăng nhập bằng <em>email của bạn</em>
+              {head[0]}
+              <em>{head[1]}</em>
             </h2>
-            <p className="gs">Tài khoản lưu lại những bài hát bạn đã tạo và giúp người thân tìm thấy bạn trong mục Trò chuyện chỉ bằng email.</p>
+            <p className="gs">{head[2](title ?? 'bài hát')}</p>
             <form onSubmit={submitEmail} noValidate>
               <label className="fld">
                 <span>EMAIL CÁ NHÂN</span>
@@ -174,14 +202,20 @@ export function Gate({ids, onDone, onHome}: {
           </>
         )}
         <p className="gfoot">
-          <a
-            href="/"
-            onClick={e => {
-              e.preventDefault();
-              onHome();
-            }}>
-            ← Về trang chủ Sol Songs
-          </a>
+          {onClose ? (
+            <button className="linkish" type="button" onClick={onClose}>
+              {kind === 'pay' || kind === 'listen' ? 'Để sau, tiếp tục nghe thử' : 'Để sau'}
+            </button>
+          ) : (
+            <a
+              href="/"
+              onClick={e => {
+                e.preventDefault();
+                onHome();
+              }}>
+              ← Về trang chủ Sol Songs
+            </a>
+          )}
         </p>
       </div>
     </div>

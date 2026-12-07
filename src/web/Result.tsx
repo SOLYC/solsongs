@@ -38,6 +38,10 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
   onAlbum: () => void;
 }) {
   const isPaid = order.unlocked;
+  const {user, openGate, openChat} = useAccount();
+  // v3.4: chua dang nhap nghe thu 40 giay; dang nhap la nghe tron bai (chua can tra tien). Thanh toan de co link chia se, tai ve.
+  const canFull = isPaid || !!user;
+  const songTitle = order.title ?? 'Bài hát của bạn';
   const [takeIdx, setTakeIdxState] = useState(() =>
     order.pick === 'acoustic' && order.acoustic?.take ? order.takes.length : Number(order.pick ?? order.chosen ?? 0) || 0,
   );
@@ -128,7 +132,7 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
     }
     stop();
     const el = new Audio(tracks[i].take.audioUrl);
-    const isFull = isPaid;
+    const isFull = canFull;
     let start = 0;
     let len = 0;
     el.onloadedmetadata = () => {
@@ -147,6 +151,8 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
         el.pause();
         setPlaying(null);
         setProgress(0);
+        // Het 40 giay: moi dang nhap de nghe tron bai
+        if (!user) openGate({kind: 'listen', title: songTitle});
       }
     };
     el.onended = () => {
@@ -162,6 +168,10 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
   const total = PRICES.song + (wantDownload ? PRICES.download : 0) + (wantAcoustic ? PRICES.acoustic : 0);
   const pay = async () => {
     stop();
+    if (!user) {
+      openGate({kind: 'pay', title: songTitle, then: () => void pay()});
+      return;
+    }
     setIsPaying(true);
     try {
       await onPay({chosen: Math.min(takeIdx, order.takes.length - 1), download: wantDownload, acoustic: wantAcoustic});
@@ -171,7 +181,6 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
   };
 
   const shareUrl = order.shareCode ? shareUrlOf(order.shareCode) : '';
-  const {openChat} = useAccount();
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(shareUrl);
@@ -215,7 +224,7 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
       <section className="step on" data-step="result">
         <div className="r-hero">
           <div className="res-head">
-            <span className="badge">{isPaid ? '✓ Bản đầy đủ đã mở khoá' : '🎁 Bản nghe thử miễn phí · 40 giây'}</span>
+            <span className="badge">{isPaid ? '✓ Bản đầy đủ đã mở khoá' : canFull ? '🎧 Nghe trọn bài miễn phí' : '🎁 Bản nghe thử miễn phí · 40 giây'}</span>
             <h1 className="q">Bài hát của bạn đã sẵn sàng.</h1>
             <p className="sub">{isPaid
                 ? roundCount > 1
@@ -262,7 +271,7 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
                           {i === 0 && <span className="tag">Gợi ý</span>}
                           {r > 0 && roundKind(r) === 'Lời mới' && <span className="tag new">Lời mới</span>}
                           <br />
-                          <small>{isPaid ? `Trọn bài${dur ? ` · ${mmss(dur)}` : ''}` : `Nghe thử ${PREVIEW_SEC} giây`}</small>
+                          <small>{canFull ? `Trọn bài${dur ? ` · ${mmss(dur)}` : ''}` : `Nghe thử ${PREVIEW_SEC} giây`}</small>
                         </div>
                       </div>
                       <div className="bar"><i style={{width: playing === i ? `${progress * 100}%` : 0}} /></div>
@@ -297,6 +306,14 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
                   </div>
                 )}
               </div>
+              {!canFull && (
+                <p className="lockn v32" style={{padding: '0 4px'}}>
+                  🔒 Bản nghe thử {PREVIEW_SEC} giây cho mỗi bản.{' '}
+                  <button className="linkish" type="button" onClick={() => openGate({kind: 'listen', title: songTitle})}>
+                    Đăng nhập để nghe trọn bài
+                  </button>
+                </p>
+              )}
               {openChat && (
                 <div className="res-share v32">
                   <button className="btn primary sm" type="button" onClick={() => openChat({orderId: order.id, title: order.title ?? 'Bài hát của bạn'})}>
@@ -377,7 +394,7 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
               )}
             </div>
 
-            <div className={isPaid ? 'lyrics' : 'lyrics locked'}>
+            <div className={canFull ? 'lyrics' : 'lyrics locked'}>
               {showRounds && (
                 <div className="ly-round">
                   <span>Lời của <b>{tracks[takeIdx]?.label ?? 'Bản 1'}</b> · lượt {roundOf(takeIdx) + 1}</span>
@@ -385,7 +402,7 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
                 </div>
               )}
               {shownLyrics?.map((sec, si) => {
-                const isLate = !isPaid && firstChorus >= 0 && si > firstChorus;
+                const isLate = !canFull && firstChorus >= 0 && si > firstChorus;
                 return (
                   <div key={si} aria-hidden={isLate || undefined}>
                     <div className="sec">{sec.name}</div>
@@ -457,7 +474,6 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
                   <li><b>{1 + MAX_REGENS} lượt tạo — tối đa {2 * (1 + MAX_REGENS)} bản</b> để chọn bản ưng nhất</li>
                   <li><b>Karaoke miễn phí</b>: video hát theo, beat và lời có mốc</li>
                   <li>Đường link chia sẻ riêng — nghe trực tiếp trên Sol Songs</li>
-                  <li>Chỉnh sửa miễn phí nếu chưa ưng</li>
                 </ul>
                 <label className="upsell">
                   <input type="checkbox" checked={wantDownload} onChange={e => setWantDownload(e.target.checked)} />
@@ -478,7 +494,10 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
                 <button className="btn primary big wide" disabled={isPaying} onClick={() => void pay()}>
                   {isPaying ? 'Đang xác nhận thanh toán…' : `Thanh toán ${vnd(total)} (giả lập)`}
                 </button>
-                <div className="trust"><span>🔒 VietQR mọi ngân hàng</span><span>↺ Sửa miễn phí</span><span>✓ Hoàn tiền</span></div>
+                <p className="note" style={{margin: '8px 0 0', fontSize: 12.5, textAlign: 'center'}}>
+                  {user ? `Bài hát sẽ được lưu vào tài khoản ${user.email}.` : 'Bạn sẽ đăng nhập bằng email ở bước này để bài hát được lưu vào tài khoản.'}
+                </p>
+                <div className="trust"><span>🔒 VietQR mọi ngân hàng</span><span>✓ Hoàn tiền</span></div>
                 {payError && <p className="err" role="alert">{payError}</p>}
               </div>
             )}

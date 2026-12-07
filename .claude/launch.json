@@ -1,7 +1,7 @@
 {
   "version": "0.0.1",
   "configurations": [
-    {"name": "songreel-web", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 5180},
-    {"name": "songreel-worker", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev:worker"], "port": 8787}
+    {"name": "solsongs-web", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 5180},
+    {"name": "solsongs-worker", "runtimeExecutable": "npx", "runtimeArgs": ["wrangler", "dev", "--port", "8787", "--test-scheduled"], "port": 8787}
   ]
 }

@@ -35,7 +35,7 @@ function setMockMe(u: User | null) {
 
 /** `requireLogin` false: server dang tat bat buoc dang nhap, tao bai bang ma truy cap PoC. */
 export async function fetchMe(): Promise<{user: User | null; requireLogin: boolean}> {
-  if (MOCK) return {user: mockMe(), requireLogin: true};
+  if (MOCK) return {user: mockMe(), requireLogin: false}; // giong production: nghe thu truoc, dang nhap sau
   const r = await fetch('/api/me');
   if (!r.ok) throw new Error(await errorOf(r));
   const j = (await r.json()) as {user: User | null; requireLogin?: boolean};
@@ -106,7 +106,8 @@ export function initials(name: string) {
 export type AccountCtx = {
   user: User | null;
   openAccount: () => void;
-  openGate: () => void;
+  /** Mo cong dang nhap. `then` chay sau khi dang nhap xong (vd tiep tuc thanh toan). */
+  openGate: (o?: {kind?: 'acct' | 'listen' | 'pay' | 'chat'; title?: string; then?: () => void}) => void;
   /** Mo cua so tro chuyen; co `share` thi hien goi y gui bai do. Null khi khong co tro chuyen (chua dang nhap, ?mock=1). */
   openChat: ((share?: {orderId: string; title: string}) => void) | null;
   unread: number;
