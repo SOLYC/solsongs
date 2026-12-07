@@ -598,3 +598,18 @@ a.btn{text-decoration:none}
 /* Nut vien tren nen toi cua v3.2 (tai khoan, tro chuyen) */
 .studio .v32 .btn.ghost{background:transparent;border:1.5px solid rgba(255,255,255,.4);color:#fff}
 .studio .v32 .btn.ghost:hover{background:rgba(255,255,255,.08)}
+
+/* Album: nut tai video lyric o tung bai (thay nhan "Da mo tai ve") */
+.trk .vdl{font:inherit;font-size:11.5px;font-weight:700;border-radius:999px;padding:5px 11px;white-space:nowrap;cursor:pointer;border:1.5px solid var(--blue);background:#fff;color:var(--blue);display:inline-flex;align-items:center;justify-content:center;gap:5px;position:relative;overflow:hidden;min-width:92px}
+.trk .vdl:hover:not(:disabled){background:#fff4ea}
+.trk .vdl.busy{border-color:#e9c7a8;color:var(--blue-d);cursor:default;background:#fff}
+.trk .vdl.busy i{position:absolute;left:0;top:0;bottom:0;background:rgba(212,104,42,.16);transition:width .3s}
+.trk .vdl.busy span{position:relative}
+.trk .vdl.done{border-color:#bfe0cc;color:var(--ok);background:#f2fbf5}
+.trk .vdl:disabled:not(.busy){opacity:.45;cursor:default}
+.trk .vdl.pay{border-style:dashed}
+.mstatus.light{color:var(--muted)}
+/* Album: phong nghe dung giao dien link album /a/ */
+.al-preview{margin-top:12px;border-radius:20px;overflow:hidden}
+.al-preview .sp{max-width:none;min-height:0}
+.al-preview .pl-art canvas{height:min(56vh,520px)}

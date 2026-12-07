@@ -255,10 +255,14 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
   const [order, setOrder] = useState<string[]>([]);
   // Dang keo: vi tri bai dang keo va cho se tha (chen truoc vi tri `to`)
   const [drag, setDrag] = useState<{from: number; to: number} | null>(null);
-  const [cur, setCur] = useState(0);
-  const [status, setStatus] = useState('Tải ảnh bìa và chọn bài để bắt đầu.');
+  // Bai dang phat o phong nghe (to dam ben trai) va yeu cau phat khi bam vao bai
+  const [curId, setCurId] = useState<string | null>(null);
+  const [req, setReq] = useState<{orderId: string; n: number} | null>(null);
+  const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
-  const [out, setOut] = useState<{url: string; name: string} | null>(null);
+  // Bai dang dung video (tien do %) va file da dung xong (bam lai de tai lai)
+  const [exp, setExp] = useState<{id: string; pct: number} | null>(null);
+  const [files, setFiles] = useState<Record<string, {url: string; name: string}>>({});
   const [saved, setSaved] = useState<Saved | null>(readSaved);
   const [copied, setCopied] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -273,14 +277,11 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
     .sort((a, b) => rank(a.orderId) - rank(b.orderId));
   const tracks = real.length ? real : [SAMPLE];
   const selected = tracks.filter(t => !off[t.orderId]);
-  const tracksRef = useRef(tracks);
-  tracksRef.current = tracks;
-  const offRef = useRef(off);
-  offRef.current = off;
-  const playFromRef = useRef<(i: number) => Promise<void>>(async () => undefined);
-  const T = tracks[cur];
+  // Phong nghe: dung nhu link album gui di (cac bai dang chon, chua co bai that thi bai mau)
+  const preview = selected.length ? selected : tracks.slice(0, 1);
+  const T = tracks.find(t => t.orderId === curId) ?? preview[0];
   const meta: Meta = {title: title || T?.title || '', forName: forName || T?.recipient || '', sub, theme, cover};
-  const hint = cover ? 'Bấm ▶ để xem trước' : 'Tải ảnh bìa lên để bắt đầu';
+  const hint = cover ? 'Bấm ▶ để nghe album' : 'Tải ảnh bìa lên để xem album';
   const player = useLyricPlayer(canvas, meta, hint);
 
   // Tai cac bai cua trinh duyet nay
@@ -317,10 +318,6 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
       })
       .catch(() => undefined);
   }, []);
-
-  useEffect(() => {
-    if (!player.isPlaying) player.still();
-  }, [title, forName, sub, theme, cover, cur, orders.length, player.isPlaying]);
 
   // Luu album (tao lan dau, sau do cap nhat) khi da co anh bia
   const input: AlbumInput = {title, forName, sub, theme, orderIds: selected.filter(t => !t.sample).map(t => t.orderId)};
@@ -364,36 +361,13 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
     }
   };
 
-  const playFrom = async (i: number) => {
-    const t = tracksRef.current[i];
-    if (!t) return;
-    if (!cover) setStatus('Mẹo: tải ảnh bìa lên để thấy album đúng như bản thật.');
-    setCur(i);
-    let ended = false;
-    try {
-      ended = await player.play(t);
-    } catch (e) {
-      setStatus(e instanceof Error ? e.message : String(e));
-      return;
-    }
-    // Het bai: tu phat bai ke tiep duoc chon
-    // Doc danh sach moi nhat: khach co the da keo doi thu tu trong luc nghe
-    const now = tracksRef.current;
-    const at = now.findIndex(x => x.orderId === t.orderId);
-    const next = now.findIndex((x, j) => j > at && !offRef.current[x.orderId]);
-    if (ended && next > 0) void playFromRef.current(next);
-  };
-  playFromRef.current = playFrom;
-
-  /** Tha bai: dua bai `from` vao truoc vi tri `to`, giu nguyen bai dang chon. */
+  /** Tha bai: dua bai `from` vao truoc vi tri `to`. */
   const dropTrack = (from: number, to: number) => {
     if (to === from || to === from + 1) return;
     const ids = tracks.map(t => t.orderId);
-    const curId = tracks[cur]?.orderId;
     const [moved] = ids.splice(from, 1);
     ids.splice(to > from ? to - 1 : to, 0, moved);
     setOrder(ids);
-    if (curId) setCur(ids.indexOf(curId));
   };
   const dragOver = (y: number, list: HTMLElement) => {
     const rows = [...list.querySelectorAll<HTMLElement>('.trk')];
@@ -404,17 +378,20 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
     return null;
   };
 
-  const toggle = () => {
-    if (busy) return;
-    if (player.isPlaying) player.stop();
-    else void playFrom(cur);
+  const saveFile = (f: {url: string; name: string}) => {
+    const a = document.createElement('a');
+    a.href = f.url;
+    a.download = f.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
   };
 
-  const st = T ? trackState(T) : null;
-  const exportLabel = !st ? 'Tải video lyric ↓' : st.ok ? 'Tải video lyric ↓' : st.need === 'unlock' ? 'Mở khoá bài hát trước' : `Mở khoá tải về · ${vnd(PRICES.download)}`;
-
-  const exportVideo = async () => {
-    if (busy || !T || !st) return;
+  /** Nut tai o tung bai: da dung thi tai lai, chua mua goi tai thi mua, con lai dung video roi tu tai ve. */
+  const exportTrack = async (T: AlbumTrack) => {
+    if (busy) return;
+    const st = trackState(T);
+    if (files[T.orderId]) return saveFile(files[T.orderId]);
     if (st.need === 'unlock') {
       setStatus('Bài này mới có bản nghe thử. Mở khoá bài hát ở trang Bài hát trước.');
       return;
@@ -424,7 +401,7 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
       try {
         const o = await buyDownload(T.orderId, passcode);
         setOrders(list => list.map(x => (x.id === o.id ? o : x)));
-        setStatus(`✓ Đã mở khoá tải về cho “${T.title}” (${vnd(PRICES.download)}, giả lập).`);
+        setStatus(`✓ Đã mở khoá tải về cho “${T.title}” (${vnd(PRICES.download)}, giả lập). Bấm ⬇ Video để tải.`);
       } catch (e) {
         setStatus(e instanceof Error ? e.message : String(e));
       } finally {
@@ -433,65 +410,66 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
       return;
     }
     if (!cover) {
-      setStatus('Hãy tải ảnh bìa lên trước khi xuất video.');
+      setStatus('Hãy tải ảnh bìa lên trước khi tải video.');
       return;
     }
-    player.stop();
     setBusy(true);
-    setOut(null);
+    setExp({id: T.orderId, pct: 0});
+    setStatus(`Đang dựng video “${T.title}”…`);
     const cv = canvas.current!;
     cv.width = 720;
     cv.height = 1280;
+    // Khung video dung thong tin album, ten bai lay theo bai dang xuat
+    const m: Meta = {...meta, title: title || T.title, forName: forName || T.recipient};
     let rec: MediaRecorder | null = null;
     let stream: MediaStream | null = null;
     try {
       // Cach chinh: dung tung khung va dong goi MP4 tua duoc (Chrome, Edge, Safari moi)
       const P = await player.prep(T);
       const clip = sliceAudio(P.buf, P.rs, P.D);
+      let file: {url: string; name: string} | null = null;
       if (await canExportMp4(cv.width, cv.height, clip.sampleRate, clip.numberOfChannels)) {
         const c = cv.getContext('2d', {alpha: false})!;
         const blob = await exportMp4({
           canvas: cv,
           audio: clip,
-          draw: (t, lv) => paint(c, t, player.frame(P.lines, P.D, lv)),
-          onProgress: (sec, total) => setStatus(`Đang dựng video “${T.title}” ${Math.round((sec / total) * 100)}% · ${tsec(sec)} / ${tsec(total)}.`),
+          draw: (t, lv) => paint(c, t, {...m, lines: P.lines, dur: P.D, levels: lv, hint: ''}),
+          onProgress: (sec, total) => setExp({id: T.orderId, pct: Math.round((sec / total) * 100)}),
         });
-        if (!blob) return;
-        setOut({url: URL.createObjectURL(blob), name: `${fileName(T.title)} - video lyric.mp4`});
-        setStatus(`Xong video lyric “${T.title}” · MP4 720×1280 · ${(blob.size / 1e6).toFixed(1)} MB.`);
-        return;
+        if (blob) file = {url: URL.createObjectURL(blob), name: `${fileName(T.title)} - video lyric.mp4`};
+      } else {
+        // Du phong (vd Firefox chua ma hoa duoc AAC): ghi theo thoi gian that nhu truoc
+        const mime = recorderMime();
+        if (!mime) {
+          setStatus('Trình duyệt chưa hỗ trợ xuất video, hãy dùng Chrome hoặc Safari mới.');
+          return;
+        }
+        const ctx = player.ctx();
+        const dest = ctx.createMediaStreamDestination();
+        stream = cv.captureStream(30);
+        dest.stream.getAudioTracks().forEach(x => stream!.addTrack(x));
+        rec = new MediaRecorder(stream, {mimeType: mime, videoBitsPerSecond: 6e6});
+        const chunks: Blob[] = [];
+        const done = new Promise<Blob>(ok => {
+          rec!.ondataavailable = e => e.data.size && chunks.push(e.data);
+          rec!.onstop = () => ok(new Blob(chunks, {type: mime.split(';')[0]}));
+        });
+        rec.start(250);
+        await player.play(T, dest, (sec, total) => setExp({id: T.orderId, pct: Math.round((sec / total) * 100)}));
+        rec.stop();
+        const blob = await done;
+        file = {url: URL.createObjectURL(blob), name: `${fileName(T.title)} - video lyric.${blob.type.includes('mp4') ? 'mp4' : 'webm'}`};
       }
-      // Du phong (vd Firefox chua ma hoa duoc AAC): ghi theo thoi gian that nhu truoc
-      const mime = recorderMime();
-      if (!mime) {
-        setStatus('Trình duyệt chưa hỗ trợ xuất video, hãy dùng Chrome hoặc Safari mới.');
-        return;
-      }
-      const ctx = player.ctx();
-      const dest = ctx.createMediaStreamDestination();
-      stream = cv.captureStream(30);
-      dest.stream.getAudioTracks().forEach(x => stream!.addTrack(x));
-      rec = new MediaRecorder(stream, {mimeType: mime, videoBitsPerSecond: 6e6});
-      const chunks: Blob[] = [];
-      const done = new Promise<Blob>(ok => {
-        rec!.ondataavailable = e => e.data.size && chunks.push(e.data);
-        rec!.onstop = () => ok(new Blob(chunks, {type: mime.split(';')[0]}));
-      });
-      rec.start(250);
-      await player.play(T, dest, (sec, total) => setStatus(`Đang xuất “${T.title}” ${tsec(sec)} / ${tsec(total)}. Giữ tab này mở.`));
-      rec.stop();
-      const blob = await done;
-      const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
-      setOut({url: URL.createObjectURL(blob), name: `${fileName(T.title)} - video lyric.${ext}`});
-      setStatus(`Xong video lyric “${T.title}” · ${ext.toUpperCase()} 720×1280 · ${(blob.size / 1e6).toFixed(1)} MB.`);
+      if (!file) return;
+      setFiles(f => ({...f, [T.orderId]: file!}));
+      saveFile(file);
+      setStatus(`✓ Đã tải video lyric “${T.title}”. Bấm ✓ Đã tải để tải lại.`);
     } catch (e) {
       setStatus(`Không xuất được video: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       if (rec?.state === 'recording') rec.stop();
       stream?.getVideoTracks().forEach(x => x.stop());
-      cv.width = 540;
-      cv.height = 960;
-      player.still();
+      setExp(null);
       setBusy(false);
     }
   };
@@ -508,10 +486,32 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
     window.setTimeout(() => setCopied(false), 1600);
   };
 
-  // Bai truoc/sau: chuyen bai va phat luon
-  const move = (d: number) => {
-    if (busy || !tracks.length) return;
-    void playFrom((cur + d + tracks.length) % tracks.length);
+  const dlButton = (t: AlbumTrack) => {
+    const s = trackState(t);
+    if (s.need === 'unlock') return <span className="st2">{s.label}</span>;
+    if (exp?.id === t.orderId)
+      return (
+        <button type="button" className="vdl busy" disabled>
+          <i style={{width: `${exp.pct}%`}} />
+          <span>Đang dựng {exp.pct}%</span>
+        </button>
+      );
+    const has = !!files[t.orderId];
+    const label = has ? '✓ Đã tải' : s.need === 'dl' ? `Mở khoá tải · ${vnd(PRICES.download)}` : '⬇ Video';
+    return (
+      <button
+        type="button"
+        className={['vdl', has && 'done', s.need === 'dl' && 'pay'].filter(Boolean).join(' ')}
+        title={has ? 'Tải lại video lyric' : s.need === 'dl' ? 'Mở khoá tải về cho bài này' : 'Dựng và tải video lyric 9:16 (MP4)'}
+        disabled={busy}
+        onClick={e => {
+          e.preventDefault();
+          e.stopPropagation();
+          void exportTrack(t);
+        }}>
+        {label}
+      </button>
+    );
   };
 
   return (
@@ -559,9 +559,8 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
               <label>Bài trong album <small>{selected.length} bài</small></label>
               <div className="tracks">
                 {tracks.map((t, i) => {
-                  const s = trackState(t);
                   const canDrag = tracks.length > 1 && !busy;
-                  const cls = ['trk', 'has-grip', i === cur && 'cur', drag?.from === i && 'drag', drag && drag.to === i && 'over-top', drag && drag.to === i + 1 && i === tracks.length - 1 && 'over-bot']
+                  const cls = ['trk', 'has-grip', t.orderId === curId && 'cur', drag?.from === i && 'drag', drag && drag.to === i && 'over-top', drag && drag.to === i + 1 && i === tracks.length - 1 && 'over-bot']
                     .filter(Boolean)
                     .join(' ');
                   return (
@@ -570,13 +569,14 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
                       className={cls}
                       onClick={e => {
                         const el = e.target as HTMLElement;
-                        if (el.closest('.grip')) {
+                        if (el.closest('.grip') || el.closest('.vdl')) {
                           e.preventDefault();
                           return;
                         }
-                        if (el.tagName === 'INPUT' || busy) return;
+                        if (el.tagName === 'INPUT') return;
                         e.preventDefault();
-                        void playFrom(i);
+                        // Bai dang chon trong album: phat o phong nghe ben phai
+                        if (!off[t.orderId]) setReq(r => ({orderId: t.orderId, n: (r?.n ?? 0) + 1}));
                       }}>
                       <span
                         className="grip"
@@ -604,7 +604,7 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
                       <input type="checkbox" checked={!off[t.orderId]} onChange={e => setOff(o => ({...o, [t.orderId]: !e.target.checked}))} />
                       <span className="no">{String(i + 1).padStart(2, '0')}</span>
                       <div><b>{t.title}</b><small>{t.sample ? 'Bài mẫu · nhạc nền' : t.recipient ? `Tặng ${t.recipient}` : 'Lời của bạn'}</small></div>
-                      <span className={s.ok ? 'st2 ok' : 'st2'}>{s.label}</span>
+                      {t.sample ? <span className="st2 ok">Bài mẫu</span> : dlButton(t)}
                     </label>
                   );
                 })}
@@ -616,38 +616,20 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
                 )}
               </div>
             </div>
-            <div className="actions">
-              <button className="btn primary" style={{flex: 1}} disabled={busy || !tracks.length} onClick={toggle}>
-                {player.isPlaying ? '❚❚ Dừng' : '▶ Xem trước'}
-              </button>
-              <button className="btn outline" disabled={busy || !T} onClick={() => void exportVideo()}>{exportLabel}</button>
-            </div>
-            <p className="note">Video lyric 9:16: ảnh bìa trong khung polaroid, lời chạy theo từng chữ, sóng âm theo nhạc.</p>
+            <p className="note">Bấm <b>⬇ Video</b> ở từng bài để tải video lyric 9:16 (MP4) về máy: ảnh bìa trong khung polaroid, lời chạy theo từng chữ, sóng âm theo nhạc.</p>
+            <div className="mstatus light" aria-live="polite">{status}</div>
+            {/* Canvas an de dung video khi tai ve */}
+            <canvas ref={canvas} width={720} height={1280} hidden />
           </section>
 
           <section className="monitor" aria-labelledby="alOutTitle">
             <div className="card-head">
-              <div><p className="lab">PHÒNG NGHE</p><h2 id="alOutTitle">{title || T?.title || '—'}</h2></div>
+              <div><p className="lab">PHÒNG NGHE · XEM TRƯỚC LINK ALBUM</p><h2 id="alOutTitle">{title || '—'}</h2></div>
               <span className="ratio">9:16</span>
             </div>
-            <div className="stage">
-              <canvas ref={canvas} width={540} height={960} aria-label="Xem trước video lyric" />
-              <button className="transport" aria-label={player.isPlaying ? 'Dừng' : 'Phát'} disabled={busy || !tracks.length} onClick={toggle}>
-                {player.isPlaying ? '❚❚' : '▶'}
-              </button>
+            <div className="al-preview">
+              <AlbumPlayer meta={meta} tracks={preview} hint={hint} request={req} onCur={setCurId} />
             </div>
-            <div className="alnav">
-              <button className="btn ghost sm" onClick={() => move(-1)}>⏮ Bài trước</button>
-              <span>{T ? `Bài ${cur + 1}/${tracks.length} · ${T.title}` : '—'}</span>
-              <button className="btn ghost sm" onClick={() => move(1)}>Bài sau ⏭</button>
-            </div>
-            <div className="mstatus" aria-live="polite">{status}</div>
-            {out && (
-              <div className="mout">
-                <video src={out.url} controls playsInline />
-                <a className="btn outline sm" href={out.url} download={out.name}>Tải video ↓</a>
-              </div>
-            )}
             <div className="quote">
               <div className="now"><span>Link album</span><span className="lvl">CHIA SẺ</span></div>
               <div className="share dark">
@@ -663,11 +645,22 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
 }
 
 // ── Album cong khai (/a/<code>) ─────────────────────────────────────────────
-export function AlbumPublic({code, onCreate}: {code: string; onCreate: () => void}) {
-  const [meta, setMeta] = useState<Meta | null>(null);
-  const [tracks, setTracks] = useState<AlbumTrack[]>([]);
+/**
+ * Trinh phat album kieu link /a/ (khung video lyric, thanh tua, dieu khien, danh sach bai).
+ * Dung cho trang nguoi nhan mo link va cot "Phong nghe" cua xuong album (xem truoc dung nhu ban gui di).
+ */
+function AlbumPlayer({meta, tracks, error = null, hint, request, onCur, children}: {
+  meta: Meta | null;
+  tracks: AlbumTrack[];
+  error?: string | null;
+  hint: string;
+  /** Yeu cau phat 1 bai tu ben ngoai (bam vao bai o cot trai); `n` tang moi lan bam. */
+  request?: {orderId: string; n: number} | null;
+  /** Bao bai dang chon de cot trai to dam. */
+  onCur?: (orderId: string | null) => void;
+  children?: React.ReactNode;
+}) {
   const [cur, setCur] = useState(0);
-  const [error, setError] = useState<string | null>(null);
   const [pos, setPos] = useState(0);
   const [durs, setDurs] = useState<Record<string, number>>({});
   const [shuffle, setShuffle] = useState(false);
@@ -675,38 +668,41 @@ export function AlbumPublic({code, onCreate}: {code: string; onCreate: () => voi
   const [auto, setAuto] = useState(true);
   const [note, setNote] = useState('');
   const canvas = useRef<HTMLCanvasElement>(null);
-  const player = useLyricPlayer(canvas, meta ?? {title: '', forName: '', sub: '', theme: 'light', cover: null}, 'Bấm ▶ để nghe album');
+  const player = useLyricPlayer(canvas, meta ?? {title: '', forName: '', sub: '', theme: 'light', cover: null}, hint);
   // Gia tri moi nhat cho cac ham goi lai sau khi bai het (tranh dong gia tri cu)
   const live = useRef({tracks, cur, pos, shuffle, repeat, auto});
   live.current = {tracks, cur, pos, shuffle, repeat, auto};
 
-  useEffect(() => {
-    getAlbum(code)
-      .then(async a => {
-        const cover = a.coverUrl ? await loadImage(a.coverUrl).catch(() => null) : null;
-        setMeta({title: a.title, forName: a.forName, sub: a.sub, theme: a.theme, cover});
-        setTracks(a.tracks.map(t => ({...t, unlocked: true})));
-        document.title = `${a.title || 'Album'} · Sol Songs`;
-      })
-      .catch(e => setError(e instanceof Error ? e.message : String(e)));
-  }, [code]);
-
-  // Do dai tung bai cho danh sach (chi tai phan dau file)
+  // Do dai tung bai cho danh sach (chi tai phan dau file, moi bai 1 lan)
+  const urls = tracks.map(t => t.audioUrl).join('|');
   useEffect(() => {
     for (const t of tracks) {
+      if (t.sample || !t.audioUrl || durs[t.orderId]) continue;
       const a = new Audio();
       a.preload = 'metadata';
       a.onloadedmetadata = () => setDurs(d => ({...d, [t.orderId]: a.duration}));
       a.src = t.audioUrl;
     }
-  }, [tracks]);
+  }, [urls]);
+
+  // Danh sach doi (vd bo chon bai dang phat): quay ve bai dau
+  const ids = tracks.map(t => t.orderId).join('|');
+  const T = tracks[cur] ?? tracks[0];
+  useEffect(() => {
+    if (cur < tracks.length) return;
+    player.stop();
+    setCur(0);
+    setPos(0);
+  }, [ids]);
+  useEffect(() => onCur?.(T?.orderId ?? null), [T?.orderId]);
 
   useEffect(() => {
     if (meta && !player.isPlaying && pos === 0) player.still();
-  }, [meta, cur]);
+  }, [meta?.title, meta?.forName, meta?.sub, meta?.theme, meta?.cover, cur, hint, ids]);
 
-  const T = tracks[cur];
-  const dur = (T && durs[T.orderId]) || 0;
+  // Bai chua mo khoa chi phat 40 giay nghe thu
+  const fullDur = (T && durs[T.orderId]) || 0;
+  const dur = T && !T.unlocked && fullDur ? Math.min(PREVIEW_SEC, fullDur) : fullDur;
   const tick = useRef(-1);
   const onTick = (sec: number) => {
     const q = Math.floor(sec * 4);
@@ -721,7 +717,10 @@ export function AlbumPublic({code, onCreate}: {code: string; onCreate: () => voi
     if (!L[i]) return;
     setCur(i);
     setPos(from);
-    const ended = await player.play(L[i], undefined, onTick, from).catch(() => false);
+    const ended = await player.play(L[i], undefined, onTick, from).catch(e => {
+      setNote(e instanceof Error ? e.message : String(e));
+      return false;
+    });
     if (ended) afterEnd(i);
   };
   const randomOther = (i: number) => {
@@ -753,6 +752,13 @@ export function AlbumPublic({code, onCreate}: {code: string; onCreate: () => voi
     void playFrom(shuffle && d > 0 ? randomOther(cur) : (cur + d + tracks.length) % tracks.length);
   };
 
+  // Bam bai o cot trai: phat bai do
+  useEffect(() => {
+    if (!request) return;
+    const i = tracks.findIndex(t => t.orderId === request.orderId);
+    if (i >= 0) void playFrom(i);
+  }, [request?.n]);
+
   // Man hinh khoa dien thoai
   const ctl = useRef({toggle, skip, seek});
   ctl.current = {toggle, skip, seek};
@@ -780,77 +786,101 @@ export function AlbumPublic({code, onCreate}: {code: string; onCreate: () => voi
   };
   const total = tracks.reduce((a, t) => a + (durs[t.orderId] ?? 0), 0);
   const repeatLabel = ['Lặp lại: tắt', 'Lặp lại: cả album', 'Lặp lại: 1 bài'][repeat];
+  const thumb = (t: AlbumTrack) => t.coverUrl ?? meta?.cover?.src ?? null;
+
+  return (
+    <div className="sp pl">
+      <div className="pl-top">
+        <span className="pl-logo"><WaveMark width={22} height={17} className="pl-mark" />Sol Songs</span>
+        <span>ALBUM DÀNH TẶNG</span>
+      </div>
+      {error ? (
+        <div className="sp-hero">
+          <h2>Không mở được album</h2>
+          <p>{error}. Kiểm tra lại đường link người gửi chia sẻ.</p>
+        </div>
+      ) : (
+        <>
+          <div className="pl-art" onClick={toggle}>
+            <canvas ref={canvas} width={540} height={960} aria-label="Video lyric của album" />
+          </div>
+          <div className="pl-meta">
+            <div>
+              <h2>{T?.title ?? (tracks.length || !meta ? '…' : 'Album chưa có bài nào')}</h2>
+              {T && <p>{T.recipient ? <>Tặng <b>{T.recipient}</b> · </> : null}Bài {tracks.indexOf(T) + 1}/{tracks.length}</p>}
+            </div>
+            <IconBtn label="Chia sẻ album" onClick={() => void share()}>{Icon.share}</IconBtn>
+          </div>
+          {note && <p className="pl-note" aria-live="polite">{note}</p>}
+          <Seek t={pos} dur={dur} onSeek={seek} />
+          <div className="pl-ctl">
+            <IconBtn label={shuffle ? 'Trộn bài: bật' : 'Trộn bài: tắt'} on={shuffle} disabled={tracks.length < 2} onClick={() => setShuffle(v => !v)}>{Icon.shuffle}</IconBtn>
+            <IconBtn label="Bài trước" big disabled={!tracks.length} onClick={() => skip(-1)}>{Icon.prev}</IconBtn>
+            <PlayBtn playing={player.isPlaying} disabled={!tracks.length} onClick={toggle} />
+            <IconBtn label="Bài sau" big disabled={!tracks.length} onClick={() => skip(1)}>{Icon.next}</IconBtn>
+            <RepeatBtn mode={repeat} label={repeatLabel} onClick={() => setRepeat(r => (r + 1) % 3)} />
+          </div>
+          {tracks.length > 0 && (
+            <div className="pl-list">
+              <div className="grab" />
+              <h3>{meta?.title || 'Album'}</h3>
+              <p className="pl-sub">
+                {[meta?.forName && `Dành tặng ${meta.forName}`, `${tracks.length} bài`, total ? `${Math.max(1, Math.round(total / 60))} phút` : ''].filter(Boolean).join(' · ')}
+              </p>
+              {tracks.map((t, i) => (
+                <button
+                  type="button"
+                  key={t.orderId}
+                  className={['pl-trk', i === cur && 'cur', i === cur && !player.isPlaying && 'paused'].filter(Boolean).join(' ')}
+                  aria-current={i === cur}
+                  onClick={() => (i === cur ? toggle() : void playFrom(i))}>
+                  <span className="th">
+                    {thumb(t) ? <img src={thumb(t)!} alt="" loading="lazy" /> : null}
+                    <span className="eq"><i /><i /><i /></span>
+                  </span>
+                  <span className="txt"><b>{t.title}</b><small>{String(i + 1).padStart(2, '0')}{t.recipient ? ` · Tặng ${t.recipient}` : ''}</small></span>
+                  <span className="dur">{durs[t.orderId] ? tsec(durs[t.orderId]) : ''}</span>
+                </button>
+              ))}
+              {tracks.length > 1 && (
+                <div className="pl-auto">
+                  <div><b>Tự động phát bài tiếp</b><small>Hết bài này sẽ sang bài sau trong album</small></div>
+                  <button type="button" role="switch" aria-checked={auto} aria-label="Tự động phát bài tiếp" className={auto ? 'sw' : 'sw off'} onClick={() => setAuto(v => !v)} />
+                </div>
+              )}
+            </div>
+          )}
+        </>
+      )}
+      {children}
+    </div>
+  );
+}
+
+export function AlbumPublic({code, onCreate}: {code: string; onCreate: () => void}) {
+  const [meta, setMeta] = useState<Meta | null>(null);
+  const [tracks, setTracks] = useState<AlbumTrack[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    getAlbum(code)
+      .then(async a => {
+        const cover = a.coverUrl ? await loadImage(a.coverUrl).catch(() => null) : null;
+        setMeta({title: a.title, forName: a.forName, sub: a.sub, theme: a.theme, cover});
+        setTracks(a.tracks.map(t => ({...t, unlocked: true})));
+        document.title = `${a.title || 'Album'} · Sol Songs`;
+      })
+      .catch(e => setError(e instanceof Error ? e.message : String(e)));
+  }, [code]);
 
   return (
     <div className="studio sp-page">
-      <div className="sp pl">
-        <div className="pl-top">
-          <span className="pl-logo"><WaveMark width={22} height={17} className="pl-mark" />Sol Songs</span>
-          <span>ALBUM DÀNH TẶNG</span>
-        </div>
-        {error ? (
-          <div className="sp-hero">
-            <h2>Không mở được album</h2>
-            <p>{error}. Kiểm tra lại đường link người gửi chia sẻ.</p>
-          </div>
-        ) : (
-          <>
-            <div className="pl-art" onClick={toggle}>
-              <canvas ref={canvas} width={540} height={960} aria-label="Video lyric của album" />
-            </div>
-            <div className="pl-meta">
-              <div>
-                <h2>{T?.title ?? (tracks.length || !meta ? '…' : 'Album chưa có bài nào')}</h2>
-                {T && <p>{T.recipient ? <>Tặng <b>{T.recipient}</b> · </> : null}Bài {cur + 1}/{tracks.length}</p>}
-              </div>
-              <IconBtn label="Chia sẻ album" onClick={() => void share()}>{Icon.share}</IconBtn>
-            </div>
-            {note && <p className="pl-note" aria-live="polite">{note}</p>}
-            <Seek t={pos} dur={dur} onSeek={seek} />
-            <div className="pl-ctl">
-              <IconBtn label={shuffle ? 'Trộn bài: bật' : 'Trộn bài: tắt'} on={shuffle} disabled={tracks.length < 2} onClick={() => setShuffle(v => !v)}>{Icon.shuffle}</IconBtn>
-              <IconBtn label="Bài trước" big disabled={!tracks.length} onClick={() => skip(-1)}>{Icon.prev}</IconBtn>
-              <PlayBtn playing={player.isPlaying} disabled={!tracks.length} onClick={toggle} />
-              <IconBtn label="Bài sau" big disabled={!tracks.length} onClick={() => skip(1)}>{Icon.next}</IconBtn>
-              <RepeatBtn mode={repeat} label={repeatLabel} onClick={() => setRepeat(r => (r + 1) % 3)} />
-            </div>
-            {tracks.length > 0 && (
-              <div className="pl-list">
-                <div className="grab" />
-                <h3>{meta?.title || 'Album'}</h3>
-                <p className="pl-sub">
-                  {[meta?.forName && `Dành tặng ${meta.forName}`, `${tracks.length} bài`, total ? `${Math.max(1, Math.round(total / 60))} phút` : ''].filter(Boolean).join(' · ')}
-                </p>
-                {tracks.map((t, i) => (
-                  <button
-                    type="button"
-                    key={t.orderId}
-                    className={['pl-trk', i === cur && 'cur', i === cur && !player.isPlaying && 'paused'].filter(Boolean).join(' ')}
-                    aria-current={i === cur}
-                    onClick={() => (i === cur ? toggle() : void playFrom(i))}>
-                    <span className="th">
-                      {t.coverUrl ? <img src={t.coverUrl} alt="" loading="lazy" /> : null}
-                      <span className="eq"><i /><i /><i /></span>
-                    </span>
-                    <span className="txt"><b>{t.title}</b><small>{String(i + 1).padStart(2, '0')}{t.recipient ? ` · Tặng ${t.recipient}` : ''}</small></span>
-                    <span className="dur">{durs[t.orderId] ? tsec(durs[t.orderId]) : ''}</span>
-                  </button>
-                ))}
-                {tracks.length > 1 && (
-                  <div className="pl-auto">
-                    <div><b>Tự động phát bài tiếp</b><small>Hết bài này sẽ sang bài sau trong album</small></div>
-                    <button type="button" role="switch" aria-checked={auto} aria-label="Tự động phát bài tiếp" className={auto ? 'sw' : 'sw off'} onClick={() => setAuto(v => !v)} />
-                  </div>
-                )}
-              </div>
-            )}
-          </>
-        )}
+      <AlbumPlayer meta={meta} tracks={tracks} error={error} hint="Bấm ▶ để nghe album">
         <div className="sp-foot">
           <p>Được tạo trên <b>Sol Songs</b> — Sound you can see.</p>
           <button className="btn primary" onClick={onCreate}>Tạo bài hát tặng người bạn thương →</button>
         </div>
-      </div>
+      </AlbumPlayer>
     </div>
   );
 }
