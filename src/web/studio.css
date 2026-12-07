@@ -445,7 +445,7 @@ a.btn{text-decoration:none}
 /* Trinh phat kieu app nghe nhac cho trang nguoi nhan (/s, /a). Mockup: mockups/player-playlist.html */
 .pl-top{display:flex;align-items:center;justify-content:space-between;padding:14px 18px 6px;font-size:11px;letter-spacing:.22em;color:#cfc6dd}
 .pl-logo{display:flex;align-items:center;gap:7px;letter-spacing:0;font-weight:700;font-size:14px;color:#fff}
-.pl-logo i{width:18px;height:14px;background:linear-gradient(#FFC63D,#F0506E);border-radius:3px 3px 6px 6px;display:block}
+.pl-logo .pl-mark{display:block;flex:none}
 .pl-art{margin:6px 18px 0;display:flex;justify-content:center;cursor:pointer}
 .pl-art canvas{display:block;height:min(58vh,560px);aspect-ratio:9/16;max-width:100%;border-radius:18px;box-shadow:0 20px 50px rgba(0,0,0,.45);background:#f7f1e8}
 .pl-meta{display:flex;align-items:flex-end;gap:12px;padding:18px 22px 0}

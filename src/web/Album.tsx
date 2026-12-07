@@ -8,7 +8,7 @@ import {PRICES, takeLyrics, type LyricSection, type OrderView} from '../shared/c
 import {buyDownload, createAlbum, getAlbum, getOrder, getTiming, MOCK, updateAlbum} from './api';
 import {loadImage, paint, recorderMime, type Frame} from './lyricVideo';
 import {BEDS, instrumental} from './homeBed';
-import {StudioShell} from './StudioShell';
+import {StudioShell, WaveMark} from './StudioShell';
 import {Icon, IconBtn, mediaSession, PlayBtn, RepeatBtn, Seek, shareLink} from './PlayerControls';
 
 const PREVIEW_SEC = 40;
@@ -763,7 +763,7 @@ export function AlbumPublic({code, onCreate}: {code: string; onCreate: () => voi
     <div className="studio sp-page">
       <div className="sp pl">
         <div className="pl-top">
-          <span className="pl-logo"><i />Sol Songs</span>
+          <span className="pl-logo"><WaveMark width={22} height={17} className="pl-mark" />Sol Songs</span>
           <span>ALBUM DÀNH TẶNG</span>
         </div>
         {error ? (
