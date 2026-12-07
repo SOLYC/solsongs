@@ -11,8 +11,8 @@ const MAX_SENDS_PER_DAY = 10;
 /** "Ghi nho dang nhap": 30 ngay. Khong ghi nho: cookie phien trinh duyet, server giu toi da 1 ngay. */
 export const REMEMBER_SEC = 30 * 24 * 3600;
 const SHORT_MS = 24 * 3600_000;
-/** So bai toi da moi tai khoan tao trong 24 gio (chong lam dung, moi bai ton tien that). */
-export const DAILY_ORDER_LIMIT = 10;
+/** Max songs per account in 24 hours (anti-abuse, each song costs real money). 0 = off (turned off 2026-12-07, was 10). */
+export const DAILY_ORDER_LIMIT = 0;
 
 export type User = {email: string; name: string; createdAt: number};
 type UserRow = {email: string; name: string; created_at: number};

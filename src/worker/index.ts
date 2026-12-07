@@ -215,7 +215,7 @@ app.post('/api/orders', async c => {
   if (!u && (loginRequired(c.env) || !c.env.POC_PASSCODE || !passOk(c.env, c.req.header('X-Passcode')))) {
     return c.json({error: loginRequired(c.env) ? DENIED : 'Mã truy cập chưa đúng.'}, 401);
   }
-  if (u && (await ordersToday(c.env, u.email)) >= DAILY_ORDER_LIMIT) {
+  if (u && DAILY_ORDER_LIMIT > 0 && (await ordersToday(c.env, u.email)) >= DAILY_ORDER_LIMIT) {
     return c.json({error: `Mỗi tài khoản tạo tối đa ${DAILY_ORDER_LIMIT} bài trong 24 giờ. Thử lại sau nhé.`}, 429);
   }
   const a = (await c.req.json().catch(() => null)) as Answers | null;
