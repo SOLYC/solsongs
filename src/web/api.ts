@@ -196,6 +196,8 @@ function mockView(id: string): OrderView {
   // Link ?mock=1&order=<bat ky> mo thang don da xong (tien demo)
   if (!mockOrders.has(id)) mockOrders.set(id, {answers: {...EMPTY_ANSWERS, name: 'Lan'}, start: 0});
   const o = mockOrders.get(id)!;
+  // ?mock=1&order=loi... : don loi o buoc viet loi, server gui kem cau tra loi de sua va gui lai
+  if (id.startsWith('loi')) return mockFailed(id);
   let t = Date.now() - o.start;
   let stage: AgentKey = 'qc';
   let done = true;
@@ -261,6 +263,19 @@ function mockView(id: string): OrderView {
     occasion: o.answers.studio ? '' : 'Sinh nhật',
     emailStatus: 'sent',
     emailError: null,
+  };
+}
+
+function mockFailed(id: string): OrderView {
+  const answers: Answers = {
+    ...EMPTY_ANSWERS, rel: 'me', name: 'Lan', occ: 'sinh_nhat', genre: 'ballad', voice: 'female',
+    qualities: 'Hiền, hay cười, nấu ăn ngon', memories: 'Mẹ chở con đi học dưới mưa', dedication: 'Chúc mẹ tuổi mới luôn khoẻ', sender: 'Con gái Mai',
+  };
+  return {
+    ...mockView(`done-${id}`),
+    id, status: 'failed', stage: 'lyricist', error: 'Hệ thống tạo nhạc đang tạm gián đoạn. Bạn thử lại sau ít phút nhé.',
+    title: null, lyrics: null, takes: [], critic: null, unlocked: false, unlockedAt: null, chosen: null, pick: null, shareCode: null,
+    answers,
   };
 }
 

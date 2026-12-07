@@ -345,10 +345,12 @@ function Studio() {
 
   /** Bai moi: form trong. `keep` = bai loi, mo lai bang hoi voi noi dung cu de sua va gui lai. */
   const reset = (keep = false) => {
-    const next: StartPath = keep ? (answers.studio ? 'own' : 'write') : 'entry';
+    // Don mo tu danh sach/link/tai lai trang: bo nho trong, lay cau tra loi server gui kem don loi
+    const kept = keep ? (order?.answers ? {...EMPTY_ANSWERS, ...order.answers} : answers) : EMPTY_ANSWERS;
+    const next: StartPath = keep ? (kept.studio ? 'own' : 'write') : 'entry';
     history.replaceState(null, '', qs(next === 'entry' ? 'start=1' : `start=${next}`));
     setPath(next);
-    if (!keep) setAnswers(EMPTY_ANSWERS);
+    setAnswers(kept);
     setOrderId(null);
     setOrder(null);
     setStudio(null);

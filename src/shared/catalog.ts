@@ -209,6 +209,8 @@ export type OrderView = {
   /** Email bao bai xong: pending | sending | sent | failed | unconfigured | skipped (don cu). */
   emailStatus: string;
   emailError: string | null;
+  /** Chi co khi don loi: dien lai bang hoi de khach sua va gui lai (bo email, so Zalo). */
+  answers?: Answers;
 };
 
 /** Loi cua 1 ban phia client: ban tao lai dung loi cua luot do, con lai (va ban acoustic) dung loi goc. Giong lyricsOf phia worker. */
