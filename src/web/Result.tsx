@@ -39,8 +39,8 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
 }) {
   const isPaid = order.unlocked;
   const {user, openGate, openChat} = useAccount();
-  // v3.4: chua dang nhap nghe thu 40 giay; dang nhap la nghe tron bai (chua can tra tien). Thanh toan de co link chia se, tai ve.
-  const canFull = isPaid || !!user;
+  // Demo is a 40 s preview until the song is unlocked, logged in or not (2026-12-07; v3.4 gave logged-in users the full song).
+  const canFull = isPaid;
   const songTitle = order.title ?? 'Bài hát của bạn';
   const [takeIdx, setTakeIdxState] = useState(() =>
     order.pick === 'acoustic' && order.acoustic?.take ? order.takes.length : Number(order.pick ?? order.chosen ?? 0) || 0,
@@ -151,8 +151,8 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
         el.pause();
         setPlaying(null);
         setProgress(0);
-        // Het 40 giay: moi dang nhap de nghe tron bai
-        if (!user) openGate({kind: 'listen', title: songTitle});
+        // End of the 40 s preview: ask guests to log in so they can unlock
+        if (!user) openGate({kind: 'pay', title: songTitle});
       }
     };
     el.onended = () => {
@@ -308,10 +308,7 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
               </div>
               {!canFull && (
                 <p className="lockn v32" style={{padding: '0 4px'}}>
-                  🔒 Bản nghe thử {PREVIEW_SEC} giây cho mỗi bản.{' '}
-                  <button className="linkish" type="button" onClick={() => openGate({kind: 'listen', title: songTitle})}>
-                    Đăng nhập để nghe trọn bài
-                  </button>
+                  🔒 Bản nghe thử {PREVIEW_SEC} giây cho mỗi bản. Mở khoá để nghe trọn bài.
                 </p>
               )}
               {openChat && (
