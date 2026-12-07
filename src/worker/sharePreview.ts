@@ -2,10 +2,11 @@
 // build a link preview: they only read og: tags from the HTML. Here we put the song/album cover, title and dedication
 // into the <head> of index.html so the preview shows a cover.
 import {albumView} from './album';
-import {getByShareCode, sentCover, type Env, type OrderRow} from './pipeline';
+import {getByShareCode, sentCover, sentTake, type Env, type OrderRow} from './pipeline';
 import type {LyricSection} from '../shared/catalog';
 
-type Meta = {title: string; description: string; image: string | null; type: string};
+/** `audio`: file mp3 cua ban gui di, de app chat nao ho tro og:audio phat ngay trong khung link. */
+type Meta = {title: string; description: string; image: string | null; type: string; audio?: string};
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const clip = (s: string, n: number) => {
@@ -31,6 +32,7 @@ async function songMeta(env: Env, code: string): Promise<Meta | null> {
     description: clip(words ? `${who} · ${words}` : `${who} · Một bài hát riêng từ Sol Songs`, 180),
     image: sentCover(row),
     type: 'music.song',
+    audio: `/api/media/audio/${row.id}/${sentTake(row)}`,
   };
 }
 
@@ -63,6 +65,7 @@ export async function sharePage(env: Env, req: Request, kind: 's' | 'a', code: s
     ['twitter:description', meta.description],
   ];
   if (meta.image) tags.push(['og:image', abs(meta.image)], ['og:image:alt', meta.title], ['twitter:image', abs(meta.image)]);
+  if (meta.audio) tags.push(['og:audio', abs(meta.audio)], ['og:audio:secure_url', abs(meta.audio)], ['og:audio:type', 'audio/mpeg']);
   const html =
     `<meta name="description" content="${esc(meta.description)}" />` +
     tags.map(([k, v]) => `<meta ${k.startsWith('og:') ? 'property' : 'name'}="${k}" content="${esc(v)}" />`).join('');
