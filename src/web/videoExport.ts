@@ -11,7 +11,7 @@ export type ExportOpts = {
   fps?: number;
   bitrate?: number;
   /** Ve khung tai giay `t`; `levels` giong AnalyserNode fftSize 64 (32 o, 0-255). */
-  draw: (t: number, levels: Uint8Array) => void;
+  draw: (t: number, levels: Uint8Array) => void | Promise<void>;
   onProgress?: (sec: number, total: number) => void;
   /** Tra true thi huy giua chung. */
   cancelled?: () => boolean;
@@ -99,7 +99,7 @@ export async function exportMp4(o: ExportOpts): Promise<Blob | null> {
         return null;
       }
       const t = i / fps;
-      o.draw(t, level(t));
+      await o.draw(t, level(t));
       await video.add(t, 1 / fps);
       if (i % fps === 0) {
         o.onProgress?.(t, total);

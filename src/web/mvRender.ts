@@ -1,5 +1,5 @@
 // Ve MV len canvas theo thoi gian bai hat: anh co Ken Burns, clip, chuyen canh mo dan, the tieu de va chu karaoke.
-// Dung chung cho xem truoc va xuat video (canvas.captureStream + MediaRecorder), nen xem the nao xuat ra the ay.
+// Dung chung cho xem truoc va xuat video, nen xem the nao xuat ra the ay. Xuat file: dung tung khung (exportMv).
 import type {MvScene} from '../shared/mv';
 
 export const FADE_SEC = 0.6;
@@ -16,7 +16,12 @@ export type Media = {
   clipState: Map<string, 'queued' | 'loading' | 'ready' | 'error'>;
   queue: string[];
   active: number;
+  /** Chi co khi xuat file: khung clip da giai ma san tai dung thoi diem, thay cho the <video> dang phat. */
+  frames?: Map<string, ClipFrame>;
 };
+
+/** Khung clip cho lan xuat: `src` la khung tai thoi diem dang ve (null neu chua co), `dur` la do dai clip. */
+export type ClipFrame = {src: HTMLCanvasElement | OffscreenCanvas | null; dur: number};
 
 const CLIP_FETCH_CONCURRENCY = 3;
 const CLIP_FETCH_TRIES = 3;
@@ -98,8 +103,9 @@ export function mediaReady(m: Media, scenes: MvScene[]) {
   );
 }
 
-type Src = HTMLImageElement | HTMLVideoElement;
-const sizeOf = (s: Src) => (s instanceof HTMLVideoElement ? [s.videoWidth, s.videoHeight] : [s.naturalWidth, s.naturalHeight]);
+type Src = HTMLImageElement | HTMLVideoElement | HTMLCanvasElement | OffscreenCanvas;
+const sizeOf = (s: Src) =>
+  s instanceof HTMLVideoElement ? [s.videoWidth, s.videoHeight] : s instanceof HTMLImageElement ? [s.naturalWidth, s.naturalHeight] : [s.width, s.height];
 
 /** Ve phu kin khung (object-fit: cover) voi zoom va dich chuyen. */
 function cover(ctx: CanvasRenderingContext2D, src: Src, W: number, H: number, zoom = 1, dx = 0, dy = 0) {
@@ -174,6 +180,22 @@ function drawScene(
     ctx.globalAlpha = a;
     cover(ctx, endImg, W, H);
   };
+
+  // Xuat file: dung khung da giai ma san, khong dung the <video>
+  if (m.frames) {
+    const f = s.clipUrl && s.status === 'done' ? m.frames.get(s.clipUrl) : undefined;
+    const len = f ? Math.min(f.dur, s.clipSec || f.dur) : 0;
+    if (f?.src && local < len) {
+      ctx.globalAlpha = alpha;
+      cover(ctx, f.src, W, H);
+      const tail = len - local;
+      if (tail < FADE_SEC && len < s.end - s.start - 0.2) drawHold(alpha * (1 - tail / FADE_SEC));
+      return;
+    }
+    if (len && local >= len) drawHold(alpha);
+    else drawStill(alpha);
+    return;
+  }
 
   // Clip da tai ve (blob) nhung trinh duyet chua giai ma (the video an, tab an): bam phat de no giai ma, tam ve anh
   if (vid && vid.readyState < 2 && isPlaying && vid.paused && (!vid.duration || local < vid.duration)) {
@@ -299,4 +321,99 @@ function drawBrand(ctx: CanvasRenderingContext2D) {
 export function pickMime() {
   const list = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
   return list.find(m => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m)) ?? '';
+}
+
+/** Canh duoc ve o giay t (canh hien tai, va canh truoc khi dang mo dan), giong drawFrame. */
+function scenesAt(scenes: MvScene[], t: number): MvScene[] {
+  let i = scenes.findIndex(s => t >= s.start && t < s.end);
+  if (i < 0) i = t < scenes[0].start ? 0 : scenes.length - 1;
+  const cur = scenes[i];
+  return i > 0 && !cur.sqId && t - cur.start < FADE_SEC ? [scenes[i - 1], cur] : [cur];
+}
+
+export type MvExport = {
+  scenes: MvScene[];
+  recipient: string;
+  title: string;
+  width: number;
+  height: number;
+  audio: AudioBuffer;
+  onProgress?: (sec: number, total: number) => void;
+  cancelled?: () => boolean;
+};
+
+/**
+ * Xuat MV dung tung khung: giai ma clip bang WebCodecs (mediabunny) lay dung khung tai moi thoi diem, ve len canvas
+ * rieng, dong goi MP4 tua duoc. Khong phat nhac, khong phu thuoc tab co dang hien hay khong.
+ */
+export async function exportMv(m: Media, o: MvExport): Promise<Blob | null> {
+  const mb = await import('mediabunny');
+  const {exportMp4} = await import('./videoExport');
+  const fps = 30;
+  const W = o.width;
+  const H = o.height;
+  const inputs: InstanceType<typeof mb.Input>[] = [];
+  try {
+    // Clip da tai ve may: mo lai tu blob
+    const clips = new Map<string, {dur: number; sink: InstanceType<typeof mb.CanvasSink>}>();
+    for (const s of o.scenes) {
+      const url = s.clipUrl;
+      if (!url || s.status !== 'done' || clips.has(url) || m.clipState.get(url) !== 'ready') continue;
+      const v = m.vids.get(url);
+      if (!v?.src) continue;
+      try {
+        const input = new mb.Input({source: new mb.BlobSource(await (await fetch(v.src)).blob()), formats: mb.ALL_FORMATS});
+        inputs.push(input);
+        const track = await input.getPrimaryVideoTrack();
+        if (!track) continue;
+        clips.set(url, {dur: await track.computeDuration(), sink: new mb.CanvasSink(track, {width: W, height: H, fit: 'cover', poolSize: 2})});
+      } catch {
+        // Clip hong: canh do hien anh nhu khi xem
+      }
+    }
+    // Moi clip: danh sach thoi diem can lay khung, theo dung thu tu ve, de giai ma tuan tu moi goi 1 lan
+    const frames = Math.ceil(o.audio.duration * fps);
+    const want = new Map<string, number[]>();
+    const plan: string[][] = [];
+    for (let i = 0; i < frames; i++) {
+      const t = i / fps;
+      const need: string[] = [];
+      for (const s of scenesAt(o.scenes, t)) {
+        const c = s.clipUrl ? clips.get(s.clipUrl) : undefined;
+        if (!c || need.includes(s.clipUrl!)) continue;
+        const local = t - s.start;
+        if (local < 0 || local >= Math.min(c.dur, s.clipSec || c.dur)) continue;
+        need.push(s.clipUrl!);
+        if (!want.has(s.clipUrl!)) want.set(s.clipUrl!, []);
+        want.get(s.clipUrl!)!.push(local);
+      }
+      plan.push(need);
+    }
+    const iters = new Map([...want].map(([url, ts]) => [url, clips.get(url)!.sink.canvasesAtTimestamps(ts)]));
+    const fx = new Map<string, ClipFrame>([...clips].map(([url, c]) => [url, {src: null, dur: c.dur}]));
+    const mx: Media = {...m, frames: fx};
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d')!;
+    return await exportMp4({
+      canvas,
+      audio: o.audio,
+      fps,
+      bitrate: 4e6,
+      draw: async t => {
+        const i = Math.round(t * fps);
+        for (const f of fx.values()) f.src = null;
+        for (const url of plan[i] ?? []) {
+          const r = await iters.get(url)!.next();
+          fx.get(url)!.src = r.done ? null : (r.value?.canvas ?? null);
+        }
+        drawFrame(ctx, mx, {scenes: o.scenes, t, isPlaying: false, recipient: o.recipient, title: o.title});
+      },
+      onProgress: o.onProgress,
+      cancelled: o.cancelled,
+    });
+  } finally {
+    for (const x of inputs) x.dispose();
+  }
 }

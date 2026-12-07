@@ -7,7 +7,8 @@ import type {OrderView} from '../shared/catalog';
 import {estimateCostUsd, MV_TIERS, planScenes, type MvRatio, type MvScene, type MvTier, type MvView} from '../shared/mv';
 import {MOCK} from './api';
 import {approveMv, getMv, type MvRequest} from './mvApi';
-import {clipProgress, createMedia, drawFrame, mediaReady, pickMime, syncMedia, type Media} from './mvRender';
+import {clipProgress, createMedia, drawFrame, exportMv, mediaReady, pickMime, syncMedia, type Media} from './mvRender';
+import {canExportMp4} from './videoExport';
 import {StudioShell} from './StudioShell';
 import {useAccount} from './account';
 
@@ -108,6 +109,9 @@ export function MvStudio(props: {
   const media = useRef<Media>(createMedia());
   const graph = useRef<{ctx: AudioContext; dest: MediaStreamAudioDestinationNode} | null>(null);
   const recRef = useRef<MediaRecorder | null>(null);
+  const cancelOffline = useRef(false);
+  /** Tien do khi dung tung khung (khong theo the audio). */
+  const [prog, setProg] = useState<{sec: number; total: number} | null>(null);
   const [now, setNow] = useState(0);
   // Cap nhat tien do tai clip moi giay (khi dang dung, vong ve khong lam giao dien ve lai)
   const [, setTick] = useState(0);
@@ -187,22 +191,67 @@ export function MvStudio(props: {
     if (audioRef.current && exportState === 'idle') audioRef.current.currentTime = t;
   };
 
+  const saveMv = (blob: Blob, ext: string) =>
+    setDownload(prev => {
+      if (prev) URL.revokeObjectURL(prev.url);
+      return {url: URL.createObjectURL(blob), name: `${(order.title ?? 'solsongs').replace(/[\\/:*?"<>|]/g, '')} - MV.${ext}`};
+    });
+
   const exportVideo = async () => {
     const el = audioRef.current;
     const canvas = canvasRef.current;
     if (!el || !canvas) return;
     setExportError(null);
-    const mime = pickMime();
-    if (!mime) {
-      setExportError('Trình duyệt này không ghi được video. Thử Chrome hoặc Safari bản mới.');
-      return;
-    }
     // Cho tai het anh va clip
     setExportState('loading');
     for (let k = 0; k < 960 && !mediaReady(media.current, scenes); k++) await new Promise(r => setTimeout(r, 250));
     if (!mediaReady(media.current, scenes)) {
       setExportState('idle');
       setExportError('Chưa tải xong clip của các cảnh. Kiểm tra mạng rồi bấm “Tạo file MV” lại.');
+      return;
+    }
+    el.pause();
+    setIsPlaying(false);
+    // Cach chinh: dung tung khung thanh MP4 tua duoc, khong dung hinh khi tab bi che
+    let offline = false;
+    try {
+      const ac = new AudioContext();
+      const audio = await fetch(take.audioUrl)
+        .then(r => {
+          if (!r.ok) throw new Error('Không tải được bài hát');
+          return r.arrayBuffer();
+        })
+        .then(b => ac.decodeAudioData(b))
+        .finally(() => void ac.close());
+      offline = await canExportMp4(W, H, audio.sampleRate, audio.numberOfChannels);
+      if (offline) {
+        cancelOffline.current = false;
+        setProg({sec: 0, total: audio.duration});
+        setExportState('recording');
+        const blob = await exportMv(media.current, {
+          scenes,
+          recipient: order.recipient,
+          title: order.title ?? '',
+          width: W,
+          height: H,
+          audio,
+          onProgress: (sec, total) => setProg({sec, total}),
+          cancelled: () => cancelOffline.current,
+        });
+        if (blob) saveMv(blob, 'mp4');
+      }
+    } catch (e) {
+      setExportError(`Không xuất được MV: ${e instanceof Error ? e.message : String(e)}`);
+      offline = true;
+    } finally {
+      setProg(null);
+      setExportState('idle');
+    }
+    if (offline) return;
+    // Du phong: ghi theo thoi gian that nhu truoc
+    const mime = pickMime();
+    if (!mime) {
+      setExportError('Trình duyệt này không ghi được video. Thử Chrome hoặc Safari bản mới.');
       return;
     }
     const g = ensureGraph()!;
@@ -217,11 +266,7 @@ export function MvStudio(props: {
     };
     rec.onstop = () => {
       const blob = new Blob(chunks, {type: mime.split(';')[0]});
-      const ext = mime.startsWith('video/mp4') ? 'mp4' : 'webm';
-      setDownload(prev => {
-        if (prev) URL.revokeObjectURL(prev.url);
-        return {url: URL.createObjectURL(blob), name: `${(order.title ?? 'solsongs').replace(/[\\/:*?"<>|]/g, '')} - MV.${ext}`};
-      });
+      saveMv(blob, mime.startsWith('video/mp4') ? 'mp4' : 'webm');
       setExportState('idle');
       setIsPlaying(false);
     };
@@ -237,6 +282,7 @@ export function MvStudio(props: {
   };
 
   const cancelExport = () => {
+    cancelOffline.current = true;
     const rec = recRef.current;
     if (rec && rec.state === 'recording') {
       rec.onstop = () => setExportState('idle');
@@ -259,7 +305,9 @@ export function MvStudio(props: {
   const status = isFailed
     ? 'Chưa dựng được MV.'
     : exportState === 'recording'
-      ? `Đang ghi file MV: ${mmss(now)} / ${mmss(total)}. Giữ tab này mở đến khi xong.`
+      ? prog
+        ? `Đang dựng file MV: ${mmss(prog.sec)} / ${mmss(prog.total)}. Giữ tab này mở đến khi xong.`
+        : `Đang ghi file MV: ${mmss(now)} / ${mmss(total)}. Giữ tab này mở đến khi xong.`
       : exportState === 'loading'
         ? 'Đang tải ảnh và clip của các cảnh…'
         : download
@@ -449,7 +497,7 @@ export function MvStudio(props: {
                 </button>
               )}
               {exportState === 'recording' ? (
-                <button className="btn outline wide" onClick={cancelExport}>⏹ Huỷ xuất ({mmss(now)} / {mmss(total)})</button>
+                <button className="btn outline wide" onClick={cancelExport}>⏹ Huỷ xuất ({mmss(prog?.sec ?? now)} / {mmss(prog?.total ?? total)})</button>
               ) : (
                 <button className={isSetup ? 'btn outline' : 'btn primary wide'} disabled={!isReady || isBusy} onClick={() => void exportVideo()}>
                   {exportState === 'loading' ? `Đang tải clip ${clipsLoaded.ready}/${clipsLoaded.total}…` : 'Tạo file MV ↓'}
@@ -458,7 +506,7 @@ export function MvStudio(props: {
             </div>
             {exportError && <p className="err" role="alert">{exportError}</p>}
             <p className="note">
-              Phụ đề và nhạc được ghép ngay trong trình duyệt, chạy theo thời gian thật của bài{total ? ` (khoảng ${mmss(total)})` : ''}. Giữ tab mở đến khi xong.
+              Phụ đề và nhạc được ghép ngay trong trình duyệt. Giữ tab mở đến khi xong.
             </p>
           </section>
 

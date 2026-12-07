@@ -1,7 +1,8 @@
 // Karaoke: file loi co moc (LRC, SRT) va video karaoke 16:9 (nhac nen bo giong + loi to mau theo tung chu).
-// Video ve tren canvas 1280x720 va ghi bang MediaRecorder theo thoi gian that, giong xuat video lyric cua Album.
+// Video ve tren canvas 1280x720, dung tung khung thanh MP4 (videoExport.ts) giong xuat video lyric cua Album.
 import type {LyricTiming} from '../shared/album';
 import {recorderMime} from './lyricVideo';
+import {canExportMp4, exportMp4} from './videoExport';
 
 type Lines = LyricTiming['lines'];
 
@@ -177,11 +178,57 @@ export function karaokePainter(f: KaraokeFrame) {
 }
 
 /**
- * Xuat video karaoke: phat nhac nen (nghe duoc) va ghi canvas. Mat dung bang do dai bai, tab phai hien tren man hinh.
+ * Xuat video karaoke. Cach chinh: dung tung khung va dong goi MP4 tua duoc (videoExport.ts), nhanh hon thoi gian that
+ * va khong dung hinh khi tab bi che. Trinh duyet khong ma hoa duoc H.264/AAC thi ghi theo thoi gian that nhu cu.
  * `ac` phai tao ngay trong luc bam nut (Safari chan am thanh tao sau await). Ham nay dong `ac` khi xong.
- * Tra ve {done, cancel}; `onTick(giay, tong)` de hien tien do.
+ * Tra ve {done, cancel}; `onTick(giay, tong, thoiGianThat)` de hien tien do.
  */
-export function recordKaraoke(ac: AudioContext, canvas: HTMLCanvasElement, audio: AudioBuffer, f: KaraokeFrame, onTick: (sec: number, total: number) => void) {
+export function recordKaraoke(
+  ac: AudioContext,
+  canvas: HTMLCanvasElement,
+  audio: AudioBuffer,
+  f: KaraokeFrame,
+  onTick: (sec: number, total: number, realtime: boolean) => void,
+) {
+  let cancelled = false;
+  let live: ReturnType<typeof recordRealtime> | null = null;
+  const done = (async (): Promise<Blob | null> => {
+    canvas.width = KW;
+    canvas.height = KH;
+    if (await canExportMp4(KW, KH, audio.sampleRate, audio.numberOfChannels)) {
+      const c = canvas.getContext('2d')!;
+      const paint = karaokePainter(f);
+      try {
+        return await exportMp4({
+          canvas,
+          audio,
+          bitrate: 2e6,
+          draw: t => paint(c, t),
+          onProgress: (sec, total) => onTick(sec, total, false),
+          cancelled: () => cancelled,
+        });
+      } finally {
+        void ac.close();
+      }
+    }
+    if (cancelled) {
+      void ac.close();
+      return null;
+    }
+    live = recordRealtime(ac, canvas, audio, f, (sec, total) => onTick(sec, total, true));
+    return live.done;
+  })();
+  return {
+    done,
+    cancel: () => {
+      cancelled = true;
+      live?.cancel();
+    },
+  };
+}
+
+/** Cach cu: phat nhac nen va ghi canvas bang MediaRecorder. Mat dung bang do dai bai, tab phai hien tren man hinh. */
+function recordRealtime(ac: AudioContext, canvas: HTMLCanvasElement, audio: AudioBuffer, f: KaraokeFrame, onTick: (sec: number, total: number) => void) {
   const mime = recorderMime();
   if (!mime) throw new Error('Trình duyệt chưa hỗ trợ xuất video, hãy dùng Chrome hoặc Safari mới.');
   canvas.width = KW;
