@@ -30,7 +30,7 @@ export function KaraokeBox({order}: {order: OrderView}) {
   const [kv, setKv] = useState<KaraokeView | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [rec, setRec] = useState<{sec: number; total: number} | null>(null);
+  const [rec, setRec] = useState<{sec: number; total: number; realtime?: boolean} | null>(null);
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const cancel = useRef<(() => void) | null>(null);
 
@@ -94,7 +94,7 @@ export function KaraokeBox({order}: {order: OrderView}) {
       ]);
       const {lines} = await timing(buf.duration);
       const sub = `${order.recipient ? `Dành tặng ${order.recipient}` : 'Lời của bạn'}${order.sender ? ` · từ ${order.sender}` : ''}`;
-      const r = recordKaraoke(ac, canvas.current!, buf, {title, sub, cover, lines}, (sec, total) => setRec({sec, total}));
+      const r = recordKaraoke(ac, canvas.current!, buf, {title, sub, cover, lines}, (sec, total, realtime) => setRec({sec, total, realtime}));
       handed = true;
       cancel.current = r.cancel;
       const blob = await r.done;
@@ -148,8 +148,11 @@ export function KaraokeBox({order}: {order: OrderView}) {
         <div className="rend" aria-live="polite">
           <b>Đang xuất video karaoke… {pct}%</b>
           <small>
-            {rec.total ? `Còn khoảng ${mmss(rec.total - rec.sec)}. ` : 'Đang chuẩn bị nhạc nền… '}
-            Giữ tab này mở trên màn hình, chuyển tab khác video sẽ dừng.
+            {!rec.total
+              ? 'Đang chuẩn bị nhạc nền… Giữ tab này mở cho tới khi xong.'
+              : rec.realtime
+                ? `Còn khoảng ${mmss(rec.total - rec.sec)}. Giữ tab này mở trên màn hình, chuyển tab khác video sẽ dừng.`
+                : `Đang dựng ${mmss(rec.sec)} / ${mmss(rec.total)}. Giữ tab này mở cho tới khi xong.`}
           </small>
           <div className="pbar"><i style={{width: `${pct}%`}} /></div>
           <canvas ref={canvas} className="kara-cv" />
