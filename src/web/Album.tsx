@@ -7,6 +7,7 @@ import type {AlbumInput, AlbumTheme, LyricTiming} from '../shared/album';
 import {PRICES, takeLyrics, type LyricSection, type OrderView} from '../shared/catalog';
 import {buyDownload, createAlbum, getAlbum, getOrder, getTiming, MOCK, updateAlbum} from './api';
 import {loadImage, paint, recorderMime, type Frame} from './lyricVideo';
+import {canExportMp4, exportMp4, sliceAudio} from './videoExport';
 import {BEDS, instrumental} from './homeBed';
 import {StudioShell, WaveMark} from './StudioShell';
 import {Icon, IconBtn, mediaSession, PlayBtn, RepeatBtn, Seek, shareLink} from './PlayerControls';
@@ -188,7 +189,10 @@ function useLyricPlayer(canvas: React.RefObject<HTMLCanvasElement | null>, meta:
   );
 
   useEffect(() => () => stop(), [stop]);
-  return {play, stop, still, isPlaying, ctx: () => (ac.current ??= new AudioContext())};
+  const ctx = () => (ac.current ??= new AudioContext());
+  /** Xuat file: giai ma bai va dung khung tai giay bat ky, khong can phat. */
+  const prep = (t: AlbumTrack) => prepare(ctx(), t);
+  return {play, stop, still, isPlaying, ctx, prep, frame};
 }
 
 // ── Album cua khach ─────────────────────────────────────────────────────────
@@ -432,11 +436,6 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
       setStatus('Hãy tải ảnh bìa lên trước khi xuất video.');
       return;
     }
-    const mime = recorderMime();
-    if (!mime) {
-      setStatus('Trình duyệt chưa hỗ trợ xuất video, hãy dùng Chrome hoặc Safari mới.');
-      return;
-    }
     player.stop();
     setBusy(true);
     setOut(null);
@@ -446,6 +445,28 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
     let rec: MediaRecorder | null = null;
     let stream: MediaStream | null = null;
     try {
+      // Cach chinh: dung tung khung va dong goi MP4 tua duoc (Chrome, Edge, Safari moi)
+      const P = await player.prep(T);
+      const clip = sliceAudio(P.buf, P.rs, P.D);
+      if (await canExportMp4(cv.width, cv.height, clip.sampleRate, clip.numberOfChannels)) {
+        const c = cv.getContext('2d', {alpha: false})!;
+        const blob = await exportMp4({
+          canvas: cv,
+          audio: clip,
+          draw: (t, lv) => paint(c, t, player.frame(P.lines, P.D, lv)),
+          onProgress: (sec, total) => setStatus(`Đang dựng video “${T.title}” ${Math.round((sec / total) * 100)}% · ${tsec(sec)} / ${tsec(total)}.`),
+        });
+        if (!blob) return;
+        setOut({url: URL.createObjectURL(blob), name: `${fileName(T.title)} - video lyric.mp4`});
+        setStatus(`Xong video lyric “${T.title}” · MP4 720×1280 · ${(blob.size / 1e6).toFixed(1)} MB.`);
+        return;
+      }
+      // Du phong (vd Firefox chua ma hoa duoc AAC): ghi theo thoi gian that nhu truoc
+      const mime = recorderMime();
+      if (!mime) {
+        setStatus('Trình duyệt chưa hỗ trợ xuất video, hãy dùng Chrome hoặc Safari mới.');
+        return;
+      }
       const ctx = player.ctx();
       const dest = ctx.createMediaStreamDestination();
       stream = cv.captureStream(30);
@@ -470,6 +491,7 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
       stream?.getVideoTracks().forEach(x => x.stop());
       cv.width = 540;
       cv.height = 960;
+      player.still();
       setBusy(false);
     }
   };
