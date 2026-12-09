@@ -21,6 +21,92 @@ function audioOf(o: OrderView): string | null {
   return o.takes[n].audioUrl;
 }
 
+/** Length of the take being played, when the server knows it (shown before playing). */
+function durOf(o: OrderView): number | null {
+  if (o.pick === 'acoustic' && o.acoustic?.take) return o.acoustic.take.durationSec;
+  return o.takes[Math.min(Number(o.pick ?? o.chosen ?? 0) || 0, o.takes.length - 1)]?.durationSec ?? null;
+}
+
+const BARS = 44;
+/** Static spectrum shape per song (seeded by the order id) so the seekbar has a shape before playing. */
+function idleShape(id: string): number[] {
+  let h = 2166136261;
+  for (const ch of id) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return Array.from({length: BARS}, (_, i) => {
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    const r = ((h >>> 0) % 1000) / 1000;
+    return 0.25 + 0.45 * Math.sin((i / BARS) * Math.PI) * (0.55 + 0.45 * r);
+  });
+}
+
+/** Spectrum seekbar: click to seek, the played part is gold to pink, bars follow the music while playing. */
+function Spectrum({id, progress, analyser, onSeek}: {id: string; progress: number; analyser: AnalyserNode | null; onSeek: (f: number) => void}) {
+  const cv = useRef<HTMLCanvasElement>(null);
+  const shape = useRef(idleShape(id));
+  const prog = useRef(progress);
+  prog.current = progress;
+  useEffect(() => {
+    const c = cv.current;
+    if (!c) return;
+    const g = c.getContext('2d')!;
+    const lv = analyser ? new Uint8Array(analyser.frequencyBinCount) : null;
+    let raf = 0;
+    const draw = () => {
+      const dpr = window.devicePixelRatio || 1;
+      const w = c.clientWidth;
+      const h = c.clientHeight;
+      if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
+        c.width = Math.round(w * dpr);
+        c.height = Math.round(h * dpr);
+      }
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, w, h);
+      if (analyser && lv) analyser.getByteFrequencyData(lv);
+      const grad = g.createLinearGradient(0, 0, w, 0);
+      grad.addColorStop(0, '#FFC63D');
+      grad.addColorStop(1, '#F0506E');
+      const step = w / BARS;
+      const bw = Math.max(1.5, step * 0.58);
+      for (let i = 0; i < BARS; i++) {
+        // Low bins carry most energy: spread the bars over the lower 3/4 of the bins
+        const live = lv ? lv[Math.min(lv.length - 1, Math.floor((i / BARS) * lv.length * 0.75))] / 255 : 0;
+        const v = Math.max(0.12, lv ? Math.max(shape.current[i] * 0.35, live) : shape.current[i]);
+        const bh = Math.max(3, v * h);
+        const x = i * step + (step - bw) / 2;
+        g.fillStyle = (i + 0.5) / BARS <= prog.current ? grad : '#d8c4a4';
+        g.beginPath();
+        g.roundRect(x, (h - bh) / 2, bw, bh, bw / 2);
+        g.fill();
+      }
+      if (analyser) raf = requestAnimationFrame(draw);
+    };
+    draw();
+    const ro = new ResizeObserver(() => draw());
+    ro.observe(c);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
+    // Not playing: redraw when progress changes. Playing: the animation loop reads prog.current.
+  }, [analyser, analyser ? 0 : progress]);
+  const seek = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    onSeek(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)));
+  };
+  return (
+    <canvas
+      ref={cv}
+      className="spec"
+      role="slider"
+      aria-label="Tua bài hát"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(progress * 100)}
+      onPointerDown={seek}
+    />
+  );
+}
+
 const metaOf = (o: OrderView) => [o.occasion, o.recipient ? `Tặng ${o.recipient}` : '', o.ownLyrics ? 'Lời của bạn' : ''].filter(Boolean).join(' · ');
 
 export function AccountPage({user, ids, onUser, onOpen, onNew, onLogout, onHome, onAlbum}: {
@@ -41,6 +127,8 @@ export function AccountPage({user, ids, onUser, onOpen, onNew, onLogout, onHome,
   const [copied, setCopied] = useState<string | null>(null);
   const [play, setPlay] = useState<{id: string; t: number; dur: number} | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
+  const ac = useRef<AudioContext | null>(null);
+  const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
   const {openChat, convCount} = useAccount();
   const toChat = (o: OrderView) => openChat?.({orderId: o.id, title: o.title ?? `Bài hát cho ${o.recipient}`});
 
@@ -78,28 +166,61 @@ export function AccountPage({user, ids, onUser, onOpen, onNew, onLogout, onHome,
 
   const stop = () => {
     audio.current?.pause();
+    audio.current = null;
+    setAnalyser(null);
     setPlay(null);
   };
 
-  const toggle = (o: OrderView) => {
-    if (play?.id === o.id) return stop();
+  /** Play song `o` from `frac` (0..1 of what may be heard: the whole song once bought, 40 s before). */
+  const start = (o: OrderView, frac = 0) => {
     const src = audioOf(o);
     if (!src) return;
     audio.current?.pause();
     const a = new Audio(src);
     audio.current = a;
     const cap = o.unlocked ? Infinity : PREVIEW_SEC;
+    const span = () => Math.min(a.duration || 0, cap);
+    const done = () => {
+      if (audio.current === a) stop();
+    };
+    a.onloadedmetadata = () => {
+      if (frac > 0) a.currentTime = frac * span();
+    };
     a.ontimeupdate = () => {
+      if (audio.current !== a) return;
       if (a.currentTime >= cap) {
         a.pause();
-        setPlay(null);
-        return;
+        return done();
       }
-      setPlay({id: o.id, t: a.currentTime, dur: Math.min(a.duration || 0, cap)});
+      setPlay({id: o.id, t: a.currentTime, dur: span()});
     };
-    a.onended = () => setPlay(null);
+    a.onended = done;
+    // Live spectrum: the AudioContext can only start after a user gesture (this click)
+    try {
+      ac.current ??= new AudioContext();
+      const ctx = ac.current;
+      void ctx.resume();
+      const an = ctx.createAnalyser();
+      an.fftSize = 128;
+      an.smoothingTimeConstant = 0.8;
+      ctx.createMediaElementSource(a).connect(an);
+      an.connect(ctx.destination);
+      setAnalyser(an);
+    } catch {
+      setAnalyser(null);
+    }
     setPlay({id: o.id, t: 0, dur: 0});
-    void a.play().catch(() => setPlay(null));
+    void a.play().catch(done);
+  };
+
+  const toggle = (o: OrderView) => (play?.id === o.id ? stop() : start(o));
+
+  const seek = (o: OrderView, frac: number) => {
+    const a = audio.current;
+    if (play?.id === o.id && a && play.dur) {
+      a.currentTime = frac * play.dur;
+      setPlay({...play, t: a.currentTime});
+    } else start(o, frac);
   };
 
   const copy = async (o: OrderView) => {
@@ -175,10 +296,10 @@ export function AccountPage({user, ids, onUser, onOpen, onNew, onLogout, onHome,
           </div>
         </div>
         <div className="atabs" role="tablist">
-          <button type="button" role="tab" className={tab === 'paid' ? 'on' : undefined} aria-selected={tab === 'paid'} onClick={() => setTab('paid')}>
+          <button type="button" role="tab" className={tab === 'paid' ? 'on' : undefined} aria-selected={tab === 'paid'} onClick={() => (stop(), setTab('paid'))}>
             Bài hát đã mua · {paid.length}
           </button>
-          <button type="button" role="tab" className={tab === 'draft' ? 'on' : undefined} aria-selected={tab === 'draft'} onClick={() => setTab('draft')}>
+          <button type="button" role="tab" className={tab === 'draft' ? 'on' : undefined} aria-selected={tab === 'draft'} onClick={() => (stop(), setTab('draft'))}>
             Bản nháp chưa mua · {drafts.length}
           </button>
         </div>
@@ -212,16 +333,34 @@ export function AccountPage({user, ids, onUser, onOpen, onNew, onLogout, onHome,
                 </div>
                 <h3>{o.title ?? `Bài hát cho ${o.recipient}`}</h3>
                 <p className="mt">{metaOf(o)}</p>
-                <div className="pr">
-                  <button className="pp" type="button" aria-label={on ? 'Dừng' : 'Phát'} disabled={!playable} onClick={() => toggle(o)}>
-                    {on ? '❚❚' : '▶'}
-                  </button>
-                  <div className="sb">
-                    <i style={{width: on && play.dur ? `${Math.min(100, (play.t / play.dur) * 100)}%` : 0}} />
+                {playable ? (
+                  <div className="pr">
+                    <button className="pp" type="button" aria-label={on ? 'Dừng' : 'Phát'} onClick={() => toggle(o)}>
+                      {on ? '❚❚' : '▶'}
+                    </button>
+                    <Spectrum
+                      id={o.id}
+                      progress={on && play.dur ? Math.min(1, play.t / play.dur) : 0}
+                      analyser={on ? analyser : null}
+                      onSeek={f => seek(o, f)}
+                    />
+                    <span className="stm">
+                      {on && play.dur ? `${tsec(play.t)} / ${tsec(play.dur)}` : !o.unlocked ? 'nghe thử 0:40' : durOf(o) ? tsec(durOf(o)!) : ''}
+                    </span>
                   </div>
-                  <span className="stm">{on && play.dur ? `${tsec(play.t)} / ${tsec(play.dur)}` : o.unlocked ? '—' : playable ? 'nghe thử 0:40' : '—'}</span>
-                </div>
-                <div className="now" />
+                ) : (
+                  <div className={o.status === 'failed' ? 'ast bad' : 'ast'}>
+                    {o.status === 'running' ? (
+                      <>
+                        <i className="dot" /> Đang làm bài hát · thường mất vài phút
+                      </>
+                    ) : o.status === 'failed' ? (
+                      'Chưa tạo được bài này. Mở chi tiết để thử lại.'
+                    ) : (
+                      'Chưa sẵn sàng để nghe.'
+                    )}
+                  </div>
+                )}
                 {o.unlocked ? (
                   <>
                     <div className="badges">
@@ -231,13 +370,13 @@ export function AccountPage({user, ids, onUser, onOpen, onNew, onLogout, onHome,
                       <span>{vnd(spentOf(o))}</span>
                     </div>
                     <div className="ft">
+                      <button type="button" onClick={() => onOpen(o.id)}>Chi tiết</button>
                       {o.shareCode && (
                         <button type="button" onClick={() => void copy(o)}>
                           {copied === o.id ? 'Đã chép ✓' : 'Chép link'}
                         </button>
                       )}
-                      <button type="button" onClick={() => onOpen(o.id)}>Mở bài</button>
-                      {openChat && <button type="button" onClick={() => toChat(o)}>Gửi vào trò chuyện</button>}
+                      {openChat && playable && <button type="button" onClick={() => toChat(o)}>Gửi vào trò chuyện</button>}
                     </div>
                   </>
                 ) : (
@@ -247,10 +386,11 @@ export function AccountPage({user, ids, onUser, onOpen, onNew, onLogout, onHome,
                         <button type="button" className="buy" onClick={() => onOpen(o.id)}>
                           Mở khoá {vnd(PRICES.song)}
                         </button>
+                        <button type="button" onClick={() => onOpen(o.id)}>Chi tiết</button>
                         {openChat && <button type="button" onClick={() => toChat(o)}>Gửi nghe thử</button>}
                       </>
                     ) : (
-                      <button type="button" onClick={() => onOpen(o.id)}>{o.status === 'running' ? 'Xem tiến độ' : 'Xem chi tiết'}</button>
+                      <button type="button" onClick={() => onOpen(o.id)}>Chi tiết</button>
                     )}
                   </div>
                 )}

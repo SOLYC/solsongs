@@ -186,6 +186,11 @@ body.locked{overflow:hidden}
 .studio .acard .pp{width:42px;height:42px;border-radius:50%;border:0;background:linear-gradient(135deg,var(--orange),var(--orange2));color:#fff;font-size:15px;cursor:pointer;flex:none}
 .studio .acard .sb{flex:1;height:5px;border-radius:3px;background:#eadfce;overflow:hidden}
 .studio .acard .sb i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--gold),var(--pink))}
+.studio .acard .spec{flex:1;min-width:0;height:34px;cursor:pointer;touch-action:none}
+.studio .acard .ast{display:flex;align-items:center;gap:8px;min-height:42px;margin-top:12px;padding:0 14px;border-radius:14px;background:#f3eadc;font-size:12.5px;color:var(--muted)}
+.studio .acard .ast.bad{background:#fde8e6;color:#b2453b}
+.studio .acard .ast .dot{width:8px;height:8px;border-radius:50%;background:var(--orange);flex:none;animation:astPulse 1.2s ease-in-out infinite}
+@keyframes astPulse{50%{opacity:.25}}
 .studio .acard .stm{font-size:11px;color:var(--muted);min-width:68px;text-align:right;font-variant-numeric:tabular-nums}
 .studio .acard .now{min-height:20px;margin-top:8px;font-family:Lora,Georgia,serif;font-style:italic;font-size:14px;color:#c95a1e}
 .studio .acard .badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
