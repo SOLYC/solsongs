@@ -11,6 +11,7 @@ import {LYRICIST_SYSTEM, lyricistUser, NEW_VERSION_FEEDBACK} from './prompts';
 import {songReadyEmail} from './email';
 import {sendGmailSmtp} from './gmailSmtp';
 import {chatText, costOf, isFailure, isSuccess, keepRaw, outputsOf, queryTask, submitSunoCustom} from './runninghub';
+import {getVoiceJob, startVoiceJob, stepVoiceJob, svcConfigured} from './myVoice';
 
 export type Env = {
   DB: D1Database;
@@ -31,6 +32,9 @@ export type Env = {
   AI?: Ai;
   /** Ten mien dat trong link email, mac dinh https://v1.solsong.ai. */
   PUBLIC_APP_URL?: string;
+  /** "Giong cua toi": endpoint doi giong Seed-VC tren Modal (tools/modal/svc_app.py) va token. Thieu thi bo qua buoc doi giong. */
+  SVC_URL?: string;
+  SVC_TOKEN?: string;
 };
 
 export type Brief = {
@@ -47,7 +51,8 @@ export type Brief = {
   voice: 'male' | 'female' | 'duet';
 };
 
-type Stage = 'lyrics' | 'producer' | 'ready' | 'failed';
+/** 'voice': "Giong cua toi", dang doi giong 2 ban Suno sang giong khach (myVoice.ts). */
+type Stage = 'lyrics' | 'producer' | 'voice' | 'ready' | 'failed';
 
 type Row = {
   id: string;
@@ -329,7 +334,7 @@ export const getRow = (env: Env, id: string) => env.DB.prepare('SELECT * FROM or
 async function lock(env: Env, id: string, ms: number) {
   const now = Date.now();
   const r = await env.DB.prepare(
-    `UPDATE orders SET busy_until = ? WHERE id = ? AND stage IN ('lyrics','producer') AND (busy_until IS NULL OR busy_until < ?)`,
+    `UPDATE orders SET busy_until = ? WHERE id = ? AND stage IN ('lyrics','producer','voice') AND (busy_until IS NULL OR busy_until < ?)`,
   )
     .bind(now + ms, id, now)
     .run();
@@ -347,10 +352,11 @@ async function save(env: Env, id: string, f: Partial<Row>) {
 /** Chay buoc tiep theo cua don neu can. An toan khi goi nhieu lan. */
 export async function advance(env: Env, id: string): Promise<void> {
   const row = await getRow(env, id);
-  if (!row || (row.stage !== 'lyrics' && row.stage !== 'producer')) return;
+  if (!row || (row.stage !== 'lyrics' && row.stage !== 'producer' && row.stage !== 'voice')) return;
   if (!(await lock(env, id, row.stage === 'lyrics' ? 180_000 : 90_000))) return;
   try {
     if (row.stage === 'lyrics') await stepLyrics(env, row);
+    else if (row.stage === 'voice') await stepVoice(env, row);
     else await stepProducer(env, row);
   } catch (e) {
     await save(env, id, {stage: 'failed', error: e instanceof Error ? e.message : String(e)});
@@ -454,8 +460,40 @@ async function stepProducer(env: Env, row: Row) {
     }
     takes.push({audioUrl: `/api/media/${audioKey}`, coverUrl, durationSec: null});
   }
-  await save(env, row.id, {stage: 'ready', takes: JSON.stringify(takes), cost_usd: row.cost_usd + costOf(res)});
-  await deliverReadyEmail(env, row.id);
+  // "Giong cua toi": doi giong truoc khi bao xong (thieu cau hinh thi giao ban ca si AI)
+  const mine = (JSON.parse(row.answers) as Answers).studio?.mine;
+  const next: Stage = mine && svcConfigured(env) ? 'voice' : 'ready';
+  await save(env, row.id, {stage: next, takes: JSON.stringify(takes), cost_usd: row.cost_usd + costOf(res), ...(next === 'voice' ? {submitted_at: Date.now()} : {})});
+  if (next === 'ready') await deliverReadyEmail(env, row.id);
+}
+
+/** Doi giong tung ban; loi thi giu ban ca si AI. Xong thi danh dau ban da doi (singerUrl = ban goc) va chuyen 'ready'. */
+async function stepVoice(env: Env, row: Row) {
+  const takes: Take[] = row.takes ? JSON.parse(row.takes) : [];
+  const finish = async (doneIdx: number[], cost: number) => {
+    const out = takes.map((t, i) => (doneIdx.includes(i) ? {...t, singerUrl: `/api/media/audio/${row.id}/${i}s`} : t));
+    await save(env, row.id, {stage: 'ready', takes: JSON.stringify(out), cost_usd: row.cost_usd + cost});
+    await deliverReadyEmail(env, row.id);
+  };
+  let job = await getVoiceJob(env, row.id);
+  if (!job) {
+    const mine = (JSON.parse(row.answers) as Answers).studio?.mine;
+    try {
+      if (!mine) throw new Error('Thiếu mẫu giọng');
+      job = await startVoiceJob(env, row.id, mine.sample, takes.length);
+    } catch (e) {
+      await env.BLOBS.put(`voicejob/${row.id}`, JSON.stringify({startedAt: Date.now(), refUrl: '', takes: [], costUsd: 0, error: String(e)}), {expirationTtl: 7 * 86400});
+      return finish([], 0);
+    }
+    await env.DB.prepare('UPDATE orders SET busy_until = NULL WHERE id = ?').bind(row.id).run();
+    return;
+  }
+  if (!job.takes.length) return finish([], job.costUsd);
+  if (!(await stepVoiceJob(env, row.id, job))) {
+    await env.DB.prepare('UPDATE orders SET busy_until = NULL WHERE id = ?').bind(row.id).run();
+    return;
+  }
+  return finish(job.takes.flatMap((t, i) => (t.status === 'done' ? [i] : [])), job.costUsd);
 }
 
 // ── Email "bai hat da xong" ─────────────────────────────────────────────────
@@ -768,10 +806,14 @@ export function publicError(e: string | null): string | null {
 }
 export function toView(row: Row): OrderView {
   const brief: Brief = JSON.parse(row.brief);
-  const own = isOwn(JSON.parse(row.answers));
+  const answers: Answers = JSON.parse(row.answers);
+  const own = isOwn(answers);
+  const myVoice = !!answers.studio?.mine;
+  const takes: Take[] = row.takes ? JSON.parse(row.takes) : [];
   let stage: AgentKey = 'lyricist';
   if (row.stage === 'lyrics') stage = own ? 'director' : row.round === 0 ? 'lyricist' : 'critic';
   else if (row.stage === 'producer') stage = 'producer';
+  else if (row.stage === 'voice') stage = 'voice';
   else if (row.stage === 'ready') stage = 'qc';
   else if (row.stage === 'failed') stage = row.rh_task_id ? 'producer' : own ? 'director' : row.lyrics ? 'critic' : 'lyricist';
   const lyrics = row.lyrics ? (JSON.parse(row.lyrics).sections as LyricSection[]) : null;
@@ -787,7 +829,7 @@ export function toView(row: Row): OrderView {
     title: row.title,
     recipient: brief.name,
     lyrics: row.stage === 'ready' ? lyrics : null,
-    takes: row.takes ? JSON.parse(row.takes) : [],
+    takes,
     acoustic: acousticView(row.acoustic),
     regens: regenViews(row),
     createdAt: row.created_at,
@@ -802,7 +844,9 @@ export function toView(row: Row): OrderView {
     occasion: brief.occLabel,
     emailStatus: row.email_status,
     emailError: row.email_error,
-    ...(row.stage === 'failed' ? {answers: {...(JSON.parse(row.answers) as Answers), email: '', phone: ''}} : {}),
+    myVoice,
+    voiceFailed: myVoice && row.stage === 'ready' && takes.some(t => !t.round && !t.singerUrl),
+    ...(row.stage === 'failed' ? {answers: {...answers, email: '', phone: ''}} : {}),
   };
 }
 
@@ -885,7 +929,7 @@ export type OrderRow = Row;
 /** Cron: day cac don dang do (khach da dong tab). */
 export async function sweep(env: Env) {
   const {results} = await env.DB.prepare(
-    `SELECT id FROM orders WHERE stage IN ('lyrics','producer') AND (busy_until IS NULL OR busy_until < ?) ORDER BY updated_at LIMIT 10`,
+    `SELECT id FROM orders WHERE stage IN ('lyrics','producer','voice') AND (busy_until IS NULL OR busy_until < ?) ORDER BY updated_at LIMIT 10`,
   )
     .bind(Date.now())
     .all<{id: string}>();

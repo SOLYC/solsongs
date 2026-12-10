@@ -87,7 +87,7 @@ print(OUT, len(body))
 OUT2 = 'src/web/v32studio.css'
 S_START = '/* chung */'
 S_END = '/* chờ */'
-SKIP = ('.rec', '.recbtn', '.timer', '.hint', '.consent', '.profile', '.pgrid')  # "Giong cua toi": khong lam
+SKIP = ()  # "Giong cua toi" (thu giong) da lam lai tu 2026-12-10
 
 
 def prefix_s(sel: str) -> str:

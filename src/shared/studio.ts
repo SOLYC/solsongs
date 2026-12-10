@@ -14,7 +14,35 @@ export type Studio = {
   key: number;
   mode: StudioMode;
   keyAuto: boolean;
+  /** "Giong cua toi": Suno hat bang giong mau `voice` (chon theo quang giong khach), roi doi sang giong khach. */
+  mine?: MyVoice;
 };
+
+/** Mau giong khach: id file trong KV (vsample/<id>) va quang giong do trong trinh duyet (MIDI). */
+export type MyVoice = {sample: string; lo: number; hi: number; gender: 'female' | 'male'; type: string};
+
+export const MY_VOICE_NAME = 'Giọng của bạn';
+
+/** Giong cua khach duoi dang StudioVoice (chon tone theo quang giong khach). */
+export const myStudioVoice = (m: Pick<MyVoice, 'lo' | 'hi' | 'gender' | 'type'>): StudioVoice => ({name: MY_VOICE_NAME, desc: m.type, lo: m.lo, hi: m.hi, gender: m.gender});
+
+/** Giong ca si mau cung gioi, quang gan nhat: Suno hat bang giong nay truoc khi doi sang giong khach. */
+export function presetFor(m: Pick<MyVoice, 'lo' | 'hi' | 'gender'>): string {
+  const c = (m.lo + m.hi) / 2;
+  let best = m.gender === 'male' ? 'nam_am' : 'nu_am';
+  let bd = 99;
+  for (const [k, v] of Object.entries(STUDIO_VOICES)) {
+    if (v.gender !== m.gender) continue;
+    const d = Math.abs((v.lo + v.hi) / 2 - c);
+    if (d < bd) {
+      bd = d;
+      best = k;
+    }
+  }
+  return best;
+}
+
+export const SAMPLE_ID = /^[a-z0-9]{20,40}$/;
 
 /** [nhan, BPM goi y, giong goc goi y, nhac cu goi y] */
 export const STUDIO_STYLES: Record<string, [string, number, StudioMode, string]> = {
@@ -98,5 +126,12 @@ export function studioError(s: Partial<Studio> | undefined): string | null {
   if (!s.voice || !(s.voice in STUDIO_VOICES)) return 'Chọn giọng hát.';
   if (!Number.isInteger(s.key) || s.key! < 0 || s.key! > 11) return 'Chọn tone.';
   if (s.mode !== 'major' && s.mode !== 'minor') return 'Chọn giọng trưởng hoặc thứ.';
+  if (s.mine !== undefined) {
+    const m = s.mine;
+    const ok =
+      m && typeof m.sample === 'string' && SAMPLE_ID.test(m.sample) && (m.gender === 'female' || m.gender === 'male') &&
+      Number.isFinite(m.lo) && Number.isFinite(m.hi) && m.lo >= 28 && m.hi <= 100 && m.lo < m.hi && typeof m.type === 'string' && m.type.length <= 40;
+    if (!ok) return 'Mẫu giọng chưa hợp lệ, bạn thu lại giúp nhé.';
+  }
   return null;
 }

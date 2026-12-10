@@ -163,7 +163,7 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - Gom bài: đăng nhập xong tự nhận mọi đơn chưa có chủ có email bảng hỏi trùng, và các bài đã tạo trên trình duyệt đó (danh sách id trong localStorage).
 - Trang tài khoản (`AccountPage.tsx`, `?account=1`, thay trang "Bài hát của bạn" cũ): tab Bài hát đã mua / Bản nháp, thống kê, đổi tên, đăng xuất, nghe ngay trên thẻ (bản nháp giới hạn 40 giây), chép link, mở bài.
 - CSS: `src/web/v32.css` sinh bởi `tools/gen_v32_css.py` từ ref (phần trò chuyện + tài khoản), selector bọc `.studio`, biến màu v3.2 đặt trên lớp `.v32`.
-- Chưa có: xoá tài khoản. "Giọng của tôi" đã bỏ (xem phần Studio).
+- Chưa có: xoá tài khoản.
 
 ## Trò chuyện (thiết kế `ref/solsongs-v3.2.html`, làm 2026-12-06)
 
@@ -183,8 +183,19 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - Dữ liệu: `Answers.studio` (`src/shared/studio.ts`: danh mục, `autoKey`, `studioError`) cùng `lyricsMode: 'own'`. Đơn studio không có người nhận/dịp (`brief.name = ''`); các màn hiện "Lời của bạn" thay cho "Dành tặng …".
 - Worker: `validateStudio` + `directStudio` trong `pipeline.ts` đổi lựa chọn sang Style của Suno (thể loại, cảm xúc, nhạc cụ, chất giọng, `key of E major`, BPM). Chữ tiếng Anh gửi Suno chỉ nằm ở worker. Tạo lại / bản acoustic dùng cùng hàm.
 - CSS: `src/web/v32studio.css` sinh bởi `tools/gen_v32_css.py` (phần "chung" → "chờ" của v3.2), bọc trong `.studio .v32s`.
-- Bỏ so với v3.2: "Giọng của tôi" (thu giọng, tạo giọng mẫu: Mureka hát tiếng Việt không tốt, chưa có API đổi giọng phù hợp), nút ▶ nghe mẫu giọng (v3.2 dùng synth trong trình duyệt). Màn chờ và kết quả giữ bản hiện có (2 bản Suno thật), không dùng bản phác thảo dựng trong trình duyệt của v3.2.
+- Bỏ so với v3.2: nút ▶ nghe mẫu giọng (v3.2 dùng synth trong trình duyệt). Màn chờ và kết quả giữ bản hiện có (2 bản Suno thật), không dùng bản phác thảo dựng trong trình duyệt của v3.2.
 - Đã chạy thật local 1 đơn (Acoustic, Nam ấm áp, Mi trưởng): ra 2 bản, $0.08. Chưa nghe đánh giá Suno có theo đúng tone yêu cầu không.
+
+## "Giọng của tôi" (thiết kế `ref/solsongs-v3.4-v3.html` bước 3 studio, mockup `mockups/giong-cua-toi.html`, làm 2026-12-10)
+
+- Nghiên cứu và số đo: `docs/research/giong-cua-toi.md`. Hướng làm: Suno hát như cũ, rồi đổi âm sắc sang giọng khách bằng Seed-VC (singing voice conversion) chạy trên Modal.
+- Endpoint Modal: `tools/modal/svc_app.py` (app `solsongs-svc`, GPU L4, tối đa 4 container), URL trong `wrangler.jsonc` (`SVC_URL`), token là secret `SVC_TOKEN` (`.dev.vars` có sẵn; production phải `wrangler secret put SVC_TOKEN`). Thiếu `SVC_URL`/`SVC_TOKEN` thì không nhận mẫu giọng (503) và đơn bỏ qua bước đổi giọng. Deploy lại endpoint: `modal deploy tools/modal/svc_app.py`.
+- UI (`MyVoice.tsx`, `voiceAnalyze.ts`): tab "🎙 Giọng của tôi" ở bước 3. Tick đồng ý rồi mới thu (micro, tối đa 45 s) hoặc tải file. Trình duyệt tự kiểm mẫu: ≥ 15 s, không vỡ tiếng, đủ to, ít ồn, đang hát. Hồ sơ giọng (quãng, âm sắc, đường cao độ) port từ thiết kế. Quãng giọng chọn giọng ca sĩ mẫu cùng giới (`presetFor`) cho Suno và tone tự động. Không cần đăng nhập.
+- Dữ liệu: `Studio.mine = {sample, lo, hi, gender, type}`. Mẫu giọng tải lên lúc bấm "Phổ nhạc" (`POST /api/voice-sample`, cùng cổng mã truy cập như tạo đơn, ≤ 8 MB) → KV `vsample/<id>` 30 ngày. Sửa đơn lỗi thì dùng lại mẫu cũ.
+- Worker (`myVoice.ts`): sau Suno, đơn có `mine` sang stage `voice`. Mẫu giọng đưa lên RunningHub (link https cho Modal tải), mỗi bản tách giọng (`mureka-ai/stem-song`), gửi Modal `{zipUrl, refUrl}`, hỏi kết quả mỗi lần `advance`/cron. Xong: bản ca sĩ AI chép sang `audio/<id>/<n>s` (`Take.singerUrl`), bản đã đổi giọng ghi đè `audio/<id>/<n>` nên nghe, chia sẻ, tải, karaoke, video lyric dùng luôn giọng khách. Zip tách giọng đưa sang bước đo mốc lời (`adoptStemZip`), khỏi tách lại. Lỗi / quá 12 phút: giữ bản ca sĩ AI, `voiceFailed` báo nhẹ ở kết quả. Trạng thái ở KV `voicejob/<id>`.
+- Kết quả: nút "Giọng của tôi / Giọng ca sĩ AI" để so. Lượt tạo lại và bản acoustic chưa đổi giọng (vẫn giọng ca sĩ AI).
+- Chi phí thêm mỗi đơn: tách giọng 2 × ~$0.06 + Modal 2 × ~$0.02–0.05. Thời gian thêm ~2–3 phút.
+- Chưa làm: xoá mẫu giọng theo yêu cầu (KV tự hết hạn sau 30 ngày), đọc câu xác minh người thật (bản đầu cho tải file như v3.2), nhật ký đồng ý riêng (đơn lưu `answers` có mẫu giọng).
 
 ## Đăng nhập sau nghe thử (thiết kế `ref/solsongs-v3.4-full.html`, làm 2026-12-07)
 

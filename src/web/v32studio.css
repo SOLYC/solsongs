@@ -103,7 +103,23 @@
 .studio .v32s .voice small{grid-column:1/-1;color:rgba(255,255,255,.78);font-size:12px}
 .studio .v32s .voice .pl{width:32px;height:32px;border-radius:50%;border:0;background:#fff;color:var(--plum);cursor:pointer;font-size:12px}
 .studio .v32s .voice.on{border-color:var(--gold);background:rgba(255,198,61,.16);box-shadow:0 0 0 3px rgba(255,198,61,.2)}
+.studio .v32s .rec{border-radius:20px;padding:18px;background:rgba(20,16,40,.35);border:1px solid rgba(255,255,255,.18)}
+.studio .v32s .rec canvas{width:100%;height:90px;display:block;border-radius:12px;background:rgba(0,0,0,.2)}
+.studio .v32s .recbtn{width:64px;height:64px;border-radius:50%;border:0;background:linear-gradient(135deg,var(--pink),#c8304f);color:#fff;font-size:22px;cursor:pointer;box-shadow:0 0 0 6px rgba(240,80,110,.18);flex:none}
+.studio .v32s .recbtn.on{animation:v32-pulse 1.2s infinite}
 @keyframes v32-pulse{50%{box-shadow:0 0 0 14px rgba(240,80,110,.05)}}
+.studio .v32s .timer{font-family:Sora,sans-serif;font-size:22px;color:#fff;min-width:64px}
+.studio .v32s .hint{font-size:13px;color:rgba(255,255,255,.82)}
+.studio .v32s .hint b{color:#fff}
+.studio .v32s .consent{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:#fff;background:rgba(255,198,61,.12);border:1px solid rgba(255,198,61,.4);border-radius:12px;padding:10px 12px;margin-top:12px}
+.studio .v32s .consent input{width:auto;margin-top:3px;accent-color:var(--pink)}
+.studio .v32s .profile{margin-top:14px;border-radius:20px;padding:18px;background:linear-gradient(150deg,rgba(58,37,82,.9),rgba(43,30,63,.92) 50%,rgba(90,36,52,.9));border:1px solid rgba(255,198,61,.25)}
+.studio .v32s .profile h3{color:#fff;font-size:22px}
+.studio .v32s .pgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
+.studio .v32s .pgrid div{background:rgba(255,255,255,.07);border-radius:12px;padding:10px}
+.studio .v32s .pgrid small{display:block;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:#cbbfd8}
+.studio .v32s .pgrid b{display:block;font-family:Lora,serif;font-size:19px;color:#fff;margin-top:2px}
+.studio .v32s .profile canvas{width:100%;height:120px;display:block;margin-top:12px;border-radius:12px;background:rgba(0,0,0,.22)}
 .studio .v32s .keys{display:grid;grid-template-columns:repeat(12,1fr);gap:6px}
 .studio .v32s .keys .chip{padding:8px 0;text-align:center;border-radius:10px;font-size:13px}
 .studio .v32s .navb{display:flex;justify-content:space-between;align-items:center;margin-top:28px;padding-top:18px;border-top:1px solid rgba(255,255,255,.22)}

@@ -51,6 +51,9 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
     if (order.unlocked) onPick(i < order.takes.length ? String(i) : 'acoustic');
   };
   const [playing, setPlaying] = useState<number | null>(null);
+  // "Giong cua toi": nghe ban da doi giong (mac dinh) hay ban ca si AI goc
+  const [singer, setSinger] = useState(false);
+  const hasSinger = order.takes.some(t => t.singerUrl);
   const [progress, setProgress] = useState(0);
   const [isPaying, setIsPaying] = useState(false);
   const [wantDownload, setWantDownload] = useState(false);
@@ -131,7 +134,8 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
       return;
     }
     stop();
-    const el = new Audio(tracks[i].take.audioUrl);
+    const t = tracks[i].take;
+    const el = new Audio(singer && t.singerUrl ? t.singerUrl : t.audioUrl);
     const isFull = canFull;
     let start = 0;
     let len = 0;
@@ -240,6 +244,33 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
               <p className="pk">♪ BÀI HÁT CỦA BẠN</p>
               <h3>{order.title ?? 'Bài hát của bạn'}</h3>
               <div className="for">{order.recipient ? `Dành tặng ${order.recipient}` : 'Lời của bạn'}{order.sender ? ` · từ ${order.sender}` : ''}</div>
+              {order.myVoice && (hasSinger || order.voiceFailed) && (
+                <div className="vsw">
+                  {hasSinger && (
+                    <div className="seg" role="tablist" aria-label="Giọng hát">
+                      {([[false, '🎙 Giọng của tôi'], [true, 'Giọng ca sĩ AI']] as const).map(([v, label]) => (
+                        <button
+                          key={label}
+                          type="button"
+                          role="tab"
+                          aria-selected={singer === v}
+                          className={singer === v ? 'on' : undefined}
+                          onClick={() => {
+                            stop();
+                            setSinger(v);
+                          }}>
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {order.voiceFailed && (
+                    <p className="note">
+                      {hasSinger ? 'Có bản chưa chuyển được sang giọng của bạn, bản đó đang là giọng ca sĩ AI.' : 'Lần này chưa chuyển được sang giọng của bạn, bạn đang nghe bản ca sĩ AI.'}
+                    </p>
+                  )}
+                </div>
+              )}
               <div className="takes">
                 {tracks.map(({take, label}, i) => {
                   const dur = durationOf(take);

@@ -7,7 +7,8 @@
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
   // "0": tam tat bat buoc dang nhap de cac sep test, tao bai bang ma truy cap PoC (POC_PASSCODE). Doi "1" de bat lai.
-  "vars": {"REQUIRE_LOGIN": "0"},
+  // SVC_URL: endpoint doi giong "Giong cua toi" (Modal, tools/modal/svc_app.py); token la secret SVC_TOKEN
+  "vars": {"REQUIRE_LOGIN": "0", "SVC_URL": "https://nduydung--solsongs-svc-api.us-east.modal.run"},
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
