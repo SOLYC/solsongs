@@ -9,6 +9,10 @@ import {Icon, IconBtn, mediaSession, PlayBtn, RepeatBtn, Seek, shareLink} from '
 import {WaveMark} from './StudioShell';
 import './studio.css';
 
+/** Hoi lai moc loi moi 15 giay, toi da 20 phut. */
+const REMEASURE_MS = 15_000;
+const REMEASURE_TRIES = 80;
+
 export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
   const [song, setSong] = useState<ShareView | null>(null);
   const [cover, setCover] = useState<HTMLImageElement | null>(null);
@@ -33,9 +37,25 @@ export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
   }, [code]);
 
   // Moc loi theo do dai file nhac that
+  // Moc do that (tach giong + Whisper) co the xong sau vai phut: dang dung uoc luong thi hoi lai den khi co.
   useEffect(() => {
     if (!song || !dur) return;
-    getTiming(song.orderId, song.take, dur, song.lyrics).then(setTiming).catch(() => setTiming(null));
+    let stop = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let tries = 0;
+    const load = () =>
+      getTiming(song.orderId, song.take, dur, song.lyrics)
+        .then(t => {
+          if (stop) return;
+          setTiming(t);
+          if (!t.measured && ++tries < REMEASURE_TRIES) timer = setTimeout(load, REMEASURE_MS);
+        })
+        .catch(() => !stop && setTiming(null));
+    void load();
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+    };
   }, [song, dur]);
 
   // Ve khung video lyric: chay theo nhac khi dang phat, dung yen o vi tri hien tai khi tam dung
