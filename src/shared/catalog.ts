@@ -135,7 +135,7 @@ export const EMPTY_ANSWERS: Answers = {
 };
 
 /** Trang thai don hang ma API tra ve cho client. */
-export type AgentKey = 'brief' | 'lyricist' | 'critic' | 'director' | 'producer' | 'qc';
+export type AgentKey = 'brief' | 'lyricist' | 'critic' | 'director' | 'producer' | 'voice' | 'qc';
 
 export const AGENTS: {key: AgentKey; label: string; description: string}[] = [
   {key: 'brief', label: 'Đọc câu chuyện', description: 'Chuẩn hoá bảng hỏi, kiểm tra nội dung'},
@@ -143,6 +143,7 @@ export const AGENTS: {key: AgentKey; label: string; description: string}[] = [
   {key: 'critic', label: 'Soát lời', description: 'Kiểm tra số câu, vần, tên trong điệp khúc'},
   {key: 'director', label: 'Chọn phong cách', description: 'Thể loại, nhịp độ, giọng hát'},
   {key: 'producer', label: 'Thu âm', description: 'Hát và hoà âm 2 bản khác nhau'},
+  {key: 'voice', label: 'Hát bằng giọng mẫu của bạn', description: 'Chuyển 2 bản sang giọng của bạn, 2–3 phút'},
   {key: 'qc', label: 'Kiểm tra âm thanh', description: 'Lưu bài và chọn bản tốt nhất'},
 ];
 
@@ -156,6 +157,8 @@ export type Take = {
   durationSec: number | null;
   /** Luot tao ra ban nay: 0 = luc dien bang hoi, 1-2 = tao lai sau khi thanh toan. */
   round?: number;
+  /** "Giong cua toi": audioUrl la ban da doi sang giong khach, day la ban ca si AI goc de so. */
+  singerUrl?: string;
 };
 
 /** Cach tao lai: giu loi doi giai dieu, hoac viet loi moi roi pho nhac. */
@@ -211,6 +214,10 @@ export type OrderView = {
   emailError: string | null;
   /** Chi co khi don loi: dien lai bang hoi de khach sua va gui lai (bo email, so Zalo). */
   answers?: Answers;
+  /** Khach chon "Giong cua toi": co buoc doi giong sau Suno. */
+  myVoice: boolean;
+  /** Doi giong khong thanh (1 hoac ca 2 ban): dang nghe ban ca si AI. */
+  voiceFailed: boolean;
 };
 
 /** Loi cua 1 ban phia client: ban tao lai dung loi cua luot do, con lai (va ban acoustic) dung loi goc. Giong lyricsOf phia worker. */

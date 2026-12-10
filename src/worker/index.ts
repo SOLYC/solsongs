@@ -16,6 +16,7 @@ import {advanceBeat, beatResponse, beatView, sweepBeat} from './karaoke';
 import {songReadyEmail} from './email';
 import {storyTimeline} from './mvStory';
 import {sharePage} from './sharePreview';
+import {hasSample, SAMPLE_MAX_BYTES, saveSample, svcConfigured} from './myVoice';
 
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 const MAX_COVER_BYTES = 6 * 1024 * 1024;
@@ -208,6 +209,22 @@ async function orderLines(env: Env, orderId: string, take: string) {
   return row?.lyrics ? linesOf(lyricsOf(row, take)) : null;
 }
 
+/** "Giong cua toi": luu mau giong khach (body la file am thanh). Cung cong vao nhu tao bai. */
+app.post('/api/voice-sample', async c => {
+  const u = await me(c);
+  if (!u && (loginRequired(c.env) || !c.env.POC_PASSCODE || !passOk(c.env, c.req.header('X-Passcode')))) {
+    return c.json({error: loginRequired(c.env) ? DENIED : 'Mã truy cập chưa đúng.'}, 401);
+  }
+  if (!svcConfigured(c.env)) return c.json({error: 'Tính năng giọng của bạn đang tạm đóng.'}, 503);
+  const type = (c.req.header('Content-Type') ?? '').split(';')[0].trim().toLowerCase();
+  if (!type.startsWith('audio/') && type !== 'video/webm' && type !== 'video/mp4') return c.json({error: 'Tệp không phải âm thanh.'}, 415);
+  const body = await c.req.arrayBuffer();
+  if (body.byteLength < 2_000) return c.json({error: 'Bản thu quá ngắn.'}, 400);
+  if (body.byteLength > SAMPLE_MAX_BYTES) return c.json({error: 'Bản thu quá lớn (tối đa 8 MB).'}, 413);
+  const id = await saveSample(c.env, body, type.startsWith('video/') ? type.replace('video/', 'audio/') : type);
+  return c.json({id});
+});
+
 app.post('/api/orders', async c => {
   // Moi bai ton tien that: bat buoc dang nhap, gioi han so bai moi ngay cho moi tai khoan
   const u = await me(c);
@@ -222,6 +239,7 @@ app.post('/api/orders', async c => {
   if (!a) return c.json({error: 'Dữ liệu không hợp lệ.'}, 400);
   const err = validateAnswers(a);
   if (err) return c.json({error: err}, 400);
+  if (a.studio?.mine && !(await hasSample(c.env, a.studio.mine.sample))) return c.json({error: 'Mẫu giọng đã hết hạn, bạn thu lại giúp nhé.'}, 400);
   try {
     const id = await createOrder(c.env, a, u?.email ?? null);
     return c.json({id});

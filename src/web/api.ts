@@ -11,10 +11,27 @@ const MOCK_STAGES: {stage: AgentKey; ms: number}[] = [
   {stage: 'critic', ms: 1500},
   {stage: 'director', ms: 1000},
   {stage: 'producer', ms: 6000},
+  {stage: 'voice', ms: 5000},
   {stage: 'qc', ms: 1500},
 ];
 
 const mockOrders = new Map<string, {answers: Answers; start: number}>();
+
+/** "Giong cua toi": tai mau giong khach len, tra id. */
+export async function uploadVoiceSample(blob: Blob, passcode: string): Promise<string> {
+  if (MOCK) {
+    mockSamples.set('mocksample' + mockSamples.size.toString().padStart(14, '0'), blob);
+    return [...mockSamples.keys()].pop()!;
+  }
+  const r = await fetch('/api/voice-sample', {
+    method: 'POST',
+    headers: {'Content-Type': blob.type || 'audio/webm', 'X-Passcode': passcode},
+    body: blob,
+  });
+  if (!r.ok) throw new Error(((await r.json().catch(() => null)) as {error?: string} | null)?.error ?? `Lỗi ${r.status}`);
+  return ((await r.json()) as {id: string}).id;
+}
+const mockSamples = new Map<string, Blob>();
 
 export async function createOrder(answers: Answers, passcode: string): Promise<{id: string}> {
   if (MOCK) {
@@ -203,7 +220,8 @@ function mockView(id: string): OrderView {
   let done = true;
   const own = o.answers.lyricsMode === 'own';
   const ownSecs = own ? parseOwnLyrics(o.answers.ownLyrics ?? '') : [];
-  for (const s of own ? MOCK_STAGES.filter(x => x.stage !== 'lyricist' && x.stage !== 'critic') : MOCK_STAGES) {
+  const mine = !!o.answers.studio?.mine;
+  for (const s of MOCK_STAGES.filter(x => (!own || (x.stage !== 'lyricist' && x.stage !== 'critic')) && (mine || x.stage !== 'voice'))) {
     if (t < s.ms) {
       stage = s.stage;
       done = false;
@@ -241,8 +259,9 @@ function mockView(id: string): OrderView {
     lyrics: done ? (own ? ownSecs : MOCK_LYRICS) : null,
     takes: done
       ? [
-          {audioUrl: '/mock/take1.mp3', coverUrl: '/mock/cover1.jpg', durationSec: 192},
-          {audioUrl: '/mock/take2.mp3', coverUrl: '/mock/cover2.jpg', durationSec: 215},
+          // Gia lap doi giong: ban "giong cua ban" la file kia de nghe thay khac
+          {audioUrl: mine ? '/mock/take2.mp3' : '/mock/take1.mp3', coverUrl: '/mock/cover1.jpg', durationSec: 192, ...(mine ? {singerUrl: '/mock/take1.mp3'} : {})},
+          {audioUrl: '/mock/take2.mp3', coverUrl: '/mock/cover2.jpg', durationSec: 215, ...(mine ? {singerUrl: '/mock/take1.mp3'} : {})},
           ...extra,
         ]
       : [],
@@ -263,6 +282,8 @@ function mockView(id: string): OrderView {
     occasion: o.answers.studio ? '' : 'Sinh nhật',
     emailStatus: 'sent',
     emailError: null,
+    myVoice: mine,
+    voiceFailed: false,
   };
 }
 

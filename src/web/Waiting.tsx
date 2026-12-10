@@ -39,7 +39,8 @@ export function Waiting({order, story, onRetry, onHome, onAlbum}: {
   onAlbum: () => void;
 }) {
   // Loi khach dan: khong co buoc viet va soat loi
-  const agents = order?.ownLyrics ? AGENTS.filter(a => a.key !== 'lyricist' && a.key !== 'critic') : AGENTS;
+  // "Giong cua toi": them buoc doi giong
+  const agents = AGENTS.filter(a => (!order?.ownLyrics || (a.key !== 'lyricist' && a.key !== 'critic')) && (order?.myVoice || a.key !== 'voice'));
   const active = order ? agents.findIndex(a => a.key === order.stage) : 0;
   const isFailed = order?.status === 'failed';
   const lines = story.split(/[.!?\n]+/).map(s => s.trim()).filter(s => s.length > 8);
@@ -65,7 +66,9 @@ export function Waiting({order, story, onRetry, onHome, onAlbum}: {
             {isFailed
               ? 'Có lỗi trong lúc tạo bài. Bạn có thể sửa thông tin và thử lại.'
               : order?.ownLyrics
-                ? 'Các AI agent đang phổ nhạc và thu âm lời của bạn. Thường mất 1 đến 3 phút, cứ giữ trang này mở.'
+                ? order.myVoice
+                  ? 'Các AI agent đang phổ nhạc, thu âm rồi chuyển sang giọng của bạn. Thường mất 3 đến 5 phút, cứ giữ trang này mở.'
+                  : 'Các AI agent đang phổ nhạc và thu âm lời của bạn. Thường mất 1 đến 3 phút, cứ giữ trang này mở.'
                 : 'Các AI agent đang viết lời, chấm vần và thu âm. Thường mất 1 đến 3 phút, cứ giữ trang này mở.'}
           </p>
           {!isFailed && <p className="w-mem" aria-live="polite" style={{opacity: isVisible ? 1 : 0}}>{line && `“${cut(line, 110)}”`}</p>}

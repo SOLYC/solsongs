@@ -1,12 +1,14 @@
 // Man loi vao "Bạn đã có lời chưa?" va studio 4 buoc "Hát lời của bạn" (markup + CSS theo ref/solsongs-v3.2.html,
-// CSS sinh vao v32studio.css, boc trong .v32s). Bo phan "Giọng của tôi" (thu giong): chi dung giong ca si mau cua Suno.
+// CSS sinh vao v32studio.css, boc trong .v32s). Buoc 3 co tab "Giọng của tôi" (MyVoice.tsx): Suno hat roi doi sang giong khach.
 import {useMemo, useState, type KeyboardEvent} from 'react';
 import {EMPTY_ANSWERS, type Answers} from '../shared/catalog';
 import {autoTag, checkOwnLyrics, hasOwnLabels} from '../shared/ownLyrics';
 import {
   autoKey, BPM_MAX, BPM_MIN, keyName, keyShort, NOTE, noteName, STUDIO_INSTS, STUDIO_MOODS, STUDIO_STYLES, STUDIO_VOICES,
-  tonicFor, type Studio, type StudioMode,
+  myStudioVoice, presetFor, tonicFor, type Studio, type StudioMode,
 } from '../shared/studio';
+import {uploadVoiceSample} from './api';
+import {MyVoicePanel, type MineState} from './MyVoice';
 import {StudioShell, WaveMark} from './StudioShell';
 import './v32studio.css';
 
@@ -152,6 +154,9 @@ type St = {
   keyPc: number;
   mode: StudioMode;
   email: string;
+  voiceMode: 'preset' | 'mine';
+  mine: MineState | null;
+  consent: boolean;
 };
 
 function fromAnswers(a: Answers | undefined, email: string): St {
@@ -169,6 +174,9 @@ function fromAnswers(a: Answers | undefined, email: string): St {
     mode: s?.mode ?? 'major',
     // Khong hoi email: da dang nhap thi gan email tai khoan, chua thi de trong
     email: email || a?.email || '',
+    voiceMode: s?.mine ? 'mine' : 'preset',
+    mine: s?.mine ? {lo: s.mine.lo, hi: s.mine.hi, gender: s.mine.gender, type: s.mine.type, sample: s.mine.sample} : null,
+    consent: !!s?.mine,
   };
 }
 
@@ -192,6 +200,8 @@ export function OwnStudio({initial, email, needPass = false, passcode: initialPa
   const [fileMsg, setFileMsg] = useState<string | null>(null);
   const [isOver, setIsOver] = useState(false);
   const [pass, setPass] = useState(initialPass);
+  const [isUploading, setIsUploading] = useState(false);
+  const [upError, setUpError] = useState<string | null>(null);
   const up = (p: Partial<St>) => setSt(s => ({...s, ...p}));
 
   const ly = useMemo(() => {
@@ -204,12 +214,12 @@ export function OwnStudio({initial, email, needPass = false, passcode: initialPa
   }, [st.lyrics, st.bpm]);
 
   const style = st.style ? STUDIO_STYLES[st.style] : null;
-  const voice = st.voice ? STUDIO_VOICES[st.voice] : null;
+  const voice = st.voiceMode === 'mine' ? (st.mine ? myStudioVoice(st.mine) : null) : st.voice ? STUDIO_VOICES[st.voice] : null;
   const key = voice ? {pc: st.keyAuto ? autoKey(voice, st.mode) : st.keyPc, mode: st.mode} : null;
   const tonic = voice && key ? tonicFor(voice, key.pc) : 0;
 
   const valid = (n: number) =>
-    n === 1 ? !!st.title.trim() && !ly.error : n === 2 ? !!st.style : n === 3 ? !!st.voice : n === 4 ? !needPass || !!pass.trim() : true;
+    n === 1 ? !!st.title.trim() && !ly.error : n === 2 ? !!st.style : n === 3 ? (st.voiceMode === 'mine' ? !!st.mine && st.consent : !!st.voice) : n === 4 ? !needPass || !!pass.trim() : true;
   const summary = (n: number) =>
     [
       ly.lines ? `${ly.lines} câu · ${ly.sections.length} đoạn` : '',
@@ -256,9 +266,29 @@ export function OwnStudio({initial, email, needPass = false, passcode: initialPa
     }
   };
 
-  const submit = () => {
+  const submit = async () => {
     if (!style || !voice || !key || !st.inst) return;
-    const studio: Studio = {style: st.style!, mood: st.mood, bpm: st.bpm, inst: st.inst, voice: st.voice!, key: key.pc, mode: key.mode, keyAuto: st.keyAuto};
+    const m = st.voiceMode === 'mine' ? st.mine : null;
+    let mine: Studio['mine'];
+    if (m) {
+      // Mau giong tai len luc gui (cung ma truy cap), don cu thi dung lai mau da co
+      setUpError(null);
+      setIsUploading(true);
+      try {
+        const sample = m.sample ?? (await uploadVoiceSample(m.blob!, pass.trim()));
+        up({mine: {...m, sample}});
+        mine = {sample, lo: m.lo, hi: m.hi, gender: m.gender, type: m.type};
+      } catch (e) {
+        setUpError(e instanceof Error ? e.message : String(e));
+        return;
+      } finally {
+        setIsUploading(false);
+      }
+    }
+    const studio: Studio = {
+      style: st.style!, mood: st.mood, bpm: st.bpm, inst: st.inst, voice: mine ? presetFor(mine) : st.voice!, key: key.pc, mode: key.mode, keyAuto: st.keyAuto,
+      ...(mine ? {mine} : {}),
+    };
     onSubmit({
       ...EMPTY_ANSWERS,
       lyricsMode: 'own',
@@ -273,7 +303,7 @@ export function OwnStudio({initial, email, needPass = false, passcode: initialPa
   const next = () => {
     if (!valid(step)) return;
     if (step < 4) go(step + 1);
-    else submit();
+    else void submit();
   };
 
   const onVoiceKey = (e: KeyboardEvent, k: string) => {
@@ -443,8 +473,19 @@ export function OwnStudio({initial, email, needPass = false, passcode: initialPa
                 <section className="step on">
                   <p className="ch">BƯỚC 3 · GIỌNG HÁT & TONE</p>
                   <h2 className="q">Ai sẽ hát bài này?</h2>
-                  <p className="sub">Chọn một giọng ca sĩ mẫu. Sol Songs gợi ý tone vừa với quãng giọng đó, bạn có thể chọn lại.</p>
-                  <div className="voices">
+                  <p className="sub">
+                    Chọn một giọng ca sĩ mẫu, hoặc hát một đoạn bất kỳ để Sol Songs học giọng và tạo <b>giọng mẫu của chính bạn</b>.
+                  </p>
+                  <div className="seg" role="tablist">
+                    <button className={st.voiceMode === 'preset' ? 'on' : undefined} type="button" role="tab" aria-selected={st.voiceMode === 'preset'} onClick={() => up({voiceMode: 'preset'})}>
+                      Giọng ca sĩ mẫu
+                    </button>
+                    <button className={st.voiceMode === 'mine' ? 'on' : undefined} type="button" role="tab" aria-selected={st.voiceMode === 'mine'} onClick={() => up({voiceMode: 'mine'})}>
+                      🎙 Giọng của tôi
+                    </button>
+                  </div>
+                  {st.voiceMode === 'mine' && <MyVoicePanel mine={st.mine} consent={st.consent} onMine={m => up({mine: m})} onConsent={v => up({consent: v})} />}
+                  <div className="voices" hidden={st.voiceMode !== 'preset'}>
                     {Object.entries(STUDIO_VOICES).map(([k, v]) => (
                       <div
                         key={k}
@@ -491,7 +532,7 @@ export function OwnStudio({initial, email, needPass = false, passcode: initialPa
                   </div>
                   <p className="note">
                     {voice && key
-                      ? `${st.keyAuto ? 'Gợi ý' : 'Đã chọn'}: ${keyName(key.pc, key.mode)} — giai điệu nằm trong quãng ${noteName(Math.max(voice.lo, tonic - 3))}–${noteName(Math.min(voice.hi, tonic + 12))}, vừa với giọng ${voice.name}.`
+                      ? `${st.keyAuto ? 'Gợi ý' : 'Đã chọn'}: ${keyName(key.pc, key.mode)} — giai điệu nằm trong quãng ${noteName(Math.max(voice.lo, tonic - 3))}–${noteName(Math.min(voice.hi, tonic + 12))}, vừa với ${st.voiceMode === 'mine' ? 'giọng của bạn' : `giọng ${voice.name}`}.`
                       : 'Chọn giọng hát để Sol Songs gợi ý tone phù hợp.'}
                   </p>
                 </section>
@@ -524,7 +565,7 @@ export function OwnStudio({initial, email, needPass = false, passcode: initialPa
                     </>
                   )}
                   <p className="note">Nghe thử miễn phí, không cần đăng nhập. Ưng rồi mới đăng nhập bằng email để mở khoá — bài hát được lưu vào tài khoản của bạn · Hoàn tiền nếu chưa ưng.</p>
-                  {submitError && <p className="note" style={{color: 'var(--bad)'}}>{submitError}</p>}
+                  {(upError || submitError) && <p className="note" style={{color: 'var(--bad)'}}>{upError ?? submitError}</p>}
                 </section>
               )}
 
@@ -532,8 +573,8 @@ export function OwnStudio({initial, email, needPass = false, passcode: initialPa
                 <button className="btn ghost" type="button" onClick={back}>
                   ← Quay lại
                 </button>
-                <button className="btn primary" type="button" disabled={!valid(step) || isSubmitting} onClick={next}>
-                  {step === 4 ? (isSubmitting ? 'Đang gửi…' : '🎵 Phổ nhạc lời của tôi') : 'Tiếp theo →'}
+                <button className="btn primary" type="button" disabled={!valid(step) || isSubmitting || isUploading} onClick={next}>
+                  {step === 4 ? (isUploading ? 'Đang gửi mẫu giọng…' : isSubmitting ? 'Đang gửi…' : '🎵 Phổ nhạc lời của tôi') : 'Tiếp theo →'}
                 </button>
               </div>
               <p className="legal">

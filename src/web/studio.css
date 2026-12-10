@@ -615,3 +615,14 @@ a.btn{text-decoration:none}
 .al-preview .pl-art canvas{height:min(56vh,520px)}
 /* Mobile: v32 hides the account label at <=760px; keep "Đăng nhập" visible when there is no avatar. */
 @media(max-width:760px){.studio .s-nav .acct span:only-child{display:inline;padding:0 6px;font-size:12.5px}}
+/* "Giong cua toi" (mockups/giong-cua-toi.html): luu y khi thu, ket qua tu kiem mau, nut so ban o ket qua */
+.studio .v32s .vtips{margin:12px 0 0;padding:12px 14px 12px 32px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:rgba(255,255,255,.86);font-size:13px}
+.studio .v32s .vtips li{margin:3px 0}.studio .v32s .vtips b{color:#fff}
+.studio .v32s .vchk{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.studio .v32s .vchk span{font-size:12px;border-radius:999px;padding:4px 10px;background:rgba(47,143,91,.22);color:#bff0d2;border:1px solid rgba(47,143,91,.5)}
+.studio .v32s .vchk span.bad{background:rgba(240,80,110,.16);color:#ffc7d2;border-color:rgba(240,80,110,.5)}
+.studio .vsw{margin:12px 0 4px}
+.studio .vsw .seg{display:inline-flex;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:4px;gap:4px}
+.studio .vsw .seg button{border:0;background:none;color:#fff;font:inherit;font-weight:600;font-size:14px;padding:9px 16px;border-radius:999px;cursor:pointer}
+.studio .vsw .seg button.on{background:#fff;color:#2B1E3F}
+.studio .vsw .note{font-size:12.5px;color:rgba(255,255,255,.78);margin:8px 0 0}
