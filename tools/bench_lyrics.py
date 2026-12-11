@@ -17,7 +17,7 @@ import urllib.request
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "out" / "bench"
 ENV = pathlib.Path(r"D:\AgentWorks\roomcraft-ai-names\.dev.vars")
-URL = "https://llm.runninghub.ai/v1/chat/completions"
+URL = "https://www.runninghub.ai/llm/v1/chat/completions"
 
 MODELS = [
     ("Claude Sonnet 5.5", "anthropic/claude-sonnet-5.5"),

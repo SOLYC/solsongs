@@ -29,7 +29,7 @@ Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI vi�
 ## Pipeline (`src/worker/pipeline.ts`)
 
 1. **Brief:** chuẩn hoá bảng hỏi, chặn nội dung vi phạm bằng regex `BLOCK`, tự chọn giọng khi khách để "Chọn giúp tôi".
-2. **Lyricist:** gọi LLM qua `llm.runninghub.ai` với model khách chọn (`WRITERS` trong `src/shared/catalog.ts`):
+2. **Lyricist:** gọi LLM qua `www.runninghub.ai/llm/v1` (từ 2026-12-11, `llm.runninghub.ai` chặn request từ Cloudflare; đường www mặc định bật suy nghĩ nên gửi kèm `reasoning_effort: "none"`) với model khách chọn (`WRITERS` trong `src/shared/catalog.ts`):
    - `sol` = `openai/gpt-6.2-sol` (mặc định, đổi từ 6.1 ngày 2026-12-06 theo bench bên dưới)
    - `claude` = `anthropic/claude-sonnet-5.5`
    - `gemini` = `google/gemini-4-hydrogen`
