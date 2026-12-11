@@ -3,7 +3,7 @@ import {EMPTY_ANSWERS, type Answers, type OrderView, type RegenMode} from '../sh
 import {isMvTier, type MvTier} from '../shared/mv';
 import {parseOwnLyrics} from '../shared/ownLyrics';
 import {AlbumPublic, AlbumStudio} from './Album';
-import {buyDownload, createOrder, getOrder, MOCK, pickTake, startRegen, unlockOrder} from './api';
+import {buyDownload, buyKaraoke, createOrder, getOrder, MOCK, pickTake, startRegen, unlockOrder} from './api';
 import {Home, type StartPrefill} from './Home';
 import {Listen} from './Listen';
 import {MvStudio} from './MvStudio';
@@ -204,6 +204,16 @@ function Studio() {
     setPayError(null);
     try {
       setOrder(await buyDownload(order.id, passcode));
+    } catch (e) {
+      setPayError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const payKaraoke = async () => {
+    if (!order) return;
+    setPayError(null);
+    try {
+      setOrder(await buyKaraoke(order.id, passcode));
     } catch (e) {
       setPayError(e instanceof Error ? e.message : String(e));
     }
@@ -513,6 +523,7 @@ function Studio() {
           order={order}
           onPay={pay}
           onBuyDownload={payDownload}
+          onBuyKaraoke={payKaraoke}
           onPick={take => void pick(take)}
           onRegen={regen}
           payError={payError}
