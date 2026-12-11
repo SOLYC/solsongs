@@ -79,6 +79,8 @@ type Row = {
   unlocked_at: number | null;
   chosen: number | null;
   dl_paid: number;
+  /** Karaoke: 0 chua mua, 1 da mua, 2 tang kem (bai mo khoa truoc khi karaoke thu phi, migration 0010). */
+  karaoke_paid: number;
   share_code: string | null;
   pick: string | null;
   /** pending → sending → sent | failed; 'skipped' cho don cu, 'unconfigured' khi thieu SMTP. */
@@ -838,6 +840,8 @@ export function toView(row: Row): OrderView {
     chosen: row.chosen ?? null,
     pick: row.unlocked_at ? sentTake(row) : null,
     dlPaid: !!row.dl_paid,
+    karaokePaid: !!row.karaoke_paid,
+    karaokeFree: row.karaoke_paid === 2,
     shareCode: row.share_code ?? null,
     sender: brief.sender,
     dedication: brief.dedication,
@@ -854,17 +858,18 @@ export function toView(row: Row): OrderView {
 const CODE_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789';
 export const newCode = (n = 8) => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => CODE_CHARS[b % CODE_CHARS.length]).join('');
 
-/** Mo khoa bai: chon ban, cap ma trang nghe, tuy chon mua goi tai ve. Goi lai thi chi cap nhat lua chon. */
-export async function unlockOrder(env: Env, id: string, o: {chosen: number; download: boolean}) {
+/** Mo khoa bai: chon ban, cap ma trang nghe, tuy chon mua goi tai ve, karaoke. Goi lai thi chi cap nhat lua chon. */
+export async function unlockOrder(env: Env, id: string, o: {chosen: number; download: boolean; karaoke: boolean}) {
   const row = await getRow(env, id);
   if (!row || row.stage !== 'ready') throw new Error('Bài hát chưa xong.');
   const takes: Take[] = row.takes ? JSON.parse(row.takes) : [];
   if (!takes[o.chosen]) throw new Error('Không có bản nhạc này.');
   const code = row.share_code ?? newCode();
   await env.DB.prepare(
-    `UPDATE orders SET unlocked_at = COALESCE(unlocked_at, ?), chosen = ?, pick = ?, dl_paid = MAX(dl_paid, ?), share_code = ?, updated_at = ? WHERE id = ?`,
+    `UPDATE orders SET unlocked_at = COALESCE(unlocked_at, ?), chosen = ?, pick = ?, dl_paid = MAX(dl_paid, ?), karaoke_paid = MAX(karaoke_paid, ?),
+       share_code = ?, updated_at = ? WHERE id = ?`,
   )
-    .bind(Date.now(), o.chosen, String(o.chosen), o.download ? 1 : 0, code, Date.now(), id)
+    .bind(Date.now(), o.chosen, String(o.chosen), o.download ? 1 : 0, o.karaoke ? 1 : 0, code, Date.now(), id)
     .run();
 }
 
@@ -899,6 +904,12 @@ export async function pickTake(env: Env, id: string, take: string) {
 /** Mua goi tai ve sau khi da mo khoa (tu Album). */
 export async function buyDownload(env: Env, id: string) {
   const r = await env.DB.prepare('UPDATE orders SET dl_paid = 1, updated_at = ? WHERE id = ? AND unlocked_at IS NOT NULL').bind(Date.now(), id).run();
+  if (r.meta.changes !== 1) throw new Error('Mở khoá bài hát trước.');
+}
+
+/** Mua karaoke sau khi da mo khoa. */
+export async function buyKaraoke(env: Env, id: string) {
+  const r = await env.DB.prepare('UPDATE orders SET karaoke_paid = MAX(karaoke_paid, 1), updated_at = ? WHERE id = ? AND unlocked_at IS NOT NULL').bind(Date.now(), id).run();
   if (r.meta.changes !== 1) throw new Error('Mở khoá bài hát trước.');
 }
 

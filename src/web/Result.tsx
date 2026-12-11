@@ -12,7 +12,7 @@ const PREVIEW_SEC = 40;
 const FADE_SEC = 2;
 
 /** Nhung gi khach chon khi thanh toan. */
-export type Purchase = {chosen: number; download: boolean; acoustic: boolean};
+export type Purchase = {chosen: number; download: boolean; acoustic: boolean; karaoke: boolean};
 
 export const shareUrlOf = (code: string) => `${location.origin}/s/${code}${MOCK ? '?mock=1' : ''}`;
 const fileName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, ' ').trim();
@@ -24,10 +24,12 @@ const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 /** Diem bat dau nghe thu. Chua co moc dieu khuc tu Suno nen lay khoang 1/4 bai. */
 const previewStart = (dur: number) => Math.max(0, Math.min(dur * 0.25, dur - PREVIEW_SEC));
 
-export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, onNew, onHome, onAlbum}: {
+export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onRegen, payError, onNew, onHome, onAlbum}: {
   order: OrderView;
   onPay: (p: Purchase) => Promise<void>;
   onBuyDownload: () => Promise<void>;
+  /** Mua karaoke sau khi da mo khoa. */
+  onBuyKaraoke: () => Promise<void>;
   /** Doi ban gui di (link chia se, album) sau khi mo khoa. */
   onPick: (take: string) => void;
   /** Tao lai 2 ban moi (chi sau khi mo khoa). */
@@ -58,8 +60,10 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
   const [isPaying, setIsPaying] = useState(false);
   const [wantDownload, setWantDownload] = useState(false);
   const [wantAcoustic, setWantAcoustic] = useState(false);
+  const [wantKaraoke, setWantKaraoke] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isBuying, setIsBuying] = useState(false);
+  const [isBuyingKaraoke, setIsBuyingKaraoke] = useState(false);
   const [making, setMaking] = useState<string | null>(null);
   const [dlError, setDlError] = useState<string | null>(null);
   const [audio, setAudio] = useState<HTMLAudioElement | null>(null);
@@ -169,7 +173,8 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
     setPlaying(i);
   };
 
-  const total = PRICES.song + (wantDownload ? PRICES.download : 0) + (wantAcoustic ? PRICES.acoustic : 0);
+  const total =
+    PRICES.song + (wantDownload ? PRICES.download : 0) + (wantAcoustic ? PRICES.acoustic : 0) + (wantKaraoke ? PRICES.karaoke : 0);
   const pay = async () => {
     stop();
     if (!user) {
@@ -178,7 +183,7 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
     }
     setIsPaying(true);
     try {
-      await onPay({chosen: Math.min(takeIdx, order.takes.length - 1), download: wantDownload, acoustic: wantAcoustic});
+      await onPay({chosen: Math.min(takeIdx, order.takes.length - 1), download: wantDownload, acoustic: wantAcoustic, karaoke: wantKaraoke});
     } finally {
       setIsPaying(false);
     }
@@ -200,6 +205,14 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
       await onBuyDownload();
     } finally {
       setIsBuying(false);
+    }
+  };
+  const buyKaraoke = async () => {
+    setIsBuyingKaraoke(true);
+    try {
+      await onBuyKaraoke();
+    } finally {
+      setIsBuyingKaraoke(false);
     }
   };
   const title = order.title ?? 'Bài hát của bạn';
@@ -487,7 +500,21 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
                     </div>
                   )}
                 </div>
-                <KaraokeBox order={order} />
+                {order.karaokePaid ? (
+                  <KaraokeBox order={order} />
+                ) : (
+                  <div className="dlbox">
+                    <div className="lock">
+                      <div>
+                        <b>Karaoke</b>
+                        <small>Video hát theo có chữ chạy, beat không lời và file lời có mốc cho bản đang gửi đi.</small>
+                      </div>
+                      <button className="btn primary sm" disabled={isBuyingKaraoke} onClick={() => void buyKaraoke()}>
+                        {isBuyingKaraoke ? 'Đang xác nhận…' : vnd(PRICES.karaoke)}
+                      </button>
+                    </div>
+                  </div>
+                )}
                 {acoustic?.status === 'running' && <p className="note">Bản acoustic đang thu, xong sẽ hiện trong trình phát.</p>}
                 {acoustic?.status === 'failed' && <p className="err" role="alert">Chưa thu được bản acoustic: {acoustic.error ?? 'lỗi không rõ'}</p>}
                 {payError && <p className="err" role="alert">{payError}</p>}
@@ -500,7 +527,6 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
                 <ul className="incl">
                   <li>Bài hát trọn vẹn (~3 phút), bản bạn đã chọn</li>
                   <li><b>{1 + MAX_REGENS} lượt tạo — tối đa {2 * (1 + MAX_REGENS)} bản</b> để chọn bản ưng nhất</li>
-                  <li><b>Karaoke miễn phí</b>: video hát theo, beat và lời có mốc</li>
                   <li>Đường link chia sẻ riêng — nghe trực tiếp trên Sol Songs</li>
                 </ul>
                 <label className="upsell">
@@ -517,6 +543,14 @@ export function Result({order, onPay, onBuyDownload, onPick, onRegen, payError, 
                     <b>Thêm bản acoustic +{vnd(PRICES.acoustic)}</b>
                     <br />
                     <span>Cùng lời, phối guitar/piano mộc</span>
+                  </span>
+                </label>
+                <label className="upsell">
+                  <input type="checkbox" checked={wantKaraoke} onChange={e => setWantKaraoke(e.target.checked)} />
+                  <span>
+                    <b>Thêm karaoke +{vnd(PRICES.karaoke)}</b>
+                    <br />
+                    <span>Video hát theo có chữ chạy, beat không lời, file lời có mốc (LRC/SRT)</span>
                   </span>
                 </label>
                 <button className="btn primary big wide" disabled={isPaying} onClick={() => void pay()}>

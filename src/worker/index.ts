@@ -7,7 +7,7 @@ import {isMvTier, type MvRatio} from '../shared/mv';
 import {advanceMv, approveMv, createMv, getMvRow, sweepMv, toMvView} from './mv';
 import {albumView, createAlbum, parseAlbumInput, updateAlbum} from './album';
 import {
-  advance, advanceAcoustic, advanceRegen, buyDownload, lyricsOf, startRegen, sentTake, type OrderRow, createOrder, deliverReadyEmail, retryReadyEmail, getByShareCode, getRow, pickTake, shareView, startAcoustic, sweep, toView, unlockOrder, validateAnswers,
+  advance, advanceAcoustic, advanceRegen, buyDownload, buyKaraoke, lyricsOf, startRegen, sentTake, type OrderRow, createOrder, deliverReadyEmail, retryReadyEmail, getByShareCode, getRow, pickTake, shareView, startAcoustic, sweep, toView, unlockOrder, validateAnswers,
   type Env,
 } from './pipeline';
 import {kickSync, linesOf, songTiming} from './timing';
@@ -322,9 +322,9 @@ app.post('/api/orders/:id/unlock', async c => {
     if (no) return c.json({error: no}, 403);
   }
   const id = c.req.param('id');
-  const b = (await c.req.json().catch(() => ({}))) as {chosen?: number; download?: boolean; acoustic?: boolean};
+  const b = (await c.req.json().catch(() => ({}))) as {chosen?: number; download?: boolean; acoustic?: boolean; karaoke?: boolean};
   try {
-    await unlockOrder(c.env, id, {chosen: Number(b.chosen) || 0, download: !!b.download});
+    await unlockOrder(c.env, id, {chosen: Number(b.chosen) || 0, download: !!b.download, karaoke: !!b.karaoke});
     if (b.acoustic) await startAcoustic(c.env, id);
   } catch (e) {
     return c.json({error: e instanceof Error ? e.message : String(e)}, 400);
@@ -366,6 +366,22 @@ app.post('/api/orders/:id/download', async c => {
   return row ? c.json(toView(row)) : c.json({error: 'Không tìm thấy đơn.'}, 404);
 });
 
+/** Mua karaoke sau khi da mo khoa (thanh toan gia lap). */
+app.post('/api/orders/:id/karaoke', async c => {
+  {
+    const no = await denied(c);
+    if (no) return c.json({error: no}, 403);
+  }
+  const id = c.req.param('id');
+  try {
+    await buyKaraoke(c.env, id);
+  } catch (e) {
+    return c.json({error: e instanceof Error ? e.message : String(e)}, 400);
+  }
+  const row = await getRow(c.env, id);
+  return row ? c.json(toView(row)) : c.json({error: 'Không tìm thấy đơn.'}, 404);
+});
+
 /** Moc loi cua 1 ban nhac. `dur` la do dai file nhac trinh duyet do duoc (de uoc luong khi khong co Whisper). */
 app.get('/api/orders/:id/timing', async c => {
   const row = await getRow(c.env, c.req.param('id'));
@@ -380,7 +396,7 @@ app.get('/api/orders/:id/timing', async c => {
 app.get('/api/orders/:id/karaoke', async c => {
   const row = await getRow(c.env, c.req.param('id'));
   if (!row?.lyrics || row.stage !== 'ready') return c.json({error: 'Bài hát chưa xong.'}, 404);
-  if (!row.unlocked_at) return c.json({error: 'Mở khoá bài hát để dùng karaoke.'}, 403);
+  if (!row.unlocked_at || !row.karaoke_paid) return c.json({error: 'Mua karaoke để dùng tính năng này.'}, 403);
   const take = c.req.query('take') ?? '0';
   if (!/^(\d|acoustic)$/.test(take)) return c.json({error: 'Tham số không hợp lệ.'}, 400);
   // Moc loi: video va LRC/SRT cho do xong (measured); do khong duoc thi dung uoc luong (estimated)
@@ -406,7 +422,7 @@ app.get('/api/orders/:id/karaoke', async c => {
 app.get('/api/karaoke/:id/:take/beat.wav', async c => {
   const {id, take} = c.req.param();
   const row = await getRow(c.env, id);
-  if (!row?.unlocked_at) return c.notFound();
+  if (!row?.unlocked_at || !row.karaoke_paid) return c.notFound();
   const res = await beatResponse(c.env, id, take, `${(row.title ?? 'Sol Songs').replace(/[\\/:*?"<>|]+/g, ' ').trim()} - beat karaoke.wav`);
   return res ?? c.notFound();
 });

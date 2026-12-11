@@ -1,4 +1,4 @@
-// Khoi Karaoke trong the "Da mo khoa" (mockups/karaoke.html): mien phi, cho ban dang gui di.
+// Khoi Karaoke trong the "Da mo khoa" (mockups/karaoke.html), hien khi da mua karaoke (mockups/karaoke-tra-phi.html), cho ban dang gui di.
 // Video karaoke MP4 (nhac nen + loi to mau theo chu), beat WAV, loi co moc LRC/SRT.
 import {useEffect, useRef, useState} from 'react';
 import {takeLyrics, type OrderView} from '../shared/catalog';
@@ -115,7 +115,7 @@ export function KaraokeBox({order}: {order: OrderView}) {
   const syncing = kv?.timing === 'measuring';
   return (
     <div className="kara">
-      <h4>Karaoke <span className="tag free">Miễn phí</span></h4>
+      <h4>Karaoke <span className="tag free">{order.karaokeFree ? 'Miễn phí' : 'Đã mua ✓'}</span></h4>
       <p className="which">Cho <b>{label}</b> (bản đang gửi đi)</p>
       {kv?.status === 'failed' ? (
         <div className="prep">

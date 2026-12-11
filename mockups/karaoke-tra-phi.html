@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mockup: Karaoke thành lựa chọn trả phí 49.000đ</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600&display=swap">
+<link rel="stylesheet" href="../src/web/app.css">
+<link rel="stylesheet" href="../src/web/studio.css">
+<style>
+  body { background: #e9e2d6; }
+  .wrap { display: flex; gap: 28px; flex-wrap: wrap; justify-content: center; padding: 28px 16px 60px; }
+  .col { width: 360px; }
+  .studio .cap { font: 700 14px 'Be Vietnam Pro', sans-serif; color: #f2b33d; margin: 0 0 4px; }
+  .studio .capn { font: 13px 'Be Vietnam Pro', sans-serif; color: #e8e2d6; margin: 0 0 12px; }
+  .new { outline: 2px dashed #d4682a; outline-offset: 4px; border-radius: 12px; }
+  .del { text-decoration: line-through; color: #b04a3a; }
+  h1 { font: 800 20px 'Be Vietnam Pro', sans-serif; color: #1d2a44; text-align: center; margin: 24px 0 4px; }
+  .lead { text-align: center; font: 14px 'Be Vietnam Pro', sans-serif; color: #33405a; margin: 0 0 8px; }
+</style>
+</head>
+<body>
+<h1>Karaoke thành lựa chọn trả phí, giống bản acoustic</h1>
+<p class="lead">Viền cam đứt nét là phần mới. Chữ gạch đỏ là phần bỏ.</p>
+
+<div class="studio">
+<div class="wrap">
+
+  <!-- A. Lúc thanh toán -->
+  <div class="col">
+    <p class="cap">A. Khung thanh toán (chưa mở khoá)</p>
+    <p class="capn">Bỏ dòng "Karaoke miễn phí", thêm ô chọn karaoke +49.000đ ngay dưới acoustic. Tổng tiền cộng theo ô đã chọn.</p>
+    <div class="paywall">
+      <p class="pk dark">MỞ KHOÁ TRỌN GÓI</p>
+      <h3>Giữ bài hát này mãi mãi</h3>
+      <div class="price">149.000 ₫</div>
+      <ul class="incl">
+        <li>Bài hát trọn vẹn (~3 phút), bản bạn đã chọn</li>
+        <li><b>4 lượt tạo — tối đa 8 bản</b> để chọn bản ưng nhất</li>
+        <li class="del"><b>Karaoke miễn phí</b>: video hát theo, beat và lời có mốc</li>
+        <li>Đường link chia sẻ riêng — nghe trực tiếp trên Sol Songs</li>
+      </ul>
+      <label class="upsell">
+        <input type="checkbox">
+        <span><b>Tải về chất lượng cao &amp; file riêng +99.000 ₫</b><br><span>File WAV chất lượng cao cho từng bản, kèm lời bài hát. Không chọn: chỉ nghe qua link chia sẻ.</span></span>
+      </label>
+      <label class="upsell">
+        <input type="checkbox" checked>
+        <span><b>Thêm bản acoustic +49.000 ₫</b><br><span>Cùng lời, phối guitar/piano mộc</span></span>
+      </label>
+      <label class="upsell new">
+        <input type="checkbox" checked>
+        <span><b>Thêm karaoke +49.000 ₫</b><br><span>Video hát theo có chữ chạy, beat không lời, file lời có mốc (LRC/SRT)</span></span>
+      </label>
+      <button class="btn primary big wide">Thanh toán 247.000 ₫ (giả lập)</button>
+      <div class="trust"><span>🔒 VietQR mọi ngân hàng</span><span>✓ Hoàn tiền</span></div>
+    </div>
+  </div>
+
+  <!-- B. Đã mở khoá, chưa mua karaoke -->
+  <div class="col">
+    <p class="cap">B. Đã mở khoá, chưa mua karaoke</p>
+    <p class="capn">Khối karaoke thành 1 dòng khoá có nút giá, giống dòng "Tải về" đang có. Bấm nút là thanh toán (giả lập) rồi hiện khối C ngay tại chỗ.</p>
+    <div class="done-card">
+      <p class="pk dark">ĐÃ MỞ KHOÁ</p>
+      <h3 class="serif">Bài hát đã sẵn sàng để trao tặng 🎉</h3>
+      <div class="dlbox">
+        <div class="lock">
+          <div><b>Tải về chất lượng cao &amp; file riêng</b><small>Hiện bạn nghe qua link chia sẻ. Mở khoá để tải WAV từng bản và lời bài hát.</small></div>
+          <button class="btn primary sm">99.000 ₫</button>
+        </div>
+      </div>
+      <div class="dlbox new">
+        <div class="lock">
+          <div><b>Karaoke</b><small>Video hát theo có chữ chạy, beat không lời và file lời có mốc cho bản đang gửi đi.</small></div>
+          <button class="btn primary sm">49.000 ₫</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- C. Đã mua karaoke -->
+  <div class="col">
+    <p class="cap">C. Đã mua karaoke</p>
+    <p class="capn">Giữ nguyên khối karaoke hiện tại, chỉ đổi nhãn "Miễn phí" thành "Đã mua ✓".</p>
+    <div class="done-card">
+      <p class="pk dark">ĐÃ MỞ KHOÁ</p>
+      <h3 class="serif">Bài hát đã sẵn sàng để trao tặng 🎉</h3>
+      <div class="kara new">
+        <h4>Karaoke <span class="tag free">Đã mua ✓</span></h4>
+        <p class="which">Cho <b>Bản 1</b> (bản đang gửi đi)</p>
+        <div class="dl">
+          <button class="btn primary sm">🎬 Xuất video karaoke</button>
+          <a class="btn outline sm">⬇ Beat · WAV</a>
+          <button class="btn outline sm">⬇ Lời · LRC</button>
+          <button class="btn outline sm">⬇ Phụ đề · SRT</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</div>
+</body>
+</html>

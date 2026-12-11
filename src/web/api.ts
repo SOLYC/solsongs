@@ -67,14 +67,16 @@ export async function requestAcoustic(id: string, passcode: string): Promise<Ord
 }
 
 const mockAcoustic = new Map<string, number>();
-const mockUnlock = new Map<string, {chosen: number; dlPaid: boolean}>();
+const mockUnlock = new Map<string, {chosen: number; dlPaid: boolean; karaokePaid: boolean}>();
 
 const errorOf = async (r: Response) => ((await r.json().catch(() => null)) as {error?: string} | null)?.error ?? `Lỗi ${r.status}`;
 
-/** Mo khoa bai (thanh toan gia lap): chon ban, tuy chon goi tai ve va ban acoustic. */
-export async function unlockOrder(id: string, o: {chosen: number; download: boolean; acoustic: boolean}, passcode: string): Promise<OrderView> {
+/** Mo khoa bai (thanh toan gia lap): chon ban, tuy chon goi tai ve, ban acoustic va karaoke. */
+export async function unlockOrder(
+  id: string, o: {chosen: number; download: boolean; acoustic: boolean; karaoke: boolean}, passcode: string,
+): Promise<OrderView> {
   if (MOCK) {
-    mockUnlock.set(id, {chosen: o.chosen, dlPaid: o.download});
+    mockUnlock.set(id, {chosen: o.chosen, dlPaid: o.download, karaokePaid: o.karaoke});
     mockPick.set(id, String(o.chosen));
     if (o.acoustic) mockAcoustic.set(id, Date.now());
     return mockView(id);
@@ -128,11 +130,23 @@ export async function startRegen(id: string, mode: RegenMode, passcode: string):
 /** Mua goi tai ve sau khi da mo khoa. */
 export async function buyDownload(id: string, passcode: string): Promise<OrderView> {
   if (MOCK) {
-    const u = mockUnlock.get(id) ?? {chosen: 0, dlPaid: false};
+    const u = mockUnlock.get(id) ?? {chosen: 0, dlPaid: false, karaokePaid: false};
     mockUnlock.set(id, {...u, dlPaid: true});
     return mockView(id);
   }
   const r = await fetch(`/api/orders/${id}/download`, {method: 'POST', headers: {'X-Passcode': passcode}});
+  if (!r.ok) throw new Error(await errorOf(r));
+  return r.json();
+}
+
+/** Mua karaoke sau khi da mo khoa. */
+export async function buyKaraoke(id: string, passcode: string): Promise<OrderView> {
+  if (MOCK) {
+    const u = mockUnlock.get(id) ?? {chosen: 0, dlPaid: false, karaokePaid: false};
+    mockUnlock.set(id, {...u, karaokePaid: true});
+    return mockView(id);
+  }
+  const r = await fetch(`/api/orders/${id}/karaoke`, {method: 'POST', headers: {'X-Passcode': passcode}});
   if (!r.ok) throw new Error(await errorOf(r));
   return r.json();
 }
@@ -276,6 +290,8 @@ function mockView(id: string): OrderView {
     chosen: mockUnlock.get(id)?.chosen ?? null,
     pick: mockUnlock.has(id) ? (mockPick.get(id) ?? String(mockUnlock.get(id)?.chosen ?? 0)) : null,
     dlPaid: !!mockUnlock.get(id)?.dlPaid,
+    karaokePaid: !!mockUnlock.get(id)?.karaokePaid,
+    karaokeFree: false,
     shareCode: mockUnlock.has(id) ? 'demo1234' : null,
     sender: o.answers.sender || 'Con gái Mai',
     dedication: o.answers.dedication || 'Chúc mẹ tuổi mới luôn khoẻ',

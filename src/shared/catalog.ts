@@ -174,7 +174,7 @@ export const MAX_REGENS = 2;
 export type AcousticView = {status: OrderStatus; take: Take | null; error: string | null};
 
 /** Gia ban (VND) theo v1.8. Thanh toan van la gia lap. `film` chi con cho Xuong MV (dang an). */
-export const PRICES = {song: 149_000, download: 99_000, acoustic: 49_000, film: 299_000};
+export const PRICES = {song: 149_000, download: 99_000, acoustic: 49_000, karaoke: 49_000, film: 299_000};
 
 export type OrderView = {
   id: string;
@@ -204,6 +204,10 @@ export type OrderView = {
   pick: string | null;
   /** Da mua goi tai ve chat luong cao. */
   dlPaid: boolean;
+  /** Da mua karaoke (video hat theo, beat, loi co moc). */
+  karaokePaid: boolean;
+  /** Karaoke tang kem (bai mo khoa khi karaoke con mien phi), khong tinh tien. */
+  karaokeFree: boolean;
   /** Ma trang nghe /s/<code>, co sau khi mo khoa. */
   shareCode: string | null;
   sender: string;

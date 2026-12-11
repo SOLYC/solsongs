@@ -11,7 +11,10 @@ const day = (ms: number) => new Date(ms).toLocaleDateString('vi-VN');
 const tsec = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 /** So tien da tra (gia lap): bai + goi tai ve + ban acoustic. */
-const spentOf = (o: OrderView) => (o.unlocked ? PRICES.song + (o.dlPaid ? PRICES.download : 0) + (o.acoustic ? PRICES.acoustic : 0) : 0);
+const spentOf = (o: OrderView) =>
+  o.unlocked
+    ? PRICES.song + (o.dlPaid ? PRICES.download : 0) + (o.acoustic ? PRICES.acoustic : 0) + (o.karaokePaid && !o.karaokeFree ? PRICES.karaoke : 0)
+    : 0;
 
 /** File nhac cua ban gui di (hoac ban 1 khi chua mo khoa). */
 function audioOf(o: OrderView): string | null {
@@ -367,6 +370,7 @@ export function AccountPage({user, ids, onUser, onOpen, onNew, onLogout, onHome,
                       <span>Link chia sẻ</span>
                       {o.dlPaid && <span>Tải chất lượng cao</span>}
                       {o.acoustic && <span>Bản acoustic</span>}
+                      {o.karaokePaid && <span>Karaoke</span>}
                       <span>{vnd(spentOf(o))}</span>
                     </div>
                     <div className="ft">
