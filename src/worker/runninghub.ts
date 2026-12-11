@@ -1,8 +1,9 @@
 // Client RunningHub theo developer-kit cua RunningHub (llms.txt, rh-api-contract.md):
 // upload file truoc -> submit lay taskId -> POST /query toi trang thai cuoi -> doc results[].url.
-// Endpoint va tham so lay tu model-registry.public.json, khong tu dat. LLM di qua llm.runninghub.ai (ngoai pham vi kit).
+// Endpoint va tham so lay tu model-registry.public.json, khong tu dat. LLM goi theo kieu OpenAI (ngoai pham vi kit).
 const TASK_BASE = 'https://www.runninghub.ai/openapi/v2';
-const LLM_BASE = 'https://llm.runninghub.ai/v1';
+// llm.runninghub.ai chan request tu Cloudflare (nginx 403, tu 2026-12-11), duong www.runninghub.ai/llm van vao duoc
+const LLM_BASE = 'https://www.runninghub.ai/llm/v1';
 const RAW_TTL_SEC = 30 * 86400;
 
 export type RhStatus = 'CREATE' | 'QUEUED' | 'RUNNING' | 'SUCCESS' | 'FAILED' | 'CANCEL';
@@ -207,6 +208,8 @@ export async function chatText(
     body: JSON.stringify({
       model: o.model,
       max_tokens: o.maxTokens ?? 6000,
+      // Duong www mac dinh bat suy nghi, tieu het token truoc khi viet: tat di, nhu duong llm.runninghub.ai cu
+      reasoning_effort: 'none',
       stream: true,
       stream_options: {include_usage: true},
       messages: [
