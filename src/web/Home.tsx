@@ -73,7 +73,7 @@ const FAQ: [string, string][] = [
   ['Tôi có cần tự viết lời không?', 'Không. Bạn chỉ cần kể kỷ niệm bằng lời của mình. Sol Songs viết thành ca từ có vần, có tên người nhận trong điệp khúc, rồi phổ nhạc.'],
   ['Tôi nhận được những gì?', 'Bài hát trọn vẹn khoảng 3 phút và một đường link chia sẻ riêng — người nhận nghe ngay trên Sol Songs. Muốn tải file WAV chất lượng cao và lời bài hát về máy: thêm 99.000đ.'],
   ['Mất bao lâu?', 'Bản nghe thử có sau vài phút. Mở khoá xong là có ngay bài hát trọn vẹn và link chia sẻ.'],
-  ['Nếu bản đầu tiên chưa ưng thì sao?', 'Bạn được nghe thử miễn phí trước khi thanh toán, chưa ưng thì chưa cần trả tiền. Sau khi thanh toán, nếu vẫn chưa hài lòng, chúng tôi hoàn tiền theo chính sách.'],
+  ['Nếu bản đầu tiên chưa ưng thì sao?', 'Bạn được nghe thử miễn phí trước khi thanh toán, chưa ưng thì chưa cần trả tiền. Sau khi thanh toán, nếu vẫn chưa hài lòng, bạn có thêm 2 lần tạo lại, mỗi lần 2 bản mới.'],
   ['Ảnh gia đình của tôi được dùng thế nào?', 'Ảnh bìa chỉ dùng để trình bày album và video lyric của bạn. Bạn cần có quyền dùng ảnh và sự đồng ý của người trong ảnh.'],
   ['Tôi có được chia sẻ bài hát không?', 'Có. Bạn được tặng, phát trong gia đình và đăng lên mạng xã hội cá nhân. Sử dụng thương mại theo điều khoản riêng.'],
 ];
@@ -517,7 +517,6 @@ export function Home({onStart, onAlbum, onMine}: {
             <h4>Thông tin</h4>
             <span>Điều khoản</span>
             <span>Chính sách bảo mật</span>
-            <span>Chính sách hoàn tiền</span>
           </div>
         </div>
         <p className="h-copy">© 2026 Sol Songs · Lời, nhạc và hình được tạo với sự hỗ trợ của AI.</p>
