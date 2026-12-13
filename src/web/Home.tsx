@@ -81,7 +81,7 @@ const FAQ: [string, string][] = [
 const Trust = ({center}: {center?: boolean}) => (
   <p className={center ? 'h-trust center' : 'h-trust'}>
     <span><b>🎧</b>{center ? 'Nghe thử miễn phí' : 'Nghe thử miễn phí trước khi thanh toán'}</span>
-    <span><b>✓</b>Hoàn tiền nếu chưa ưng</span>
+    <span><b>✓</b>3 lần tạo nhạc</span>
   </p>
 );
 
@@ -443,7 +443,7 @@ export function Home({onStart, onAlbum, onMine}: {
         <div className="h-wrap">
           <div className="h-promise">
             <article><b>🎧</b><h3>Nghe trước, trả sau</h3><p>Nghe thử bài hát trước khi thanh toán.</p></article>
-            <article><b>✓</b><h3>Hoàn tiền</h3><p>Nếu bản cuối vẫn chưa chạm được bạn.</p></article>
+            <article><b>✓</b><h3>3 lần tạo nhạc</h3><p>Chưa ưng thì tạo lại, mỗi lần 2 bản mới.</p></article>
             <article><b>🔒</b><h3>Kỷ niệm là của riêng bạn</h3><p>Câu chuyện và ảnh chỉ dùng để làm bài hát của bạn.</p></article>
           </div>
         </div>

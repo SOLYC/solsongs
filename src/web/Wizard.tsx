@@ -395,7 +395,7 @@ export function Wizard({initial, needPass = false, initialPass = '', onSubmit, i
               </div>
               <ul className="promise">
                 <li><b>🎧</b>Nghe thử miễn phí 2 bản</li>
-                <li><b>✓</b>Hoàn tiền nếu chưa ưng</li>
+                <li><b>✓</b>3 lần tạo nhạc</li>
               </ul>
               {submitError && <p className="err" role="alert">Chưa tạo được bài: {submitError}</p>}
             </section>

@@ -564,7 +564,7 @@ export function OwnStudio({initial, email, needPass = false, passcode: initialPa
                       <input id="os_pass" value={pass} onChange={e => setPass(e.target.value)} autoComplete="off" />
                     </>
                   )}
-                  <p className="note">Nghe thử miễn phí, không cần đăng nhập. Ưng rồi mới đăng nhập bằng email để mở khoá — bài hát được lưu vào tài khoản của bạn · Hoàn tiền nếu chưa ưng.</p>
+                  <p className="note">Nghe thử miễn phí, không cần đăng nhập. Ưng rồi mới đăng nhập bằng email để mở khoá — bài hát được lưu vào tài khoản của bạn · 3 lần tạo nhạc.</p>
                   {(upError || submitError) && <p className="note" style={{color: 'var(--bad)'}}>{upError ?? submitError}</p>}
                 </section>
               )}

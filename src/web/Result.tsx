@@ -559,7 +559,7 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
                 <p className="note" style={{margin: '8px 0 0', fontSize: 12.5, textAlign: 'center'}}>
                   {user ? `Bài hát sẽ được lưu vào tài khoản ${user.email}.` : 'Bạn sẽ đăng nhập bằng email ở bước này để bài hát được lưu vào tài khoản.'}
                 </p>
-                <div className="trust"><span>🔒 VietQR mọi ngân hàng</span><span>✓ Hoàn tiền</span></div>
+                <div className="trust"><span>🔒 VietQR mọi ngân hàng</span><span>✓ 3 lần tạo nhạc</span></div>
                 {payError && <p className="err" role="alert">{payError}</p>}
               </div>
             )}
