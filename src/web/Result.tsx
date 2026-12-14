@@ -1,9 +1,10 @@
 // Man ket qua, dung theo ref/solsongs-v1.8.html: trinh phat va loi ben trai; ben phai la mo khoa
 // (kem goi tai ve WAV + loi bai, ban acoustic), sau khi mo khoa la link chia se, trang nghe va goi tai ve. Thanh toan van gia lap.
 import {useEffect, useState} from 'react';
+import QRCode from 'qrcode';
 import {MAX_REGENS, PRICES, takeLyrics, type OrderView, type RegenMode, type Take} from '../shared/catalog';
 import {useAccount} from './account';
-import {MOCK} from './api';
+import {MOCK, type PaymentAttemptView} from './api';
 import {KaraokeBox} from './KaraokeBox';
 import {StudioShell} from './StudioShell';
 import {saveBlob, toWav} from './wav';
@@ -12,7 +13,7 @@ const PREVIEW_SEC = 40;
 const FADE_SEC = 2;
 
 /** Nhung gi khach chon khi thanh toan. */
-export type Purchase = {chosen: number; download: boolean; acoustic: boolean; karaoke: boolean};
+export type Purchase = {chosen: number; download: boolean; acoustic: boolean; karaoke: boolean; bankCode?: 'VNPAYQR'; forceNew?: boolean};
 
 export const shareUrlOf = (code: string) => `${location.origin}/s/${code}${MOCK ? '?mock=1' : ''}`;
 const fileName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, ' ').trim();
@@ -24,17 +25,19 @@ const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 /** Diem bat dau nghe thu. Chua co moc dieu khuc tu Suno nen lay khoang 1/4 bai. */
 const previewStart = (dur: number) => Math.max(0, Math.min(dur * 0.25, dur - PREVIEW_SEC));
 
-export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onRegen, payError, onNew, onHome, onAlbum}: {
+export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onRegen, payError, paymentEnabled, paymentMessage, onNew, onHome, onAlbum}: {
   order: OrderView;
-  onPay: (p: Purchase) => Promise<void>;
-  onBuyDownload: () => Promise<void>;
+  onPay: (p: Purchase) => Promise<PaymentAttemptView | void>;
+  onBuyDownload: (bankCode?: 'VNPAYQR') => Promise<void>;
   /** Mua karaoke sau khi da mo khoa. */
-  onBuyKaraoke: () => Promise<void>;
+  onBuyKaraoke: (bankCode?: 'VNPAYQR') => Promise<void>;
   /** Doi ban gui di (link chia se, album) sau khi mo khoa. */
   onPick: (take: string) => void;
   /** Tao lai 2 ban moi (chi sau khi mo khoa). */
   onRegen: (mode: RegenMode) => Promise<void>;
   payError: string | null;
+  paymentEnabled: boolean;
+  paymentMessage: string | null;
   onNew: () => void;
   onHome: () => void;
   onAlbum: () => void;
@@ -61,11 +64,30 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
   const [wantDownload, setWantDownload] = useState(false);
   const [wantAcoustic, setWantAcoustic] = useState(false);
   const [wantKaraoke, setWantKaraoke] = useState(false);
+  const [bankCode, setBankCode] = useState<'card' | 'VNPAYQR'>('VNPAYQR');
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [qrAttempt, setQrAttempt] = useState<PaymentAttemptView | null>(null);
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (!qrAttempt?.qrContent) { setQrDataUrl(null); return; }
+    let active = true;
+    void QRCode.toDataURL(qrAttempt.qrContent, {width: 240, margin: 2}).then(u => { if (active) setQrDataUrl(u); }).catch(() => { if (active) setQrDataUrl(null); });
+    return () => { active = false; };
+  }, [qrAttempt?.qrContent]);
+  useEffect(() => {
+    if (!checkoutOpen || !qrAttempt?.expiresAt) return;
+    const t = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [checkoutOpen, qrAttempt?.expiresAt]);
+  const remainingSec = qrAttempt?.expiresAt ? Math.max(0, Math.floor((qrAttempt.expiresAt - nowMs) / 1000)) : null;
+  const qrExpired = remainingSec !== null && remainingSec <= 0;
   const [copied, setCopied] = useState(false);
   const [isBuying, setIsBuying] = useState(false);
   const [isBuyingKaraoke, setIsBuyingKaraoke] = useState(false);
   const [making, setMaking] = useState<string | null>(null);
   const [dlError, setDlError] = useState<string | null>(null);
+  const [lockNotice, setLockNotice] = useState<string | null>(null);
   const [audio, setAudio] = useState<HTMLAudioElement | null>(null);
 
   const acoustic = order.acoustic;
@@ -109,11 +131,13 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
   const [measured, setMeasured] = useState<Record<string, number>>({});
   useEffect(() => {
     for (const {take} of tracks) {
-      if (measured[take.audioUrl] || take.durationSec) continue;
+      const url = isPaid ? take.audioUrl : take.previewUrl;
+      if (!url) continue;
+      if (measured[url] || take.durationSec) continue;
       const a = new Audio();
       a.preload = 'metadata';
-      a.onloadedmetadata = () => setMeasured(m => ({...m, [take.audioUrl]: a.duration}));
-      a.src = take.audioUrl;
+      a.onloadedmetadata = () => setMeasured(m => ({...m, [url]: a.duration}));
+      a.src = url;
     }
   }, [tracks.length, measured]);
   const durationOf = (t: Take) => measured[t.audioUrl] ?? t.durationSec ?? null;
@@ -131,16 +155,24 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
   };
   useEffect(() => () => audio?.pause(), [audio]);
 
-  /** Chua mo khoa: phat 40 giay co mo dan dau cuoi. Da mo khoa: phat tron bai. */
+  /** Phai thanh toan moi cho nghe. Chua thanh toan thi hien thong bao va chan phat nhac. */
   const play = (i: number) => {
+    if (!isPaid) {
+      stop();
+      setLockNotice('Bạn cần thanh toán để nghe bài hát này. Vui lòng hoàn tất thanh toán ở khung mở khoá.');
+      return;
+    }
+    setLockNotice(null);
     if (playing === i) {
       stop();
       return;
     }
     stop();
     const t = tracks[i].take;
-    const el = new Audio(singer && t.singerUrl ? t.singerUrl : t.audioUrl);
-    const isFull = canFull;
+    const audioUrl = singer && t.singerUrl ? t.singerUrl : t.audioUrl;
+    if (!audioUrl) { setDlError('Bản nghe thử chưa sẵn sàng.'); return; }
+    const el = new Audio(audioUrl);
+    const isFull = isPaid;
     let start = 0;
     let len = 0;
     el.onloadedmetadata = () => {
@@ -175,7 +207,7 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
 
   const total =
     PRICES.song + (wantDownload ? PRICES.download : 0) + (wantAcoustic ? PRICES.acoustic : 0) + (wantKaraoke ? PRICES.karaoke : 0);
-  const pay = async () => {
+  const pay = async (forceNew = false) => {
     stop();
     if (!user) {
       openGate({kind: 'pay', title: songTitle, then: () => void pay()});
@@ -183,9 +215,16 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
     }
     setIsPaying(true);
     try {
-      await onPay({chosen: Math.min(takeIdx, order.takes.length - 1), download: wantDownload, acoustic: wantAcoustic, karaoke: wantKaraoke});
+      const res = await onPay({chosen: Math.min(takeIdx, order.takes.length - 1), download: wantDownload, acoustic: wantAcoustic, karaoke: wantKaraoke, ...(bankCode === 'VNPAYQR' ? {bankCode} : {}), forceNew});
+      if (res?.qrContent) setQrAttempt(res);
     } finally {
       setIsPaying(false);
+    }
+  };
+  const openCheckout = () => {
+    setCheckoutOpen(true);
+    if (!MOCK && paymentEnabled && bankCode === 'VNPAYQR') {
+      void pay(false);
     }
   };
 
@@ -202,7 +241,7 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
   const buyDownload = async () => {
     setIsBuying(true);
     try {
-      await onBuyDownload();
+      await onBuyDownload(bankCode === 'VNPAYQR' ? bankCode : undefined);
     } finally {
       setIsBuying(false);
     }
@@ -210,7 +249,7 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
   const buyKaraoke = async () => {
     setIsBuyingKaraoke(true);
     try {
-      await onBuyKaraoke();
+      await onBuyKaraoke(bankCode === 'VNPAYQR' ? bankCode : undefined);
     } finally {
       setIsBuyingKaraoke(false);
     }
@@ -221,7 +260,9 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
     setMaking(label);
     setDlError(null);
     try {
-      saveBlob(await toWav(take.audioUrl), `${fileName(title)} - ${label.toLowerCase()} (WAV).wav`);
+      const url = take.downloadUrl;
+      if (!url) throw new Error('Gói tải xuống chưa được cấp quyền.');
+      saveBlob(await toWav(url), `${fileName(title)} - ${label.toLowerCase()} (WAV).wav`);
     } catch (e) {
       setDlError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -241,13 +282,13 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
       <section className="step on" data-step="result">
         <div className="r-hero">
           <div className="res-head">
-            <span className="badge">{isPaid ? '✓ Bản đầy đủ đã mở khoá' : canFull ? '🎧 Nghe trọn bài miễn phí' : '🎁 Bản nghe thử miễn phí · 40 giây'}</span>
+            <span className="badge">{isPaid ? '✓ Bản đầy đủ đã mở khoá' : '🔒 Cần thanh toán để nghe bài hát'}</span>
             <h1 className="q">Bài hát của bạn đã sẵn sàng.</h1>
             <p className="sub">{isPaid
                 ? roundCount > 1
                   ? `Bạn có ${order.takes.length} bản từ ${roundCount} lượt tạo. Chọn bản ưng nhất để gửi.`
                   : 'Cảm ơn bạn! Đây là bài hát trọn vẹn.'
-                : `Nghe thử ${order.takes.length} bản và chọn bản bạn thích nhất.`}</p>
+                : `Bài hát gồm ${order.takes.length} bản. Vui lòng thanh toán để mở khoá và nghe trọn bài.`}</p>
           </div>
         </div>
 
@@ -307,7 +348,7 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
                             setTakeIdx(i);
                             play(i);
                           }}>
-                          {playing === i ? '❚❚' : '▶'}
+                          {!isPaid ? '🔒' : playing === i ? '❚❚' : '▶'}
                         </button>
                         <div>
                           <b>{label}</b>
@@ -315,7 +356,7 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
                           {i === 0 && <span className="tag">Gợi ý</span>}
                           {r > 0 && roundKind(r) === 'Lời mới' && <span className="tag new">Lời mới</span>}
                           <br />
-                          <small>{canFull ? `Trọn bài${dur ? ` · ${mmss(dur)}` : ''}` : `Nghe thử ${PREVIEW_SEC} giây`}</small>
+                          <small>{isPaid ? `Trọn bài${dur ? ` · ${mmss(dur)}` : ''}` : 'Thanh toán để nghe bài hát'}</small>
                         </div>
                       </div>
                       <div className="bar"><i style={{width: playing === i ? `${progress * 100}%` : 0}} /></div>
@@ -350,11 +391,6 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
                   </div>
                 )}
               </div>
-              {!canFull && (
-                <p className="lockn v32" style={{padding: '0 4px'}}>
-                  🔒 Bản nghe thử {PREVIEW_SEC} giây cho mỗi bản. Mở khoá để nghe trọn bài.
-                </p>
-              )}
               {openChat && (
                 <div className="res-share v32">
                   <button className="btn primary sm" type="button" onClick={() => openChat({orderId: order.id, title: order.title ?? 'Bài hát của bạn'})}>
@@ -433,6 +469,7 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
               {isPaid && failedRegen && !runningRegen && (
                 <p className="err" role="alert">Lượt tạo lại vừa rồi chưa thành công nên không tính lượt. Bạn thử lại nhé.</p>
               )}
+              {lockNotice && !isPaid && <p className="err" role="alert" style={{marginTop: 12}}>{lockNotice}</p>}
             </div>
 
             <div className={canFull ? 'lyrics' : 'lyrics locked'}>
@@ -460,6 +497,7 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
                 <p className="pk dark">ĐÃ MỞ KHOÁ</p>
                 <h3 className="serif">Bài hát đã sẵn sàng để trao tặng 🎉</h3>
                 <p className="sub">Gửi đường link này — người nhận nghe {tracks.length > 1 && <b>{tracks[takeIdx]?.label} </b>}trọn bài ngay trên Sol Songs, không cần cài đặt.</p>
+                {paymentMessage && <p className="note" role="status">{paymentMessage}</p>}
                 <div className="share">
                   <input id="shareUrl" readOnly value={shareUrl} aria-label="Đường link chia sẻ" onFocus={e => e.currentTarget.select()} />
                   <button className="btn primary sm" onClick={() => void copy()}>{copied ? 'Đã chép ✓' : 'Sao chép'}</button>
@@ -475,6 +513,7 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
                       <h4>Tải về chất lượng cao ✓</h4>
                       <p>File WAV 44,1 kHz cho từng bản và lời bài hát, tải riêng từng file.</p>
                       <div className="dl">
+                        {!MOCK && !order.dlPaid && <fieldset className="payment-methods"><legend>Phương thức thanh toán</legend><label><input type="radio" name="download-payment-method" checked={bankCode === 'card'} onChange={() => setBankCode('card')} /><span>Thẻ ngân hàng / chọn trên VNPAY</span></label><label><input type="radio" name="download-payment-method" checked={bankCode === 'VNPAYQR'} onChange={() => setBankCode('VNPAYQR')} /><span>VNPAY-QR · quét mã tại cổng VNPAY</span></label></fieldset>}
                         {tracks.map(({take, label}, i) => (
                           <button
                             key={take.audioUrl + label}
@@ -553,13 +592,27 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
                     <span>Video hát theo có chữ chạy, beat không lời, file lời có mốc (LRC/SRT)</span>
                   </span>
                 </label>
-                <button className="btn primary big wide" disabled={isPaying} onClick={() => void pay()}>
-                  {isPaying ? 'Đang xác nhận thanh toán…' : `Thanh toán ${vnd(total)} (giả lập)`}
+                <fieldset className="payment-methods">
+                  <legend>Phương thức thanh toán</legend>
+                  <label>
+                    <input type="radio" name="payment-method" checked={bankCode === 'VNPAYQR'} onChange={() => setBankCode('VNPAYQR')} />
+                    <span><b>VNPAY-QR</b> · Quét mã QR trên cổng VNPAY <em className="tag">Khuyên dùng</em></span>
+                  </label>
+                  <label>
+                    <input type="radio" name="payment-method" checked={bankCode === 'card'} onChange={() => setBankCode('card')} />
+                    <span>Thẻ ngân hàng / ATM nội địa qua VNPAY</span>
+                  </label>
+                </fieldset>
+                <button className="btn primary big wide" disabled={isPaying || (!MOCK && !paymentEnabled)} onClick={openCheckout}>
+                  {isPaying ? 'Đang chuyển đến VNPAY…' : MOCK ? `Thanh toán ${vnd(total)} (giả lập)` : bankCode === 'VNPAYQR' ? `Thanh toán VNPAY-QR · ${vnd(total)}` : `Tiếp tục thanh toán ${vnd(total)}`}
                 </button>
+                {!MOCK && !paymentEnabled && <p className="note" role="status">Thanh toán VNPAY TEST chưa sẵn sàng. Vui lòng thử lại sau khi cấu hình hoàn tất.</p>}
+                {paymentMessage && <p className="note" role="status">{paymentMessage}</p>}
+                <p className="note">{MOCK ? 'Chế độ mock: lựa chọn bên dưới chỉ dùng để xem giao diện, không gửi giao dịch.' : 'Số tiền và thời hạn thanh toán sẽ hiển thị trên trang VNPAY. Sản phẩm chỉ mở khoá sau khi máy chủ xác nhận giao dịch.'}</p>
                 <p className="note" style={{margin: '8px 0 0', fontSize: 12.5, textAlign: 'center'}}>
                   {user ? `Bài hát sẽ được lưu vào tài khoản ${user.email}.` : 'Bạn sẽ đăng nhập bằng email ở bước này để bài hát được lưu vào tài khoản.'}
                 </p>
-                <div className="trust"><span>🔒 VietQR mọi ngân hàng</span><span>✓ 3 lần tạo nhạc</span></div>
+                <div className="trust"><span>🔒 Thanh toán qua VNPAY</span><span>✓ 3 lần tạo nhạc</span></div>
                 {payError && <p className="err" role="alert">{payError}</p>}
               </div>
             )}
@@ -572,6 +625,63 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
           <button className="btn ghost" onClick={onNew}>Tạo bài hát khác</button>
         </div>
       </section>
+      {checkoutOpen && !isPaid && (
+        <div className="checkout-backdrop" role="dialog" aria-modal="true" aria-label="Cửa sổ thanh toán VNPAY" onClick={() => !isPaying && setCheckoutOpen(false)}>
+          <div className="checkout-modal" onClick={e => e.stopPropagation()}>
+            <div className="checkout-head">
+              <div>
+                <p className="pk dark" style={{margin: 0}}>CỔNG THANH TOÁN VNPAY</p>
+                <h3 style={{margin: '4px 0 0'}}>Xác nhận thanh toán</h3>
+              </div>
+              <button className="btn ghost sm dark" aria-label="Đóng" disabled={isPaying} onClick={() => setCheckoutOpen(false)}>✕</button>
+            </div>
+            <div className="checkout-summary">
+              <div><span>Mã đơn hàng</span><b>{qrAttempt?.txnRef ?? order.id}</b></div>
+              <div><span>Sản phẩm</span><b>Bài hát trọn gói{wantDownload ? ' + WAV' : ''}{wantAcoustic ? ' + Acoustic' : ''}</b></div>
+              <div><span>Thời hạn giao dịch</span><b>{remainingSec !== null ? (qrExpired ? 'Đã hết hạn' : `${mmss(remainingSec)}`) : '15 phút tại cổng VNPAY'}</b></div>
+              <div><span>Trạng thái</span><b className="status-pill">{qrExpired ? 'Giao dịch đã hết hạn' : qrAttempt ? 'Đang chờ thanh toán VNPAY' : paymentMessage ? 'Đang chờ xác nhận VNPAY' : 'Sẵn sàng thanh toán'}</b></div>
+              <div className="checkout-total"><span>Tổng số tiền</span><b>{vnd(qrAttempt?.amountVnd ?? total)}</b></div>
+            </div>
+            {bankCode === 'VNPAYQR' && (
+              <div className="qr-box">
+                {isPaying && !qrDataUrl && <p className="note">Đang tạo mã VNPAY-QR chính thức…</p>}
+                {qrDataUrl && !qrExpired && (
+                  <>
+                    <img src={qrDataUrl} alt="Mã VNPAY-QR thanh toán" width={220} height={220} />
+                    <p className="note" style={{margin: '8px 0 0'}}>Mở ứng dụng Ngân hàng hoặc Ví VNPAY để quét mã thanh toán.</p>
+                  </>
+                )}
+                {qrExpired && (
+                  <button className="btn primary sm" disabled={isPaying} onClick={() => void pay(true)}>Tạo mã QR mới</button>
+                )}
+              </div>
+            )}
+            <fieldset className="payment-methods">
+              <legend>Phương thức</legend>
+              <label>
+                <input type="radio" name="modal-payment-method" checked={bankCode === 'VNPAYQR'} onChange={() => setBankCode('VNPAYQR')} />
+                <span><b>VNPAY-QR</b> · Hiển thị mã QR trực tiếp từ VNPAY</span>
+              </label>
+              <label>
+                <input type="radio" name="modal-payment-method" checked={bankCode === 'card'} onChange={() => { setBankCode('card'); setQrAttempt(null); }} />
+                <span>Thẻ ngân hàng / ATM nội địa qua VNPAY</span>
+              </label>
+            </fieldset>
+            {paymentMessage && <p className="note" role="status" style={{marginBottom: 10}}>{paymentMessage}</p>}
+            {payError && <p className="err" role="alert" style={{marginBottom: 10}}>{payError}</p>}
+            {qrAttempt?.paymentUrl && bankCode === 'VNPAYQR' ? (
+              <a className="btn ghost sm dark wide" href={qrAttempt.paymentUrl} style={{display: 'block', textAlign: 'center'}}>
+                Hoặc mở trang thanh toán VNPAY ↗
+              </a>
+            ) : (
+              <button className="btn primary big wide" disabled={isPaying || (!MOCK && !paymentEnabled)} onClick={() => void pay(false)}>
+                {isPaying ? 'Đang kết nối VNPAY…' : bankCode === 'VNPAYQR' ? `Tạo mã VNPAY-QR (${vnd(total)})` : `Chuyển đến cổng thẻ VNPAY (${vnd(total)}) ↗`}
+              </button>
+            )}
+            <p className="note" style={{marginTop: 10, textAlign: 'center'}}>Sản phẩm tự động mở khoá ngay khi máy chủ xác nhận IPN từ VNPAY.</p>
+          </div>
+        </div>
+      )}
     </StudioShell>
   );
 }

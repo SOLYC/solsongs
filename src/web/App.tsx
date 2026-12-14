@@ -3,7 +3,7 @@ import {EMPTY_ANSWERS, type Answers, type OrderView, type RegenMode} from '../sh
 import {isMvTier, type MvTier} from '../shared/mv';
 import {parseOwnLyrics} from '../shared/ownLyrics';
 import {AlbumPublic, AlbumStudio} from './Album';
-import {buyDownload, buyKaraoke, createOrder, getOrder, MOCK, pickTake, startRegen, unlockOrder} from './api';
+import {buyDownload, buyKaraoke, createOrder, createPayment, createTestFixtureOrder, getOrder, getPaymentReadiness, getPaymentStatus, MOCK, pickTake, startRegen, unlockOrder, type PaymentAttemptView} from './api';
 import {Home, type StartPrefill} from './Home';
 import {Listen} from './Listen';
 import {MvStudio} from './MvStudio';
@@ -14,7 +14,7 @@ import {Chat, useChatUnread, type ShareSong} from './Chat';
 import {Gate} from './Gate';
 import {createMv, type MvRequest} from './mvApi';
 import {Result, type Purchase} from './Result';
-import {SongsNav} from './StudioShell';
+import {SongsNav, StudioShell} from './StudioShell';
 import {Waiting} from './Waiting';
 import {Wizard} from './Wizard';
 import {Entry, OwnStudio} from './OwnStudio';
@@ -24,9 +24,24 @@ const qs = (s: string) => (MOCK ? `?mock=1&${s}` : `?${s}`);
 
 const POLL_MS = 2000;
 const PASS_KEY = 'solsongs_passcode';
+const PAYMENT_KEY = 'solsongs_pending_payment';
 /** Cac bai da tao tren trinh duyet nay (moi nhat truoc), de gom vao Album. */
 const MINE_KEY = 'solsongs_orders';
 const MAX_MINE = 30;
+
+type PendingPayment = {paymentId: string; orderId: string};
+function readPendingPayment(): PendingPayment | null {
+  const query = new URLSearchParams(location.search);
+  const paymentId = query.get('paymentId');
+  const orderId = query.get('orderId') ?? query.get('order');
+  if (paymentId && orderId) return {paymentId, orderId};
+  try {
+    const value = JSON.parse(sessionStorage.getItem(PAYMENT_KEY) ?? 'null') as Partial<PendingPayment> | null;
+    return value?.paymentId && value.orderId ? {paymentId: value.paymentId, orderId: value.orderId} : null;
+  } catch {
+    return null;
+  }
+}
 
 function readMine(): string[] {
   try {
@@ -119,8 +134,14 @@ function Studio() {
       /* trinh duyet chan luu */
     }
   };
-  // Thanh toan gia lap, trang thai mo khoa luu o server (orders.unlocked_at)
   const [payError, setPayError] = useState<string | null>(null);
+  const [paymentEnabled, setPaymentEnabled] = useState(false);
+  const [paymentEnv, setPaymentEnv] = useState<string>('');
+  const [isUat, setIsUat] = useState(() => new URLSearchParams(location.search).has('uat'));
+  const [uatBusy, setUatBusy] = useState(false);
+  const [uatError, setUatError] = useState<string | null>(null);
+  const [paymentResult, setPaymentResult] = useState<PendingPayment | null>(readPendingPayment);
+  const [paymentMessage, setPaymentMessage] = useState<string | null>(null);
   const [mine, setMine] = useState<string[]>(readMine);
   const [isAlbum, setIsAlbum] = useState(() => new URLSearchParams(location.search).has('album'));
   const [studio, setStudio] = useState<Studio | null>(readStudio);
@@ -142,6 +163,7 @@ function Studio() {
       setPath(pathOf(location.search));
       setIsAlbum(p.has('album'));
       setIsSongs(p.has('account') || p.has('songs'));
+      setIsUat(p.has('uat'));
       setStudio(readStudio());
     };
     window.addEventListener('popstate', onPop);
@@ -163,8 +185,45 @@ function Studio() {
   }, [user?.email]);
 
   useEffect(() => {
-    document.body.dataset.page = !orderId && !isStarted && !isAlbum && !isSongs ? 'home' : 'studio';
-  }, [orderId, isStarted, isAlbum, isSongs]);
+    document.body.dataset.page = !orderId && !isStarted && !isAlbum && !isSongs && !isUat ? 'home' : 'studio';
+  }, [orderId, isStarted, isAlbum, isSongs, isUat]);
+
+  useEffect(() => {
+    if (MOCK) { setPaymentEnabled(false); return; }
+    let active = true;
+    void getPaymentReadiness().then(r => { if (active) { setPaymentEnabled(r.enabled); setPaymentEnv(r.environment ?? ''); } }).catch(() => { if (active) setPaymentEnabled(false); });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!paymentResult || MOCK) return;
+    let active = true;
+    const check = async () => {
+      try {
+        const result = await getPaymentStatus(paymentResult.paymentId, paymentResult.orderId);
+        if (!active) return;
+        const paymentOrder = await getOrder(result.orderId);
+        if (!active) return;
+        setOrderId(result.orderId);
+        setOrder(paymentOrder);
+        if (result.status === 'PAID') {
+          setPaymentResult(null);
+          setPaymentMessage('Đã xác nhận thanh toán. Sản phẩm đã mở khoá.');
+          try { sessionStorage.removeItem(PAYMENT_KEY); } catch { /* ignore storage restrictions */ }
+          history.replaceState(null, '', qs(`order=${result.orderId}`));
+        } else if (['PENDING', 'CREATED'].includes(result.status)) {
+          setPaymentMessage(`Đang chờ thanh toán ${result.amountVnd.toLocaleString('vi-VN')}đ · Mã đơn: ${result.txnRef}. Hạn thanh toán: ${new Date(result.expiresAt).toLocaleString('vi-VN')}. Tự cập nhật khi VNPAY gửi kết quả.`);
+          window.setTimeout(check, POLL_MS * 3);
+        } else {
+          setPaymentMessage(`Giao dịch ${result.status.toLowerCase()}: ${result.amountVnd.toLocaleString('vi-VN')}đ. Bạn có thể chọn phương thức khác để thử lại.`);
+        }
+      } catch {
+        if (active) setPaymentMessage('Đăng nhập lại mã truy cập đơn hàng để kiểm tra trạng thái thanh toán.');
+      }
+    };
+    void check();
+    return () => { active = false; };
+  }, [paymentResult, passcode]);
 
   useEffect(() => {
     if (!orderId) return;
@@ -180,40 +239,66 @@ function Studio() {
       }
     };
     void tick();
-    return () => {
-      stop = true;
-    };
+    return () => { stop = true; };
   }, [orderId, pollKey]);
+
 
   // Xuong MV da an tu v1.8: goi phim khong con ban kem
   const hasFilm = false;
 
-  const pay = async (p: Purchase) => {
+  const pay = async (p: Purchase): Promise<PaymentAttemptView | void> => {
     if (!order) return;
     setPayError(null);
     try {
-      setOrder(await unlockOrder(order.id, p, passcode));
-      if (p.acoustic) setPollKey(k => k + 1);
+      if (MOCK) {
+        setOrder(await unlockOrder(order.id, p, passcode));
+        if (p.acoustic) setPollKey(k => k + 1);
+        return;
+      }
+      if (!paymentEnabled) throw new Error('Thanh toán VNPAY TEST hiện chưa được kích hoạt.');
+      const products: ('song' | 'download' | 'acoustic' | 'karaoke')[] = ['song'];
+      if (p.download) products.push('download');
+      if (p.acoustic) products.push('acoustic');
+      if (p.karaoke) products.push('karaoke');
+      const attempt = await createPayment(order.id, p.chosen, products, passcode, p.bankCode, p.forceNew);
+      sessionStorage.setItem(PAYMENT_KEY, JSON.stringify({paymentId: attempt.paymentId, orderId: attempt.orderId}));
+      setPaymentResult({paymentId: attempt.paymentId, orderId: attempt.orderId});
+      if (p.bankCode === 'VNPAYQR' && attempt.qrContent) return attempt;
+      location.assign(attempt.paymentUrl);
     } catch (e) {
       setPayError(e instanceof Error ? e.message : String(e));
     }
   };
 
-  const payDownload = async () => {
+  const payDownload = async (bankCode?: 'VNPAYQR') => {
     if (!order) return;
     setPayError(null);
     try {
-      setOrder(await buyDownload(order.id, passcode));
+      if (MOCK) {
+        setOrder(await buyDownload(order.id, passcode));
+        return;
+      }
+      if (!paymentEnabled) throw new Error('Thanh toán VNPAY TEST hiện chưa được kích hoạt.');
+      const attempt = await createPayment(order.id, order.chosen ?? 0, ['download'], passcode, bankCode);
+      sessionStorage.setItem(PAYMENT_KEY, JSON.stringify({paymentId: attempt.paymentId, orderId: attempt.orderId}));
+      location.assign(attempt.paymentUrl);
     } catch (e) {
       setPayError(e instanceof Error ? e.message : String(e));
     }
   };
 
-  const payKaraoke = async () => {
+  const payKaraoke = async (bankCode?: 'VNPAYQR') => {
     if (!order) return;
     setPayError(null);
     try {
-      setOrder(await buyKaraoke(order.id, passcode));
+      if (MOCK) {
+        setOrder(await buyKaraoke(order.id, passcode));
+        return;
+      }
+      if (!paymentEnabled) throw new Error('Thanh toán VNPAY TEST hiện chưa được kích hoạt.');
+      const attempt = await createPayment(order.id, order.chosen ?? 0, ['karaoke'], passcode, bankCode);
+      sessionStorage.setItem(PAYMENT_KEY, JSON.stringify({paymentId: attempt.paymentId, orderId: attempt.orderId}));
+      location.assign(attempt.paymentUrl);
     } catch (e) {
       setPayError(e instanceof Error ? e.message : String(e));
     }
@@ -462,6 +547,50 @@ function Studio() {
     if (isAlbum) {
       return <AlbumStudio orderIds={mine} passcode={passcode} onHome={goHome} onSong={closeAlbum} onNewSong={() => reset()} />;
     }
+    if (!orderId && isUat && (paymentEnv === 'test' || paymentEnv === 'local')) {
+      const startUat = async () => {
+        setUatBusy(true);
+        setUatError(null);
+        try {
+          const created = await createTestFixtureOrder(passcode);
+          setOrderId(created.id);
+          setOrder(null);
+          setIsUat(false);
+          setMine(addMine(created.id));
+          history.pushState(null, '', qs(`order=${created.id}`));
+        } catch (e) {
+          setUatError(e instanceof Error ? e.message : String(e));
+        } finally {
+          setUatBusy(false);
+        }
+      };
+      return (
+        <StudioShell onHome={goHome} onAlbum={openAlbum}>
+          <section className="step on" style={{maxWidth: 560, margin: '36px auto', padding: '0 16px'}}>
+            <div className="paywall" style={{background: '#fbf6ee', color: '#1b1d28'}}>
+              <p className="pk dark">CHẾ ĐỘ KIỂM THỬ UAT · SANDBOX</p>
+              <h3>Tạo đơn hàng mẫu Sol Songs</h3>
+              <p className="note">Tạo nhanh đơn hàng có sẵn bài hát mẫu, ảnh bìa, lời bài hát và bản nghe thử 40 giây để kiểm thử thanh toán VNPAY Sandbox mà không gọi API tạo nhạc trả phí.</p>
+              <label style={{display: 'block', margin: '14px 0 6px', fontWeight: 600, color: '#1b1d28'}}>
+                Mã truy cập kiểm thử
+                <input
+                  type="password"
+                  value={passcode}
+                  onChange={e => setPasscode(e.target.value)}
+                  placeholder="Nhập mã truy cập TEST..."
+                  style={{marginTop: 6}}
+                />
+              </label>
+              <button className="btn primary big wide" disabled={uatBusy || !passcode.trim()} onClick={() => void startUat()} style={{marginTop: 10}}>
+                {uatBusy ? 'Đang tạo đơn hàng mẫu…' : 'Tạo đơn hàng mẫu UAT'}
+              </button>
+              {uatError && <p className="err" role="alert" style={{marginTop: 10}}>{uatError}</p>}
+              <p className="note" style={{marginTop: 12}}>Quyền sở hữu đơn hàng được cấp tự động cho phiên trình duyệt này, không hiển thị token trên URL và không phát sinh giao dịch thật.</p>
+            </div>
+          </section>
+        </StudioShell>
+      );
+    }
     if (!orderId && !isStarted) return <Home onStart={start} onAlbum={openAlbum} onMine={user ? openSongs : mine.length ? () => setGateReq({kind: 'acct', then: openSongs}) : undefined} />;
     if (!orderId && path === 'entry') {
       return <Entry onOwn={() => goPath('own')} onWrite={() => goPath('write')} onHome={goHome} onAlbum={openAlbum} />;
@@ -527,6 +656,8 @@ function Studio() {
           onPick={take => void pick(take)}
           onRegen={regen}
           payError={payError}
+          paymentEnabled={paymentEnabled}
+          paymentMessage={paymentMessage}
           onNew={() => reset()}
           onHome={goHome}
           onAlbum={openAlbum}

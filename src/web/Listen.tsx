@@ -44,7 +44,7 @@ export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let tries = 0;
     const load = () =>
-      getTiming(song.orderId, song.take, dur, song.lyrics)
+      getTiming(song.orderId, song.take, dur, song.lyrics, song.code)
         .then(t => {
           if (stop) return;
           setTiming(t);

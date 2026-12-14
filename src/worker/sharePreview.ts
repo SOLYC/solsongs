@@ -53,7 +53,11 @@ export async function sharePage(env: Env, req: Request, kind: 's' | 'a', code: s
   const page = await env.ASSETS.fetch(new Request(new URL('/', url), {headers: req.headers}));
   const meta = await (kind === 's' ? songMeta(env, code) : albumMeta(env, code)).catch(() => null);
   if (!meta || !page.ok) return page;
-  const abs = (p: string) => new URL(p, url.origin).href;
+  const abs = (p: string) => {
+    const image = new URL(p, url.origin);
+    if (kind === 's' && image.pathname.startsWith('/api/media/cover/')) image.searchParams.set('share', code);
+    return image.href;
+  };
   const tags: [string, string][] = [
     ['og:site_name', 'Sol Songs'],
     ['og:type', meta.type],

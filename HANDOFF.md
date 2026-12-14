@@ -296,3 +296,17 @@ CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm run deploy
 - Giá mỗi lần gọi LLM qua RunningHub: response API chỉ trả token; số tiền xem ở trang Nhật ký cuộc gọi của RunningHub. Đo 2026-12-01 với GPT-6.1 Sol: viết lời 2.427 token $0.020, kịch bản MV 9.166 token $0.078 (khoảng $8.5 / 1 triệu token).
 - Độ ổn định khi nhiều đơn cùng lúc, tỉ lệ Suno lỗi.
 - Đánh giá lời bằng người Việt đọc/nghe mù.
+
+## TEST Worker thanh toán VNPAY — trạng thái 2026-12-06
+
+- Worker TEST độc lập đã deploy: `songreel-v2-test` tại `https://songreel-v2-test.quan-dv.workers.dev`, chỉ dùng D1 `songreel-v2-test-db` và KV `songreel-v2-test-blobs`.
+- D1 TEST đã ghi nhận migration `0001`–`0009`; bảng payment ledger hiện diện. Secrets TEST `POC_PASSCODE` và `VNPAY_HASH_SECRET` đã đặt qua Wrangler, không đọc lại giá trị.
+- **Thanh toán đang tắt** (`PAYMENT_ENABLED=false`); endpoint readiness trả `DISABLED`.
+- Không đổi Production, Roomcraft AI hoặc DNS hiện hữu. `songs-test.solyc.net` hiện trả HTML SOLYC Casa và không có TXT `_cf-custom-hostname` xác minh. Không gắn domain hoặc trỏ callback vào đây.
+- Đã qua typecheck/build/diff check, browser mock checkout, và smoke tests tổng hợp cho ownership, media entitlement, tạo URL Sandbox chưa thanh toán, trạng thái thanh toán và từ chối IPN chữ ký giả. Fixture local đã dọn; D1 TEST từ xa hiện không có order/payment/entitlement.
+- **Đã thử Sandbox:** VNPAY chấp nhận thẻ NCB test và OTP, Return có chữ ký hợp lệ với `ResponseCode=00`, `TransactionStatus=00`, transaction `15760725`, số tiền 149.000đ. Return ban đầu bị handler từ chối do VNPAY bỏ `Version`, `Command`, `CurrCode`; đã sửa theo hướng các trường này tùy chọn ở browser Return nhưng vẫn kiểm tra nếu provider gửi, deploy version `6a212f3b` và replay trả HTTP 303.
+- **IPN chưa nhận được:** Không có request/IPN event trong Worker/D1. Các payment attempt vẫn PENDING, không có transaction number trong ledger, không có entitlement. Browser Return chỉ để hiển thị và không settlement.
+- Đã xóa synthetic order và các payment rows TEST; D1 TEST hiện không có order/payment/event/entitlement fixture. Thanh toán đã tắt lại (`PAYMENT_ENABLED=false`), readiness xác nhận `DISABLED`.
+- Việc cần VNPAY: đăng ký và xác nhận IPN URL `https://songreel-v2-test.quan-dv.workers.dev/api/payments/vnpay/ipn` cho terminal TEST, rồi chạy lại giao dịch test để xác minh IPN → PAID → entitlement → tải sản phẩm. Return URL hoạt động tại `https://songreel-v2-test.quan-dv.workers.dev/api/payments/vnpay/return`.
+- `songs-test.solyc.net` vẫn là SOLYC Casa, không thay DNS/gắn domain. Không sửa Production hoặc Roomcraft AI, không có thanh toán tiền thật.
+- Chi tiết: `FINAL_ACCEPTANCE_REPORT.md`; việc còn lại: `TASKS.md`.

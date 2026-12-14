@@ -159,6 +159,9 @@ export type Take = {
   round?: number;
   /** "Giong cua toi": audioUrl la ban da doi sang giong khach, day la ban ca si AI goc de so. */
   singerUrl?: string;
+  /** Ban nghe thu 40s (luon co); audioUrl/downloadUrl chi co khi da mua (URL ky ten). */
+  previewUrl?: string | null;
+  downloadUrl?: string | null;
 };
 
 /** Cach tao lai: giu loi doi giai dieu, hoac viet loi moi roi pho nhac. */

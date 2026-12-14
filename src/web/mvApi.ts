@@ -1,6 +1,6 @@
 import type {OrderView} from '../shared/catalog';
 import {clipCostUsd, estimateCostUsd, MV_TIERS, planScenes, type MvRatio, type MvScene, type MvTier, type MvView} from '../shared/mv';
-import {MOCK} from './api';
+import {MOCK, ownerTokenOf} from './api';
 
 export type MvRequest = {tier: MvTier; ratio: MvRatio; takeIdx: number; durationSec: number; photos: File[]};
 
@@ -43,7 +43,7 @@ export async function createMv(order: OrderView, req: MvRequest, passcode: strin
   fd.set('take', String(req.takeIdx));
   fd.set('duration', String(req.durationSec));
   for (const [i, p] of req.photos.entries()) fd.append('photos', await shrink(p), `photo${i}.jpg`);
-  const r = await fetch('/api/mv', {method: 'POST', headers: {'X-Passcode': passcode}, body: fd});
+  const r = await fetch('/api/mv', {method: 'POST', headers: {'X-Order-Token': ownerTokenOf(order.id)}, body: fd});
   if (!r.ok) throw new Error(((await r.json().catch(() => null)) as {error?: string} | null)?.error ?? `Lỗi ${r.status}`);
   return r.json();
 }

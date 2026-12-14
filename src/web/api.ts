@@ -16,6 +16,15 @@ const MOCK_STAGES: {stage: AgentKey; ms: number}[] = [
 ];
 
 const mockOrders = new Map<string, {answers: Answers; start: number}>();
+const OWNER_KEY = 'solsongs_order_tokens';
+type OwnedOrder = {id: string; ownerToken: string};
+function ownerTokens(): Record<string, string> {
+  try { return JSON.parse(localStorage.getItem(OWNER_KEY) ?? '{}') as Record<string, string>; } catch { return {}; }
+}
+function saveOwnerToken(id: string, token: string) {
+  try { localStorage.setItem(OWNER_KEY, JSON.stringify({...ownerTokens(), [id]: token})); } catch { /* local storage can be disabled */ }
+}
+export function ownerTokenOf(id: string): string { return ownerTokens()[id] ?? ''; }
 
 /** "Giong cua toi": tai mau giong khach len, tra id. */
 export async function uploadVoiceSample(blob: Blob, passcode: string): Promise<string> {
@@ -33,25 +42,37 @@ export async function uploadVoiceSample(blob: Blob, passcode: string): Promise<s
 }
 const mockSamples = new Map<string, Blob>();
 
-export async function createOrder(answers: Answers, passcode: string): Promise<{id: string}> {
+export async function createOrder(answers: Answers, passcode: string): Promise<OwnedOrder> {
   if (MOCK) {
     const id = Math.random().toString(36).slice(2, 10);
     mockOrders.set(id, {answers, start: Date.now()});
-    return {id};
+    return {id, ownerToken: 'mock-owner'};
   }
   const r = await fetch('/api/orders', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json', 'X-Passcode': passcode},
-    body: JSON.stringify(answers),
+    method: 'POST', headers: {'Content-Type': 'application/json', 'X-Passcode': passcode}, body: JSON.stringify(answers),
   });
   if (!r.ok) throw new Error(((await r.json().catch(() => null)) as {error?: string} | null)?.error ?? `Lỗi ${r.status}`);
-  return r.json();
+  const created = await r.json() as OwnedOrder;
+  saveOwnerToken(created.id, created.ownerToken);
+  return created;
+}
+
+export async function createTestFixtureOrder(passcode: string): Promise<OwnedOrder> {
+  const r = await fetch('/api/test/fixture-order', {
+    method: 'POST', headers: {'X-Passcode': passcode},
+  });
+  if (!r.ok) throw new Error(await errorOf(r));
+  const created = await r.json() as OwnedOrder;
+  saveOwnerToken(created.id, created.ownerToken);
+  return created;
 }
 
 export async function getOrder(id: string): Promise<OrderView> {
   if (MOCK) return mockView(id);
-  const r = await fetch(`/api/orders/${id}`);
-  if (!r.ok) throw new Error(`Lỗi ${r.status}`);
+  const token = ownerTokenOf(id);
+  if (!token) throw new Error('OWNER_TOKEN_REQUIRED');
+  const r = await fetch(`/api/orders/${encodeURIComponent(id)}`, {headers: {'X-Order-Token': token}});
+  if (!r.ok) throw new Error(await errorOf(r));
   return r.json();
 }
 
@@ -61,7 +82,7 @@ export async function requestAcoustic(id: string, passcode: string): Promise<Ord
     mockAcoustic.set(id, Date.now());
     return mockView(id);
   }
-  const r = await fetch(`/api/orders/${id}/acoustic`, {method: 'POST', headers: {'X-Passcode': passcode}});
+  const r = await fetch(`/api/orders/${id}/acoustic`, {method: 'POST', headers: {'X-Order-Token': ownerTokenOf(id)}});
   if (!r.ok) throw new Error(((await r.json().catch(() => null)) as {error?: string} | null)?.error ?? `Lỗi ${r.status}`);
   return r.json();
 }
@@ -71,23 +92,61 @@ const mockUnlock = new Map<string, {chosen: number; dlPaid: boolean; karaokePaid
 
 const errorOf = async (r: Response) => ((await r.json().catch(() => null)) as {error?: string} | null)?.error ?? `Lỗi ${r.status}`;
 
-/** Mo khoa bai (thanh toan gia lap): chon ban, tuy chon goi tai ve, ban acoustic va karaoke. */
-export async function unlockOrder(
-  id: string, o: {chosen: number; download: boolean; acoustic: boolean; karaoke: boolean}, passcode: string,
-): Promise<OrderView> {
+export type PaymentAttemptView = {
+  paymentId: string;
+  orderId: string;
+  txnRef: string;
+  amountVnd: number;
+  expiresAt: number;
+  status: string;
+  paymentUrl: string;
+  qrContent?: string;
+  qrMode?: 'merchant_hosted' | 'redirect_fallback';
+  qrFallbackReason?: string;
+};
+
+/** Create a provider payment attempt; the server computes all amounts. */
+export async function createPayment(id: string, chosen: number, products: ('song' | 'download' | 'acoustic' | 'karaoke')[], passcode: string, bankCode?: 'VNPAYQR', forceNew = false) {
+  const keyName = `solsongs_payment_key_${id}_${chosen}_${[...products].sort().join('_')}_${bankCode ?? 'card'}`;
+  let key = '';
+  if (!forceNew) {
+    try { key = sessionStorage.getItem(keyName) ?? ''; } catch { /* use one request key */ }
+  }
+  if (!key) {
+    key = crypto.randomUUID().replace(/-/g, '');
+    try { sessionStorage.setItem(keyName, key); } catch { /* idempotency still applies for this request */ }
+  }
+  const r = await fetch('/api/payments/vnpay/create', {
+    method: 'POST', headers: {'Content-Type': 'application/json', 'X-Order-Token': ownerTokenOf(id), 'Idempotency-Key': key},
+    body: JSON.stringify({orderId: id, chosen, products, ...(bankCode ? {bankCode} : {})}),
+  });
+  if (!r.ok) throw new Error(await errorOf(r));
+  return r.json() as Promise<PaymentAttemptView>;
+}
+
+export async function getPaymentStatus(paymentId: string, orderId: string) {
+  const r = await fetch(`/api/payments/status/${encodeURIComponent(paymentId)}`, {headers: {'X-Order-Token': ownerTokenOf(orderId)}});
+  if (!r.ok) throw new Error(await errorOf(r));
+  return r.json() as Promise<{paymentId: string; orderId: string; txnRef: string; amountVnd: number; status: string; expiresAt: number; entitlements: string[]}>;
+}
+
+export async function getPaymentReadiness() {
+  const r = await fetch('/api/payments/readiness');
+  if (!r.ok) return {status: 'CONFIG_REQUIRED', enabled: false, provider: 'vnpay', environment: ''};
+  return r.json() as Promise<{status: string; enabled: boolean; provider: string; environment: string}>;
+}
+
+/** Payment is never simulated in the live API path. */
+export async function unlockOrder(_id: string, _o: {chosen: number; download: boolean; acoustic: boolean; karaoke: boolean}, _passcode: string): Promise<OrderView> {
   if (MOCK) {
+    const id = _id;
+    const o = _o;
     mockUnlock.set(id, {chosen: o.chosen, dlPaid: o.download, karaokePaid: o.karaoke});
     mockPick.set(id, String(o.chosen));
     if (o.acoustic) mockAcoustic.set(id, Date.now());
     return mockView(id);
   }
-  const r = await fetch(`/api/orders/${id}/unlock`, {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json', 'X-Passcode': passcode},
-    body: JSON.stringify(o),
-  });
-  if (!r.ok) throw new Error(await errorOf(r));
-  return r.json();
+  throw new Error('PAYMENT_NOT_CONFIGURED');
 }
 
 const mockPick = new Map<string, string>();
@@ -99,9 +158,7 @@ export async function pickTake(id: string, take: string, passcode: string): Prom
     return mockView(id);
   }
   const r = await fetch(`/api/orders/${id}/pick`, {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json', 'X-Passcode': passcode},
-    body: JSON.stringify({take}),
+    method: 'POST', headers: {'Content-Type': 'application/json', 'X-Order-Token': ownerTokenOf(id)}, body: JSON.stringify({take}),
   });
   if (!r.ok) throw new Error(await errorOf(r));
   return r.json();
@@ -120,7 +177,7 @@ export async function startRegen(id: string, mode: RegenMode, passcode: string):
   }
   const r = await fetch(`/api/orders/${id}/regen`, {
     method: 'POST',
-    headers: {'Content-Type': 'application/json', 'X-Passcode': passcode},
+    headers: {'Content-Type': 'application/json', 'X-Passcode': passcode, 'X-Order-Token': ownerTokenOf(id)},
     body: JSON.stringify({mode}),
   });
   if (!r.ok) throw new Error(await errorOf(r));
@@ -134,9 +191,7 @@ export async function buyDownload(id: string, passcode: string): Promise<OrderVi
     mockUnlock.set(id, {...u, dlPaid: true});
     return mockView(id);
   }
-  const r = await fetch(`/api/orders/${id}/download`, {method: 'POST', headers: {'X-Passcode': passcode}});
-  if (!r.ok) throw new Error(await errorOf(r));
-  return r.json();
+  throw new Error('PAYMENT_NOT_CONFIGURED');
 }
 
 /** Mua karaoke sau khi da mo khoa. */
@@ -146,15 +201,16 @@ export async function buyKaraoke(id: string, passcode: string): Promise<OrderVie
     mockUnlock.set(id, {...u, karaokePaid: true});
     return mockView(id);
   }
-  const r = await fetch(`/api/orders/${id}/karaoke`, {method: 'POST', headers: {'X-Passcode': passcode}});
-  if (!r.ok) throw new Error(await errorOf(r));
-  return r.json();
+  throw new Error('PAYMENT_NOT_CONFIGURED');
 }
 
 /** Moc loi tung cau, tung chu cua 1 ban nhac. */
-export async function getTiming(orderId: string, take: string, dur: number, lyrics?: OrderView['lyrics']): Promise<LyricTiming> {
+export async function getTiming(orderId: string, take: string, dur: number, lyrics?: OrderView['lyrics'], shareCode?: string): Promise<LyricTiming> {
   if (MOCK) return mockTiming(lyrics ?? MOCK_LYRICS ?? [], dur);
-  const r = await fetch(`/api/orders/${orderId}/timing?take=${take}&dur=${dur.toFixed(2)}`);
+  const token = ownerTokenOf(orderId);
+  const query = new URLSearchParams({take, dur: dur.toFixed(2)});
+  if (shareCode) query.set('share', shareCode);
+  const r = await fetch(`/api/orders/${encodeURIComponent(orderId)}/timing?${query}`, {headers: token ? {'X-Order-Token': token} : {}});
   if (!r.ok) throw new Error(await errorOf(r));
   return r.json();
 }
