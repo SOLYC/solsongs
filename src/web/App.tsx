@@ -208,14 +208,14 @@ function Studio() {
         setOrder(paymentOrder);
         if (result.status === 'PAID') {
           setPaymentResult(null);
-          setPaymentMessage('Đã xác nhận thanh toán. Sản phẩm đã mở khoá.');
+          setPaymentMessage(`Đã xác nhận thanh toán ${result.amountVnd.toLocaleString('vi-VN')}đ · Mã giao dịch: ${result.txnRef}. Sản phẩm đã mở khoá.`);
           try { sessionStorage.removeItem(PAYMENT_KEY); } catch { /* ignore storage restrictions */ }
           history.replaceState(null, '', qs(`order=${result.orderId}`));
         } else if (['PENDING', 'CREATED'].includes(result.status)) {
           setPaymentMessage(`Đang chờ thanh toán ${result.amountVnd.toLocaleString('vi-VN')}đ · Mã đơn: ${result.txnRef}. Hạn thanh toán: ${new Date(result.expiresAt).toLocaleString('vi-VN')}. Tự cập nhật khi VNPAY gửi kết quả.`);
           window.setTimeout(check, POLL_MS * 3);
         } else {
-          setPaymentMessage(`Giao dịch ${result.status.toLowerCase()}: ${result.amountVnd.toLocaleString('vi-VN')}đ. Bạn có thể chọn phương thức khác để thử lại.`);
+          setPaymentMessage(`Thanh toán không thành công (${result.status}) · ${result.amountVnd.toLocaleString('vi-VN')}đ · Mã giao dịch: ${result.txnRef}. Bạn có thể thử lại.`);
         }
       } catch {
         if (active) setPaymentMessage('Đăng nhập lại mã truy cập đơn hàng để kiểm tra trạng thái thanh toán.');

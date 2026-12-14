@@ -18,6 +18,7 @@ import {storyTimeline} from './mvStory';
 import {sharePage} from './sharePreview';
 import {hasSample, SAMPLE_MAX_BYTES, saveSample, svcConfigured} from './myVoice';
 import {amountOf, createVnpayUrl, formatVnpayDate, generateVnpayQr, normalizeSelection, paymentConfig, paymentIdFromOrderInfo, paymentOrderInfo, paymentRef, providerPaid, queryVnpayTransaction, refundVnpayTransaction, verifyVnpay, type ProductId} from './payment';
+import {ipnIpAllowed, logVnpay} from './vnpayGuard';
 import {createAttempt, findPayment, hasEntitlement, ownedProducts, paymentItemsByAttempt, paymentStatus, settlePayment} from './paymentRepository';
 
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
@@ -501,6 +502,35 @@ app.get('/api/payments/status/:paymentId', async c => {
 });
 
 // Browser return is display-only: verify the signed response, then redirect for status lookup.
+// Moi request VNPAY goi vao (IPN, Return URL) deu ghi nhat ky: IP, du lieu, ket qua. IPN chi nhan tu IP VNPAY,
+// va moi loi ngoai le o IPN tra RspCode 99 (HTTP 200) theo yeu cau nghiem thu.
+app.use('/api/payments/vnpay/*', async (c, next) => {
+  const url = new URL(c.req.url);
+  const endpoint = url.pathname.endsWith('/ipn') ? 'ipn' : url.pathname.endsWith('/return') ? 'return' : null;
+  if (!endpoint) return next();
+  const ip = c.req.header('CF-Connecting-IP') ?? null;
+  const ipAllowed = endpoint === 'ipn' ? ipnIpAllowed(c.env, ip) : null;
+  const entry = {direction: 'in' as const, endpoint, ip, ipAllowed, txnRef: url.searchParams.get('vnp_TxnRef'), request: url.search};
+  if (endpoint === 'ipn' && !ipAllowed) {
+    const body = {RspCode: '99', Message: 'IP not allowed'};
+    await logVnpay(c.env.DB, {...entry, httpStatus: 403, response: JSON.stringify(body)});
+    return c.json(body, 403);
+  }
+  let error: string | null = null;
+  try {
+    await next();
+  } catch (e) {
+    error = e instanceof Error ? e.message : String(e);
+  }
+  if (c.error) error = c.error.message;
+  if (endpoint === 'ipn' && (error || c.res.status !== 200)) {
+    // Loi ngoai le / chua cau hinh: VNPAY can HTTP 200 + RspCode 99 de biet ma goi lai
+    c.res = new Response(JSON.stringify({RspCode: '99', Message: 'Unknown error'}), {status: 200, headers: {'Content-Type': 'application/json'}});
+  }
+  const response = c.res.headers.get('Location') ? `redirect ${c.res.headers.get('Location')}` : await c.res.clone().text().catch(() => '');
+  await logVnpay(c.env.DB, {...entry, httpStatus: c.res.status, response, error});
+});
+
 app.get('/api/payments/vnpay/return', async c => {
   const params = new URL(c.req.url).searchParams;
   const readiness = paymentConfig(c.env as unknown as Record<string, unknown>);
@@ -584,6 +614,8 @@ app.post('/api/admin/payments/querydr', async c => {
   const result = await queryVnpayTransaction(readiness.config, readiness.queryUrl, {
     txnRef, transactionDate, ipAddress, orderInfo, transactionNo: attempt.provider_transaction_no ?? undefined,
   });
+  await logVnpay(c.env.DB, {direction: 'out', endpoint: 'querydr', txnRef, request: JSON.stringify({txnRef, transactionDate, orderInfo, requestId: result.requestId}),
+    httpStatus: result.httpStatus, response: JSON.stringify(result.body)});
   const now = Date.now();
   const rspCode = String(result.body.vnp_ResponseCode ?? '');
   const txnStatus = String(result.body.vnp_TransactionStatus ?? '');
@@ -644,6 +676,8 @@ app.post('/api/admin/payments/refund', async c => {
   const result = await refundVnpayTransaction(readiness.config, readiness.queryUrl, {
     txnRef, amountVnd, transactionType, transactionDate, createBy, ipAddress, orderInfo, transactionNo: attempt.provider_transaction_no ?? undefined,
   });
+  await logVnpay(c.env.DB, {direction: 'out', endpoint: 'refund', txnRef, request: JSON.stringify({txnRef, amountVnd, transactionType, transactionDate, createBy, orderInfo, requestId: result.requestId}),
+    httpStatus: result.httpStatus, response: JSON.stringify(result.body)});
   const now = Date.now();
   const rspCode = String(result.body.vnp_ResponseCode ?? '');
   const nextStatus = result.signatureValid && rspCode === '00' ? (transactionType === '02' ? 'REFUNDED' : 'PARTIALLY_REFUNDED') : attempt.status;
