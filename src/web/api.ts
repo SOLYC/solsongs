@@ -124,6 +124,19 @@ export async function createPayment(id: string, chosen: number, products: ('song
   return r.json() as Promise<PaymentAttemptView>;
 }
 
+export type PaymentResultView = {
+  paymentId: string; orderId: string; txnRef: string; amountVnd: number; status: string;
+  responseCode: string | null; responseText: string | null; transactionNo: string | null; bankCode: string | null; payDate: string | null;
+  createdAt: number; paidAt: number | null; items: {id: string; title: string; amountVnd: number}[]; songTitle: string | null;
+};
+
+/** Ket qua thanh toan cho man hinh tra ve tu VNPAY (khong can owner token). */
+export async function getPaymentResult(paymentId: string): Promise<PaymentResultView> {
+  const r = await fetch(`/api/payments/result/${encodeURIComponent(paymentId)}`);
+  if (!r.ok) throw new Error(await errorOf(r));
+  return r.json();
+}
+
 export async function getPaymentStatus(paymentId: string, orderId: string) {
   const r = await fetch(`/api/payments/status/${encodeURIComponent(paymentId)}`, {headers: {'X-Order-Token': ownerTokenOf(orderId)}});
   if (!r.ok) throw new Error(await errorOf(r));

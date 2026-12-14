@@ -501,6 +501,49 @@ app.get('/api/payments/status/:paymentId', async c => {
   return c.json({paymentId: status.payment_id, orderId: status.order_id, txnRef: status.txn_ref, amountVnd: status.amount_vnd, currency: status.currency, status: status.status, createdAt: status.created_at, expiresAt: status.expires_at, paidAt: status.paid_at, responseCode: status.response_code, entitlements: await ownedProducts(c.env.DB, order.id)});
 });
 
+const PRODUCT_ORDER = ['song', 'download', 'acoustic', 'karaoke'];
+/** Mo ta ma phan hoi VNPAY (vnp_ResponseCode) cho man hinh ket qua. */
+const VNPAY_RESPONSE_TEXT: Record<string, string> = {
+  '00': 'Giao dịch thành công',
+  '07': 'Trừ tiền thành công, giao dịch bị nghi ngờ (liên quan tới lừa đảo, giao dịch bất thường)',
+  '09': 'Thẻ/Tài khoản chưa đăng ký dịch vụ InternetBanking tại ngân hàng',
+  '10': 'Xác thực thông tin thẻ/tài khoản không đúng quá 3 lần',
+  '11': 'Đã hết hạn chờ thanh toán',
+  '12': 'Thẻ/Tài khoản bị khóa',
+  '13': 'Nhập sai mật khẩu xác thực giao dịch (OTP)',
+  '24': 'Khách hàng đã hủy giao dịch',
+  '51': 'Tài khoản không đủ số dư để thực hiện giao dịch',
+  '65': 'Tài khoản đã vượt quá hạn mức giao dịch trong ngày',
+  '75': 'Ngân hàng thanh toán đang bảo trì',
+  '79': 'Nhập sai mật khẩu thanh toán quá số lần quy định',
+  '99': 'Lỗi không xác định',
+};
+
+// Man hinh ket qua thanh toan cho khach (sau Return URL). Khong can owner token: paymentId la chuoi ngau nhien 128 bit
+// chi co trong link VNPAY tra ve, va chi tra thong tin hien thi (khong co link nhac / quyen su dung).
+app.get('/api/payments/result/:paymentId', async c => {
+  const paymentId = c.req.param('paymentId');
+  if (!/^[0-9a-f]{32}$/i.test(paymentId)) return c.json({error: 'Mã thanh toán không hợp lệ.'}, 400);
+  const status = await paymentStatus(c.env.DB, paymentId);
+  if (!status) return c.json({error: 'Không tìm thấy giao dịch.'}, 404);
+  const order = await getRow(c.env, status.order_id);
+  const items = (await paymentItemsByAttempt(c.env.DB, paymentId)) as unknown as {product_id: string; title_snapshot: string; unit_amount_vnd: number}[];
+  const row = await c.env.DB.prepare('SELECT provider_transaction_no FROM payment_attempts WHERE payment_id = ?').bind(paymentId).first<{provider_transaction_no: string | null}>();
+  // Ngan hang + thoi gian thanh toan lay tu ban tin IPN/Return da ky (nhat ky VNPAY)
+  const log = await c.env.DB.prepare(`SELECT request FROM vnpay_logs WHERE txn_ref = ? AND direction = 'in' AND request LIKE '%vnp_SecureHash%' ORDER BY (endpoint = 'ipn') DESC, created_at DESC LIMIT 1`)
+    .bind(status.txn_ref).first<{request: string}>().catch(() => null);
+  const q = new URLSearchParams(log?.request ?? '');
+  const code = status.response_code ?? (status.status === 'EXPIRED' ? '11' : null);
+  return c.json({
+    paymentId, orderId: status.order_id, txnRef: status.txn_ref, amountVnd: status.amount_vnd, status: status.status,
+    responseCode: code, responseText: code ? VNPAY_RESPONSE_TEXT[code] ?? `Mã lỗi ${code}` : null,
+    transactionNo: row?.provider_transaction_no && row.provider_transaction_no !== '0' ? row.provider_transaction_no : null,
+    bankCode: q.get('vnp_BankCode'), payDate: q.get('vnp_PayDate'), createdAt: status.created_at, paidAt: status.paid_at,
+    items: [...items].sort((x: {product_id: string}, y: {product_id: string}) => PRODUCT_ORDER.indexOf(x.product_id) - PRODUCT_ORDER.indexOf(y.product_id)).map((i: {product_id: string; title_snapshot: string; unit_amount_vnd: number}) => ({id: i.product_id, title: i.title_snapshot, amountVnd: i.unit_amount_vnd})),
+    songTitle: order?.title ?? null,
+  });
+});
+
 // Browser return is display-only: verify the signed response, then redirect for status lookup.
 // Moi request VNPAY goi vao (IPN, Return URL) deu ghi nhat ky: IP, du lieu, ket qua. IPN chi nhan tu IP VNPAY,
 // va moi loi ngoai le o IPN tra RspCode 99 (HTTP 200) theo yeu cau nghiem thu.

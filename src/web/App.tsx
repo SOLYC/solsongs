@@ -13,6 +13,7 @@ import {AccountPage} from './AccountPage';
 import {Chat, useChatUnread, type ShareSong} from './Chat';
 import {Gate} from './Gate';
 import {createMv, type MvRequest} from './mvApi';
+import {PaymentResult} from './PaymentResult';
 import {Result, type Purchase} from './Result';
 import {SongsNav, StudioShell} from './StudioShell';
 import {Waiting} from './Waiting';
@@ -141,6 +142,8 @@ function Studio() {
   const [uatBusy, setUatBusy] = useState(false);
   const [uatError, setUatError] = useState<string | null>(null);
   const [paymentResult, setPaymentResult] = useState<PendingPayment | null>(readPendingPayment);
+  // Man hinh ket qua thanh toan (VNPAY Return URL chuyen ve /?paymentId=...)
+  const [resultPaymentId, setResultPaymentId] = useState<string | null>(() => new URLSearchParams(location.search).get('paymentId'));
   const [paymentMessage, setPaymentMessage] = useState<string | null>(null);
   const [mine, setMine] = useState<string[]>(readMine);
   const [isAlbum, setIsAlbum] = useState(() => new URLSearchParams(location.search).has('album'));
@@ -164,6 +167,7 @@ function Studio() {
       setIsAlbum(p.has('album'));
       setIsSongs(p.has('account') || p.has('songs'));
       setIsUat(p.has('uat'));
+      setResultPaymentId(p.get('paymentId'));
       setStudio(readStudio());
     };
     window.addEventListener('popstate', onPop);
@@ -185,8 +189,8 @@ function Studio() {
   }, [user?.email]);
 
   useEffect(() => {
-    document.body.dataset.page = !orderId && !isStarted && !isAlbum && !isSongs && !isUat ? 'home' : 'studio';
-  }, [orderId, isStarted, isAlbum, isSongs, isUat]);
+    document.body.dataset.page = !orderId && !isStarted && !isAlbum && !isSongs && !isUat && !resultPaymentId ? 'home' : 'studio';
+  }, [orderId, isStarted, isAlbum, isSongs, isUat, resultPaymentId]);
 
   useEffect(() => {
     if (MOCK) { setPaymentEnabled(false); return; }
@@ -196,7 +200,7 @@ function Studio() {
   }, []);
 
   useEffect(() => {
-    if (!paymentResult || MOCK) return;
+    if (!paymentResult || MOCK || resultPaymentId) return;
     let active = true;
     const check = async () => {
       try {
@@ -223,7 +227,7 @@ function Studio() {
     };
     void check();
     return () => { active = false; };
-  }, [paymentResult, passcode]);
+  }, [paymentResult, passcode, resultPaymentId]);
 
   useEffect(() => {
     if (!orderId) return;
@@ -538,6 +542,26 @@ function Studio() {
   );
 
   function page() {
+    if (resultPaymentId) {
+      return (
+        <PaymentResult
+          paymentId={resultPaymentId}
+          onOpenOrder={id => {
+            setResultPaymentId(null);
+            setPaymentResult(null);
+            try { sessionStorage.removeItem(PAYMENT_KEY); } catch { /* ignore storage restrictions */ }
+            setOrderId(id);
+            setOrder(null);
+            history.pushState(null, '', qs(`order=${id}`));
+          }}
+          onHome={() => {
+            setResultPaymentId(null);
+            goHome();
+          }}
+          onAlbum={openAlbum}
+        />
+      );
+    }
     if (isSongs) {
       if (!user) return <div className="studio" />;
       return (
