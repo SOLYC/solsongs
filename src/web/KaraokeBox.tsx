@@ -2,7 +2,7 @@
 // Video karaoke MP4 (nhac nen + loi to mau theo chu), beat WAV, loi co moc LRC/SRT.
 import {useEffect, useRef, useState} from 'react';
 import {takeLyrics, type OrderView} from '../shared/catalog';
-import {beatUrl, getKaraoke, getTiming, type KaraokeView} from './api';
+import {getKaraoke, getTiming, type KaraokeView} from './api';
 import {recordKaraoke, toLrc, toSrt} from './karaoke';
 import {loadImage} from './lyricVideo';
 import {saveBlob} from './wav';
@@ -84,7 +84,12 @@ export function KaraokeBox({order}: {order: OrderView}) {
     setRec({sec: 0, total: 0});
     try {
       const [buf, cover] = await Promise.all([
-        fetch(beatUrl(order.id, take))
+        // Lay link ky ten moi (link cu co the het han sau 30 phut)
+        getKaraoke(order.id, take)
+          .then(v => {
+            if (!v.beatUrl) throw new Error('Không tải được nhạc nền');
+            return fetch(v.beatUrl);
+          })
           .then(r => {
             if (!r.ok) throw new Error('Không tải được nhạc nền');
             return r.arrayBuffer();
@@ -135,7 +140,7 @@ export function KaraokeBox({order}: {order: OrderView}) {
           <button className="btn primary sm" disabled={!!busy || syncing} onClick={() => void video()}>
             {busy === 'video' ? 'Đang xuất video…' : '🎤 Video karaoke · MP4'}
           </button>
-          <a className="btn outline sm" href={beatUrl(order.id, take)} download={`${fileName(title)} - beat karaoke.wav`}>⬇ Beat · WAV</a>
+          <a className="btn outline sm" href={kv?.beatUrl ?? undefined} download={`${fileName(title)} - beat karaoke.wav`}>⬇ Beat · WAV</a>
           <button className="btn outline sm" disabled={!!busy || syncing} onClick={() => void saveText('lrc')}>⬇ Lời · LRC</button>
           <button className="btn outline sm" disabled={!!busy || syncing} onClick={() => void saveText('srt')}>⬇ Phụ đề · SRT</button>
         </div>

@@ -415,6 +415,8 @@ export type KaraokeView = {
   error: string | null;
   /** Moc loi: dang do / da do that / dung uoc luong (do khong duoc). */
   timing: 'measuring' | 'measured' | 'estimated';
+  /** Link beat WAV da ky ten (chi co khi status = ready). */
+  beatUrl?: string | null;
 };
 const mockKaraoke = new Map<string, number>();
 const MOCK_KARAOKE_MS = 5000;
@@ -425,15 +427,14 @@ export async function getKaraoke(id: string, take: string, retry = false): Promi
     const k = `${id}/${take}`;
     if (!mockKaraoke.has(k)) mockKaraoke.set(k, Date.now());
     const t = Date.now() - mockKaraoke.get(k)!;
-    return {status: t >= MOCK_KARAOKE_MS ? 'ready' : 'preparing', error: null, timing: t >= MOCK_KARAOKE_MS * 1.6 ? 'measured' : 'measuring'};
+    return {status: t >= MOCK_KARAOKE_MS ? 'ready' : 'preparing', error: null, timing: t >= MOCK_KARAOKE_MS * 1.6 ? 'measured' : 'measuring', beatUrl: '/mock/take2.mp3'};
   }
-  const r = await fetch(`/api/orders/${id}/karaoke?take=${take}${retry ? '&retry=1' : ''}`);
+  const r = await fetch(`/api/orders/${id}/karaoke?take=${take}${retry ? '&retry=1' : ''}`, {headers: {'X-Order-Token': ownerTokenOf(id)}});
   if (!r.ok) throw new Error(await errorOf(r));
   return r.json();
 }
 
 /** File WAV nhac nen. Gia lap: dung file mau (con giong). */
-export const beatUrl = (id: string, take: string) => (MOCK ? '/mock/take2.mp3' : `/api/karaoke/${id}/${take}/beat.wav`);
 
 /** Che do gia lap: cac don da tao trong phien nay (cho trang tai khoan). */
 export function mockSongs(): OrderView[] {

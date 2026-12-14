@@ -1,6 +1,6 @@
 // Man ket qua, dung theo ref/solsongs-v1.8.html: trinh phat va loi ben trai; ben phai la mo khoa
 // (kem goi tai ve WAV + loi bai, ban acoustic), sau khi mo khoa la link chia se, trang nghe va goi tai ve. Thanh toan van gia lap.
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import QRCode from 'qrcode';
 import {MAX_REGENS, PRICES, takeLyrics, type OrderView, type RegenMode, type Take} from '../shared/catalog';
 import {useAccount} from './account';
@@ -207,10 +207,21 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
 
   const total =
     PRICES.song + (wantDownload ? PRICES.download : 0) + (wantAcoustic ? PRICES.acoustic : 0) + (wantKaraoke ? PRICES.karaoke : 0);
+  const payAfterLogin = useRef<'pay' | 'force' | null>(null);
+  useEffect(() => {
+    if (!user || !payAfterLogin.current) return;
+    const forceNew = payAfterLogin.current === 'force';
+    payAfterLogin.current = null;
+    setCheckoutOpen(true);
+    void pay(forceNew);
+  }, [user]);
   const pay = async (forceNew = false) => {
     stop();
     if (!user) {
-      openGate({kind: 'pay', title: songTitle, then: () => void pay()});
+      // Dang nhap xong moi thanh toan: effect ben duoi chay lai pay voi user moi (closure cu van thay user = null)
+      payAfterLogin.current = forceNew ? 'force' : 'pay';
+      setCheckoutOpen(false); // khong de khung thanh toan de len cua so dang nhap
+      openGate({kind: 'pay', title: songTitle});
       return;
     }
     setIsPaying(true);

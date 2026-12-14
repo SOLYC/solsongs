@@ -713,17 +713,21 @@ app.get('/api/orders/:id/timing', async c => {
 /** Karaoke (mien phi sau khi mo khoa): trang thai nhac nen cua 1 ban; chua co thi bat dau tach. `retry=1` thu lai sau khi loi. */
 app.get('/api/orders/:id/karaoke', async c => {
   const row = await getRow(c.env, c.req.param('id'));
-  if (!row?.lyrics || row.stage !== 'ready') return c.json({error: 'Bài hát chưa xong.'}, 404);
+  if (!row || !isOwner(c.req.header('X-Order-Token'), row.owner_email ? (await me(c))?.email : null, row)) return c.json({error: 'Không có quyền dùng đơn này.'}, 403);
+  if (!row.lyrics || row.stage !== 'ready') return c.json({error: 'Bài hát chưa xong.'}, 404);
   if (!row.unlocked_at || !row.karaoke_paid) return c.json({error: 'Mua karaoke để dùng tính năng này.'}, 403);
   const take = c.req.query('take') ?? '0';
   if (!/^(\d|acoustic)$/.test(take)) return c.json({error: 'Tham số không hợp lệ.'}, 400);
+  // Link beat ky ten theo owner token (the <a download> khong gui header duoc)
+  const beatPath = `/api/karaoke/${row.id}/${take}/beat.wav`;
+  const beatUrl = row.owner_token ? await signedMediaUrl(c.env, row, beatPath, `beat/${row.id}/${take}`) : null;
   // Moc loi: video va LRC/SRT cho do xong (measured); do khong duoc thi dung uoc luong (estimated)
   const sync = canSync(c.env) ? await syncResult(c.env, row.id, take) : null;
   const timing = !canSync(c.env) ? 'estimated' : !sync || sync.state === 'running' ? 'measuring' : sync.timed ? 'measured' : 'estimated';
   const cur = {...(await beatView(c.env, row.id, take)), timing};
   if (cur.status === 'ready') {
     if (timing === 'measuring') c.executionCtx.waitUntil(kickSync(c.env, row.id, take, lyricsOf(row, take)).catch(() => {}));
-    return c.json(cur);
+    return c.json({...cur, beatUrl});
   }
   // Thu lai: gui lai ngay (nhanh) de lan hoi sau khong doc phai trang thai loi cu
   if (cur.status === 'failed') return c.json(c.req.query('retry') === '1' ? {...(await advanceBeat(c.env, row.id, take, true)), timing} : cur);
@@ -741,6 +745,7 @@ app.get('/api/karaoke/:id/:take/beat.wav', async c => {
   const {id, take} = c.req.param();
   const row = await getRow(c.env, id);
   if (!row?.unlocked_at || !row.karaoke_paid) return c.notFound();
+  if (!/^(\d|acoustic)$/.test(take) || !await verifyMediaSig(row, `beat/${id}/${take}`, Number(c.req.query('expires')), c.req.query('sig') ?? '')) return c.json({error: 'MEDIA_ACCESS_DENIED'}, 403);
   const res = await beatResponse(c.env, id, take, `${(row.title ?? 'Sol Songs').replace(/[\\/:*?"<>|]+/g, ' ').trim()} - beat karaoke.wav`);
   return res ?? c.notFound();
 });
