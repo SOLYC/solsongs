@@ -99,6 +99,11 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
   - Sau khi mở khoá: link chia sẻ `/s/<code>` có nút sao chép, nút "Xem trang nghe như người nhận ↗", hộp tải về.
   - Gói tải về: nút WAV từng bản (giải mã mp3 rồi ghi WAV 16-bit 44,1 kHz ngay trên trình duyệt, `src/web/wav.ts`, giống bản ref) và lời bài TXT. Chưa mua thì có nút mua 99k (`POST /api/orders/:id/download`).
   - WAV làm từ mp3 của Suno nên không thêm chi tiết so với bản gốc. Suno có `audioFormat: wav` nếu sau này cần WAV gốc (file khoảng 20 MB mỗi bản, vẫn vừa giới hạn KV 25 MB).
+  - Metadata như file nghệ sĩ (2026-12-15, mockup `mockups/tai-ve-metadata.html`):
+    - Mỗi bản có thêm nút MP3. `GET /api/orders/:id/mp3/:take` (cần `dl_paid`) gắn tag ID3v2.3 vào MP3 gốc trong KV, không nén lại (`src/worker/download.ts`, `src/shared/id3.ts`).
+    - Tag gồm: tên bài, nghệ sĩ và album artist "Sol Songs", album = tên bài, thể loại, năm, số bản, ghi chú (dành tặng · từ · solsong.ai), © năm Sol Songs, lời bài hát (USLT), ảnh bìa (APIC).
+    - WAV lấy từ MP3 đã gắn tag: nhúng nguyên khối ID3 vào chunk `id3 ` và thêm `LIST/INFO`.
+    - Nút tải ở trang nghe `/s/` cũng dùng MP3 có tag.
 - **Trang nghe cho người nhận** `/s/<code>` (`Listen.tsx`, `GET /api/s/:code`): tên người nhận, tên bài, người gửi, lời nhắn, trình phát trọn bài, lời sáng theo câu đang hát. Ai có link đều mở được.
 - **Trình phát kiểu app nghe nhạc** cho `/s` và `/a` (`PlayerControls.tsx`, mockup `mockups/player-playlist.html`, bản xem cho sếp ở `/reports/player-playlist/`): khung video lyric (canvas 9:16, cao tối đa 58vh), thanh tua kéo được, nút điều khiển, màn hình khoá (Media Session). Album: trộn bài, bài trước/sau, lặp (tắt → cả album → 1 bài), danh sách có ảnh bìa + thời lượng, công tắc tự phát bài tiếp; tạm dừng/tua phát lại `AudioBufferSourceNode` từ giây đó (`play(..., from)`). Trang 1 bài: lùi/tới 10 giây, lặp bài, nút tải chỉ hiện khi người gửi đã mua gói tải về (`dlPaid`). `/api/s/:code` và track album có thêm `coverUrl` (`sentCover`).
 - **Tạo lại sau khi thanh toán** (mockup `mockups/regenerate.html`, bản xem cho sếp ở `/reports/regenerate/`, làm 2026-12-06): mỗi gói 3 lượt tạo (lượt đầu + `MAX_REGENS` = 2 lượt tạo lại), mỗi lượt 2 bản, tối đa 6 bản. Không tính thêm tiền.
