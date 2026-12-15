@@ -1,6 +1,6 @@
 // Man ket qua, dung theo ref/solsongs-v1.8.html: trinh phat va loi ben trai; ben phai la mo khoa
 // (kem goi tai ve WAV + loi bai, ban acoustic), sau khi mo khoa la link chia se, trang nghe va goi tai ve. Thanh toan van gia lap.
-import {useEffect, useState} from 'react';
+import {Fragment, useEffect, useState} from 'react';
 import {MAX_REGENS, PRICES, takeLyrics, type OrderView, type RegenMode, type Take} from '../shared/catalog';
 import {useAccount} from './account';
 import {MOCK} from './api';
@@ -216,12 +216,16 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
     }
   };
   const title = order.title ?? 'Bài hát của bạn';
-  /** Goi tai ve: giai ma file nhac thanh WAV ngay tren trinh duyet. */
-  const saveWav = async (take: Take, label: string) => {
+  /** MP3 da gan metadata (worker gan tag ID3). Mock khong co worker: dung file goc. */
+  const mp3Url = (take: Take, i: number) => (MOCK ? take.audioUrl : `/api/orders/${order.id}/mp3/${i < order.takes.length ? i : 'acoustic'}`);
+  const year = String(new Date(order.createdAt).getFullYear());
+  /** Goi tai ve: giai ma file nhac thanh WAV ngay tren trinh duyet, giu metadata cua MP3. */
+  const saveWav = async (take: Take, label: string, i: number) => {
     setMaking(label);
     setDlError(null);
     try {
-      saveBlob(await toWav(take.audioUrl), `${fileName(title)} - ${label.toLowerCase()} (WAV).wav`);
+      const info = {title, artist: 'Sol Songs', year, comment: 'solsong.ai', copyright: `© ${year} Sol Songs`};
+      saveBlob(await toWav(mp3Url(take, i), info), `${fileName(title)} - ${label} (WAV).wav`);
     } catch (e) {
       setDlError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -473,16 +477,23 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
                   {order.dlPaid ? (
                     <>
                       <h4>Tải về chất lượng cao ✓</h4>
-                      <p>File WAV 44,1 kHz cho từng bản và lời bài hát, tải riêng từng file.</p>
+                      <p>Mỗi bản có file MP3 và WAV 44,1 kHz, gắn sẵn tên bài, ảnh bìa và lời bài hát, kèm file lời riêng.</p>
                       <div className="dl">
                         {tracks.map(({take, label}, i) => (
-                          <button
-                            key={take.audioUrl + label}
-                            className={i === takeIdx ? 'btn primary sm' : 'btn outline sm'}
-                            disabled={!!making}
-                            onClick={() => void saveWav(take, label)}>
-                            {making === label ? 'Đang tạo WAV…' : `⬇ ${label} · WAV`}
-                          </button>
+                          <Fragment key={take.audioUrl + label}>
+                            <a
+                              className={i === takeIdx ? 'btn primary sm' : 'btn outline sm'}
+                              href={mp3Url(take, i)}
+                              download={`${fileName(title)} - ${label}.mp3`}>
+                              ⬇ {label} · MP3
+                            </a>
+                            <button
+                              className={i === takeIdx ? 'btn primary sm' : 'btn outline sm'}
+                              disabled={!!making}
+                              onClick={() => void saveWav(take, label, i)}>
+                              {making === label ? 'Đang tạo WAV…' : `⬇ ${label} · WAV`}
+                            </button>
+                          </Fragment>
                         ))}
                         <button className="btn outline sm" onClick={saveLyrics}>⬇ Lời bài hát · TXT</button>
                       </div>
