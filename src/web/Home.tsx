@@ -257,6 +257,7 @@ export function Home({onStart, onAlbum, onMine}: {
             <a href="#nghe-mau">Mẫu</a>
             <a href="#dip-tang">Dịp tặng</a>
             <a href="#hoi-dap">Hỏi đáp</a>
+            <a href="/huong-dan.html">Hướng dẫn</a>
           </span>
           <span className="h-navr">
             {onMine && (

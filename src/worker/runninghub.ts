@@ -28,7 +28,7 @@ export class RhError extends Error {
 }
 
 /** Vi RunningHub het tien: phai dung ca MV (bao ro rang), khong lui ve anh tinh. */
-export const isBalanceError = (e: unknown) => e instanceof Error && /insufficient balance|recharge|余额不足/i.test(e.message);
+export const isBalanceError = (e: unknown) => e instanceof Error && /insufficient balance|balance is insufficient|top up|recharge|余额不足/i.test(e.message);
 
 export const BALANCE_MESSAGE = 'Ví RunningHub hết tiền, cần nạp thêm rồi dựng lại MV.';
 
