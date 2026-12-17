@@ -594,6 +594,17 @@ app.get('/api/payments/vnpay/return', async c => {
   if (!protocolValid || params.get('vnp_TxnRef') !== status.txn_ref || !Number.isSafeInteger(amount) || amount !== status.amount_vnd * 100) {
     return c.text('Payment result is invalid.', 400);
   }
+  // Sandbox: IPN URL dang ky tren cong VNPAY test chi tro ve 1 worker, nen worker khac khong nhan IPN.
+  // Return URL da ky dung chu ky + dung so tien nen chot luon (eventId trung dinh dang IPN de khong chot 2 lan).
+  if ((c.env.VNPAY_ENV ?? 'test') === 'test' && providerPaid(params)) {
+    const attempt = await findPayment(c.env.DB, status.txn_ref);
+    if (attempt && attempt.status !== 'PAID' && attempt.status !== 'FAILED') {
+      const rc = params.get('vnp_ResponseCode') ?? '';
+      const ts = params.get('vnp_TransactionStatus') ?? '';
+      const txnNo = params.get('vnp_TransactionNo') || '0';
+      await settlePayment(c.env.DB, attempt, {eventId: `${status.txn_ref}:${txnNo}:${rc}:${ts}`, responseCode: rc, transactionStatus: ts, transactionNo: txnNo, amount: attempt.amount_vnd, now: Date.now()});
+    }
+  }
   const target = new URL('/', base);
   target.searchParams.set('paymentId', paymentId);
   target.searchParams.set('orderId', status.order_id);
