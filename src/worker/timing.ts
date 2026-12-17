@@ -8,9 +8,10 @@ import type {Env} from './pipeline';
 
 const TTL_SEC = 60 * 86400;
 
-/** Chia thoi gian 1 cau cho tung chu theo do dai chu (chu dai hat lau hon mot chut). */
+/** Moc tung chu: lay tu buoc do (align.ts) neu co, khong thi chia thoi gian cau theo do dai chu (chu dai hat lau hon mot chut). */
 function words(l: TimedLine) {
   const ws = l.text.split(/\s+/).filter(Boolean);
+  if (l.words?.length === ws.length) return ws.map((w, i) => ({w, start: round(l.words![i].start), end: round(l.words![i].end)}));
   const weight = ws.map(w => 1 + w.length / 6);
   const total = weight.reduce((a, b) => a + b, 0) || 1;
   const sungEnd = l.start + (l.end - l.start) * 0.92;

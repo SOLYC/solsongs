@@ -3,7 +3,7 @@
 // Trinh phat kieu app nghe nhac (mockups/player-playlist.html): khung video lyric, thanh tua, lui/toi 10 giay, lap lai.
 import {useEffect, useRef, useState} from 'react';
 import type {LyricTiming, ShareView} from '../shared/album';
-import {getShare, getTiming} from './api';
+import {getShare, getTiming, MOCK} from './api';
 import {loadImage, paint} from './lyricVideo';
 import {Icon, IconBtn, mediaSession, PlayBtn, RepeatBtn, Seek, shareLink} from './PlayerControls';
 import {WaveMark} from './StudioShell';
@@ -174,7 +174,14 @@ export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
           <PlayBtn playing={isPlaying} disabled={!song} onClick={toggle} />
           <IconBtn label="Tới 10 giây" big disabled={!song} onClick={() => seek(t + 10)}>{Icon.fwd10}</IconBtn>
           {song?.dlPaid ? (
-            <a className="pl-ico" href={song.audioUrl} download={`${song.title}.mp3`} title="Tải bài hát" aria-label="Tải bài hát">{Icon.download}</a>
+            <a
+              className="pl-ico"
+              href={MOCK ? song.audioUrl : `/api/orders/${song.orderId}/mp3/${song.take}`}
+              download={`${song.title}.mp3`}
+              title="Tải bài hát"
+              aria-label="Tải bài hát">
+              {Icon.download}
+            </a>
           ) : (
             <span className="pl-ico" aria-hidden="true" />
           )}

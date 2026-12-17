@@ -10,6 +10,7 @@ import {alignLyrics, type LyricLine, type TimedLine, type TimedWord} from './ali
 import {transcribeWords} from './openai';
 import type {Env} from './pipeline';
 import {costOf, isFailure, isSuccess, queryTask, submit, uploadMedia} from './runninghub';
+import {voiceFromWav} from './voice';
 import {toWhisperWav} from './wav';
 import {zipEntries, zipRead} from './zipRange';
 
@@ -153,8 +154,10 @@ export async function lyricSync(env: Env, orderId: string, take: string, lines: 
       env.OPENAI_API_KEY ? transcribeWords(env.OPENAI_API_KEY, wav.buffer as ArrayBuffer, 'audio/wav', hint) : Promise.reject(new Error('không có key')),
       env.AI ? cloudflareWords(env.AI, wav) : Promise.reject(new Error('không có binding AI')),
     ]);
-    const tOa = oa.status === 'fulfilled' ? alignLyrics(lines, oa.value, duration) : null;
-    const tCf = cf.status === 'fulfilled' ? alignLyrics(lines, cf.value, duration) : null;
+    // Nang luong giong tach: chinh moc dau cau va tung chu (Whisper tra moc som, xem voice.ts)
+    const voice = voiceFromWav(wav);
+    const tOa = oa.status === 'fulfilled' ? alignLyrics(lines, oa.value, duration, voice) : null;
+    const tCf = cf.status === 'fulfilled' ? alignLyrics(lines, cf.value, duration, voice) : null;
     const count = (t: TimedLine[] | null) => (t ? t.filter(l => l.measured).length : 0);
     const nOa = count(tOa);
     const nCf = count(tCf);

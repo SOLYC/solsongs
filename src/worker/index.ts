@@ -20,6 +20,7 @@ import {hasSample, SAMPLE_MAX_BYTES, saveSample, svcConfigured} from './myVoice'
 import {amountOf, createVnpayUrl, formatVnpayDate, generateVnpayQr, normalizeSelection, paymentConfig, paymentIdFromOrderInfo, paymentOrderInfo, paymentRef, providerPaid, queryVnpayTransaction, refundVnpayTransaction, verifyVnpay, type ProductId} from './payment';
 import {ipnIpAllowed, logVnpay} from './vnpayGuard';
 import {createAttempt, findPayment, hasEntitlement, ownedProducts, paymentItemsByAttempt, paymentStatus, settlePayment} from './paymentRepository';
+import {taggedMp3} from './download';
 
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 const MAX_COVER_BYTES = 6 * 1024 * 1024;
@@ -768,6 +769,24 @@ app.post('/api/orders/:id/pick', async c => {
   return row ? c.json(await ownerView(c.env, row)) : c.json({error: 'Không tìm thấy đơn.'}, 404);
 });
 
+
+/** Tai MP3 co metadata (ten bai, Sol Songs, anh bia, loi) cua 1 ban: can da mua goi tai ve. */
+app.get('/api/orders/:id/mp3/:take', async c => {
+  const {id, take} = c.req.param();
+  const row = await getRow(c.env, id);
+  if (!row || !await hasEntitlement(c.env.DB, id, 'song') || !await hasEntitlement(c.env.DB, id, 'download')) return c.json({error: 'Mua gói tải về để tải file này.'}, 403);
+  const file = await taggedMp3(c.env, row, take);
+  if (!file) return c.json({error: 'Không tìm thấy file nhạc.'}, 404);
+  const ascii = file.name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^\x20-\x7e]/g, '');
+  return new Response(file.data, {
+    headers: {
+      'Content-Type': 'audio/mpeg',
+      'Content-Length': String(file.data.byteLength),
+      'Content-Disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+      'Cache-Control': 'private, max-age=3600',
+    },
+  });
+});
 
 // Karaoke mua qua cong thanh toan (san pham 'karaoke'); mua gia lap da tat.
 app.post('/api/orders/:id/karaoke', c => c.json({error: 'PAYMENT_DISABLED'}, 503));

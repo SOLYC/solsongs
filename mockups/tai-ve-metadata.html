@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mockup: file tải về có metadata như file nghệ sĩ</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600&display=swap">
+<link rel="stylesheet" href="../src/web/app.css">
+<link rel="stylesheet" href="../src/web/studio.css">
+<style>
+  .wrap { display: flex; gap: 28px; flex-wrap: wrap; justify-content: center; padding: 28px 16px 60px; }
+  .col { width: 380px; }
+  .studio .cap { font: 700 14px 'Be Vietnam Pro', sans-serif; color: #f2b33d; margin: 0 0 4px; }
+  .studio .capn { font: 13px 'Be Vietnam Pro', sans-serif; color: #e8e2d6; margin: 0 0 12px; }
+  .new { outline: 2px dashed #d4682a; outline-offset: 4px; border-radius: 10px; }
+  .studio h1 { font: 800 20px 'Be Vietnam Pro', sans-serif; color: #fff; text-align: center; margin: 24px 0 4px; }
+  .studio .lead { text-align: center; font: 14px 'Be Vietnam Pro', sans-serif; color: #e8e2d6; margin: 0 0 8px; }
+  /* Khung "thong tin file" mo phong app nghe nhac tren may khach */
+  .info { background: #1f2433; color: #e8e2d6; border-radius: 14px; padding: 16px; font: 13px 'Be Vietnam Pro', sans-serif; }
+  .info .top { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; }
+  .info .art { width: 72px; height: 72px; border-radius: 8px; background: linear-gradient(135deg, #f2b33d, #d4682a); display: grid; place-items: center; font-size: 28px; }
+  .info .t { font-weight: 700; font-size: 15px; color: #fff; }
+  .info dl { display: grid; grid-template-columns: 92px 1fr; gap: 4px 10px; margin: 0; }
+  .info dt { color: #9aa0b4; }
+  .info dd { margin: 0; }
+  .info .ly { margin-top: 10px; padding-top: 10px; border-top: 1px solid #333a4d; color: #c9c4b8; white-space: pre-line; max-height: 110px; overflow: hidden; }
+</style>
+</head>
+<body>
+<div class="studio">
+<h1>File tải về có metadata như file của nghệ sĩ</h1>
+<p class="lead">Viền cam đứt nét là phần mới.</p>
+<div class="wrap">
+
+  <div class="col">
+    <p class="cap">A. Khung "Tải về chất lượng cao" (màn kết quả)</p>
+    <p class="capn">Mỗi bản có thêm nút MP3. Cả MP3 và WAV đều gắn sẵn tên bài, nghệ sĩ, ảnh bìa và lời bài hát.</p>
+    <div class="done-card">
+      <div class="dlbox">
+        <h4>Tải về chất lượng cao ✓</h4>
+        <p>Mỗi bản có file MP3 và WAV 44,1 kHz, <span class="new">gắn sẵn tên bài, ảnh bìa và lời bài hát</span>, kèm file lời riêng.</p>
+        <div class="dl">
+          <button class="btn primary sm new">⬇ Bản 1 · MP3</button>
+          <button class="btn primary sm">⬇ Bản 1 · WAV</button>
+          <button class="btn outline sm new">⬇ Bản 2 · MP3</button>
+          <button class="btn outline sm">⬇ Bản 2 · WAV</button>
+          <button class="btn outline sm">⬇ Lời bài hát · TXT</button>
+        </div>
+      </div>
+    </div>
+    <p class="capn" style="margin-top:14px">Trang nghe <b>/s/</b>: nút tải giữ nguyên chỗ, chỉ khác là file MP3 tải về cũng có đủ thông tin như bên dưới.</p>
+  </div>
+
+  <div class="col">
+    <p class="cap">B. Khách mở file trên máy (iPhone, Windows, app nghe nhạc)</p>
+    <p class="capn">Thông tin gắn trong file, không có nút mới nào ở đây.</p>
+    <div class="info">
+      <div class="top">
+        <div class="art">🎵</div>
+        <div><div class="t">Mẹ Ơi, Mừng Sinh Nhật</div><div>Sol Songs</div></div>
+      </div>
+      <dl>
+        <dt>Tên bài</dt><dd>Mẹ Ơi, Mừng Sinh Nhật</dd>
+        <dt>Nghệ sĩ</dt><dd>Sol Songs</dd>
+        <dt>Album</dt><dd>Mẹ Ơi, Mừng Sinh Nhật (tên album nếu bài nằm trong album)</dd>
+        <dt>Thể loại</dt><dd>Ballad</dd>
+        <dt>Năm</dt><dd>2026</dd>
+        <dt>Track</dt><dd>1 (bản 1), 2 (bản 2)</dd>
+        <dt>Ảnh bìa</dt><dd>Ảnh bìa của bản đó</dd>
+        <dt>Ghi chú</dt><dd>Dành tặng Mẹ Lan · từ Con gái Mai · solsong.ai</dd>
+        <dt>Bản quyền</dt><dd>© 2026 Sol Songs</dd>
+      </dl>
+      <div class="ly"><b>Lời bài hát</b>
+Sáng nay nắng vàng trên hiên nhà
+Con nhớ bàn tay mẹ hiền hoà
+Bao năm tóc mẹ thêm sợi bạc…</div>
+    </div>
+  </div>
+
+</div>
+</div>
+</body>
+</html>
