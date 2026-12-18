@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {EMPTY_ANSWERS, type Answers, type OrderView, type RegenMode} from '../shared/catalog';
 import {isMvTier, type MvTier} from '../shared/mv';
 import {parseOwnLyrics} from '../shared/ownLyrics';
@@ -133,6 +133,9 @@ function Studio() {
   const [share, setShare] = useState<ShareSong | null>(null);
   const [answers, setAnswers] = useState<Answers>(EMPTY_ANSWERS);
   const [orderId, setOrderId] = useState<string | null>(() => new URLSearchParams(location.search).get('order'));
+  // Bai dang mo (doc trong vong hoi trang thai thanh toan): chi cap nhat man hinh khi khach van o dung bai do
+  const viewingRef = useRef<string | null>(null);
+  viewingRef.current = orderId;
   const [order, setOrder] = useState<OrderView | null>(null);
   const [pollKey, setPollKey] = useState(0);
   // Khong mo duoc don dang xem: 403 (bai cua trinh duyet/tai khoan khac) hoac 404; null = binh thuong
@@ -164,6 +167,13 @@ function Studio() {
   const [uatBusy, setUatBusy] = useState(false);
   const [uatError, setUatError] = useState<string | null>(null);
   const [paymentResult, setPaymentResult] = useState<PendingPayment | null>(readPendingPayment);
+  /** Bo theo doi thanh toan dang cho (khach roi bai do: ve trang chu, mo bai khac, tao bai moi). Ket qua van ve qua IPN cua VNPAY. */
+  const dropPendingPayment = (keep?: string) => {
+    if (keep && paymentResult?.orderId === keep) return;
+    setPaymentResult(null);
+    setPaymentMessage(null);
+    try { sessionStorage.removeItem(PAYMENT_KEY); } catch { /* ignore storage restrictions */ }
+  };
   // Man hinh ket qua thanh toan (VNPAY Return URL chuyen ve /?paymentId=...)
   const [resultPaymentId, setResultPaymentId] = useState<string | null>(() => new URLSearchParams(location.search).get('paymentId'));
   const [paymentMessage, setPaymentMessage] = useState<string | null>(null);
@@ -228,9 +238,14 @@ function Studio() {
       try {
         const result = await getPaymentStatus(paymentResult.paymentId, paymentResult.orderId);
         if (!active) return;
+        // Khach da sang trang khac (trang chu, bai khac): khong keo ve bai dang thanh toan
+        if (viewingRef.current !== result.orderId) {
+          if (result.status !== 'PENDING' && result.status !== 'CREATED') dropPendingPayment();
+          else window.setTimeout(check, POLL_MS * 3);
+          return;
+        }
         const paymentOrder = await getOrder(result.orderId);
         if (!active) return;
-        setOrderId(result.orderId);
         setOrder(paymentOrder);
         if (result.status === 'PAID') {
           setPaymentResult(null);
@@ -442,6 +457,7 @@ function Studio() {
   };
 
   const goHome = () => {
+    dropPendingPayment();
     history.pushState(null, '', MOCK ? '?mock=1' : location.pathname);
     setOrderId(null);
     setOrder(null);
@@ -465,6 +481,7 @@ function Studio() {
 
   /** Mo 1 bai tu danh sach (dang tao thi ve man cho). */
   const openSong = (id: string) => {
+    dropPendingPayment(id);
     history.pushState(null, '', qs(`order=${id}`));
     setIsSongs(false);
     setOrder(null);
@@ -476,6 +493,7 @@ function Studio() {
   /** Bai moi: form trong. `keep` = bai loi, mo lai bang hoi voi noi dung cu de sua va gui lai. */
   const reset = (keep = false) => {
     // Don mo tu danh sach/link/tai lai trang: bo nho trong, lay cau tra loi server gui kem don loi
+    dropPendingPayment();
     const kept = keep ? (order?.answers ? {...EMPTY_ANSWERS, ...order.answers} : answers) : EMPTY_ANSWERS;
     const next: StartPath = keep ? (kept.studio ? 'own' : 'write') : 'entry';
     history.replaceState(null, '', qs(next === 'entry' ? 'start=1' : `start=${next}`));
