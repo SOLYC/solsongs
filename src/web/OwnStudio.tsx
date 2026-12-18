@@ -590,7 +590,7 @@ export function OwnStudio({initial, user, ids, onUser, onSwitch, needPass = fals
                 </button>
               </div>
               <p className="legal">
-                Bằng việc tiếp tục, bạn xác nhận có quyền sử dụng lời bài hát đã tải lên và đồng ý với Điều khoản &amp; Chính sách bảo mật của Solsong.
+                Bằng việc tiếp tục, bạn xác nhận có quyền sử dụng lời bài hát đã tải lên và đồng ý với <a href="/chinh-sach/dieu-kien-dich-vu" target="_blank" rel="noopener">Điều khoản</a> &amp; <a href="/chinh-sach/chinh-sach-bao-mat" target="_blank" rel="noopener">Chính sách bảo mật</a> của Solsong.
               </p>
             </div>
           </div>

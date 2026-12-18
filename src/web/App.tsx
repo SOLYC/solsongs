@@ -17,6 +17,8 @@ import {PaymentResult} from './PaymentResult';
 import {Result, type Purchase} from './Result';
 import {SongsNav, StudioShell, WaveMark} from './StudioShell';
 import {ABOUT_PATH, About, CLAIM_PATH} from './Solyc';
+import {PolicyPage} from './Policy';
+import {policyFromPath} from './policies';
 import {Claim} from './Claim';
 import {Waiting} from './Waiting';
 import {NoAccess} from './NoAccess';
@@ -98,6 +100,10 @@ export function App() {
   }
   if (location.pathname.replace(/\/$/, '') === CLAIM_PATH) {
     return <Claim onHome={() => location.assign(MOCK ? '/?mock=1' : '/')} onCreate={() => location.assign(MOCK ? '/?mock=1&start=1' : '/?start=1')} />;
+  }
+  const policy = policyFromPath(location.pathname);
+  if (policy !== undefined) {
+    return <PolicyPage policy={policy} onHome={() => location.assign(MOCK ? '/?mock=1' : '/')} onCreate={() => location.assign(MOCK ? '/?mock=1&start=1' : '/?start=1')} />;
   }
   if (location.pathname.replace(/\/$/, '') === ABOUT_PATH) {
     const home = () => location.assign(MOCK ? '/?mock=1' : '/');

@@ -421,7 +421,7 @@ export function Wizard({initial, needPass = false, initialPass = '', user, ids, 
           {key === 'send' && !user && <p className="nav-hint">Xác minh email để tiếp tục</p>}
           {step <= 2 && (
             <p className="legal">
-              Bằng việc tiếp tục, bạn đồng ý với <u>Điều khoản</u> &amp; <u>Chính sách bảo mật</u>. Lời, nhạc và hình được tạo với sự hỗ trợ của AI.
+              Bằng việc tiếp tục, bạn đồng ý với <a href="/chinh-sach/dieu-kien-dich-vu" target="_blank" rel="noopener">Điều khoản</a> &amp; <a href="/chinh-sach/chinh-sach-bao-mat" target="_blank" rel="noopener">Chính sách bảo mật</a>. Lời, nhạc và hình được tạo với sự hỗ trợ của AI.
             </p>
           )}
         </div>

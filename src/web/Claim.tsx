@@ -153,7 +153,7 @@ export function Claim({onHome, onCreate}: {onHome: () => void; onCreate: () => v
             <p>Mã khiếu nại của bạn:</p>
             <div className="kn-code">{done.id}</div>
             <p>
-              Chúng tôi đã gửi email xác nhận tới <b>{done.email}</b> và sẽ phản hồi trong 1 ngày làm việc. Khi liên hệ lại, hãy nhắc mã này.
+              Chúng tôi đã gửi email xác nhận tới <b>{done.email}</b> và sẽ phản hồi trong khoảng 12 giờ làm việc. Khi liên hệ lại, hãy nhắc mã này.
             </p>
             <div className="kn-act">
               <button className="kn-btn" type="button" onClick={onHome}>
@@ -370,7 +370,7 @@ export function Claim({onHome, onCreate}: {onHome: () => void; onCreate: () => v
                 <div>
                   <b>Phản hồi lần đầu</b>
                   <br />
-                  Trong 1 ngày làm việc.
+                  Trong khoảng 12 giờ làm việc.
                 </div>
               </li>
               <li>
@@ -378,7 +378,7 @@ export function Claim({onHome, onCreate}: {onHome: () => void; onCreate: () => v
                 <div>
                   <b>Giải quyết</b>
                   <br />
-                  Trong 7 ngày làm việc; khiếu nại bản quyền có thể cần thêm thời gian xác minh.
+                  Nếu cần kiểm tra thêm, tối đa 72 giờ làm việc kể từ khi nhận đủ thông tin. Hoàn tiền theo <a href="/chinh-sach/cung-cap-dich-vu-va-hoan-tien">chính sách hoàn tiền</a>, gửi yêu cầu trong 6 giờ.
                 </div>
               </li>
             </ol>
@@ -387,7 +387,7 @@ export function Claim({onHome, onCreate}: {onHome: () => void; onCreate: () => v
             <h3>Cần gấp?</h3>
             Hotline: <a href={CO.tel}>{CO.hotline}</a>
             <br />
-            Email: <a href={`mailto:${CO.email}`}>{CO.email}</a>
+            Email: <a href="mailto:support@solsong.ai">support@solsong.ai</a>
             <br />
             <span className="co">{CO.name}</span>
           </div>

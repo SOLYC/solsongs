@@ -230,9 +230,15 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - Web `src/web/Claim.tsx`, danh sách loại/vấn đề dùng chung `src/shared/claims.ts`, máy chủ `src/worker/claims.ts`, bảng `claims` (migration `0014_claims.sql`).
 - `POST /api/claims` (multipart: `data` JSON + tối đa 3 ảnh `files`, mỗi ảnh 5 MB): kiểm Turnstile, tối đa 5 khiếu nại/email/ngày. Đã đăng nhập thì email lấy từ tài khoản.
 - Ảnh lưu KV `BLOBS` khoá `claim/<id>/<n>`; email nội bộ có link `/api/claims/<id>/files/<n>?k=<file_token>`, hết hạn sau 180 ngày.
-- Mã khiếu nại `KN-YYMMDD-XXXX` (giờ VN). Sau khi lưu gửi 2 email: báo về `CLAIMS_EMAIL` (mặc định hello@solyc.net, Reply-To là email khách) và xác nhận cho khách (Reply-To hello@solyc.net). Trạng thái gửi ở cột `notify_status`, `ack_status`; local không có SMTP thì `skipped`.
+- Mã khiếu nại `KN-YYMMDD-XXXX` (giờ VN). Sau khi lưu gửi 2 email: báo về `CLAIMS_EMAIL` (mặc định support@solsong.ai, Reply-To là email khách) và xác nhận cho khách (Reply-To là hộp nhận đó). Trạng thái gửi ở cột `notify_status`, `ack_status`; local không có SMTP thì `skipped`.
 - `?loai=ban-quyen` mở sẵn loại bản quyền. Link "Khiếu nại" ở chân trang chủ và dải mỏng.
-- Thời hạn "phản hồi 1 ngày làm việc, giải quyết 7 ngày làm việc" là số tạm, chờ sếp chốt.
+- Thời hạn theo chính sách khiếu nại: phản hồi khoảng 12 giờ làm việc, tối đa 72 giờ làm việc.
+
+## Chính sách `/chinh-sach/<slug>` (làm 2026-12-18)
+- 7 văn bản công ty gửi (`ref/Solsong terms/*-v2.md`) chép nguyên văn vào `src/content/policies/*.md`, web nhúng bằng `?raw` (`src/web/policies.ts`, `Policy.tsx`). Sửa chính sách = sửa file .md rồi deploy.
+- Slug: `chinh-sach-website`, `dieu-kien-dich-vu`, `chinh-sach-bao-mat`, `chinh-sach-gia`, `chinh-sach-thanh-toan`, `cung-cap-dich-vu-va-hoan-tien`, `giai-quyet-khieu-nai`. `/chinh-sach` mở trang đầu.
+- Chân trang chủ có cột "Chính sách"; dải mỏng có "Điều khoản", "Bảo mật"; dòng "Bằng việc tiếp tục…" ở bảng hỏi và studio lời có link.
+- Chính sách ghi tài khoản không hoạt động bị xoá sau không quá 12 tháng, nhà cung cấp AI là Suno, Higgsfield, ChatGPT. Phần dữ liệu cá nhân phải khớp các con số này.
 
 ## Chạy và deploy
 
