@@ -639,3 +639,10 @@ a.btn{text-decoration:none}
 .studio .vsw .seg button{border:0;background:none;color:#fff;font:inherit;font-weight:600;font-size:14px;padding:9px 16px;border-radius:999px;cursor:pointer}
 .studio .vsw .seg button.on{background:#fff;color:#2B1E3F}
 .studio .vsw .note{font-size:12.5px;color:rgba(255,255,255,.78);margin:8px 0 0}
+
+/* Khong mo duoc bai: 403 / 404 (app-only, mockups/khong-mo-duoc-bai.html) */
+.studio .na-ico{font-size:44px;line-height:1;margin-bottom:6px}
+.studio .na-acts{display:flex;flex-direction:column;gap:10px;align-items:center;margin-top:22px}
+.studio .na-acts .btn{min-width:240px;justify-content:center}
+.studio .na-hint{font-size:13px;color:rgba(245,239,228,.75);margin:18px auto 0;max-width:320px;text-align:center;line-height:1.5}
+.studio .na-hint b{color:rgba(245,239,228,.95);font-weight:600}
