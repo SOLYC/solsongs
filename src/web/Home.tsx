@@ -4,6 +4,7 @@ import {useEffect, useRef, useState, type CSSProperties, type PointerEvent} from
 import {BEDS, instrumental} from './homeBed';
 import {occArt} from './homeOccArt';
 import {ABOUT_PATH, CLAIM_PATH, pageHref, SolycLegal} from './Solyc';
+import {POLICIES, policyHref} from './policies';
 import {WaveMark} from './StudioShell';
 import './home.css';
 
@@ -519,9 +520,16 @@ export function Home({onStart, onAlbum, onMine}: {
           <div>
             <h4>Thông tin</h4>
             <a href={new URLSearchParams(location.search).has('mock') ? `${ABOUT_PATH}?mock=1` : ABOUT_PATH}>Về chúng tôi</a>
-            <span>Điều khoản</span>
-            <span>Chính sách bảo mật</span>
             <a href={pageHref(CLAIM_PATH)}>Khiếu nại</a>
+            <a href="/huong-dan.html">Hướng dẫn</a>
+          </div>
+          <div>
+            <h4>Chính sách</h4>
+            {POLICIES.map(p => (
+              <a key={p.slug} href={policyHref(p.slug)}>
+                {p.short}
+              </a>
+            ))}
           </div>
         </div>
         <SolycLegal />

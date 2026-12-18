@@ -70,6 +70,10 @@ export function LegalStrip() {
       <a href={aboutHref()}>Về chúng tôi</a>
       <span className="dot" aria-hidden="true">·</span>
       <a href={pageHref(CLAIM_PATH)}>Khiếu nại</a>
+      <span className="dot" aria-hidden="true">·</span>
+      <a href={pageHref('/chinh-sach/dieu-kien-dich-vu')}>Điều khoản</a>
+      <span className="dot" aria-hidden="true">·</span>
+      <a href={pageHref('/chinh-sach/chinh-sach-bao-mat')}>Bảo mật</a>
     </footer>
   );
 }
