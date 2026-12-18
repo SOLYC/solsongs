@@ -383,7 +383,8 @@ app.post('/api/me/songs', async c => {
   const b = (await c.req.json().catch(() => ({}))) as {ids?: unknown};
   await claimIds(c.env, u.email, b.ids);
   const {results} = await c.env.DB.prepare('SELECT * FROM orders WHERE owner_email = ? ORDER BY created_at DESC LIMIT 100').bind(u.email).all<OrderRow>();
-  return c.json({songs: results.map(toView)});
+  // Link nhac/anh bia co chu ky nhu trang bai hat: link tran bi /api/media tu choi
+  return c.json({songs: await Promise.all(results.map(r => ownerView(c.env, r)))});
 });
 
 /** Sau khi mo khoa / doi ban gui di: do truoc moc loi that cho ban do (dung cho trang nghe, video lyric). */
@@ -573,7 +574,7 @@ app.post('/api/orders/:id/regen', async c => {
   // Viet loi moi mat ~30-60s: chay sau khi tra loi, cron / lan hoi sau lam tiep neu bi ngat
   c.executionCtx.waitUntil(advanceRegen(c.env, id));
   const row = await getRow(c.env, id);
-  return row ? c.json(toView(row)) : c.json({error: 'Không tìm thấy đơn.'}, 404);
+  return row ? c.json(await ownerView(c.env, row)) : c.json({error: 'Không tìm thấy đơn.'}, 404);
 });
 
 // Legacy simulated checkout is deliberately disabled; only verified provider settlement grants entitlement.
