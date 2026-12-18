@@ -19,7 +19,6 @@ const SAVE_DELAY_MS = 1500;
 
 const vnd = (n: number) => `${n.toLocaleString('vi-VN')}đ`;
 const tsec = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const previewStart = (dur: number) => Math.max(0, Math.min(dur * 0.25, dur - PREVIEW_SEC));
 const fileName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, ' ').trim();
 
 export type AlbumTrack = {
@@ -67,7 +66,8 @@ type Meta = {title: string; forName: string; sub: string; theme: AlbumTheme; cov
 type Playing = {src: AudioBufferSourceNode; raf: number; finish: (ended: boolean) => void};
 
 /** Giai ma file nhac (cache theo url) va lay moc loi cua doan se phat. */
-const buffers = new Map<string, Promise<AudioBuffer>>();
+// Doan nghe thu do may chu cat san: start/total = vi tri doan trong bai va do dai ca bai (giay)
+const buffers = new Map<string, Promise<{buf: AudioBuffer; start: number; total: number | null}>>();
 async function prepare(ac: AudioContext, t: AlbumTrack) {
   if (t.sample) {
     sampleBuf ??= instrumental(BEDS.ballad, t.title, 4 * 5.2 + 4);
@@ -80,22 +80,23 @@ async function prepare(ac: AudioContext, t: AlbumTrack) {
     buffers.set(
       playbackUrl,
       fetch(playbackUrl)
-        .then(r => {
+        .then(async r => {
           if (!r.ok) throw new Error(`Không tải được bài “${t.title}”`);
-          return r.arrayBuffer();
-        })
-        .then(b => ac.decodeAudioData(b)),
+          const start = Number(r.headers.get('X-Preview-Start')) || 0;
+          const total = Number(r.headers.get('X-Preview-Total')) || null;
+          return {buf: await ac.decodeAudioData(await r.arrayBuffer()), start, total};
+        }),
     );
   }
-  const buf = await buffers.get(playbackUrl)!;
-  const timing: LyricTiming = await getTiming(t.orderId, t.take, buf.duration, t.lyrics, t.shareCode ?? undefined).catch(() => ({measured: false, lines: []}));
-  // Bai chua mo khoa chi phat doan nghe thu 40 giay
-  const rs = t.unlocked ? 0 : previewStart(buf.duration);
+  const {buf, start, total} = await buffers.get(playbackUrl)!;
+  // Bai chua mo khoa: file la doan nghe thu 40 giay, phat ca file; loi lay theo vi tri doan trong bai
+  const off = t.unlocked ? 0 : start;
   const D = t.unlocked ? buf.duration : Math.min(PREVIEW_SEC, buf.duration);
+  const timing: LyricTiming = await getTiming(t.orderId, t.take, t.unlocked ? buf.duration : total ?? buf.duration, t.lyrics, t.shareCode ?? undefined).catch(() => ({measured: false, lines: []}));
   const lines = timing.lines
-    .filter(l => l.start >= rs - 0.2 && l.start < rs + D - 0.5)
-    .map(l => ({...l, start: l.start - rs, end: l.end - rs, words: l.words.map(w => ({...w, start: w.start - rs, end: w.end - rs}))}));
-  return {buf, rs, D, lines};
+    .filter(l => l.start >= off - 0.2 && l.start < off + D - 0.5)
+    .map(l => ({...l, start: l.start - off, end: l.end - off, words: l.words.map(w => ({...w, start: w.start - off, end: w.end - off}))}));
+  return {buf, rs: 0, D, lines};
 }
 
 function useLyricPlayer(canvas: React.RefObject<HTMLCanvasElement | null>, meta: Meta, hint: string) {
@@ -680,14 +681,16 @@ function AlbumPlayer({meta, tracks, error = null, hint, request, onCur, children
   live.current = {tracks, cur, pos, shuffle, repeat, auto};
 
   // Do dai tung bai cho danh sach (chi tai phan dau file, moi bai 1 lan)
-  const urls = tracks.map(t => t.audioUrl).join('|');
+  // Bai chua mo khoa: do doan nghe thu (40 giay)
+  const urls = tracks.map(t => (t.unlocked ? t.audioUrl : t.previewUrl) ?? '').join('|');
   useEffect(() => {
     for (const t of tracks) {
-      if (t.sample || !t.audioUrl || durs[t.orderId]) continue;
+      const src = t.unlocked ? t.audioUrl : t.previewUrl;
+      if (t.sample || !src || durs[t.orderId]) continue;
       const a = new Audio();
       a.preload = 'metadata';
       a.onloadedmetadata = () => setDurs(d => ({...d, [t.orderId]: a.duration}));
-      a.src = t.audioUrl;
+      a.src = src;
     }
   }, [urls]);
 

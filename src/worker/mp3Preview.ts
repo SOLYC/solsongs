@@ -30,6 +30,11 @@ export const PREVIEW_FROM = 0.25;
  * `from` (0..1) starts the clip that far into the song, kept so the clip still fits before the end.
  */
 export function mp3Preview(source: Uint8Array, seconds = 40, from = 0): Uint8Array {
+  return cutPreview(source, seconds, from).bytes;
+}
+
+/** Same clip plus where it starts in the song and the song length (seconds), so lyrics can follow the clip. */
+export function cutPreview(source: Uint8Array, seconds = 40, from = 0): {bytes: Uint8Array; start: number; total: number} {
   if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 40) throw new Error('Preview duration must be between 0 and 40 seconds.');
   let offset = 0;
   if (source.length >= 10 && String.fromCharCode(...source.subarray(0, 3)) === 'ID3') {
@@ -37,11 +42,11 @@ export function mp3Preview(source: Uint8Array, seconds = 40, from = 0): Uint8Arr
     offset = 10 + size + ((source[5] & 0x10) ? 10 : 0);
   }
   while (offset + 4 <= source.length && frameAt(source, offset) === null) offset++;
+  let total = 0;
+  for (let o = offset, f = frameAt(source, o); f; o += f.length, f = frameAt(source, o)) total += f.samples / f.sampleRate;
+  let skipped = 0;
   if (from > 0) {
-    let total = 0;
-    for (let o = offset, f = frameAt(source, o); f; o += f.length, f = frameAt(source, o)) total += f.samples / f.sampleRate;
     const skip = Math.max(0, Math.min(total * from, total - seconds));
-    let skipped = 0;
     for (let f = frameAt(source, offset); f && skipped + f.samples / f.sampleRate <= skip; f = frameAt(source, offset)) {
       skipped += f.samples / f.sampleRate;
       offset += f.length;
@@ -59,5 +64,5 @@ export function mp3Preview(source: Uint8Array, seconds = 40, from = 0): Uint8Arr
     elapsed += frameSeconds;
   }
   if (offset <= start || elapsed < seconds * 0.9) throw new Error('Could not extract a sufficiently long MP3 preview.');
-  return source.slice(start, offset);
+  return {bytes: source.slice(start, offset), start: skipped, total};
 }
