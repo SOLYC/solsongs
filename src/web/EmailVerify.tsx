@@ -3,6 +3,7 @@
 import {useEffect, useRef, useState, type KeyboardEvent} from 'react';
 import {sendCode, verifyCode, type User} from './account';
 import {Turnstile, type TurnstileHandle} from './Turnstile';
+import {SignupConsent} from './Privacy';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const RESEND_S = 30;
@@ -31,6 +32,8 @@ export function EmailVerify({email, onEmail, user, nameHint, ids, onVerified, on
   const [sentTo, setSentTo] = useState('');
   const [code, setCode] = useState('');
   const [devCode, setDevCode] = useState<string | undefined>();
+  const [known, setKnown] = useState(true);
+  const [accept, setAccept] = useState(false);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [sentAt, setSentAt] = useState(0);
@@ -61,6 +64,7 @@ export function EmailVerify({email, onEmail, user, nameHint, ids, onVerified, on
       const r = await sendCode(clean, human.current?.take() ?? '');
       setSentTo(clean);
       setDevCode(r.devCode);
+      setKnown(r.known);
       setCode('');
       setSentAt(Date.now());
       setNow(Date.now());
@@ -73,10 +77,11 @@ export function EmailVerify({email, onEmail, user, nameHint, ids, onVerified, on
 
   const verify = async () => {
     if (busy || code.replace(/\D/g, '').length !== 6) return;
+    if (!known && !accept) return setErr('Hãy đồng ý Điều kiện sử dụng và Chính sách bảo mật để tạo tài khoản.');
     setBusy(true);
     setErr('');
     try {
-      const u = await verifyCode({email: sentTo, code: code.replace(/\D/g, ''), name: nameFor(nameHint, sentTo), remember: true, ids});
+      const u = await verifyCode({email: sentTo, code: code.replace(/\D/g, ''), name: nameFor(nameHint, sentTo), remember: true, ids, accept: known ? undefined : accept});
       try {
         localStorage.setItem(LAST_KEY, sentTo);
       } catch {
@@ -158,6 +163,7 @@ export function EmailVerify({email, onEmail, user, nameHint, ids, onVerified, on
                 {busy ? '…' : 'Xác nhận'}
               </button>
             </div>
+            {!known && <SignupConsent checked={accept} onChange={setAccept} />}
             {devCode && <p className="code-demo">Mã demo: {devCode}</p>}
             {err && <p className="cerr" role="alert">{err}</p>}
             <div className="code-links">

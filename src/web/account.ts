@@ -2,8 +2,10 @@
 import {createContext, useContext} from 'react';
 import type {OrderView} from '../shared/catalog';
 import {MOCK, mockSongs} from './api';
+import {TERMS_VERSION, type PrivacyView} from '../shared/privacy';
 
-export type User = {email: string; name: string; createdAt: number};
+/** termsOk: da dong y phien ban Dieu khoan hien tai. deleteAt: dang cho xoa tai khoan (ms). */
+export type User = {email: string; name: string; createdAt: number; phone?: string | null; termsOk?: boolean; deleteAt?: number | null};
 
 const MOCK_KEY = 'solsongs_mock_me';
 const mockCodes = new Map<string, string>();
@@ -59,11 +61,12 @@ export async function sendCode(email: string, turnstile = ''): Promise<{known: b
   return r.json();
 }
 
-export async function verifyCode(b: {email: string; code: string; name?: string; remember: boolean; ids: string[]}): Promise<User> {
+export async function verifyCode(b: {email: string; code: string; name?: string; remember: boolean; ids: string[]; accept?: boolean}): Promise<User> {
   if (MOCK) {
     if (mockCodes.get(b.email) !== b.code) throw new Error('Mã chưa đúng, kiểm tra lại email nhé.');
     const old = mockMe();
-    const u = old?.email === b.email ? old : {email: b.email, name: b.name?.trim() || 'Khách thử', createdAt: Date.now()};
+    if (old?.email !== b.email && !b.accept) throw new Error('Hãy đồng ý Điều khoản sử dụng và Chính sách bảo mật để tạo tài khoản.');
+    const u = old?.email === b.email ? old : {email: b.email, name: b.name?.trim() || 'Khách thử', createdAt: Date.now(), termsOk: true, deleteAt: null};
     setMockMe(u);
     return u;
   }
@@ -82,6 +85,92 @@ export async function rename(name: string): Promise<User> {
     return u;
   }
   return (await post<{user: User}>('/api/me', {name})).user;
+}
+
+// ── Du lieu ca nhan (src/worker/privacy.ts) ──
+const mockPv = (): PrivacyView => {
+  const u = mockMe()!;
+  const now = Date.now();
+  return {
+    email: u.email,
+    name: u.name,
+    phone: u.phone ?? null,
+    createdAt: u.createdAt,
+    lastLoginAt: now - 3600_000,
+    termsVersion: TERMS_VERSION,
+    termsAt: u.createdAt,
+    deleteAt: u.deleteAt ?? null,
+    consents: [{item: 'terms', granted: true, version: TERMS_VERSION, at: u.createdAt, device: 'Chrome · Windows · IP 14.232.x.x'}],
+    log: [{action: 'name', oldValue: 'Anh', newValue: u.name, at: now - 86_400_000}],
+    lastExport: null,
+    counts: {songs: 3, drafts: 2},
+  };
+};
+
+export async function fetchPrivacy(): Promise<PrivacyView> {
+  if (MOCK) return mockPv();
+  const r = await fetch('/api/privacy');
+  if (!r.ok) throw new Error(await errorOf(r));
+  return r.json();
+}
+
+export async function savePhone(phone: string): Promise<PrivacyView> {
+  if (MOCK) {
+    setMockMe({...mockMe()!, phone: phone || null});
+    return mockPv();
+  }
+  return post<PrivacyView>('/api/privacy/phone', {phone});
+}
+
+/** Gui ma xac nhan cho doi email / tai du lieu / xoa tai khoan. */
+export async function privacyCode(purpose: 'email' | 'export' | 'delete', newEmail?: string): Promise<{to: string; devCode?: string}> {
+  if (MOCK) {
+    const code = String(Math.floor(Math.random() * 1e6)).padStart(6, '0');
+    mockCodes.set(`${purpose}`, code);
+    return {to: newEmail ?? mockMe()!.email, devCode: code};
+  }
+  return post('/api/privacy/code', {purpose, newEmail});
+}
+
+const mockCheck = (purpose: string, code: string) => {
+  if (mockCodes.get(purpose) !== code) throw new Error('Mã chưa đúng, kiểm tra lại email nhé.');
+};
+
+export async function confirmEmailChange(code: string, newEmail: string): Promise<void> {
+  if (MOCK) {
+    mockCheck('email', code);
+    setMockMe({...mockMe()!, email: newEmail});
+    return;
+  }
+  await post('/api/privacy/email', {code});
+}
+
+export async function createExport(code: string): Promise<{id: string; url: string; expiresAt: number}> {
+  if (MOCK) {
+    mockCheck('export', code);
+    return {id: 'mock', url: '#', expiresAt: Date.now() + 72 * 3600_000};
+  }
+  return post('/api/privacy/export', {code});
+}
+
+export async function requestDelete(code: string): Promise<number> {
+  if (MOCK) {
+    mockCheck('delete', code);
+    const at = Date.now() + 30 * 86_400_000;
+    setMockMe({...mockMe()!, deleteAt: at});
+    return at;
+  }
+  return (await post<{deleteAt: number}>('/api/privacy/delete', {code, confirm: true})).deleteAt;
+}
+
+export async function cancelDelete(): Promise<void> {
+  if (MOCK) return setMockMe({...mockMe()!, deleteAt: null});
+  await post('/api/privacy/delete/cancel', {});
+}
+
+export async function acceptTerms(): Promise<void> {
+  if (MOCK) return setMockMe({...mockMe()!, termsOk: true});
+  await post('/api/privacy/terms', {accept: true});
 }
 
 /** Thu vien bai hat cua tai khoan. `ids`: cac bai tao tren trinh duyet nay truoc khi dang nhap, server gom vao tai khoan. */

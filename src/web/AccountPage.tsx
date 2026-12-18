@@ -4,6 +4,7 @@ import {useEffect, useRef, useState, type FormEvent} from 'react';
 import {PRICES, type OrderView} from '../shared/catalog';
 import {avatarStyle, fetchSongs, initials, rename, useAccount, type User} from './account';
 import {StudioShell} from './StudioShell';
+import {DeleteBanner, PrivacyTab} from './Privacy';
 
 const PREVIEW_SEC = 40;
 const vnd = (n: number) => n.toLocaleString('vi-VN') + 'đ';
@@ -124,7 +125,7 @@ export function AccountPage({user, ids, onUser, onOpen, onNew, onLogout, onHome,
 }) {
   const [songs, setSongs] = useState<OrderView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<'paid' | 'draft'>('paid');
+  const [tab, setTab] = useState<'paid' | 'draft' | 'privacy'>(() => (new URLSearchParams(location.search).get('account') === 'privacy' ? 'privacy' : 'paid'));
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(user.name);
   const [copied, setCopied] = useState<string | null>(null);
@@ -158,7 +159,7 @@ export function AccountPage({user, ids, onUser, onOpen, onNew, onLogout, onHome,
 
   // Mac dinh mo tab co bai (chua mua bai nao thi mo ban nhap)
   useEffect(() => {
-    if (songs && !songs.some(o => o.unlocked) && songs.length) setTab('draft');
+    if (songs && !songs.some(o => o.unlocked) && songs.length) setTab(t => (t === 'paid' ? 'draft' : t));
   }, [!!songs]);
 
   const all = songs ?? [];
@@ -256,6 +257,7 @@ export function AccountPage({user, ids, onUser, onOpen, onNew, onLogout, onHome,
         <h1>
           Xin chào, <em>{user.name}.</em>
         </h1>
+        <DeleteBanner user={user} onUser={onUser} />
         <div className="aprof">
           <span className="av" style={avatarStyle(user.email)} title={user.name}>
             {initials(user.name)}
@@ -305,8 +307,13 @@ export function AccountPage({user, ids, onUser, onOpen, onNew, onLogout, onHome,
           <button type="button" role="tab" className={tab === 'draft' ? 'on' : undefined} aria-selected={tab === 'draft'} onClick={() => (stop(), setTab('draft'))}>
             Bản nháp chưa mua · {drafts.length}
           </button>
+          <button type="button" role="tab" className={tab === 'privacy' ? 'on' : undefined} aria-selected={tab === 'privacy'} onClick={() => (stop(), setTab('privacy'))}>
+            Dữ liệu &amp; quyền riêng tư
+          </button>
         </div>
+        {tab === 'privacy' && <PrivacyTab user={user} onUser={onUser} />}
         {error && <p className="note" style={{color: '#ff8a8a'}}>{error}</p>}
+        {tab !== 'privacy' && (
         <div className="agrid">
           {!songs && !error && <div className="aempty">Đang tải thư viện…</div>}
           {songs && !list.length && (
@@ -402,6 +409,7 @@ export function AccountPage({user, ids, onUser, onOpen, onNew, onLogout, onHome,
             );
           })}
         </div>
+        )}
         <p className="note" style={{color: '#a9a4bb', marginTop: 18}}>
           Bài hát gắn với email <b>{user.email}</b>. Đăng nhập lại bằng email này trên thiết bị khác để mở thư viện.
         </p>

@@ -682,3 +682,73 @@ a.btn{text-decoration:none}
 .studio .sy-strip a:hover{color:#fff}
 .studio .sy-strip .dot{opacity:.4}
 .legal a{color:inherit;text-decoration:underline}
+
+/* ── App-only: tab "Dữ liệu & quyền riêng tư" (Privacy.tsx, mockups/du-lieu-ca-nhan.html) ── */
+.studio .pv{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:6px}
+.studio .pv-card{background:rgba(22,18,38,.88);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.13);border-radius:22px;padding:22px 24px;color:#e6dff0;font-size:14px;min-width:0}
+.studio .pv-card.full{grid-column:1/-1}
+.studio .pv-card h3{font:500 21px Lora,serif;color:#fff;margin:0 0 4px}
+.studio .pv-card .k{font-size:11px;letter-spacing:.18em;font-weight:800;color:var(--gold);margin:0 0 6px}
+.studio .pv-card p.d{color:#b9b2c9;font-size:13.5px;margin:0 0 14px;line-height:1.55}
+.studio .pv-card p.d b{color:#fff}
+.studio .pv-card a{color:var(--gold)}
+.studio .pv-foot{padding:16px 22px}.studio .pv-foot p.d{margin:0}
+.studio .pv-err{color:#ff8a8a;grid-column:1/-1;margin:0}
+.studio .pv-f{display:grid;grid-template-columns:130px 1fr auto;gap:10px;align-items:center;padding:11px 0;border-top:1px solid rgba(255,255,255,.08)}
+.studio .pv-f>span{color:#9b97ae;font-size:12.5px}
+.studio .pv-f b{color:#fff;font-weight:600;overflow-wrap:anywhere}
+.studio .pv-f small{display:block;color:#9b97ae;font-size:12px;font-weight:400}
+.studio .pv-f .muted{color:#8d88a0;font-style:italic;font-weight:400}
+.studio .pv-card .lk{color:var(--gold);background:none;border:0;font:600 13px 'Be Vietnam Pro',sans-serif;cursor:pointer;padding:0}
+.studio .pv-card .lk:disabled{opacity:.4;cursor:default}
+.studio .pv-ed{grid-column:2/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.studio .pv-ed input{flex:1;min-width:160px;background:rgba(255,255,255,.08);border:1.5px solid rgba(255,255,255,.2);border-radius:12px;color:#fff;padding:8px 12px;font:14px 'Be Vietnam Pro',sans-serif}
+.studio .pv-log{margin-top:12px;background:rgba(0,0,0,.18);border-radius:14px;padding:10px 14px;font-size:12.5px;color:#b9b2c9}
+.studio .pv-log summary{cursor:pointer;color:#e6dff0;font-weight:600}
+.studio .pv-log table{width:100%;border-collapse:collapse;margin-top:8px}
+.studio .pv-log td{padding:6px 4px;border-top:1px solid rgba(255,255,255,.07);vertical-align:top}
+.studio .pv-log td:first-child{white-space:nowrap;color:#8d88a0;width:96px}
+.studio .pv-none{margin:8px 0 0;color:#8d88a0}
+.studio .tg{display:grid;grid-template-columns:1fr auto;gap:4px 16px;align-items:center;padding:13px 0;border-top:1px solid rgba(255,255,255,.08)}
+.studio .tg b{color:#fff;font-weight:600;font-size:14px}
+.studio .tg small{grid-column:1;color:#9b97ae;font-size:12.5px;line-height:1.5}
+.studio .tg .lock{grid-row:1/span 2;grid-column:2;font-size:11.5px;color:#9b97ae;border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:4px 10px}
+.studio .pv-proc{background:rgba(0,0,0,.18);border-radius:14px;padding:10px 14px;margin-top:4px}
+.studio .pv-proc small{color:#9b97ae;font-size:12px}
+.studio .pv-proc ul{margin:6px 0 0;padding-left:18px;font-size:12.5px;color:#cfc6dd;line-height:1.6}
+.studio .pv-proc b{color:#fff}
+.studio .pv-list{list-style:none;margin:0 0 4px;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;font-size:13px;color:#cfc6dd}
+.studio .pv-list li::before{content:'▸ ';color:var(--gold)}
+.studio .pv-list code{font-size:12px;color:#fff;background:rgba(255,255,255,.08);border-radius:5px;padding:0 5px}
+.studio .pv-acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;align-items:center}
+.studio .pv-acts:not(.left) .btn{flex:1;justify-content:center}
+.studio .pv-acts small{color:#9b97ae;font-size:12.5px}
+.studio .pv-card.danger{border-color:rgba(240,80,110,.4);background:rgba(48,18,34,.9)}
+.studio .pv-card.danger h3{color:#ffb3c0}.studio .pv-card.danger .k{color:#ff8aa0}
+.studio .btn.bad{background:transparent;border:1.5px solid #f0506e;color:#ffb3c0}
+.studio .btn.badf{background:#e2405f;color:#fff;border:0}
+.studio .pv .state{display:flex;gap:12px;align-items:center;border-radius:14px;padding:12px 14px;margin-top:12px;font-size:13.5px;background:rgba(63,191,127,.12);border:1px solid rgba(63,191,127,.35)}
+.studio .pv .state>div{flex:1}.studio .pv .state .ic{font-size:20px}.studio .pv .state b{color:#fff}
+.studio .pv .state small{display:block;color:#9b97ae;font-size:12px}
+.studio .pv-banner{display:flex;gap:14px;align-items:center;background:rgba(48,18,34,.92);border:1px solid rgba(240,80,110,.45);border-radius:18px;padding:14px 18px;color:#ffe1e7;font-size:14px;margin:16px 0 4px;line-height:1.5}
+.studio .pv-banner>span{font-size:22px}.studio .pv-banner>div{flex:1}.studio .pv-banner b{color:#fff}
+.studio .gcard.bad h2 em{color:#ff8aa0}.studio .gcard.bad .gk{color:#ff8aa0}
+.studio .pvd .gcard{text-align:left}
+.studio .pv-cons{margin:0 0 12px;padding-left:18px;line-height:1.6;color:#cfc6dd;font-size:13.5px}
+.studio .pv-cons b{color:#fff}.studio .pv-cons a,.studio .gcard .cons a{color:var(--gold)}
+.studio .pv-ck{align-items:flex-start;text-align:left;margin-top:12px;line-height:1.5}
+.studio .pur{text-align:left;background:rgba(0,0,0,.22);border-radius:14px;padding:10px 12px;font-size:12.5px;color:#b9b2c9;line-height:1.55;margin:12px 0 8px}
+.studio .pur b{color:#fff}
+.studio .gchk.cons{display:flex;gap:9px;align-items:flex-start;text-align:left;font-size:13px;line-height:1.5;margin:6px 0 4px}
+.studio .gchk.cons input{margin-top:3px;flex:none}
+.studio .gchk.cons em{font-style:normal;font-size:11px;color:#9b97ae;border:1px solid rgba(255,255,255,.2);border-radius:999px;padding:0 6px;margin-left:2px}
+.studio .code-box .pv-signup{margin-top:6px}
+@media (max-width:860px){
+  .studio .pv{grid-template-columns:1fr}
+  .studio .pv-f{grid-template-columns:1fr auto}.studio .pv-f>span{grid-column:1/-1}
+  .studio .pv-ed{grid-column:1/-1}
+  .studio .pv-list{grid-template-columns:1fr}
+  .studio .pv-banner{flex-wrap:wrap}
+  .studio .pv-card{padding:18px 16px}
+}
+.studio .atabs{overflow-x:auto}.studio .atabs button{white-space:nowrap;flex:none}

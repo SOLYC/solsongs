@@ -2,6 +2,7 @@
 // Ma va token phien chi luu hash trong D1. Cookie HttpOnly giu token.
 import {sendGmailSmtp} from './gmailSmtp';
 import type {Env} from './pipeline';
+import {DAY_MS, TERMS_VERSION} from '../shared/privacy';
 
 export const SESSION_COOKIE = 'ss_sid';
 const CODE_TTL_MS = 10 * 60_000;
@@ -14,36 +15,56 @@ const SHORT_MS = 24 * 3600_000;
 /** Max songs per account in 24 hours (anti-abuse, each song costs real money). 0 = off (turned off 2026-12-07, was 10). */
 export const DAILY_ORDER_LIMIT = 0;
 
-export type User = {email: string; name: string; createdAt: number};
-type UserRow = {email: string; name: string; created_at: number};
+export type User = {email: string; name: string; createdAt: number; phone?: string | null; termsOk?: boolean; deleteAt?: number | null};
+type UserRow = {email: string; name: string; created_at: number; phone?: string | null; terms_version?: string | null; delete_at?: number | null; last_seen_at?: number | null};
+const USER_COLS = 'u.email, u.name, u.created_at, u.phone, u.terms_version, u.delete_at, u.last_seen_at';
+/** Thong tin may khach ghi kem dong y / thay doi ho so. */
+export type ReqMeta = {ip?: string | null; ua?: string | null};
 
 export const normEmail = (s: unknown) => String(s ?? '').trim().toLowerCase().replace(/^mailto:/, '').replace(/[<>\s]/g, '');
 export const isEmail = (s: string) => s.length <= 120 && /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(s);
 export const cleanName = (s: unknown) => String(s ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
 
-const toUser = (r: UserRow): User => ({email: r.email, name: r.name, createdAt: r.created_at});
+const toUser = (r: UserRow): User => ({email: r.email, name: r.name, createdAt: r.created_at, phone: r.phone ?? null, termsOk: r.terms_version === TERMS_VERSION, deleteAt: r.delete_at ?? null});
 const today = () => new Date().toISOString().slice(0, 10);
 
-async function sha256(s: string) {
+export async function sha256(s: string) {
   const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
   return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 }
 
-function randomCode() {
+export function randomCode() {
   const a = new Uint32Array(1);
   crypto.getRandomValues(a);
   return String(a[0] % 1_000_000).padStart(6, '0');
 }
 
-function randomToken() {
+export function randomToken() {
   const a = new Uint8Array(32);
   crypto.getRandomValues(a);
   return btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 export async function getUser(env: Env, email: string): Promise<User | null> {
-  const r = await env.DB.prepare('SELECT email, name, created_at FROM users WHERE email = ?').bind(email).first<UserRow>();
+  const r = await env.DB.prepare(`SELECT ${USER_COLS} FROM users u WHERE u.email = ?`).bind(email).first<UserRow>();
   return r ? toUser(r) : null;
+}
+
+/** Ghi mot lan dong y (hoac rut lai) vao lich su va cap nhat phien ban dieu khoan cua tai khoan. */
+export async function recordTerms(env: Env, email: string, meta: ReqMeta) {
+  const now = Date.now();
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO consents (id, email, item, granted, version, at, ip, user_agent) VALUES (?, ?, ?, 1, ?, ?, ?, ?)').bind(
+      crypto.randomUUID(),
+      email,
+      'terms',
+      TERMS_VERSION,
+      now,
+      meta.ip ?? null,
+      (meta.ua ?? '').slice(0, 300) || null,
+    ),
+    env.DB.prepare('UPDATE users SET terms_version = ?, terms_at = ? WHERE email = ?').bind(TERMS_VERSION, now, email),
+  ]);
 }
 
 export class AuthError extends Error {
@@ -87,7 +108,7 @@ export async function requestCode(env: Env, rawEmail: unknown): Promise<{known: 
 }
 
 /** Kiem tra ma; dung thi tao tai khoan (neu moi), mo phien va gom cac don cu co cung email. */
-export async function verifyCode(env: Env, body: {email?: unknown; code?: unknown; name?: unknown; remember?: unknown}) {
+export async function verifyCode(env: Env, body: {email?: unknown; code?: unknown; name?: unknown; remember?: unknown; accept?: unknown}, meta: ReqMeta = {}) {
   const email = normEmail(body.email);
   const code = String(body.code ?? '').replace(/\D/g, '');
   const row = await env.DB.prepare('SELECT code_hash, expires_at, tries FROM login_codes WHERE email = ?')
@@ -105,10 +126,14 @@ export async function verifyCode(env: Env, body: {email?: unknown; code?: unknow
   if (!user) {
     const name = cleanName(body.name);
     if (name.length < 2) throw new AuthError('Hãy nhập tên hiển thị (ít nhất 2 ký tự).');
-    await env.DB.prepare('INSERT INTO users (email, name, created_at, last_login_at) VALUES (?, ?, ?, ?)').bind(email, name, now, now).run();
-    user = {email, name, createdAt: now};
+    if (body.accept !== true) throw new AuthError('Hãy đồng ý Điều khoản sử dụng và Chính sách bảo mật để tạo tài khoản.');
+    await env.DB.prepare('INSERT INTO users (email, name, created_at, last_login_at, last_seen_at) VALUES (?, ?, ?, ?, ?)').bind(email, name, now, now, now).run();
+    await recordTerms(env, email, meta);
+    user = (await getUser(env, email))!;
   } else {
-    await env.DB.prepare('UPDATE users SET last_login_at = ? WHERE email = ?').bind(now, email).run();
+    await env.DB.prepare('UPDATE users SET last_login_at = ?, last_seen_at = ?, inactive_warn = 0 WHERE email = ?').bind(now, now, email).run();
+    if (body.accept === true && !user.termsOk) await recordTerms(env, email, meta);
+    user = (await getUser(env, email))!;
   }
   await env.DB.prepare('DELETE FROM login_codes WHERE email = ?').bind(email).run();
   const remember = body.remember !== false;
@@ -122,28 +147,38 @@ export async function verifyCode(env: Env, body: {email?: unknown; code?: unknow
 
 export async function sessionUser(env: Env, token: string | undefined): Promise<User | null> {
   if (!token) return null;
-  const r = await env.DB.prepare(
-    'SELECT u.email, u.name, u.created_at FROM sessions s JOIN users u ON u.email = s.email WHERE s.token_hash = ? AND s.expires_at > ?',
-  )
-    .bind(await sha256(token), Date.now())
+  const now = Date.now();
+  const r = await env.DB.prepare(`SELECT ${USER_COLS} FROM sessions s JOIN users u ON u.email = s.email WHERE s.token_hash = ? AND s.expires_at > ?`)
+    .bind(await sha256(token), now)
     .first<UserRow>();
-  return r ? toUser(r) : null;
+  if (!r) return null;
+  // Dang dung phien = con hoat dong: tinh moc tu xoa 12 thang tu day (ghi toi da 1 lan/ngay)
+  if (!r.last_seen_at || now - r.last_seen_at > DAY_MS) {
+    await env.DB.prepare('UPDATE users SET last_seen_at = ?, inactive_warn = 0 WHERE email = ?').bind(now, r.email).run();
+  }
+  return toUser(r);
 }
 
 export async function endSession(env: Env, token: string | undefined) {
   if (token) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256(token)).run();
 }
 
-export async function renameUser(env: Env, email: string, raw: unknown): Promise<User> {
+export async function renameUser(env: Env, email: string, raw: unknown, meta: ReqMeta = {}): Promise<User> {
   const name = cleanName(raw);
   if (name.length < 2) throw new AuthError('Tên hiển thị cần ít nhất 2 ký tự.');
+  const old = await getUser(env, email);
   await env.DB.prepare('UPDATE users SET name = ? WHERE email = ?').bind(name, email).run();
+  if (old && old.name !== name) {
+    await env.DB.prepare('INSERT INTO profile_log (id, email, action, old_value, new_value, at, ip) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .bind(crypto.randomUUID(), email, 'name', old.name, name, Date.now(), meta.ip ?? null)
+      .run();
+  }
   return (await getUser(env, email))!;
 }
 
 /** Gom don chua co chu ma email trong bang hoi trung voi tai khoan. */
 export async function claimByEmail(env: Env, email: string) {
-  await env.DB.prepare("UPDATE orders SET owner_email = ? WHERE owner_email IS NULL AND lower(trim(json_extract(answers, '$.email'))) = ?")
+  await env.DB.prepare("UPDATE orders SET owner_email = ? WHERE owner_email IS NULL AND stage != 'deleted' AND lower(trim(json_extract(answers, '$.email'))) = ?")
     .bind(email, email)
     .run();
 }
@@ -152,7 +187,7 @@ export async function claimByEmail(env: Env, email: string) {
 export async function claimIds(env: Env, email: string, ids: unknown) {
   const list = (Array.isArray(ids) ? ids : []).filter((x): x is string => typeof x === 'string' && /^[a-z0-9]{6,32}$/i.test(x)).slice(0, 50);
   if (!list.length) return;
-  await env.DB.batch(list.map(id => env.DB.prepare('UPDATE orders SET owner_email = ? WHERE id = ? AND owner_email IS NULL').bind(email, id)));
+  await env.DB.batch(list.map(id => env.DB.prepare("UPDATE orders SET owner_email = ? WHERE id = ? AND owner_email IS NULL AND stage != 'deleted'").bind(email, id)));
 }
 
 export async function ordersToday(env: Env, email: string) {

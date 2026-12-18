@@ -23,6 +23,8 @@ import {createAttempt, findPayment, hasEntitlement, ownedProducts, paymentItemsB
 import {taggedMp3} from './download';
 import {TURNSTILE_FAIL, TURNSTILE_HEADER, turnstileOk} from './turnstile';
 import {CLAIM_FILE_TTL_MS, ClaimError, checkFiles, cleanClaim, createClaim, sendClaimMails} from './claims';
+import {cancelDelete, changeEmail, createExport, exportResponse, type Purpose, privacyView, requestDelete, sendActionCode, setPhone, sweepPrivacy} from './privacy';
+import {recordTerms} from './auth';
 
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 const MAX_COVER_BYTES = 6 * 1024 * 1024;
@@ -91,6 +93,8 @@ const app = new Hono<{Bindings: Env}>();
 
 /** Tai khoan dang dang nhap (cookie phien), null neu chua. */
 const me = (c: Ctx) => sessionUser(c.env, getCookie(c, SESSION_COOKIE));
+const reqMeta = (c: Ctx) => ({ip: c.req.header('CF-Connecting-IP') ?? null, ua: c.req.header('User-Agent') ?? null});
+const PENDING_DELETE = 'Tài khoản đang chờ xoá. Huỷ yêu cầu xoá trong trang Tài khoản để tiếp tục dùng Solsong.';
 
 /**
  * Viec ton tien / doi trang thai don: can dang nhap (ma truy cap PoC van dung duoc cho nguoi van hanh).
@@ -101,6 +105,7 @@ async function denied(c: Ctx): Promise<string | null> {
   if (pass && c.req.header('X-Passcode')?.trim() === pass) return null;
   const u = await me(c);
   if (!u) return DENIED;
+  if (u.deleteAt) return PENDING_DELETE;
   const id = c.req.param('id');
   if (id && c.req.path.startsWith('/api/orders/')) {
     const row = await getRow(c.env, id);
@@ -135,9 +140,9 @@ app.post('/api/auth/code', async c => {
 });
 
 app.post('/api/auth/verify', async c => {
-  const b = (await c.req.json().catch(() => ({}))) as {email?: unknown; code?: unknown; name?: unknown; remember?: unknown; ids?: unknown};
+  const b = (await c.req.json().catch(() => ({}))) as {email?: unknown; code?: unknown; name?: unknown; remember?: unknown; ids?: unknown; accept?: unknown};
   try {
-    const r = await verifyCode(c.env, b);
+    const r = await verifyCode(c.env, b, reqMeta(c));
     await claimIds(c.env, r.user.email, b.ids);
     setSession(c, r.token, r.remember);
     return c.json({user: r.user});
@@ -241,10 +246,102 @@ app.post('/api/me', async c => {
   if (!u) return c.json({error: DENIED}, 401);
   const b = (await c.req.json().catch(() => ({}))) as {name?: unknown};
   try {
-    return c.json({user: await renameUser(c.env, u.email, b.name)});
+    return c.json({user: await renameUser(c.env, u.email, b.name, reqMeta(c))});
   } catch (e) {
     return authFail(c, e);
   }
+});
+
+// ── Du lieu ca nhan (src/worker/privacy.ts) ──
+app.get('/api/privacy', async c => {
+  const u = await me(c);
+  if (!u) return c.json({error: DENIED}, 401);
+  return c.json(await privacyView(c.env, u));
+});
+
+/** Dong y Dieu khoan + Chinh sach bao mat (tai khoan cu chua dong y, hoac phien ban moi). */
+app.post('/api/privacy/terms', async c => {
+  const u = await me(c);
+  if (!u) return c.json({error: DENIED}, 401);
+  const b = (await c.req.json().catch(() => ({}))) as {accept?: unknown};
+  if (b.accept !== true) return c.json({error: 'Hãy tích ô đồng ý.'}, 400);
+  await recordTerms(c.env, u.email, reqMeta(c));
+  return c.json({ok: true});
+});
+
+app.post('/api/privacy/phone', async c => {
+  const u = await me(c);
+  if (!u) return c.json({error: DENIED}, 401);
+  const b = (await c.req.json().catch(() => ({}))) as {phone?: unknown};
+  try {
+    await setPhone(c.env, u, b.phone, reqMeta(c));
+    return c.json(await privacyView(c.env, u));
+  } catch (e) {
+    return authFail(c, e);
+  }
+});
+
+/** Gui ma xac nhan: purpose = email (kem newEmail) | export | delete. */
+app.post('/api/privacy/code', async c => {
+  const u = await me(c);
+  if (!u) return c.json({error: DENIED}, 401);
+  const b = (await c.req.json().catch(() => ({}))) as {purpose?: unknown; newEmail?: unknown};
+  const purpose = b.purpose as Purpose;
+  if (!['email', 'export', 'delete'].includes(String(purpose))) return c.json({error: 'Thao tác không hợp lệ.'}, 400);
+  if (u.deleteAt && purpose !== 'export') return c.json({error: PENDING_DELETE}, 403);
+  try {
+    return c.json(await sendActionCode(c.env, u, purpose, b.newEmail));
+  } catch (e) {
+    return authFail(c, e);
+  }
+});
+
+app.post('/api/privacy/email', async c => {
+  const u = await me(c);
+  if (!u) return c.json({error: DENIED}, 401);
+  const b = (await c.req.json().catch(() => ({}))) as {code?: unknown};
+  try {
+    await changeEmail(c.env, u, b.code, reqMeta(c));
+    return c.json({ok: true});
+  } catch (e) {
+    return authFail(c, e);
+  }
+});
+
+app.post('/api/privacy/export', async c => {
+  const u = await me(c);
+  if (!u) return c.json({error: DENIED}, 401);
+  const b = (await c.req.json().catch(() => ({}))) as {code?: unknown};
+  try {
+    return c.json(await createExport(c.env, u, b.code, reqMeta(c)));
+  } catch (e) {
+    return authFail(c, e);
+  }
+});
+
+/** Link tai ban sao (trong email va tab Quyen rieng tu): token trong link, het han sau 72 gio. */
+app.get('/api/privacy/export/:id', async c => {
+  const r = await exportResponse(c.env, c.req.param('id'), c.req.query('k') ?? '');
+  return r ?? c.html('<!doctype html><meta charset="utf-8"><p style="font-family:sans-serif">Link tải đã hết hạn hoặc không đúng. Vào Tài khoản → Dữ liệu &amp; quyền riêng tư để tạo bản sao mới.</p>', 404);
+});
+
+app.post('/api/privacy/delete', async c => {
+  const u = await me(c);
+  if (!u) return c.json({error: DENIED}, 401);
+  const b = (await c.req.json().catch(() => ({}))) as {code?: unknown; confirm?: unknown};
+  if (b.confirm !== true) return c.json({error: 'Hãy tích ô xác nhận.'}, 400);
+  try {
+    return c.json({deleteAt: await requestDelete(c.env, u, b.code, reqMeta(c))});
+  } catch (e) {
+    return authFail(c, e);
+  }
+});
+
+app.post('/api/privacy/delete/cancel', async c => {
+  const u = await me(c);
+  if (!u) return c.json({error: DENIED}, 401);
+  await cancelDelete(c.env, u, reqMeta(c));
+  return c.json({ok: true});
 });
 
 /** Thu vien: moi don cua tai khoan, moi nhat truoc. `ids` = cac bai tao tren trinh duyet nay truoc khi co tai khoan. */
@@ -292,6 +389,7 @@ app.post('/api/orders', async c => {
   const u = await me(c);
   // Luon phai xac minh email (= dang nhap) truoc khi tao bai: chong spam, email chi gui toi dia chi da xac minh, bai gan vao tai khoan
   if (!u) return c.json({error: 'Hãy xác minh email trước khi tạo bài.'}, 401);
+  if (u.deleteAt) return c.json({error: PENDING_DELETE}, 403);
   // Tat dang nhap bat buoc (PoC): them ma truy cap cua nguoi van hanh
   if (!loginRequired(c.env) && (!c.env.POC_PASSCODE || !passOk(c.env, c.req.header('X-Passcode')))) {
     return c.json({error: 'Mã truy cập chưa đúng.'}, 401);
@@ -1155,7 +1253,8 @@ app.notFound(c => (c.req.path.startsWith('/api/') ? c.text('404 Not Found', 404)
 
 export default {
   fetch: app.fetch,
-  scheduled: (_e: ScheduledController, env: Env, ctx: ExecutionContext) => {
-    ctx.waitUntil(Promise.all([sweep(env), sweepMv(env), sweepSync(env, (id, take) => orderLines(env, id, take)), sweepBeat(env)]));
+  scheduled: (e: ScheduledController, env: Env, ctx: ExecutionContext) => {
+    const tenth = new Date(e.scheduledTime).getUTCMinutes() % 10 === 0;
+    ctx.waitUntil(Promise.all([sweep(env), sweepMv(env), sweepSync(env, (id, take) => orderLines(env, id, take)), sweepBeat(env), tenth ? sweepPrivacy(env) : null]));
   },
 } satisfies ExportedHandler<Env>;
