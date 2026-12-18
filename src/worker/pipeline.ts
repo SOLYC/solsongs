@@ -4,6 +4,7 @@ import {
   DECADES, GENRES, INSTRUMENTS, MAX_REGENS, MOODS, OCCASIONS, PRON, TEMPOS, VOCAL_STYLE, WRITERS,
   type AcousticView, type RegenMode, type RegenView, type AgentKey, type Answers, type LyricSection, type OrderView, type Take, type WriterKey,
 } from '../shared/catalog';
+import {mp3Preview} from './mp3Preview';
 import {critique, type Critique} from './critic';
 import {checkOwnLyrics, ownTitle, parseOwnLyrics} from '../shared/ownLyrics';
 import {NOTE, STUDIO_STYLES, STUDIO_VOICES, studioError, type Studio} from '../shared/studio';
@@ -30,7 +31,27 @@ export type Env = {
   SMTP_GMAIL_APP_PASSWORD?: string;
   /** Workers AI (Whisper nghe giong tach de do moc loi). */
   AI?: Ai;
-  /** Ten mien dat trong link email, mac dinh https://v1.solsong.ai. */
+  /** Payment and Admin configuration. All payment routes fail closed unless explicitly enabled. */
+  APP_ENV?: string;
+  APP_BASE_URL?: string;
+  PAYMENT_PROVIDER?: string;
+  PAYMENT_ENABLED?: string;
+  PAYMENT_MOCK_ENABLED?: string;
+  VNPAY_ENV?: string;
+  VNPAY_TMN_CODE?: string;
+  VNPAY_HASH_SECRET?: string;
+  VNPAY_PAYMENT_URL?: string;
+  VNPAY_RETURN_URL?: string;
+  VNPAY_IPN_URL?: string;
+  VNPAY_PAYMENT_EXPIRY_MINUTES?: string;
+  PAYMENT_REFUND_ENABLED?: string;
+  ADMIN_ENABLED?: string;
+  ADMIN_AUTH_REQUIRED?: string;
+  CF_ACCESS_TEAM_DOMAIN?: string;
+  CF_ACCESS_AUD?: string;
+  ADMIN_ALLOWED_EMAILS?: string;
+  ADMIN_FINANCE_EMAILS?: string;
+  ADMIN_OPERATOR_EMAILS?: string;
   PUBLIC_APP_URL?: string;
   /** "Giong cua toi": endpoint doi giong Seed-VC tren Modal (tools/modal/svc_app.py) va token. Thieu thi bo qua buoc doi giong. */
   SVC_URL?: string;
@@ -82,6 +103,7 @@ type Row = {
   /** Karaoke: 0 chua mua, 1 da mua, 2 tang kem (bai mo khoa truoc khi karaoke thu phi, migration 0010). */
   karaoke_paid: number;
   share_code: string | null;
+  owner_token: string;
   pick: string | null;
   /** pending → sending → sent | failed; 'skipped' cho don cu, 'unconfigured' khi thieu SMTP. */
   email_status: string;
@@ -317,17 +339,18 @@ function tagLyrics(sections: LyricSection[]) {
 }
 
 // ── State ───────────────────────────────────────────────────────────────────
-export async function createOrder(env: Env, a: Answers, owner: string | null = null): Promise<string> {
+export async function createOrder(env: Env, a: Answers, owner: string | null = null): Promise<{id: string; ownerToken: string}> {
   const brief = makeBrief(a);
   const id = crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+  const ownerToken = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('');
   const now = Date.now();
   await env.DB.prepare(
-    `INSERT INTO orders (id, created_at, updated_at, stage, writer, answers, brief, round, cost_usd, llm_tokens, email_status, owner_email)
-     VALUES (?, ?, ?, 'lyrics', ?, ?, ?, 0, 0, 0, 'pending', ?)`,
+    `INSERT INTO orders (id, created_at, updated_at, stage, writer, answers, brief, round, cost_usd, llm_tokens, email_status, owner_email, owner_token)
+     VALUES (?, ?, ?, 'lyrics', ?, ?, ?, 0, 0, 0, 'pending', ?, ?)`,
   )
-    .bind(id, now, now, a.writer, JSON.stringify(a), JSON.stringify(brief), owner)
+    .bind(id, now, now, a.writer, JSON.stringify(a), JSON.stringify(brief), owner, ownerToken)
     .run();
-  return id;
+  return {id, ownerToken};
 }
 
 export const getRow = (env: Env, id: string) => env.DB.prepare('SELECT * FROM orders WHERE id = ?').bind(id).first<Row>();
@@ -454,6 +477,10 @@ async function stepProducer(env: Env, row: Row) {
   for (let i = 0; i < audios.length; i++) {
     const audioKey = `audio/${row.id}/${i}`;
     await putUrl(env, audioKey, audios[i].url, audios[i].mime);
+    if (i < 2 && audios[i].mime.includes('mpeg')) {
+      const storedAudio = await env.BLOBS.get(audioKey, 'arrayBuffer');
+      if (storedAudio) await env.BLOBS.put(`preview/${row.id}/${i}`, mp3Preview(new Uint8Array(storedAudio), 40), {metadata: {contentType: 'audio/mpeg'}});
+    }
     let coverUrl: string | null = null;
     if (covers[i]) {
       const coverKey = `cover/${row.id}/${i}`;
@@ -567,6 +594,8 @@ export async function retryReadyEmail(env: Env, id: string) {
 export async function startAcoustic(env: Env, id: string): Promise<void> {
   const row = await getRow(env, id);
   if (!row || row.stage !== 'ready' || !row.lyrics) throw new Error('Bài hát chưa xong.');
+  const entitled = await env.DB.prepare('SELECT 1 AS yes FROM entitlements WHERE order_id = ? AND product_id = ? LIMIT 1').bind(id, 'acoustic').first<{yes: number}>();
+  if (!entitled) throw new Error('Bản acoustic chưa được mua.');
   if (row.acoustic && (JSON.parse(row.acoustic) as Acoustic).status !== 'failed') return;
   const a: Answers = JSON.parse(row.answers);
   const brief: Brief = JSON.parse(row.brief);
@@ -620,6 +649,10 @@ export async function advanceAcoustic(env: Env, id: string): Promise<void> {
     }
     const audioKey = `audio/${id}/acoustic`;
     await putUrl(env, audioKey, audio.url, audio.mime);
+    if (audio.mime.includes('mpeg')) {
+      const storedAudio = await env.BLOBS.get(audioKey, 'arrayBuffer');
+      if (storedAudio) await env.BLOBS.put(`preview/${id}/acoustic`, mp3Preview(new Uint8Array(storedAudio), 40), {metadata: {contentType: 'audio/mpeg'}});
+    }
     const [cover] = outputsOf(res, 'image');
     let coverUrl: string | null = null;
     if (cover) {

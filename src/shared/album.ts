@@ -32,6 +32,7 @@ export type AlbumTrack = {
   recipient: string;
   audioUrl: string;
   coverUrl: string | null;
+  previewUrl?: string | null;
   take: string;
   shareCode: string | null;
   lyrics: LyricSection[];

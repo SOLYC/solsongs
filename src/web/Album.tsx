@@ -26,6 +26,8 @@ export type AlbumTrack = {
   title: string;
   recipient: string;
   audioUrl: string;
+  previewUrl?: string | null;
+  shareCode?: string | null;
   take: string;
   lyrics: LyricSection[];
   unlocked: boolean;
@@ -71,10 +73,12 @@ async function prepare(ac: AudioContext, t: AlbumTrack) {
     const buf = await sampleBuf;
     return {buf, rs: 0, D: buf.duration, lines: sampleLines(buf.duration)};
   }
-  if (!buffers.has(t.audioUrl)) {
+  const playbackUrl = t.unlocked ? t.audioUrl : t.previewUrl;
+  if (!playbackUrl) throw new Error('Bản nghe thử chưa sẵn sàng.');
+  if (!buffers.has(playbackUrl)) {
     buffers.set(
-      t.audioUrl,
-      fetch(t.audioUrl)
+      playbackUrl,
+      fetch(playbackUrl)
         .then(r => {
           if (!r.ok) throw new Error(`Không tải được bài “${t.title}”`);
           return r.arrayBuffer();
@@ -82,8 +86,8 @@ async function prepare(ac: AudioContext, t: AlbumTrack) {
         .then(b => ac.decodeAudioData(b)),
     );
   }
-  const buf = await buffers.get(t.audioUrl)!;
-  const timing: LyricTiming = await getTiming(t.orderId, t.take, buf.duration, t.lyrics).catch(() => ({measured: false, lines: []}));
+  const buf = await buffers.get(playbackUrl)!;
+  const timing: LyricTiming = await getTiming(t.orderId, t.take, buf.duration, t.lyrics, t.shareCode ?? undefined).catch(() => ({measured: false, lines: []}));
   // Bai chua mo khoa chi phat doan nghe thu 40 giay
   const rs = t.unlocked ? 0 : previewStart(buf.duration);
   const D = t.unlocked ? buf.duration : Math.min(PREVIEW_SEC, buf.duration);
@@ -208,9 +212,9 @@ const readSaved = (): Saved | null => {
 
 /** Ban gui di cua bai: ban khach chon sau cung o man ket qua (ca ban acoustic), mac dinh ban chon khi mo khoa. */
 const sentOf = (o: OrderView) => {
-  if (o.pick === 'acoustic' && o.acoustic?.take) return {audioUrl: o.acoustic.take.audioUrl, take: 'acoustic'};
+  if (o.pick === 'acoustic' && o.acoustic?.take) return {audioUrl: o.acoustic.take.audioUrl, previewUrl: o.acoustic.take.previewUrl, take: 'acoustic'};
   const n = Math.min(Number(o.pick ?? o.chosen ?? 0) || 0, o.takes.length - 1);
-  return {audioUrl: o.takes[n].audioUrl, take: String(n)};
+  return {audioUrl: o.takes[n].audioUrl, previewUrl: o.takes[n].previewUrl, take: String(n)};
 };
 
 const trackOf = (o: OrderView): AlbumTrack | null =>
@@ -221,6 +225,7 @@ const trackOf = (o: OrderView): AlbumTrack | null =>
         title: o.title ?? `Bài hát cho ${o.recipient}`,
         recipient: o.recipient,
         ...sentOf(o),
+        shareCode: o.shareCode,
         lyrics: takeLyrics(o, sentOf(o).take) ?? [],
         unlocked: o.unlocked,
         dlPaid: o.dlPaid,

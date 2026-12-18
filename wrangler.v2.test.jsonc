@@ -1,0 +1,39 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "songreel-v2-test",
+  "account_id": "ea28840f37798a375f2c269f7b3ba709",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "vars": {
+    "APP_ENV": "test",
+    "DEV_LOGIN_CODES": "1",
+    "APP_BASE_URL": "https://songreel-v2-test.quan-dv.workers.dev",
+    "PAYMENT_PROVIDER": "vnpay",
+    "PAYMENT_ENABLED": "true",
+    "VNPAY_ENV": "test",
+    "VNPAY_TMN_CODE": "SOLYCTT1",
+    "VNPAY_PAYMENT_URL": "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html",
+    "VNPAY_RETURN_URL": "https://songreel-v2-test.quan-dv.workers.dev/api/payments/vnpay/return",
+    "VNPAY_IPN_URL": "https://songreel-v2-test.quan-dv.workers.dev/api/payments/vnpay/ipn"
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/s/*", "/a/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "songreel-v2-test-db",
+      "database_id": "a151fdf9-fdde-4aa9-9fa7-64109e6c094a",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "kv_namespaces": [
+    {"binding": "BLOBS", "id": "752c582a1503476c8bf3ba4c68cfe54a"}
+  ],
+  "triggers": {"crons": ["* * * * *"]},
+  "observability": {"enabled": true}
+}

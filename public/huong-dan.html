@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Hướng dẫn test: từ tạo bài đến thanh toán VNPAY · Sol Songs</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.6 system-ui, "Segoe UI", sans-serif; background: #15131f; color: #ece4d4; }
+  main { max-width: 980px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 30px; margin: 0 0 6px; }
+  .lead { color: #b9ae9c; margin: 0 0 22px; }
+  nav.toc { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 28px; }
+  nav.toc a { color: #ffcf8a; text-decoration: none; border: 1px solid #4a3f37; border-radius: 999px; padding: 4px 12px; font-size: 13px; }
+  nav.toc a:hover { background: #2a2433; }
+  section.step { margin: 0 0 44px; }
+  .step h2 { font-size: 21px; margin: 0 0 4px; display: flex; gap: 10px; align-items: center; }
+  .step h2 .n { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(135deg, #ffb36b, #e05a7a); color: #fff; font-size: 15px; }
+  .step > p { margin: 4px 0 12px; color: #cfc4b2; }
+  ol.notes { margin: 10px 0 0; padding-left: 22px; }
+  ol.notes li { margin: 3px 0; }
+  ol.notes b { color: #ffcf8a; }
+  .shot { position: relative; border-radius: 12px; overflow: hidden; border: 1px solid #3a3343; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+  .shot img { display: block; width: 100%; height: auto; }
+  /* Mui ten chu thich: diem tron tai vi tri, nhan nam ben trai/phai, co duong mui ten noi vao */
+  .pin { position: absolute; width: 0; height: 0; }
+  .pin .dot { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; border-radius: 50%; border: 3px solid #ff3d6e; box-shadow: 0 0 0 4px rgba(255,61,110,.25); animation: pulse 1.6s infinite; }
+  .pin .lbl { position: absolute; top: -16px; white-space: nowrap; background: #ff3d6e; color: #fff; font-weight: 700; font-size: 13px; padding: 5px 10px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,.4); }
+  .pin .lbl::before { content: ""; position: absolute; top: 50%; width: 46px; height: 3px; background: #ff3d6e; transform: translateY(-50%); }
+  .pin .lbl::after { content: ""; position: absolute; top: 50%; border: 8px solid transparent; transform: translateY(-50%); }
+  .pin.r .lbl { left: 62px; }
+  .pin.r .lbl::before { right: 100%; }
+  .pin.r .lbl::after { right: calc(100% + 38px); border-right-color: #ff3d6e; display: none; }
+  .pin.r .lbl { --tip: left; }
+  .pin.l .lbl { right: 62px; }
+  .pin.l .lbl::before { left: 100%; }
+  .pin.r .lbl::before { clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); }
+  .pin .lbl .k { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 6px; border-radius: 50%; background: #fff; color: #ff3d6e; font-size: 12px; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 9px rgba(255,61,110,0); } }
+  .card { background: #fffaf0; color: #2a2230; border-radius: 12px; padding: 16px 18px; border: 2px dashed #e05a7a; }
+  .card table { border-collapse: collapse; width: 100%; max-width: 560px; }
+  .card td { border: 1px solid #d8cbb8; padding: 7px 12px; }
+  .card td:first-child { width: 40%; color: #6b5d55; }
+  .card code { font: 600 16px ui-monospace, Consolas, monospace; background: #f3e6d2; padding: 2px 6px; border-radius: 5px; user-select: all; }
+  .copy { margin-left: 8px; font-size: 12px; border: 1px solid #c9b8a3; background: #fff; border-radius: 6px; padding: 2px 8px; cursor: pointer; }
+  .tip { background: #241f2e; border-left: 4px solid #ffcf8a; padding: 10px 14px; border-radius: 6px; margin: 12px 0 0; color: #d8cdbb; }
+  a { color: #ffcf8a; }
+  header.top { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; padding: 10px 20px; background: rgba(21,19,31,.92); backdrop-filter: blur(8px); border-bottom: 1px solid #2c2636; }
+  header.top a { text-decoration: none; font-weight: 700; }
+  .back { color: #fff; background: linear-gradient(135deg, #e47a35, #c95a1e); padding: 7px 16px; border-radius: 999px; font-size: 14px; }
+  .back:hover { filter: brightness(1.1); }
+  .brand { color: #ece4d4; font-size: 17px; }
+  .step { scroll-margin-top: 64px; }
+</style>
+</head>
+<body>
+<header class="top"><a class="back" href="/">← Về trang chủ</a><a class="brand" href="/">Sol Songs</a></header>
+<main>
+  <h1>Hướng dẫn test: tạo bài hát → thanh toán VNPAY</h1>
+  <p class="lead">Bản test dùng cổng VNPAY <b>sandbox</b>: không trừ tiền thật. Ô tròn đỏ và mũi tên chỉ vào chỗ cần bấm hoặc nhập.</p>
+
+  <nav class="toc">
+    <a href="#b1">1. Trang chủ</a><a href="#b2">2. Đăng nhập & tài khoản</a><a href="#b3">3. Trang bài hát</a>
+    <a href="#b4">4. Chọn phương thức</a><a href="#b5">5. Xác nhận</a><a href="#b6">6. Cổng VNPAY</a>
+    <a href="#b7">7. Chọn NCB</a><a href="#b8">8. Nhập thẻ test</a><a href="#b9">9. OTP & kết quả</a>
+  </nav>
+
+  <section class="step" id="b1">
+    <h2><span class="n">1</span>Trang chủ: bắt đầu tạo bài</h2>
+    <p>Mở <a href="/">trang chủ</a>. Bấm nút cam để bắt đầu kể câu chuyện hoặc dán lời có sẵn.</p>
+    <div class="shot">
+      <img src="/huong-dan/1-trang-chu.png" alt="Trang chủ Sol Songs">
+      <div class="pin r" style="left:35%;top:46.7%"><span class="dot"></span><span class="lbl"><span class="k">1</span>Bấm để bắt đầu</span></div>
+      <div class="pin l" style="left:89%;top:3.6%"><span class="dot"></span><span class="lbl"><span class="k">2</span>Hoặc nút này</span></div>
+    </div>
+    <ol class="notes">
+      <li><b>Bắt đầu lưu giữ khoảnh khắc</b>: chọn "Hát lời của bạn" (dán lời) hoặc "Kể câu chuyện" (AI viết lời), điền các bước rồi gửi.</li>
+      <li>Muốn thử giao diện mà không tốn tiền RunningHub: thêm <code>?mock=1</code> vào đường dẫn (thanh toán khi đó cũng là giả).</li>
+    </ol>
+    <p class="tip">Tạo bài thật cần ví RunningHub còn tiền. Nếu báo "Hệ thống tạo nhạc đang tạm gián đoạn" là ví hết tiền. Để test thanh toán ngay, dùng bài có sẵn ở bước 2.</p>
+  </section>
+
+  <section class="step" id="b2">
+    <h2><span class="n">2</span>Đăng nhập và mở bài trong tài khoản</h2>
+    <p>Bấm avatar góc phải → nhập email → nhập mã đăng nhập (bản test hiện mã ngay trên màn hình, không cần mở email). Vào tab <b>Bản nháp chưa mua</b>.</p>
+    <div class="shot">
+      <img src="/huong-dan/2-tai-khoan.jpg" alt="Trang tài khoản">
+      <div class="pin l" style="left:91%;top:3.6%"><span class="dot"></span><span class="lbl"><span class="k">1</span>Tài khoản / đăng nhập</span></div>
+      <div class="pin r" style="left:26%;top:48.4%"><span class="dot"></span><span class="lbl"><span class="k">2</span>Bản nháp chưa mua</span></div>
+      <div class="pin r" style="left:47%;top:74%"><span class="dot"></span><span class="lbl"><span class="k">3</span>Mở khoá 149.000đ</span></div>
+    </div>
+    <ol class="notes">
+      <li>Mỗi bài đã tạo xong có nút <b>Mở khoá 149.000đ</b> (vào thẳng phần thanh toán) và <b>Chi tiết</b>.</li>
+      <li>Bài "Chưa tạo được" không thanh toán được: bấm Chi tiết để thử tạo lại.</li>
+    </ol>
+  </section>
+
+  <section class="step" id="b3">
+    <h2><span class="n">3</span>Trang bài hát: chọn bản và gói thêm</h2>
+    <p>Bài đang khoá. Bên phải là khung <b>Mở khoá trọn gói</b>.</p>
+    <div class="shot">
+      <img src="/huong-dan/3-bai-hat.jpg" alt="Trang bài hát đang khoá">
+      <div class="pin r" style="left:30%;top:48%"><span class="dot"></span><span class="lbl"><span class="k">1</span>Chọn bản muốn giữ</span></div>
+      <div class="pin l" style="left:62.5%;top:41%"><span class="dot"></span><span class="lbl"><span class="k">2</span>Giá gói chính</span></div>
+      <div class="pin l" style="left:62.5%;top:60.5%"><span class="dot"></span><span class="lbl"><span class="k">3</span>Tick gói thêm (tuỳ chọn)</span></div>
+    </div>
+    <ol class="notes">
+      <li>Bấm <b>Bản 1</b> hoặc <b>Bản 2</b> để chọn bản được mở khoá.</li>
+      <li>Gói chính <b>149.000đ</b>.</li>
+      <li>Có thể thêm: Tải về <b>+99.000đ</b>, Acoustic <b>+49.000đ</b>, Karaoke <b>+49.000đ</b>. Tổng tiền trên nút thanh toán tự cộng.</li>
+    </ol>
+  </section>
+
+  <section class="step" id="b4">
+    <h2><span class="n">4</span>Chọn phương thức thanh toán</h2>
+    <p>Kéo xuống dưới khung mở khoá.</p>
+    <div class="shot">
+      <img src="/huong-dan/4-phuong-thuc.jpg" alt="Chọn phương thức thanh toán">
+      <div class="pin l" style="left:62.3%;top:54.3%"><span class="dot"></span><span class="lbl"><span class="k">1</span>VNPAY-QR</span></div>
+      <div class="pin l" style="left:62.3%;top:60.2%"><span class="dot"></span><span class="lbl"><span class="k">2</span>Thẻ ATM (dùng để test)</span></div>
+      <div class="pin l" style="left:61%;top:68.5%"><span class="dot"></span><span class="lbl"><span class="k">3</span>Bấm thanh toán</span></div>
+    </div>
+    <ol class="notes">
+      <li><b>VNPAY-QR</b>: hiện mã QR để quét bằng app ngân hàng (sandbox khó quét thật).</li>
+      <li><b>Chọn "Thẻ ngân hàng / ATM nội địa qua VNPAY"</b> để test bằng thẻ NCB ở bước 8.</li>
+      <li>Bấm nút thanh toán cam.</li>
+    </ol>
+  </section>
+
+  <section class="step" id="b5">
+    <h2><span class="n">5</span>Xác nhận thanh toán</h2>
+    <p>Hộp xác nhận hiện mã đơn, sản phẩm, tổng tiền, thời hạn 15 phút.</p>
+    <div class="shot">
+      <img src="/huong-dan/5-xac-nhan.jpg" alt="Hộp xác nhận thanh toán">
+      <div class="pin l" style="left:34.5%;top:58.2%"><span class="dot"></span><span class="lbl"><span class="k">1</span>Thẻ ATM</span></div>
+      <div class="pin l" style="left:33%;top:74%"><span class="dot"></span><span class="lbl"><span class="k">2</span>Sang cổng VNPAY</span></div>
+    </div>
+    <ol class="notes">
+      <li>Kiểm tra đang chọn <b>Thẻ ngân hàng / ATM nội địa qua VNPAY</b>.</li>
+      <li>Bấm <b>Chuyển đến cổng thẻ VNPAY</b>.</li>
+    </ol>
+  </section>
+
+  <section class="step" id="b6">
+    <h2><span class="n">6</span>Cổng VNPAY: chọn loại thanh toán</h2>
+    <p>Trang <code>sandbox.vnpayment.vn</code>, tiêu đề có chữ <b>(Test)</b>.</p>
+    <div class="shot">
+      <img src="/huong-dan/6-vnpay.jpg" alt="Cổng VNPAY chọn phương thức">
+      <div class="pin r" style="left:66%;top:38.7%"><span class="dot"></span><span class="lbl"><span class="k">1</span>Thẻ nội địa</span></div>
+    </div>
+    <ol class="notes"><li>Bấm <b>Thẻ nội địa và tài khoản ngân hàng</b>.</li></ol>
+  </section>
+
+  <section class="step" id="b7">
+    <h2><span class="n">7</span>Chọn ngân hàng NCB</h2>
+    <div class="shot">
+      <img src="/huong-dan/7-ngan-hang.jpg" alt="Danh sách ngân hàng">
+      <div class="pin r" style="left:49%;top:84.5%"><span class="dot"></span><span class="lbl"><span class="k">1</span>Chọn NCB</span></div>
+    </div>
+    <ol class="notes"><li>Thẻ test chỉ dùng được với <b>NCB</b>.</li></ol>
+  </section>
+
+  <section class="step" id="b8">
+    <h2><span class="n">8</span>Nhập thông tin thẻ test</h2>
+    <div class="card">
+      <table>
+        <tr><td>Ngân hàng</td><td><b>NCB</b></td></tr>
+        <tr><td>Số thẻ</td><td><code>9704198526191432198</code><button class="copy" data-v="9704198526191432198">Chép</button></td></tr>
+        <tr><td>Tên chủ thẻ</td><td><code>NGUYEN VAN A</code><button class="copy" data-v="NGUYEN VAN A">Chép</button></td></tr>
+        <tr><td>Ngày phát hành</td><td><code>07/15</code><button class="copy" data-v="07/15">Chép</button></td></tr>
+        <tr><td>Mật khẩu OTP</td><td><code>123456</code><button class="copy" data-v="123456">Chép</button></td></tr>
+      </table>
+    </div>
+    <p></p>
+    <div class="shot">
+      <img src="/huong-dan/8-the.jpg" alt="Form nhập thẻ NCB">
+      <div class="pin l" style="left:46%;top:37%"><span class="dot"></span><span class="lbl"><span class="k">1</span>9704198526191432198</span></div>
+      <div class="pin l" style="left:46%;top:45.8%"><span class="dot"></span><span class="lbl"><span class="k">2</span>NGUYEN VAN A</span></div>
+      <div class="pin l" style="left:46%;top:54.6%"><span class="dot"></span><span class="lbl"><span class="k">3</span>07/15</span></div>
+      <div class="pin l" style="left:65%;top:77.7%"><span class="dot"></span><span class="lbl"><span class="k">4</span>Tiếp tục</span></div>
+    </div>
+    <ol class="notes">
+      <li><b>Số thẻ</b>: 9704198526191432198</li>
+      <li><b>Tên chủ thẻ</b>: NGUYEN VAN A (không dấu)</li>
+      <li><b>Ngày phát hành</b>: 07/15</li>
+      <li>Bấm <b>Tiếp tục</b>, đồng ý điều khoản nếu được hỏi.</li>
+    </ol>
+  </section>
+
+  <section class="step" id="b9">
+    <h2><span class="n">9</span>Nhập OTP và xem kết quả</h2>
+    <ol class="notes">
+      <li>Màn OTP: nhập <b>123456</b> → <b>Thanh toán</b>.</li>
+      <li>VNPAY đưa bạn về Sol Songs, trang <b>Kết quả thanh toán</b>. Chờ vài giây để máy chủ xác nhận.</li>
+      <li>Quay lại bài hát: hết biểu tượng khoá, nghe được trọn bài; gói thêm đã tick (tải về / acoustic / karaoke) cũng được mở.</li>
+      <li>Trong <b>Tài khoản</b>, bài chuyển sang tab <b>Bài hát đã mua</b>.</li>
+    </ol>
+    <p class="tip">Bấm <b>Huỷ thanh toán</b> trên VNPAY để test trường hợp thất bại: bài vẫn khoá và bạn có thể thanh toán lại. Mỗi giao dịch hết hạn sau 15 phút.</p>
+  </section>
+</main>
+<script>
+  document.querySelectorAll('.copy').forEach(b => b.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(b.dataset.v); b.textContent = 'Đã chép'; setTimeout(() => b.textContent = 'Chép', 1200); } catch {}
+  }));
+</script>
+</body>
+</html>

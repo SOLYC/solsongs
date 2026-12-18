@@ -2,6 +2,7 @@
   "version": "0.0.1",
   "configurations": [
     {"name": "solsongs-web", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 5180},
-    {"name": "solsongs-worker", "runtimeExecutable": "npx", "runtimeArgs": ["wrangler", "dev", "--port", "8787", "--test-scheduled"], "port": 8787}
+    {"name": "solsongs-worker", "runtimeExecutable": "npx", "runtimeArgs": ["wrangler", "dev", "--port", "8787", "--test-scheduled"], "port": 8787},
+    {"name": "solsongs-worker-payment", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev:worker", "--", "--config", "wrangler.v2.test.jsonc", "--var", "DEV_LOGIN_CODES:1"], "port": 8787}
   ]
 }

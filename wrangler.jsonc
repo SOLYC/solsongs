@@ -8,7 +8,20 @@
   "workers_dev": true,
   // "0": tam tat bat buoc dang nhap de cac sep test, tao bai bang ma truy cap PoC (POC_PASSCODE). Doi "1" de bat lai.
   // SVC_URL: endpoint doi giong "Giong cua toi" (Modal, tools/modal/svc_app.py); token la secret SVC_TOKEN
-  "vars": {"REQUIRE_LOGIN": "0", "SVC_URL": "https://nduydung--solsongs-svc-api.us-east.modal.run"},
+  // VNPAY: TAM dung SANDBOX (SOLYCTT1) tren ban chinh thuc, khong thu tien that. Doi sang ma production khi VNPAY cap.
+  "vars": {
+    "REQUIRE_LOGIN": "0",
+    "SVC_URL": "https://nduydung--solsongs-svc-api.us-east.modal.run",
+    "APP_ENV": "test",
+    "APP_BASE_URL": "https://solsong.ai",
+    "PAYMENT_PROVIDER": "vnpay",
+    "PAYMENT_ENABLED": "true",
+    "VNPAY_ENV": "test",
+    "VNPAY_TMN_CODE": "SOLYCTT1",
+    "VNPAY_PAYMENT_URL": "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html",
+    "VNPAY_RETURN_URL": "https://solsong.ai/api/payments/vnpay/return",
+    "VNPAY_IPN_URL": "https://solsong.ai/api/payments/vnpay/ipn"
+  },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

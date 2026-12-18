@@ -242,7 +242,7 @@ details.adv summary{cursor:pointer;font-weight:600;color:var(--ink);font-size:14
 .sample{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.1)}.sample h3{color:#fff}.sample p{color:#b7b0c2}.sample .lab{color:#FFC63D}
 .timeline button[aria-current="true"]{outline-color:#FFC63D}
 @media(max-width:980px){.wiz{grid-template-columns:1fr}.rail{position:static;padding:16px 18px}.chapters,.poster{display:none}.rail-prog{margin:12px 0 0}
- .r-grid{grid-template-columns:1fr}.brand .wtag{display:none}}
+ .r-grid{grid-template-columns:1fr}.step[data-step=result] .r-main,.step[data-step=result] .r-side{display:contents}.step[data-step=result] .player{grid-row:1}.step[data-step=result] .r-side>.paywall,.step[data-step=result] .r-side>.done-card{grid-row:2}.step[data-step=result] .lyrics{grid-row:3}.brand .wtag{display:none}}
 @media(max-width:640px){.s-navin{padding:8px 14px 10px;gap:8px 10px;height:auto;flex-wrap:wrap}.brand .wm{font-size:17px}.s-nav .tabs{order:3;width:100%;justify-content:space-between}.s-nav .tabs button{flex:1;padding:7px 6px}
  .s-nav .cfgbtn{padding:6px 10px;font-size:12px}.wiz{padding:16px 14px 0;gap:14px}.qcard{padding:26px 20px 22px;border-radius:24px;min-height:0}
  .qcard .chips.big{grid-template-columns:1fr 1fr}.bigin{font-size:22px!important}.step[data-step=result],.step[data-step=mv],.wait{padding-left:14px;padding-right:14px}.shell{padding-bottom:40px!important}}
@@ -293,7 +293,20 @@ a.btn{text-decoration:none}
 .mv-prog{height:8px;border-radius:999px;background:var(--line);overflow:hidden}
 .mv-prog i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--gold2),var(--pink));transition:width .4s}
 .card .actions .btn.wide{margin-top:0}
-/* Khung xem truoc giu dung ti le MV: max-height:100% cua ban ref khong an trong grid nen canvas 9:16 bi cat thanh o vuong */
+/* Payment methods for VNPAY TEST checkout */
+.payment-methods{display:grid;gap:8px;border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0;color:var(--ink)}.payment-methods legend{font-weight:700;padding:0 6px}.payment-methods label{display:flex;align-items:flex-start;gap:9px;cursor:pointer}.payment-methods input{width:auto;flex:0 0 auto;margin-top:4px;accent-color:var(--blue)}.payment-methods span{font-size:14px}
+.checkout-backdrop{position:fixed;inset:0;z-index:80;background:rgba(12,14,26,.72);backdrop-filter:blur(6px);display:grid;place-items:center;padding:16px}
+.checkout-modal{width:100%;max-width:460px;background:#fbf6ee;color:#1b1d28;border-radius:24px;padding:22px;box-shadow:0 28px 70px rgba(0,0,0,.45);max-height:92vh;overflow-y:auto}
+.checkout-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}
+.checkout-summary{display:grid;gap:8px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:12px;font-size:14px}
+.checkout-summary>div{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.checkout-summary span{color:var(--muted)}
+.checkout-total{border-top:1px solid var(--line);padding-top:8px;margin-top:2px;font-size:16px}
+.checkout-total b{font-size:20px;color:#1b1d28}
+.status-pill{display:inline-block;padding:2px 8px;border-radius:999px;background:rgba(255,198,61,.22);color:#7a4f00;font-size:12.5px}
+.qr-box{display:flex;flex-direction:column;align-items:center;justify-content:center;background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px;text-align:center}
+.qr-box img{display:block;border-radius:8px;border:1px solid rgba(0,0,0,.08)}
+
 .stage{grid-template-rows:100%;grid-template-columns:100%}.stage canvas{height:100%;width:auto;max-width:100%;justify-self:center}
 .stage.wide{height:auto;aspect-ratio:16/9}.stage.wide canvas{width:100%;height:auto}
 .transport:disabled,.timeline button:disabled{cursor:default;opacity:.6}
