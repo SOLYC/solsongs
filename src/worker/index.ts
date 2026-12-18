@@ -67,12 +67,19 @@ async function verifyMediaSig(row: OrderRow, key: string, expires: number, sig: 
   if (!Number.isSafeInteger(expires) || expires < Date.now() || expires > Date.now() + MEDIA_URL_TTL_MS + 60_000 || !/^[0-9a-f]{64}$/i.test(sig)) return false;
   return tokenMatches(sig.toLowerCase(), await mediaSignature(row.owner_token, key, expires));
 }
-/** Chu don: co owner token (trinh duyet tao don) hoac dang nhap dung tai khoan so huu don. */
-function isOwner(token: string | undefined, email: string | null | undefined, row: {owner_token: string | null; owner_email: string | null} | null | undefined) {
-  return !!row && (tokenMatches(token, row.owner_token) || (!!email && !!row.owner_email && email === row.owner_email));
+/**
+ * Orders created before owner tokens existed (migration 0009_order_owner_tokens, applied 2026-12-17 08:51:48 UTC).
+ * Their tokens were backfilled at random and no browser holds them, so they stay open by id as they always were.
+ */
+const OWNER_TOKEN_SINCE = Date.UTC(2026, 11, 17, 8, 51, 48);
+/** Chu don: co owner token (trinh duyet tao don), dang nhap dung tai khoan so huu don, hoac don cu truoc khi co token. */
+function isOwner(token: string | undefined, email: string | null | undefined, row: {owner_token: string | null; owner_email: string | null; created_at: number} | null | undefined) {
+  if (!row) return false;
+  if (row.created_at < OWNER_TOKEN_SINCE) return true;
+  return tokenMatches(token, row.owner_token) || (!!email && !!row.owner_email && email === row.owner_email);
 }
 async function ownerOk(c: Ctx, id: string) {
-  const row = await c.env.DB.prepare('SELECT owner_token, owner_email FROM orders WHERE id = ?').bind(id).first<{owner_token: string | null; owner_email: string | null}>();
+  const row = await c.env.DB.prepare('SELECT owner_token, owner_email, created_at FROM orders WHERE id = ?').bind(id).first<{owner_token: string | null; owner_email: string | null; created_at: number}>();
   if (!row) return false;
   return isOwner(c.req.header('X-Order-Token'), row.owner_email ? (await me(c))?.email : null, row);
 }
