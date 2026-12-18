@@ -293,7 +293,7 @@
 .pl-doc li{margin:2px 0}
 .pl-doc b{color:var(--ink)}
 .pl-doc a{color:var(--blue-d)}
-.pl-meta{display:block;background:#f7f2ea;border-radius:14px;padding:14px 18px;margin:0 0 18px;font-size:14px;line-height:1.65}
+.pl-doc-meta{display:block;background:#f7f2ea;border-radius:14px;padding:14px 18px;margin:0 0 18px;font-size:14px;line-height:1.65}
 .pl-miss{background:#fff4e5;border-radius:10px;padding:10px 14px}
 .pl-table{overflow-x:auto;margin:4px 0 16px}
 .pl-table table{border-collapse:collapse;width:100%;font-size:14px;min-width:520px}
@@ -307,5 +307,4 @@
   .pl-hero h1{font-size:28px}
 }
 @media (max-width:520px){.pl-side{grid-template-columns:1fr}}
-.pl-meta>div{display:block}
 .kn .ts-blocked{font-size:13px;line-height:1.5;color:#c2410c;margin:8px 0 0}

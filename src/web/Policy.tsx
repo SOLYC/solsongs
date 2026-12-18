@@ -29,7 +29,7 @@ function BlockView({b}: {b: Block}) {
       return <p>{inline(b.text)}</p>;
     case 'meta':
       return (
-        <div className="pl-meta">
+        <div className="pl-doc-meta">
           {b.lines.map((l, i) => (
             <div key={i}>{inline(l)}</div>
           ))}

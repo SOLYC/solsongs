@@ -17,12 +17,12 @@ const spentOf = (o: OrderView) =>
     ? PRICES.song + (o.dlPaid ? PRICES.download : 0) + (o.acoustic ? PRICES.acoustic : 0) + (o.karaokePaid && !o.karaokeFree ? PRICES.karaoke : 0)
     : 0;
 
-/** File nhac cua ban gui di (hoac ban 1 khi chua mo khoa). */
+/** File nhac cua ban gui di; chua mo khoa thi doan nghe thu 40 giay may chu cat san (ban 1). */
 function audioOf(o: OrderView): string | null {
   if (o.status !== 'ready' || !o.takes.length) return null;
-  if (o.pick === 'acoustic' && o.acoustic?.take) return o.acoustic.take.audioUrl;
+  if (o.pick === 'acoustic' && o.acoustic?.take) return o.unlocked ? o.acoustic.take.audioUrl : null;
   const n = Math.min(Number(o.pick ?? o.chosen ?? 0) || 0, o.takes.length - 1);
-  return o.takes[n].audioUrl;
+  return o.unlocked ? o.takes[n].audioUrl : o.takes[n].previewUrl ?? null;
 }
 
 /** Length of the take being played, when the server knows it (shown before playing). */
