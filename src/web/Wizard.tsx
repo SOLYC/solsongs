@@ -109,7 +109,9 @@ export function Wizard({initial, needPass = false, initialPass = '', user, ids, 
     if (k === 'send') return !!user && (!needPass || !!passcode.trim());
     return true;
   };
-  const canNext = isValid(step) && !isSubmitting;
+  // Dang cho Cloudflare kiem tra chong bot xong (khach bam gui ngay khi vua toi buoc cuoi)
+  const [isChecking, setIsChecking] = useState(false);
+  const canNext = isValid(step) && !isSubmitting && !isChecking;
 
   // Sang chuong moi: cuon len dau va dua con tro vao o nhap dau tien (tru chuong cuoi)
   useEffect(() => {
@@ -119,7 +121,7 @@ export function Wizard({initial, needPass = false, initialPass = '', user, ids, 
     return () => window.clearTimeout(t);
   }, [step]);
 
-  const next = () => {
+  const next = async () => {
     if (!canNext) return;
     if (step < TOTAL) {
       setStep(step + 1);
@@ -130,7 +132,10 @@ export function Wizard({initial, needPass = false, initialPass = '', user, ids, 
       setStep(bad + 1);
       return;
     }
-    onSubmit({...a, email: user?.email ?? a.email}, passcode, human.current?.take() ?? '');
+    setIsChecking(true);
+    const token = (await human.current?.take()) ?? '';
+    setIsChecking(false);
+    onSubmit({...a, email: user?.email ?? a.email}, passcode, token);
   };
   const back = () => (step === 1 ? onHome() : setStep(step - 1));
 
@@ -415,7 +420,7 @@ export function Wizard({initial, needPass = false, initialPass = '', user, ids, 
           <div className="nav">
             <button className="btn ghost" style={{visibility: step > 1 ? 'visible' : 'hidden'}} onClick={back}>← Quay lại</button>
             <button className="btn primary" id="nextBtn" disabled={!canNext} onClick={next}>
-              {isSubmitting ? 'Đang gửi…' : step === TOTAL ? '🎵 Nghe bài hát của tôi' : 'Tiếp theo →'}
+              {isSubmitting || isChecking ? 'Đang gửi…' : step === TOTAL ? '🎵 Nghe bài hát của tôi' : 'Tiếp theo →'}
             </button>
           </div>
           {key === 'send' && !user && <p className="nav-hint">Xác minh email để tiếp tục</p>}

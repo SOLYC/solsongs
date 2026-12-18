@@ -275,8 +275,10 @@ export function OwnStudio({initial, user, ids, onUser, onSwitch, needPass = fals
     }
   };
 
+  // Dang cho Cloudflare kiem tra chong bot xong
+  const [isChecking, setIsChecking] = useState(false);
   const submit = async () => {
-    if (!style || !voice || !key || !st.inst) return;
+    if (!style || !voice || !key || !st.inst || isChecking) return;
     const m = st.voiceMode === 'mine' ? st.mine : null;
     let mine: Studio['mine'];
     if (m) {
@@ -298,6 +300,9 @@ export function OwnStudio({initial, user, ids, onUser, onSwitch, needPass = fals
       style: st.style!, mood: st.mood, bpm: st.bpm, inst: st.inst, voice: mine ? presetFor(mine) : st.voice!, key: key.pc, mode: key.mode, keyAuto: st.keyAuto,
       ...(mine ? {mine} : {}),
     };
+    setIsChecking(true);
+    const token = (await human.current?.take()) ?? '';
+    setIsChecking(false);
     onSubmit({
       ...EMPTY_ANSWERS,
       lyricsMode: 'own',
@@ -306,7 +311,7 @@ export function OwnStudio({initial, user, ids, onUser, onSwitch, needPass = fals
       ownRights: true,
       email: user?.email ?? st.email.trim(),
       studio,
-    }, pass.trim(), human.current?.take() ?? '');
+    }, pass.trim(), token);
   };
 
   const next = () => {
@@ -585,8 +590,8 @@ export function OwnStudio({initial, user, ids, onUser, onSwitch, needPass = fals
                 <button className="btn ghost" type="button" onClick={back}>
                   ← Quay lại
                 </button>
-                <button className="btn primary" type="button" disabled={!valid(step) || isSubmitting || isUploading} onClick={next}>
-                  {step === 4 ? (isUploading ? 'Đang gửi mẫu giọng…' : isSubmitting ? 'Đang gửi…' : '🎵 Phổ nhạc lời của tôi') : 'Tiếp theo →'}
+                <button className="btn primary" type="button" disabled={!valid(step) || isSubmitting || isUploading || isChecking} onClick={next}>
+                  {step === 4 ? (isUploading ? 'Đang gửi mẫu giọng…' : isSubmitting || isChecking ? 'Đang gửi…' : '🎵 Phổ nhạc lời của tôi') : 'Tiếp theo →'}
                 </button>
               </div>
               <p className="legal">

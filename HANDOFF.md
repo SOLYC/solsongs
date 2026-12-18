@@ -223,7 +223,7 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - Tên chính thức hiển thị cho khách: **Solsong** (web, email, tên người gửi, metadata file nhạc, video). Repo, worker `songreel-poc`, khoá lưu trữ (`solsongs_*`) giữ nguyên. Chuỗi `SolSongsPayment` gửi VNPAY giữ nguyên (mã kỹ thuật).
 - Thời lượng bài hát ghi cho khách: khoảng 2 phút. Các câu "1–3 phút" là thời gian chờ xử lý, không phải độ dài bài.
 - Chân trang + `/ve-chung-toi` (`src/web/Solyc.tsx`): thông tin Công ty TNHH Solyc Spaces, chép nguyên văn; logo SVG ở `public/brand/`.
-- **Cloudflare Turnstile** (`src/worker/turnstile.ts`, `src/web/Turnstile.tsx`): widget "solsong" trên account SOLYC, domain solsong.ai + v1.solsong.ai, chế độ managed, chỉ hiện ô khi Cloudflare nghi ngờ.
+- **Cloudflare Turnstile** (`src/worker/turnstile.ts`, `src/web/Turnstile.tsx`): widget "solsong" trên account SOLYC, domain solsong.ai + v1.solsong.ai, chế độ managed, chỉ hiện ô khi Cloudflare nghi ngờ. Bấm gửi khi Cloudflare chưa kiểm xong thì `take()` chờ mã tối đa 15 giây (nút hiện "Đang gửi…"); kiểm ngầm lỗi thì hiện ô ra; không tải được script (trình chặn quảng cáo, quá 10 giây) thì hiện dòng báo dưới nút.
   - Máy chủ kiểm header `X-Turnstile` ở `POST /api/auth/code` và `POST /api/orders`; sai trả 403.
   - Site key là var `TURNSTILE_SITE_KEY` (wrangler.jsonc); secret `TURNSTILE_SECRET` đặt bằng `wrangler secret put`. **Chưa có secret thì không kiểm** (và `/api/me` không gửi site key), nên deploy trước rồi đặt secret sau vẫn an toàn.
   - Local `.dev.vars` dùng khoá test của Cloudflare (luôn qua); secret thật cất ở `TURNSTILE_SECRET_PROD` trong `.dev.vars`.

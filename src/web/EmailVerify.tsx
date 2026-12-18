@@ -61,7 +61,7 @@ export function EmailVerify({email, onEmail, user, nameHint, ids, onVerified, on
     setBusy(true);
     setErr('');
     try {
-      const r = await sendCode(clean, human.current?.take() ?? '');
+      const r = await sendCode(clean, (await human.current?.take()) ?? '');
       setSentTo(clean);
       setDevCode(r.devCode);
       setKnown(r.known);

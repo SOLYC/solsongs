@@ -308,3 +308,4 @@
 }
 @media (max-width:520px){.pl-side{grid-template-columns:1fr}}
 .pl-meta>div{display:block}
+.kn .ts-blocked{font-size:13px;line-height:1.5;color:#c2410c;margin:8px 0 0}

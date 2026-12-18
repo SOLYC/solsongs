@@ -21,4 +21,4 @@ export async function turnstileOk(env: Env, token: string | undefined, ip: strin
   }
 }
 
-export const TURNSTILE_FAIL = 'Chưa xác nhận được bạn không phải máy. Đợi ô kiểm tra hiện dấu ✓ rồi thử lại.';
+export const TURNSTILE_FAIL = 'Chưa xác nhận được bạn không phải máy. Bạn bấm gửi lại sau vài giây nhé.';
