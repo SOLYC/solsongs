@@ -78,7 +78,7 @@ export function Gate({ids, kind = 'acct', title, onDone, onHome, onClose}: {
     setBusy(true);
     setErr('');
     try {
-      const r = await sendCode(em, human.current?.take() ?? '');
+      const r = await sendCode(em, (await human.current?.take()) ?? '');
       setKnown(r.known);
       setDevCode(r.devCode);
       setCode('');

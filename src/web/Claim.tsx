@@ -112,7 +112,7 @@ export function Claim({onHome, onCreate}: {onHome: () => void; onCreate: () => v
       ...(kind === 'copyright' ? {links: links.trim(), work: work.trim(), role, truthful, takedown} : {}),
     };
     try {
-      setDone(await sendClaim(input, files, human.current?.take() ?? ''));
+      setDone(await sendClaim(input, files, (await human.current?.take()) ?? ''));
       window.scrollTo({top: 0, behavior: 'smooth'});
     } catch (x) {
       setErr(x instanceof Error ? x.message : String(x));

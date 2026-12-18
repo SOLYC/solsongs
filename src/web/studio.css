@@ -752,3 +752,5 @@ a.btn{text-decoration:none}
   .studio .pv-card{padding:18px 16px}
 }
 .studio .atabs{overflow-x:auto}.studio .atabs button{white-space:nowrap;flex:none}
+/* Turnstile: khong tai duoc script cua Cloudflare */
+.ts-blocked{font-size:13px;line-height:1.5;color:#ffb38a;margin:8px 0 0;text-align:center}
