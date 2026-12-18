@@ -674,3 +674,10 @@ a.btn{text-decoration:none}
 
 /* Turnstile (chong bot): chi hien khi Cloudflare can khach bam */
 .studio .ts-box:not(:empty),.gate .ts-box:not(:empty){margin:12px 0 0;display:flex;justify-content:center}
+
+/* Dai mong chu so huu (Solyc) cuoi studio va trang nghe */
+.studio .sy-strip{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;padding:16px 18px 20px;margin-top:28px;border-top:1px solid rgba(255,255,255,.07);font:12px "Be Vietnam Pro",sans-serif;color:rgba(245,239,228,.5);text-align:center}
+.studio .sy-strip .sy-m{width:18px;height:18px}
+.studio .sy-strip a{color:rgba(245,239,228,.72);text-decoration:none}
+.studio .sy-strip a:hover{color:#fff}
+.studio .sy-strip .dot{opacity:.4}

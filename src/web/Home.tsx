@@ -3,6 +3,7 @@
 import {useEffect, useRef, useState, type CSSProperties, type PointerEvent} from 'react';
 import {BEDS, instrumental} from './homeBed';
 import {occArt} from './homeOccArt';
+import {ABOUT_PATH, SolycLegal} from './Solyc';
 import {WaveMark} from './StudioShell';
 import './home.css';
 
@@ -485,7 +486,8 @@ export function Home({onStart, onAlbum, onMine}: {
       </section>
 
       <footer className="h-foot">
-        <div className="h-wrap h-footin">
+        <div className="h-wrap">
+        <div className="h-footin">
           <div>
             <Logo light />
             <p>
@@ -516,11 +518,13 @@ export function Home({onStart, onAlbum, onMine}: {
           </div>
           <div>
             <h4>Thông tin</h4>
+            <a href={new URLSearchParams(location.search).has('mock') ? `${ABOUT_PATH}?mock=1` : ABOUT_PATH}>Về chúng tôi</a>
             <span>Điều khoản</span>
             <span>Chính sách bảo mật</span>
           </div>
         </div>
-        <p className="h-copy">© 2026 Solsong · Lời, nhạc và hình được tạo với sự hỗ trợ của AI.</p>
+        <SolycLegal />
+        </div>
       </footer>
     </main>
   );

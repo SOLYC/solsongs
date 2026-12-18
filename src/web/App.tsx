@@ -15,7 +15,8 @@ import {Gate} from './Gate';
 import {createMv, type MvRequest} from './mvApi';
 import {PaymentResult} from './PaymentResult';
 import {Result, type Purchase} from './Result';
-import {SongsNav, StudioShell} from './StudioShell';
+import {SongsNav, StudioShell, WaveMark} from './StudioShell';
+import {ABOUT_PATH, About} from './Solyc';
 import {Waiting} from './Waiting';
 import {NoAccess} from './NoAccess';
 import {Wizard} from './Wizard';
@@ -94,6 +95,10 @@ export function App() {
     const create = () => location.assign(MOCK ? '/?mock=1&start=1' : '/?start=1');
     return pub.kind === 's' ? <Listen code={pub.code} onCreate={create} /> : <AlbumPublic code={pub.code} onCreate={create} />;
   }
+  if (location.pathname.replace(/\/$/, '') === ABOUT_PATH) {
+    const home = () => location.assign(MOCK ? '/?mock=1' : '/');
+    return <About onHome={home} onCreate={() => location.assign(MOCK ? '/?mock=1&start=1' : '/?start=1')} />;
+  }
   return <Studio />;
 }
 
@@ -121,6 +126,8 @@ function Studio() {
   const [pollKey, setPollKey] = useState(0);
   // Khong mo duoc don dang xem: 403 (bai cua trinh duyet/tai khoan khac) hoac 404; null = binh thuong
   const [denied, setDenied] = useState<403 | 404 | null>(null);
+  // Bai vua tao trong phien nay: luc chua tai xong moi hien man "Dang sang tac"; bai co san thi chi hien khung trong
+  const [freshId, setFreshId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   // Ma truy cap ban chay thu: nho trong trinh duyet de tao MV sau khi tai lai trang
@@ -394,6 +401,7 @@ function Studio() {
       setOrder(null);
       setPayError(null);
       setMine(addMine(id));
+      setFreshId(id);
       setOrderId(id);
     } catch (e) {
       setSubmitError(e instanceof Error ? e.message : String(e));
@@ -719,6 +727,20 @@ function Studio() {
           onHome={goHome}
           onAlbum={openAlbum}
         />
+      );
+    }
+    // Mo bai co san (tai khoan, album, link): dang tai thi khong hien man "Dang sang tac" (nhay roi bien mat)
+    if (!order && orderId !== freshId) {
+      return (
+        <StudioShell onHome={goHome} onAlbum={openAlbum}>
+          <section className="step wait on" aria-busy="true" aria-label="Đang mở bài hát">
+            <div className="w-wrap">
+              <div className="w-eq" aria-hidden="true">
+                <WaveMark width={130} height={100} barClass={kind => kind} />
+              </div>
+            </div>
+          </section>
+        </StudioShell>
       );
     }
     return <Waiting order={order} story={answers.lyricsMode === 'own' ? parseOwnLyrics(answers.ownLyrics ?? '').flatMap(s => s.lines).join('\n') :`${answers.memories}. ${answers.qualities}`} onRetry={() => reset(true)} onHome={goHome} onAlbum={openAlbum} />;

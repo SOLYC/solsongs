@@ -10,6 +10,7 @@ import {loadImage, paint, recorderMime, type Frame} from './lyricVideo';
 import {canExportMp4, exportMp4, sliceAudio} from './videoExport';
 import {BEDS, instrumental} from './homeBed';
 import {StudioShell, WaveMark} from './StudioShell';
+import {LegalStrip} from './Solyc';
 import {Icon, IconBtn, mediaSession, PlayBtn, RepeatBtn, Seek, shareLink} from './PlayerControls';
 
 const PREVIEW_SEC = 40;
@@ -886,6 +887,7 @@ export function AlbumPublic({code, onCreate}: {code: string; onCreate: () => voi
           <button className="btn primary" onClick={onCreate}>Tạo bài hát tặng người bạn thương →</button>
         </div>
       </AlbumPlayer>
+      <LegalStrip />
     </div>
   );
 }

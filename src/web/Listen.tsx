@@ -6,6 +6,7 @@ import type {LyricTiming, ShareView} from '../shared/album';
 import {getShare, getTiming, MOCK} from './api';
 import {loadImage, paint} from './lyricVideo';
 import {Icon, IconBtn, mediaSession, PlayBtn, RepeatBtn, Seek, shareLink} from './PlayerControls';
+import {LegalStrip} from './Solyc';
 import {WaveMark} from './StudioShell';
 import './studio.css';
 
@@ -140,6 +141,7 @@ export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
           </div>
           <div className="sp-foot"><button className="btn primary" onClick={onCreate}>Tạo bài hát tặng người bạn thương →</button></div>
         </div>
+        <LegalStrip />
       </div>
     );
   }
@@ -218,6 +220,7 @@ export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
           <button className="btn primary" onClick={onCreate}>Tạo bài hát tặng người bạn thương →</button>
         </div>
       </div>
+      <LegalStrip />
     </div>
   );
 }
