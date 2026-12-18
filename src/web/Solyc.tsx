@@ -102,7 +102,6 @@ export function PageNav({onHome, onCreate}: {onHome: () => void; onCreate: () =>
         }}>
         Trang chủ
       </a>
-      <a className="lk" href="/huong-dan.html">Hướng dẫn</a>
       <button className="cta" onClick={onCreate}>Tạo bài hát</button>
     </nav>
   );

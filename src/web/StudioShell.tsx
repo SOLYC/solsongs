@@ -107,7 +107,6 @@ export function StudioShell({onHome, onBack, tab = 'song', onSong, onAlbum, wide
                   Trò chuyện{acct.unread > 0 && <span className="bd">{Math.min(99, acct.unread)}</span>}
                 </button>
               )}
-              <button onClick={() => location.assign('/huong-dan.html')}>Hướng dẫn</button>
             </nav>
             <button
               type="button"

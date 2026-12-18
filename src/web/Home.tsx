@@ -259,7 +259,6 @@ export function Home({onStart, onAlbum, onMine}: {
             <a href="#nghe-mau">Mẫu</a>
             <a href="#dip-tang">Dịp tặng</a>
             <a href="#hoi-dap">Hỏi đáp</a>
-            <a href="/huong-dan.html">Hướng dẫn</a>
           </span>
           <span className="h-navr">
             {onMine && (
@@ -521,7 +520,6 @@ export function Home({onStart, onAlbum, onMine}: {
             <h4>Thông tin</h4>
             <a href={new URLSearchParams(location.search).has('mock') ? `${ABOUT_PATH}?mock=1` : ABOUT_PATH}>Về chúng tôi</a>
             <a href={pageHref(CLAIM_PATH)}>Khiếu nại</a>
-            <a href="/huong-dan.html">Hướng dẫn</a>
           </div>
           <div>
             <h4>Chính sách</h4>
