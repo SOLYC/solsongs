@@ -156,3 +156,58 @@
 @media(max-width:1080px){.h-navin:has(.h-mine) .h-links{display:none}}
 .h-mine{background:none;border:0;padding:6px 0;color:#f6d7b2;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap}.h-mine:hover{color:#fff}
 @media(max-width:560px){.h-navr{gap:10px}.h-mine{font-size:12.5px}}
+
+/* ── App-only: khoi phap ly Solyc o chan trang + trang /ve-chung-toi (mockups/chan-trang-ve-chung-toi.html) ── */
+.home .h-legal{border-top:1px solid #222a3e;margin-top:34px;padding-top:22px;display:grid;grid-template-columns:auto 1fr;gap:14px 22px;align-items:center}
+.home .h-foot a.h-solyc{display:flex;align-items:center;gap:10px;margin:0}
+.home .sy-m{width:34px;height:33px}
+.home .sy-w{height:15px;opacity:.92}
+.home .h-co{font-size:12.5px;line-height:1.65;color:#8d95a8}
+.home .h-co b{color:#d9dde6;font-weight:600;letter-spacing:.02em}
+.home .h-foot .h-co a{display:inline;margin:0;color:#c9cfdb;font-size:12.5px}
+.home .h-copy2{grid-column:1/-1;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:12px;color:#6c7488;border-top:1px solid #1a2132;padding-top:14px;margin-top:4px}
+@media (max-width:720px){.home .h-legal{grid-template-columns:1fr}.home .h-copy2{flex-direction:column}}
+
+.home.ab{min-height:100vh}
+.ab-nav{background:#0e1220;display:flex;align-items:center;padding:14px 28px;gap:18px}
+.ab-nav .sp{flex:1}
+.ab-nav .lk{color:#c9cfdb;font-size:13.5px;font-weight:500;text-decoration:none}
+.ab-nav .lk:hover{color:#fff}
+.ab-nav .cta{background:var(--blue);color:#fff;border:0;padding:8px 16px;border-radius:999px;font:600 13.5px "Be Vietnam Pro",sans-serif;cursor:pointer}
+.ab-hero{background:radial-gradient(120% 140% at 80% 0%,#2a2140 0%,#0e1220 60%);color:#F7F2EA;padding:64px 24px 76px;text-align:center}
+.ab-hero .k{font-size:11.5px;font-weight:600;letter-spacing:.18em;color:var(--sun);text-transform:uppercase}
+.ab-hero h1{font:600 44px/1.15 Lora,serif;margin:12px 0 14px}
+.ab-hero h1 em{color:var(--sun)}
+.ab-hero p{max-width:620px;margin:0 auto;font-size:16px;color:#c9cfdb;line-height:1.65}
+.ab-body{max-width:980px;margin:-36px auto 0;padding:0 24px 64px;position:relative}
+.ab-card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:30px 32px;box-shadow:0 14px 40px rgba(29,42,68,.08)}
+.ab-two{display:grid;grid-template-columns:1.1fr 1fr;gap:26px;margin-top:26px;align-items:start}
+.ab h2{font:600 24px Lora,serif;color:var(--ink);margin:0 0 10px}
+.ab h3{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--blue-d);margin:0 0 12px}
+.ab-card p{margin:0 0 12px;line-height:1.7}
+.ab ul.vals{list-style:none;padding:0;margin:0;display:grid;gap:14px}
+.ab ul.vals li{display:flex;gap:12px;line-height:1.55}
+.ab ul.vals li>span{flex:none;width:34px;height:34px;border-radius:10px;background:#fdf0e4;display:grid;place-items:center;font-size:16px}
+.ab ul.vals b{color:var(--ink);display:block}
+.ab-co{background:#0e1220;color:#c9cfdb;border-radius:18px;padding:28px 30px}
+.ab-co .brand{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.ab-co .sy-m{width:46px;height:45px}
+.ab-co .sy-w{height:20px}
+.ab-co h3{color:var(--sun)}
+.ab-co .name{font-size:15px;font-weight:700;color:#fff;letter-spacing:.02em;margin:0 0 14px}
+.ab-co dl{margin:0;display:grid;grid-template-columns:26px 1fr;gap:10px 8px;font-size:14px;line-height:1.55}
+.ab-co dt{color:var(--sun)}
+.ab-co dd{margin:0}
+.ab-co dd a{color:#fff;text-decoration:none;border-bottom:1px solid #3a4460}
+.ab-contact{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap}
+.ab-contact a{background:var(--blue);color:#fff;padding:9px 16px;border-radius:999px;font-weight:600;font-size:14px;text-decoration:none}
+.ab-contact a.ghost{background:transparent;border:1px solid #3a4460}
+.home.ab .h-foot{padding-top:6px}
+.home.ab .h-legal{margin-top:0;border-top:0}
+@media (max-width:720px){
+  .ab-nav{padding:12px 16px}.ab-nav .lk{display:none}
+  .ab-hero{padding:44px 18px 64px}.ab-hero h1{font-size:32px}
+  .ab-body{padding:0 14px 48px}.ab-two{grid-template-columns:1fr}
+  .ab-card,.ab-co{padding:22px 20px}
+}
+.home.ab .h-copy2{border-top:0;margin-top:0}
