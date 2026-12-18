@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mockup: xác minh email ở chương 8 · Trao gửi</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600&display=swap">
+<link rel="stylesheet" href="../src/web/app.css">
+<link rel="stylesheet" href="../src/web/studio.css">
+<style>
+  body { background: #e9e2d6; margin: 0; }
+  h1.top { font: 800 20px 'Be Vietnam Pro', sans-serif; color: #1d2a44; text-align: center; margin: 24px 0 4px; }
+  .lead { text-align: center; font: 14px 'Be Vietnam Pro', sans-serif; color: #33405a; margin: 0 auto 6px; max-width: 900px; line-height: 1.5; }
+  .grid { display: flex; gap: 28px; flex-wrap: wrap; justify-content: center; padding: 18px 16px 60px; }
+  .col { width: 700px; }
+  .col.m { width: 380px; }
+  .cap { font: 700 14px 'Be Vietnam Pro', sans-serif; color: #b5561f; margin: 0 0 4px; }
+  .capn { font: 13px 'Be Vietnam Pro', sans-serif; color: #33405a; margin: 0 0 10px; line-height: 1.45; }
+  .bg { background: #151b2e; border-radius: 18px; padding: 26px; }
+  .studio { min-height: 0 !important; }
+  .studio .qcard { max-width: none; margin: 0; }
+  .new { outline: 2px dashed #f08a3c; outline-offset: 4px; border-radius: 12px; }
+
+  /* --- phần mới --- */
+  .studio .qcard .field { max-width: none; }
+  .studio .em-row { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+  .studio .em-box { position: relative; flex: 1 1 260px; min-width: 0; }
+  .studio .em-box input { width: 100%; padding-right: 108px; }
+  .studio .em-send { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0; border-radius: 999px; padding: 8px 14px; font: 600 13px 'Be Vietnam Pro', sans-serif; background: #f08a3c; color: #fff; cursor: pointer; white-space: nowrap; }
+  .studio .em-send[disabled] { background: rgba(255,255,255,.22); color: rgba(255,255,255,.7); cursor: default; }
+  .studio .em-ok { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font: 600 13px 'Be Vietnam Pro', sans-serif; color: #7be0a2; white-space: nowrap; }
+  .studio .em-box.locked input { background: rgba(123,224,162,.10); border-color: rgba(123,224,162,.55); color: #fff; }
+  .studio .code-box { flex: 0 0 240px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.22); border-radius: 14px; padding: 10px 12px; }
+  .studio .code-box p { margin: 0 0 6px; font: 12.5px 'Be Vietnam Pro', sans-serif; color: rgba(255,255,255,.82); line-height: 1.35; }
+  .studio .code-box p b { color: #fff; }
+  .studio .code-in { display: flex; gap: 6px; }
+  .studio .code-in input { flex: 1; min-width: 0; letter-spacing: 6px; text-align: center; font-weight: 700; font-size: 18px; padding: 8px 6px; }
+  .studio .code-in button { border: 0; border-radius: 10px; padding: 0 12px; background: #f08a3c; color: #fff; font: 600 13px 'Be Vietnam Pro', sans-serif; cursor: pointer; }
+  .studio .code-in button[disabled] { background: rgba(255,255,255,.22); color: rgba(255,255,255,.7); }
+  .studio .code-links { display: flex; justify-content: space-between; margin-top: 6px; font: 12px 'Be Vietnam Pro', sans-serif; color: rgba(255,255,255,.62); }
+  .studio .code-links u { color: #ffe2b8; cursor: pointer; }
+  .studio .code-box.bad { border-color: #ff8a7a; }
+  .studio .code-box .cerr { color: #ffb3a8; margin: 6px 0 0; }
+  .studio .em-note { font: 12.5px 'Be Vietnam Pro', sans-serif; color: rgba(255,255,255,.72); margin: 6px 0 0; }
+  .studio .em-note u { color: #ffe2b8; cursor: pointer; }
+  .studio .nav-hint { font: 12.5px 'Be Vietnam Pro', sans-serif; color: rgba(255,255,255,.7); text-align: right; margin: 8px 0 0; }
+  .m .studio .code-box { flex-basis: 100%; }
+</style>
+</head>
+<body data-page="studio">
+<h1 class="top">Chương 8 · Trao gửi: xác minh email khi chưa đăng nhập</h1>
+<p class="lead">Chưa đăng nhập thì phải xác minh email bằng mã 6 số mới bấm được "Nghe bài hát của tôi". Xác minh xong = đăng nhập luôn (dùng đúng hệ thống mã đăng nhập đang có), bài được gắn vào tài khoản đó, email "bài hát đã xong" chỉ gửi tới email đã xác minh. Viền cam đứt nét là phần mới.</p>
+
+<div class="grid">
+
+  <!-- 1 -->
+  <div class="col">
+    <p class="cap">1. Chưa xác minh</p>
+    <p class="capn">Nút "Gửi mã →" nằm trong ô email (chỗ mũi tên sếp vẽ). Nút chính bị khoá, có dòng nhắc bên dưới.</p>
+    <div class="bg"><div class="studio"><div class="qcard">
+      <section class="step on">
+        <p class="ch">CHƯƠNG 8 · TRAO GỬI</p>
+        <h1 class="q">Vài phút nữa, câu chuyện sẽ thành bài hát.</h1>
+        <p class="sub">Xác minh email để nhận link bài hát và lưu bài vào tài khoản của bạn.</p>
+        <div class="field">
+          <label>Email</label>
+          <div class="em-row">
+            <div class="em-box new"><input type="email" value="minhanh@gmail.com"><button class="em-send">Gửi mã →</button></div>
+          </div>
+          <label>Số Zalo <small>(không bắt buộc)</small></label>
+          <input placeholder="09xx xxx xxx">
+          <label>Mã truy cập</label>
+          <input value="••••••••••••">
+        </div>
+        <ul class="promise"><li><b>🎧</b>Nghe thử miễn phí 2 bản</li><li><b>✓</b>3 lần tạo nhạc</li></ul>
+      </section>
+      <div class="nav">
+        <button class="btn ghost">← Quay lại</button>
+        <button class="btn primary" disabled>🎵 Nghe bài hát của tôi</button>
+      </div>
+      <p class="nav-hint new">Xác minh email để tiếp tục</p>
+    </div></div></div>
+  </div>
+
+  <!-- 2 -->
+  <div class="col">
+    <p class="cap">2. Đã gửi mã</p>
+    <p class="capn">Ô nhập mã hiện bên phải ô email (chỗ khung đỏ sếp vẽ). Có đếm ngược gửi lại 30 giây và "Đổi email". Mã hết hạn sau 10 phút, sai 5 lần phải gửi mã mới (giống đăng nhập hiện tại).</p>
+    <div class="bg"><div class="studio"><div class="qcard">
+      <section class="step on">
+        <p class="ch">CHƯƠNG 8 · TRAO GỬI</p>
+        <h1 class="q">Vài phút nữa, câu chuyện sẽ thành bài hát.</h1>
+        <p class="sub">Xác minh email để nhận link bài hát và lưu bài vào tài khoản của bạn.</p>
+        <div class="field">
+          <label>Email</label>
+          <div class="em-row">
+            <div class="em-box"><input type="email" value="minhanh@gmail.com"><button class="em-send" disabled>Đã gửi</button></div>
+            <div class="code-box new">
+              <p>Nhập mã 6 số gửi tới <b>minhanh@gmail.com</b></p>
+              <div class="code-in"><input placeholder="••••••" value="4821"><button disabled>Xác nhận</button></div>
+              <div class="code-links"><u>Đổi email</u><span>Gửi lại sau 24s</span></div>
+            </div>
+          </div>
+          <label>Số Zalo <small>(không bắt buộc)</small></label>
+          <input placeholder="09xx xxx xxx">
+          <label>Mã truy cập</label>
+          <input value="••••••••••••">
+        </div>
+        <ul class="promise"><li><b>🎧</b>Nghe thử miễn phí 2 bản</li><li><b>✓</b>3 lần tạo nhạc</li></ul>
+      </section>
+      <div class="nav">
+        <button class="btn ghost">← Quay lại</button>
+        <button class="btn primary" disabled>🎵 Nghe bài hát của tôi</button>
+      </div>
+      <p class="nav-hint">Xác minh email để tiếp tục</p>
+    </div></div></div>
+  </div>
+
+  <!-- 3 -->
+  <div class="col">
+    <p class="cap">3. Nhập sai mã</p>
+    <p class="capn">Báo lỗi ngay trong ô mã, không rời trang. Lỗi gửi mã (email sai định dạng, gửi quá nhiều lần) cũng hiện ở đây.</p>
+    <div class="bg"><div class="studio"><div class="qcard">
+      <section class="step on">
+        <p class="ch">CHƯƠNG 8 · TRAO GỬI</p>
+        <h1 class="q">Vài phút nữa, câu chuyện sẽ thành bài hát.</h1>
+        <div class="field">
+          <label>Email</label>
+          <div class="em-row">
+            <div class="em-box"><input type="email" value="minhanh@gmail.com"><button class="em-send" disabled>Đã gửi</button></div>
+            <div class="code-box bad new">
+              <p>Nhập mã 6 số gửi tới <b>minhanh@gmail.com</b></p>
+              <div class="code-in"><input value="482100"><button>Xác nhận</button></div>
+              <p class="cerr">Mã chưa đúng, còn 4 lần thử.</p>
+              <div class="code-links"><u>Đổi email</u><u>Gửi lại mã</u></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div></div></div>
+  </div>
+
+  <!-- 4 -->
+  <div class="col">
+    <p class="cap">4. Đã xác minh</p>
+    <p class="capn">Ô email khoá lại, có dấu ✓. Lúc này khách đã đăng nhập (góc trên hiện tên). Tên tài khoản lấy từ ô "Ký tên" ở chương 7, khách đổi sau ở trang tài khoản. Nút chính mở.</p>
+    <div class="bg"><div class="studio"><div class="qcard">
+      <section class="step on">
+        <p class="ch">CHƯƠNG 8 · TRAO GỬI</p>
+        <h1 class="q">Vài phút nữa, câu chuyện sẽ thành bài hát.</h1>
+        <p class="sub">Chúng tôi gửi link bài hát tới email này khi bản đầy đủ sẵn sàng.</p>
+        <div class="field">
+          <label>Email</label>
+          <div class="em-row">
+            <div class="em-box locked new"><input type="email" value="minhanh@gmail.com" readonly><span class="em-ok">✓ Đã xác minh</span></div>
+          </div>
+          <p class="em-note">Không phải email của bạn? <u>Đổi email</u></p>
+          <label>Số Zalo <small>(không bắt buộc)</small></label>
+          <input placeholder="09xx xxx xxx">
+          <label>Mã truy cập</label>
+          <input value="••••••••••••">
+        </div>
+        <ul class="promise"><li><b>🎧</b>Nghe thử miễn phí 2 bản</li><li><b>✓</b>3 lần tạo nhạc</li></ul>
+      </section>
+      <div class="nav">
+        <button class="btn ghost">← Quay lại</button>
+        <button class="btn primary">🎵 Nghe bài hát của tôi</button>
+      </div>
+    </div></div></div>
+  </div>
+
+  <!-- 5 -->
+  <div class="col">
+    <p class="cap">5. Khách đã đăng nhập từ trước</p>
+    <p class="capn">Không hỏi mã nữa: ô email điền sẵn email tài khoản, khoá lại như trạng thái 4. "Đổi email" = đăng xuất rồi xác minh email khác ngay tại đây.</p>
+    <div class="bg"><div class="studio"><div class="qcard">
+      <section class="step on">
+        <p class="ch">CHƯƠNG 8 · TRAO GỬI</p>
+        <h1 class="q">Vài phút nữa, câu chuyện sẽ thành bài hát.</h1>
+        <div class="field">
+          <label>Email</label>
+          <div class="em-row">
+            <div class="em-box locked"><input type="email" value="minhanh@gmail.com" readonly><span class="em-ok">✓ Tài khoản của bạn</span></div>
+          </div>
+          <p class="em-note">Muốn nhận bằng email khác? <u>Đổi email</u></p>
+        </div>
+      </section>
+      <div class="nav">
+        <button class="btn ghost">← Quay lại</button>
+        <button class="btn primary">🎵 Nghe bài hát của tôi</button>
+      </div>
+    </div></div></div>
+  </div>
+
+  <!-- 6 mobile -->
+  <div class="col m">
+    <p class="cap">6. Điện thoại</p>
+    <p class="capn">Ô nhập mã xuống dưới ô email.</p>
+    <div class="bg"><div class="studio"><div class="qcard">
+      <section class="step on">
+        <p class="ch">CHƯƠNG 8 · TRAO GỬI</p>
+        <h1 class="q">Vài phút nữa, câu chuyện sẽ thành bài hát.</h1>
+        <div class="field">
+          <label>Email</label>
+          <div class="em-row">
+            <div class="em-box"><input type="email" value="minhanh@gmail.com"><button class="em-send" disabled>Đã gửi</button></div>
+            <div class="code-box">
+              <p>Nhập mã 6 số gửi tới <b>minhanh@gmail.com</b></p>
+              <div class="code-in"><input placeholder="••••••"><button disabled>Xác nhận</button></div>
+              <div class="code-links"><u>Đổi email</u><span>Gửi lại sau 24s</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div></div></div>
+  </div>
+
+</div>
+</body>
+</html>

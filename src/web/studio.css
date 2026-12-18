@@ -646,3 +646,28 @@ a.btn{text-decoration:none}
 .studio .na-acts .btn{min-width:240px;justify-content:center}
 .studio .na-hint{font-size:13px;color:rgba(245,239,228,.75);margin:18px auto 0;max-width:320px;text-align:center;line-height:1.5}
 .studio .na-hint b{color:rgba(245,239,228,.95);font-weight:600}
+
+/* Xac minh email o buoc gui (app-only, mockups/xac-minh-email-chuong-8.html) */
+.studio .qcard .field:has(.em-row){max-width:none}
+.studio .em-row{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.studio .em-box{position:relative;flex:1 1 260px;min-width:0}
+.studio .em-box input{width:100%;padding-right:108px}
+.studio .em-send{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;border-radius:999px;padding:8px 14px;font:inherit;font-weight:600;font-size:13px;background:#f08a3c;color:#fff;cursor:pointer;white-space:nowrap}
+.studio .em-send[disabled]{background:rgba(255,255,255,.22);color:rgba(255,255,255,.7);cursor:default}
+.studio .em-ok{position:absolute;right:12px;top:50%;transform:translateY(-50%);font-weight:600;font-size:13px;color:#7be0a2;white-space:nowrap;pointer-events:none}
+.studio .em-box.locked input{background:rgba(123,224,162,.10);border-color:rgba(123,224,162,.55);color:#fff}
+.studio .code-box{flex:0 0 240px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.22);border-radius:14px;padding:10px 12px}
+.studio .code-box.bad{border-color:#ff8a7a}
+.studio .code-box p{margin:0 0 6px;font-size:12.5px;color:rgba(255,255,255,.82);line-height:1.35}
+.studio .code-box p b{color:#fff;word-break:break-all}
+.studio .code-in{display:flex;gap:6px}
+.studio .code-in input{flex:1;min-width:0;letter-spacing:6px;text-align:center;font-weight:700;font-size:18px;padding:8px 6px}
+.studio .code-in button{border:0;border-radius:10px;padding:0 12px;background:#f08a3c;color:#fff;font:inherit;font-weight:600;font-size:13px;cursor:pointer}
+.studio .code-in button[disabled]{background:rgba(255,255,255,.22);color:rgba(255,255,255,.7);cursor:default}
+.studio .code-links{display:flex;justify-content:space-between;margin-top:6px;font-size:12px;color:rgba(255,255,255,.62)}
+.studio .em-link{background:none;border:0;padding:0;font:inherit;color:#ffe2b8;text-decoration:underline;cursor:pointer}
+.studio .code-box .cerr,.studio .cerr.em-err{color:#ffb3a8;font-size:12.5px;margin:6px 0 0}
+.studio .code-box .code-demo{color:#ffe2b8;margin:6px 0 0}
+.studio .em-note{font-size:12.5px;color:rgba(255,255,255,.72);margin:6px 0 0}
+.studio .nav-hint{font-size:12.5px;color:rgba(255,255,255,.7);text-align:right;margin:8px 0 0}
+@media (max-width:640px){.studio .code-box{flex-basis:100%}}

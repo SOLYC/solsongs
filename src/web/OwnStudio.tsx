@@ -8,6 +8,8 @@ import {
   myStudioVoice, presetFor, tonicFor, type Studio, type StudioMode,
 } from '../shared/studio';
 import {uploadVoiceSample} from './api';
+import type {User} from './account';
+import {EmailVerify} from './EmailVerify';
 import {MyVoicePanel, type MineState} from './MyVoice';
 import {StudioShell, WaveMark} from './StudioShell';
 import './v32studio.css';
@@ -180,10 +182,15 @@ function fromAnswers(a: Answers | undefined, email: string): St {
   };
 }
 
-export function OwnStudio({initial, email, needPass = false, passcode: initialPass = '', onSubmit, isSubmitting, submitError, onEntry, onHome, onAlbum}: {
+export function OwnStudio({initial, user, ids, onUser, onSwitch, needPass = false, passcode: initialPass = '', onSubmit, isSubmitting, submitError, onEntry, onHome, onAlbum}: {
   /** Don cu (thu lai / sua): mo lai voi lua chon cu. */
   initial?: Answers;
-  email: string;
+  /** Tai khoan dang nhap; buoc 4 bat xac minh email (= dang nhap) truoc khi tao bai */
+  user: User | null | undefined;
+  ids: string[];
+  onUser: (u: User) => void;
+  /** Dang xuat, o lai trang de xac minh email khac */
+  onSwitch: () => void;
   /** Chua dang nhap va server tat bat buoc dang nhap: hoi ma truy cap PoC o buoc 4. */
   needPass?: boolean;
   passcode?: string;
@@ -195,7 +202,7 @@ export function OwnStudio({initial, email, needPass = false, passcode: initialPa
   onHome: () => void;
   onAlbum: () => void;
 }) {
-  const [st, setSt] = useState<St>(() => fromAnswers(initial, email));
+  const [st, setSt] = useState<St>(() => fromAnswers(initial, user?.email ?? ''));
   const [step, setStep] = useState(1);
   const [fileMsg, setFileMsg] = useState<string | null>(null);
   const [isOver, setIsOver] = useState(false);
@@ -219,7 +226,7 @@ export function OwnStudio({initial, email, needPass = false, passcode: initialPa
   const tonic = voice && key ? tonicFor(voice, key.pc) : 0;
 
   const valid = (n: number) =>
-    n === 1 ? !!st.title.trim() && !ly.error : n === 2 ? !!st.style : n === 3 ? (st.voiceMode === 'mine' ? !!st.mine && st.consent : !!st.voice) : n === 4 ? !needPass || !!pass.trim() : true;
+    n === 1 ? !!st.title.trim() && !ly.error : n === 2 ? !!st.style : n === 3 ? (st.voiceMode === 'mine' ? !!st.mine && st.consent : !!st.voice) : n === 4 ? !!user && (!needPass || !!pass.trim()) : true;
   const summary = (n: number) =>
     [
       ly.lines ? `${ly.lines} câu · ${ly.sections.length} đoạn` : '',
@@ -295,7 +302,7 @@ export function OwnStudio({initial, email, needPass = false, passcode: initialPa
       ownTitle: st.title.trim(),
       ownLyrics: st.lyrics.trim(),
       ownRights: true,
-      email: st.email.trim(),
+      email: user?.email ?? st.email.trim(),
       studio,
     }, pass.trim());
   };
@@ -558,13 +565,15 @@ export function OwnStudio({initial, email, needPass = false, passcode: initialPa
                       </div>
                     ))}
                   </div>
+                  <label className="lbl" htmlFor="os_email">Email</label>
+                  <EmailVerify id="os_email" email={st.email} onEmail={v => up({email: v})} user={user} nameHint="" ids={ids} onVerified={onUser} onSwitch={onSwitch} />
                   {needPass && (
                     <>
                       <label className="lbl" htmlFor="os_pass">Mã truy cập</label>
                       <input id="os_pass" value={pass} onChange={e => setPass(e.target.value)} autoComplete="off" />
                     </>
                   )}
-                  <p className="note">Nghe thử miễn phí, không cần đăng nhập. Ưng rồi mới đăng nhập bằng email để mở khoá — bài hát được lưu vào tài khoản của bạn · 3 lần tạo nhạc.</p>
+                  <p className="note">Xác minh email để nghe thử miễn phí — bài hát được lưu vào tài khoản của bạn, ưng rồi mới mở khoá · 3 lần tạo nhạc.</p>
                   {(upError || submitError) && <p className="note" style={{color: 'var(--bad)'}}>{upError ?? submitError}</p>}
                 </section>
               )}
