@@ -10,6 +10,7 @@ import {MvStudio} from './MvStudio';
 import {Account, fetchMe, fetchSongs, logout, type User} from './account';
 import type {GateKind} from './Gate';
 import {AccountPage} from './AccountPage';
+import {TermsPrompt} from './Privacy';
 import {Chat, useChatUnread, type ShareSong} from './Chat';
 import {Gate} from './Gate';
 import {createMv, type MvRequest} from './mvApi';
@@ -546,6 +547,11 @@ function Studio() {
               void signOut();
             }}
           />
+        </div>
+      )}
+      {user && user.termsOk === false && !showGate && (
+        <div className="studio" style={{minHeight: 0}}>
+          <TermsPrompt user={user} onUser={setUser} />
         </div>
       )}
       {showGate && (

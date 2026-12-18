@@ -240,6 +240,16 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - Chân trang chủ có cột "Chính sách"; dải mỏng có "Điều khoản", "Bảo mật"; dòng "Bằng việc tiếp tục…" ở bảng hỏi và studio lời có link.
 - Chính sách ghi tài khoản không hoạt động bị xoá sau không quá 12 tháng, nhà cung cấp AI là Suno, Higgsfield, ChatGPT. Phần dữ liệu cá nhân phải khớp các con số này.
 
+## Dữ liệu cá nhân (mockup `mockups/du-lieu-ca-nhan.html`, làm 2026-12-18)
+- Máy chủ `src/worker/privacy.ts`, hằng số dùng chung `src/shared/privacy.ts`, migration `0015_privacy.sql` (cột mới ở `users`; bảng `consents`, `profile_log`, `action_codes`, `data_exports`). Zip ghi bằng `src/worker/zipWrite.ts` (store, luồng từng file).
+- Web: tab "Dữ liệu & quyền riêng tư" trong trang tài khoản (`Privacy.tsx`, mở thẳng bằng `?account=privacy`), dải đỏ khi chờ xoá, hộp đồng ý cho tài khoản cũ (`TermsPrompt`), ô đồng ý khi tạo tài khoản ở `Gate` và `EmailVerify`.
+- Đồng ý: tài khoản mới bắt buộc tích ô (`accept`), lưu vào `consents` kèm IP, trình duyệt, phiên bản `TERMS_VERSION` (= ngày cập nhật chính sách). Đổi chính sách thì tăng `TERMS_VERSION`, mọi người phải đồng ý lại một lần.
+- Đổi email, tải dữ liệu, xoá tài khoản cần mã 6 số (`/api/privacy/code`, đổi email thì mã gửi tới email mới). Đổi email chuyển mọi dữ liệu sang email mới trong một batch và báo cho email cũ.
+- Tải dữ liệu: 1 lần/ngày; zip tạo khi bấm link, không lưu file; link `/api/privacy/export/<id>?k=<token>` sống 72 giờ, gửi qua email. Có nhạc các bài đã mua.
+- Xoá tài khoản: chờ 30 ngày (`users.delete_at`), trong lúc chờ link chia sẻ/album ngừng phát và không tạo được bài; đăng nhập lại bấm huỷ được. Hết hạn thì cron xoá file KV, tin nhắn, hồ sơ; đơn có giao dịch giữ dòng nhưng xoá nội dung (`stage = 'deleted'`), khiếu nại bỏ thông tin liên lạc.
+- Không hoạt động 12 tháng (đăng nhập hoặc dùng phiên, ghi `last_seen_at` tối đa 1 lần/ngày): nhắc trước 30 và 7 ngày, rồi xoá như trên. Cron chạy phần này ở phút chia hết cho 10.
+- Local (`DEV_LOGIN_CODES=1`) không gửi email; mã hiện ở "hộp thư demo".
+
 ## Chạy và deploy
 
 ```bash

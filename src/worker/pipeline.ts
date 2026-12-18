@@ -952,7 +952,12 @@ export async function buyKaraoke(env: Env, id: string) {
 }
 
 export const getByShareCode = (env: Env, code: string) =>
-  env.DB.prepare('SELECT * FROM orders WHERE share_code = ? AND unlocked_at IS NOT NULL').bind(code).first<Row>();
+  env.DB.prepare(
+    // Chu bai dang cho xoa tai khoan: link chia se tam ngung
+    'SELECT o.* FROM orders o LEFT JOIN users u ON u.email = o.owner_email WHERE o.share_code = ? AND o.unlocked_at IS NOT NULL AND u.delete_at IS NULL',
+  )
+    .bind(code)
+    .first<Row>();
 
 /** Ban nhac cua link chia se: ban khach chon gui di. */
 export function shareView(row: Row) {

@@ -2,6 +2,7 @@
 // Mo khi vao cac man ben trong ma chua dang nhap; trang chu va trang nghe /s/, /a/ khong can.
 import {useEffect, useRef, useState, type FormEvent} from 'react';
 import {isEmail, normEmail, sendCode, verifyCode, type User} from './account';
+import {SignupConsent} from './Privacy';
 import {WaveMark} from './StudioShell';
 import {Turnstile, type TurnstileHandle} from './Turnstile';
 
@@ -41,6 +42,7 @@ export function Gate({ids, kind = 'acct', title, onDone, onHome, onClose}: {
   const [email, setEmail] = useState(readLast);
   const [remember, setRemember] = useState(true);
   const [known, setKnown] = useState(true);
+  const [accept, setAccept] = useState(false);
   const [devCode, setDevCode] = useState<string | undefined>();
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
@@ -103,10 +105,11 @@ export function Gate({ids, kind = 'acct', title, onDone, onHome, onClose}: {
     if (code.length !== 6) return setErr('Mã gồm 6 chữ số.');
     const nm = name.trim().replace(/\s+/g, ' ');
     if (!known && nm.length < 2) return setErr('Hãy nhập tên hiển thị (ít nhất 2 ký tự).');
+    if (!known && !accept) return setErr('Hãy đồng ý Điều kiện sử dụng và Chính sách bảo mật để tạo tài khoản.');
     setBusy(true);
     setErr('');
     try {
-      const u = await verifyCode({email, code, name: known ? undefined : nm, remember, ids});
+      const u = await verifyCode({email, code, name: known ? undefined : nm, remember, ids, accept: known ? undefined : accept});
       try {
         localStorage.setItem(LAST_KEY, email);
       } catch {
@@ -187,8 +190,9 @@ export function Gate({ids, kind = 'acct', title, onDone, onHome, onClose}: {
                   <input maxLength={40} autoComplete="name" placeholder="Ví dụ: Minh Anh" value={name} onChange={e => setName(e.target.value)} />
                 </label>
               )}
+              {!known && <SignupConsent checked={accept} onChange={setAccept} />}
               <div className="cerr">{err}</div>
-              <button className="btn primary big" type="submit" style={{width: '100%'}} disabled={busy}>
+              <button className="btn primary big" type="submit" style={{width: '100%'}} disabled={busy || (!known && !accept)}>
                 {busy ? 'Đang kiểm tra…' : known ? 'Đăng nhập' : 'Tạo tài khoản & đăng nhập'}
               </button>
             </form>
