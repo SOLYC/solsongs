@@ -671,3 +671,10 @@ a.btn{text-decoration:none}
 .studio .em-note{font-size:12.5px;color:rgba(255,255,255,.72);margin:6px 0 0}
 .studio .nav-hint{font-size:12.5px;color:rgba(255,255,255,.7);text-align:right;margin:8px 0 0}
 @media (max-width:640px){.studio .code-box{flex-basis:100%}}
+
+/* Dai mong chu so huu (Solyc) cuoi studio va trang nghe */
+.studio .sy-strip{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;padding:16px 18px 20px;margin-top:28px;border-top:1px solid rgba(255,255,255,.07);font:12px "Be Vietnam Pro",sans-serif;color:rgba(245,239,228,.5);text-align:center}
+.studio .sy-strip .sy-m{width:18px;height:18px}
+.studio .sy-strip a{color:rgba(245,239,228,.72);text-decoration:none}
+.studio .sy-strip a:hover{color:#fff}
+.studio .sy-strip .dot{opacity:.4}

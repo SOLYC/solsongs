@@ -3,6 +3,7 @@
 // Chu "Sol Songs" (.wm, .wtag) dung chung CSS voi trang chu trong home.css.
 import {createContext, useContext, useEffect, useId, useState, type ReactNode} from 'react';
 import './studio.css';
+import {LegalStrip} from './Solyc';
 import './v32.css';
 import {avatarStyle, initials, useAccount} from './account';
 
@@ -126,6 +127,7 @@ export function StudioShell({onHome, onBack, tab = 'song', onSong, onAlbum, wide
         </header>
         {toast && <p className="s-toast" role="status">{toast}</p>}
         {children}
+        <LegalStrip />
       </div>
     </div>
   );
