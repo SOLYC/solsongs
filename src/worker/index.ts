@@ -285,15 +285,19 @@ app.post('/api/voice-sample', async c => {
 app.post('/api/orders', async c => {
   // Moi bai ton tien that: bat buoc dang nhap, gioi han so bai moi ngay cho moi tai khoan
   const u = await me(c);
-  // Tat dang nhap: khach chua dang nhap tao bai bang ma truy cap (khong gioi han theo ngay, don khong co chu)
-  if (!u && (loginRequired(c.env) || !c.env.POC_PASSCODE || !passOk(c.env, c.req.header('X-Passcode')))) {
-    return c.json({error: loginRequired(c.env) ? DENIED : 'Mã truy cập chưa đúng.'}, 401);
+  // Luon phai xac minh email (= dang nhap) truoc khi tao bai: chong spam, email chi gui toi dia chi da xac minh, bai gan vao tai khoan
+  if (!u) return c.json({error: 'Hãy xác minh email trước khi tạo bài.'}, 401);
+  // Tat dang nhap bat buoc (PoC): them ma truy cap cua nguoi van hanh
+  if (!loginRequired(c.env) && (!c.env.POC_PASSCODE || !passOk(c.env, c.req.header('X-Passcode')))) {
+    return c.json({error: 'Mã truy cập chưa đúng.'}, 401);
   }
   if (u && DAILY_ORDER_LIMIT > 0 && (await ordersToday(c.env, u.email)) >= DAILY_ORDER_LIMIT) {
     return c.json({error: `Mỗi tài khoản tạo tối đa ${DAILY_ORDER_LIMIT} bài trong 24 giờ. Thử lại sau nhé.`}, 429);
   }
   const a = (await c.req.json().catch(() => null)) as Answers | null;
   if (!a) return c.json({error: 'Dữ liệu không hợp lệ.'}, 400);
+  // Email "bai hat da xong" chi gui toi email da xac minh, khong tin email client gui len
+  a.email = u.email;
   const err = validateAnswers(a);
   if (err) return c.json({error: err}, 400);
   if (a.studio?.mine && !(await hasSample(c.env, a.studio.mine.sample))) return c.json({error: 'Mẫu giọng đã hết hạn, bạn thu lại giúp nhé.'}, 400);

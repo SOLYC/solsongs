@@ -6,11 +6,12 @@ import {
   tempoOptions, voiceOptions, type Answers, type Option,
 } from '../shared/catalog';
 import {checkOwnLyrics, OWN_LONG_WORDS, OWN_MAX_CHARS} from '../shared/ownLyrics';
+import type {User} from './account';
+import {EmailVerify} from './EmailVerify';
 import {StudioShell, WaveMark} from './StudioShell';
 
 const BAR_COUNT = 11;
 const MIN_MEMORY = 20;
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 type StepKey = 'rel' | 'name' | 'occ' | 'music' | 'qual' | 'mem' | 'own' | 'ded' | 'send';
 const STEPS_WRITE: StepKey[] = ['rel', 'name', 'occ', 'music', 'qual', 'mem', 'ded', 'send'];
@@ -61,8 +62,15 @@ function Sparks({items, onAdd}: {items: string[]; onAdd: (text: string) => void}
   );
 }
 
-export function Wizard({initial, needPass = false, initialPass = '', onSubmit, isSubmitting, submitError, onHome, onAlbum}: {
+export function Wizard({initial, needPass = false, initialPass = '', user, ids, onUser, onSwitch, onSubmit, isSubmitting, submitError, onHome, onAlbum}: {
   initial: Answers;
+  /** Tai khoan dang nhap; chuong cuoi bat xac minh email (= dang nhap) truoc khi tao bai */
+  user: User | null | undefined;
+  /** Bai da tao tren trinh duyet nay (gom vao tai khoan khi xac minh) */
+  ids: string[];
+  onUser: (u: User) => void;
+  /** Dang xuat, o lai trang de xac minh email khac */
+  onSwitch: () => void;
   /** Chua dang nhap va server tat bat buoc dang nhap: hoi ma truy cap PoC. */
   needPass?: boolean;
   initialPass?: string;
@@ -96,7 +104,7 @@ export function Wizard({initial, needPass = false, initialPass = '', onSubmit, i
     if (k === 'music') return !!a.genre && !!a.voice;
     if (k === 'mem') return memLen >= MIN_MEMORY;
     if (k === 'own') return !own.error && !!a.ownRights;
-    if (k === 'send') return EMAIL_PATTERN.test(a.email.trim()) && (!needPass || !!passcode.trim());
+    if (k === 'send') return !!user && (!needPass || !!passcode.trim());
     return true;
   };
   const canNext = isValid(step) && !isSubmitting;
@@ -120,7 +128,7 @@ export function Wizard({initial, needPass = false, initialPass = '', onSubmit, i
       setStep(bad + 1);
       return;
     }
-    onSubmit(a, passcode);
+    onSubmit({...a, email: user?.email ?? a.email}, passcode);
   };
   const back = () => (step === 1 ? onHome() : setStep(step - 1));
 
@@ -380,10 +388,10 @@ export function Wizard({initial, needPass = false, initialPass = '', onSubmit, i
             <section className="step on">
               <p className="ch">CHƯƠNG {step} · TRAO GỬI</p>
               <h1 className="q">Vài phút nữa, câu chuyện sẽ thành bài hát.</h1>
-              <p className="sub">Để lại email, chúng tôi gửi link bài hát khi bản đầy đủ sẵn sàng.</p>
+              <p className="sub">{user ? 'Chúng tôi gửi link bài hát tới email này khi bản đầy đủ sẵn sàng.' : 'Xác minh email để nhận link bài hát và lưu bài vào tài khoản của bạn.'}</p>
               <div className="field">
                 <label htmlFor="f_email">Email</label>
-                <input id="f_email" type="email" value={a.email} onChange={e => set('email')(e.target.value)} placeholder="ban@email.com" autoComplete="email" />
+                <EmailVerify email={a.email} onEmail={set('email')} user={user} nameHint={a.sender} ids={ids} onVerified={onUser} onSwitch={onSwitch} />
                 <label htmlFor="f_phone">Số Zalo <small>(không bắt buộc)</small></label>
                 <input id="f_phone" type="tel" value={a.phone} onChange={e => set('phone')(e.target.value)} placeholder="09xx xxx xxx" autoComplete="tel" />
                 {needPass && (
@@ -407,6 +415,7 @@ export function Wizard({initial, needPass = false, initialPass = '', onSubmit, i
               {isSubmitting ? 'Đang gửi…' : step === TOTAL ? '🎵 Nghe bài hát của tôi' : 'Tiếp theo →'}
             </button>
           </div>
+          {key === 'send' && !user && <p className="nav-hint">Xác minh email để tiếp tục</p>}
           {step <= 2 && (
             <p className="legal">
               Bằng việc tiếp tục, bạn đồng ý với <u>Điều khoản</u> &amp; <u>Chính sách bảo mật</u>. Lời, nhạc và hình được tạo với sự hỗ trợ của AI.

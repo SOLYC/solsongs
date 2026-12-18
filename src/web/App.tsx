@@ -110,7 +110,8 @@ function Studio() {
   const gateAsked = !!gateReq;
   // Server tat bat buoc dang nhap (REQUIRE_LOGIN=0): khong hien cong, khach nhap ma truy cap khi tao bai
   const [requireLogin, setRequireLogin] = useState(true);
-  const needPass = !MOCK && !requireLogin && user === null;
+  // PoC (REQUIRE_LOGIN=0): tao bai can ca email da xac minh lan ma truy cap
+  const needPass = !MOCK && !requireLogin;
   // Tro chuyen (v3.2): cua so noi tren moi man ben trong khi da dang nhap
   const [chatOpen, setChatOpen] = useState(() => location.hash === '#chat');
   const [share, setShare] = useState<ShareSong | null>(null);
@@ -634,9 +635,11 @@ function Studio() {
     if (!orderId && path === 'own') {
       return (
         <OwnStudio
-          key={user?.email ?? ''}
           initial={answers.studio ? answers : undefined}
-          email={user?.email ?? ''}
+          user={user}
+          ids={mine}
+          onUser={setUser}
+          onSwitch={() => void signOut(true)}
           needPass={needPass}
           passcode={passcode}
           onSubmit={(a, code) => void submit(a, code)}
@@ -651,8 +654,12 @@ function Studio() {
     if (!orderId) {
       return (
         <Wizard
-          key={`${answers.occ}|${answers.rel}|${user?.email ?? ''}`}
+          key={`${answers.occ}|${answers.rel}`}
           initial={{...answers, email: answers.email || user?.email || ''}}
+          user={user}
+          ids={mine}
+          onUser={setUser}
+          onSwitch={() => void signOut(true)}
           needPass={needPass}
           initialPass={passcode}
           onSubmit={submit}
