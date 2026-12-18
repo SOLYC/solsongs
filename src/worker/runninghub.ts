@@ -193,6 +193,13 @@ export function submitSeedance25(
 // ── LLM proxy ───────────────────────────────────────────────────────────────
 export type LlmUsage = {input: number; output: number};
 
+/** Loi goi LLM kem ma HTTP (0 = dut giua chung) de biet loi tam thoi hay loi that. */
+export class LlmError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
 /**
  * Goi LLM qua proxy cua RunningHub, nhan ket qua dang stream (SSE).
  * Proxy nam sau Cloudflare: neu cho tra loi tron goi qua 100s se bi loi 524 (kich ban MV dai, model suy nghi lau),
@@ -220,7 +227,7 @@ export async function chatText(
   });
   if (!r.ok || !r.body) {
     const data: any = await r.json().catch(() => ({}));
-    throw new Error(data.error?.message || data.message || `RunningHub LLM ${r.status}`);
+    throw new LlmError(data.error?.message || data.message || `RunningHub LLM ${r.status}`, r.status);
   }
   const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
   let buf = '';
@@ -238,7 +245,7 @@ export async function chatText(
     } catch {
       return;
     }
-    if (chunk.error) throw new Error(chunk.error.message || 'RunningHub LLM lỗi giữa chừng');
+    if (chunk.error) throw new LlmError(chunk.error.message || 'RunningHub LLM lỗi giữa chừng', 0);
     const c = chunk.choices?.[0];
     if (c?.delta?.content) text += c.delta.content;
     if (c?.finish_reason) finish = c.finish_reason;

@@ -11,7 +11,8 @@ import {NOTE, STUDIO_STYLES, STUDIO_VOICES, studioError, type Studio} from '../s
 import {LYRICIST_SYSTEM, lyricistUser, NEW_VERSION_FEEDBACK} from './prompts';
 import {songReadyEmail} from './email';
 import {sendGmailSmtp} from './gmailSmtp';
-import {chatText, costOf, isFailure, isSuccess, keepRaw, outputsOf, queryTask, submitSunoCustom} from './runninghub';
+import {isTransientLlm, lyricsText} from './llm';
+import {costOf, isFailure, isSuccess, keepRaw, outputsOf, queryTask, submitSunoCustom} from './runninghub';
 import {getVoiceJob, startVoiceJob, stepVoiceJob, svcConfigured} from './myVoice';
 
 export type Env = {
@@ -393,6 +394,10 @@ export async function advance(env: Env, id: string): Promise<void> {
   }
 }
 
+/** Viet loi gap loi tam thoi: thu lai moi 30 giay, toi da 10 phut tu luc tao don. */
+const LLM_WAIT_MS = 10 * 60_000;
+const LLM_RETRY_MS = 30_000;
+
 async function stepLyrics(env: Env, row: Row) {
   const a: Answers = JSON.parse(row.answers);
   const brief: Brief = JSON.parse(row.brief);
@@ -423,7 +428,7 @@ async function stepLyrics(env: Env, row: Row) {
   let parsed: {title: string; sections: LyricSection[]};
   let tokens = row.llm_tokens;
   try {
-    const out = await chatText(env.RUNNINGHUB_API_KEY, {
+    const out = await lyricsText(env, {
       model: WRITERS[row.writer].model,
       system: LYRICIST_SYSTEM,
       user: lyricistUser(brief, row.feedback ?? undefined, row.feedback ? prev : undefined),
@@ -432,6 +437,14 @@ async function stepLyrics(env: Env, row: Row) {
     parsed = parseLyricsJson(out.text);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
+    // Dich vu AI tam loi (ca RunningHub lan du phong): khong tinh luot, cho 30 giay roi thu lai, toi da LLM_WAIT_MS tu luc tao don
+    if (isTransientLlm(e)) {
+      if (Date.now() - row.created_at < LLM_WAIT_MS) {
+        await env.DB.prepare('UPDATE orders SET busy_until = ?, updated_at = ? WHERE id = ?').bind(Date.now() + LLM_RETRY_MS, Date.now(), row.id).run();
+        return;
+      }
+      throw new Error(`Viết lời thất bại: dịch vụ AI không phản hồi sau ${LLM_WAIT_MS / 60_000} phút (${msg})`);
+    }
     if (round >= MAX_ROUNDS) throw new Error(`Viết lời thất bại sau ${round} lần: ${msg}`);
     await save(env, row.id, {round, feedback: msg, llm_tokens: tokens});
     return;
@@ -750,7 +763,7 @@ async function writeNewLyrics(env: Env, row: Row): Promise<{parsed: {title: stri
   let tokens = 0;
   let last: {title: string; sections: LyricSection[]} | null = null;
   for (let i = 0; i < 2; i++) {
-    const out = await chatText(env.RUNNINGHUB_API_KEY, {model: WRITERS[row.writer].model, system: LYRICIST_SYSTEM, user: lyricistUser(brief, feedback, prev)});
+    const out = await lyricsText(env, {model: WRITERS[row.writer].model, system: LYRICIST_SYSTEM, user: lyricistUser(brief, feedback, prev)});
     tokens += out.usage.input + out.usage.output;
     last = parseLyricsJson(out.text);
     const c = critique(last.sections, brief.name);
