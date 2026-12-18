@@ -23,7 +23,6 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 
 /** Diem bat dau nghe thu. Chua co moc dieu khuc tu Suno nen lay khoang 1/4 bai. */
-const previewStart = (dur: number) => Math.max(0, Math.min(dur * 0.25, dur - PREVIEW_SEC));
 
 export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onRegen, payError, paymentEnabled, paymentMessage, onNew, onHome, onAlbum}: {
   order: OrderView;
@@ -140,7 +139,7 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
       a.src = url;
     }
   }, [tracks.length, measured]);
-  const durationOf = (t: Take) => measured[t.audioUrl] ?? t.durationSec ?? null;
+  const durationOf = (t: Take) => (t.audioUrl ? measured[t.audioUrl] : undefined) ?? t.durationSec ?? null;
 
   const stop = () => {
     if (audio) {
@@ -155,13 +154,8 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
   };
   useEffect(() => () => audio?.pause(), [audio]);
 
-  /** Phai thanh toan moi cho nghe. Chua thanh toan thi hien thong bao va chan phat nhac. */
+  /** Chua thanh toan: phat doan nghe thu 40 giay (may chu cat san tu 1/4 bai) co mo dan dau cuoi. Da thanh toan: phat tron bai. */
   const play = (i: number) => {
-    if (!isPaid) {
-      stop();
-      setLockNotice('Bạn cần thanh toán để nghe bài hát này. Vui lòng hoàn tất thanh toán ở khung mở khoá.');
-      return;
-    }
     setLockNotice(null);
     if (playing === i) {
       stop();
@@ -169,15 +163,16 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
     }
     stop();
     const t = tracks[i].take;
-    const audioUrl = singer && t.singerUrl ? t.singerUrl : t.audioUrl;
-    if (!audioUrl) { setDlError('Bản nghe thử chưa sẵn sàng.'); return; }
+    const audioUrl = !isPaid ? t.previewUrl : singer && t.singerUrl ? t.singerUrl : t.audioUrl;
+    if (!audioUrl) { setLockNotice('Bản nghe thử chưa sẵn sàng. Bạn thử lại sau ít phút nhé.'); return; }
     const el = new Audio(audioUrl);
     const isFull = isPaid;
     let start = 0;
     let len = 0;
     el.onloadedmetadata = () => {
       const dur = el.duration || 0;
-      start = isFull ? 0 : previewStart(dur);
+      // Doan nghe thu da duoc may chu cat san: phat tu dau doan
+      start = 0;
       len = isFull ? dur : Math.min(PREVIEW_SEC, dur);
       if (start > 0) el.currentTime = start;
     };
@@ -295,13 +290,13 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
       <section className="step on" data-step="result">
         <div className="r-hero">
           <div className="res-head">
-            <span className="badge">{isPaid ? '✓ Bản đầy đủ đã mở khoá' : '🔒 Cần thanh toán để nghe bài hát'}</span>
+            <span className="badge">{isPaid ? '✓ Bản đầy đủ đã mở khoá' : `🎁 Bản nghe thử miễn phí · ${PREVIEW_SEC} giây`}</span>
             <h1 className="q">Bài hát của bạn đã sẵn sàng.</h1>
             <p className="sub">{isPaid
                 ? roundCount > 1
                   ? `Bạn có ${order.takes.length} bản từ ${roundCount} lượt tạo. Chọn bản ưng nhất để gửi.`
                   : 'Cảm ơn bạn! Đây là bài hát trọn vẹn.'
-                : `Bài hát gồm ${order.takes.length} bản. Vui lòng thanh toán để mở khoá và nghe trọn bài.`}</p>
+                : `Nghe thử ${order.takes.length} bản và chọn bản bạn thích nhất. Thanh toán để mở khoá trọn bài.`}</p>
           </div>
         </div>
 
@@ -361,7 +356,7 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
                             setTakeIdx(i);
                             play(i);
                           }}>
-                          {!isPaid ? '🔒' : playing === i ? '❚❚' : '▶'}
+                          {playing === i ? '❚❚' : '▶'}
                         </button>
                         <div>
                           <b>{label}</b>
@@ -369,7 +364,7 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
                           {i === 0 && <span className="tag">Gợi ý</span>}
                           {r > 0 && roundKind(r) === 'Lời mới' && <span className="tag new">Lời mới</span>}
                           <br />
-                          <small>{isPaid ? `Trọn bài${dur ? ` · ${mmss(dur)}` : ''}` : 'Thanh toán để nghe bài hát'}</small>
+                          <small>{isPaid ? `Trọn bài${dur ? ` · ${mmss(dur)}` : ''}` : `Nghe thử ${PREVIEW_SEC} giây`}</small>
                         </div>
                       </div>
                       <div className="bar"><i style={{width: playing === i ? `${progress * 100}%` : 0}} /></div>
