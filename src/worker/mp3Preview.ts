@@ -22,8 +22,14 @@ function frameAt(bytes: Uint8Array, offset: number): Frame | null {
   return {length, samples: mpeg1 ? 1152 : 576, sampleRate};
 }
 
-/** Copy complete MP3 frames until the requested duration, producing an independently playable clip without transcoding. */
-export function mp3Preview(source: Uint8Array, seconds = 40): Uint8Array {
+/** Where a preview starts, as a share of the song: Suno gives no chorus marker, 1/4 usually lands in or near it. */
+export const PREVIEW_FROM = 0.25;
+
+/**
+ * Copy complete MP3 frames until the requested duration, producing an independently playable clip without transcoding.
+ * `from` (0..1) starts the clip that far into the song, kept so the clip still fits before the end.
+ */
+export function mp3Preview(source: Uint8Array, seconds = 40, from = 0): Uint8Array {
   if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 40) throw new Error('Preview duration must be between 0 and 40 seconds.');
   let offset = 0;
   if (source.length >= 10 && String.fromCharCode(...source.subarray(0, 3)) === 'ID3') {
@@ -31,6 +37,16 @@ export function mp3Preview(source: Uint8Array, seconds = 40): Uint8Array {
     offset = 10 + size + ((source[5] & 0x10) ? 10 : 0);
   }
   while (offset + 4 <= source.length && frameAt(source, offset) === null) offset++;
+  if (from > 0) {
+    let total = 0;
+    for (let o = offset, f = frameAt(source, o); f; o += f.length, f = frameAt(source, o)) total += f.samples / f.sampleRate;
+    const skip = Math.max(0, Math.min(total * from, total - seconds));
+    let skipped = 0;
+    for (let f = frameAt(source, offset); f && skipped + f.samples / f.sampleRate <= skip; f = frameAt(source, offset)) {
+      skipped += f.samples / f.sampleRate;
+      offset += f.length;
+    }
+  }
   const start = offset;
   let elapsed = 0;
   while (offset < source.length && elapsed < seconds) {

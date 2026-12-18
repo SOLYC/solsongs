@@ -1,3 +1,4 @@
+import {mp3Preview, PREVIEW_FROM} from './mp3Preview';
 import {Hono, type Context} from 'hono';
 import {deleteCookie, getCookie, setCookie} from 'hono/cookie';
 import {addMember, convCount, directWith, findUser, listConvs, postMessage, setListening, thread, toggleHeart} from './chat';
@@ -1177,12 +1178,22 @@ app.get('/api/media/:kind/:id/:n', async c => {
     const row = await getRow(c.env, id);
     if (!row || row.stage !== 'ready') return c.json({error: 'MEDIA_ACCESS_DENIED'}, 403);
     if (kind === 'preview') {
-      const products = await ownedProducts(c.env.DB, id);
-      if (!products.includes('song')) return c.json({error: 'PAYMENT_REQUIRED'}, 403);
+      // Nghe thu 40 giay mien phi (link co chu ky cua chu don). Ban day du van can thanh toan.
       const key = `preview/${id}/${n}`;
       if (!/^\d+$/.test(n) || !await verifyMediaSig(row, key, Number(c.req.query('expires')), c.req.query('sig') ?? '')) return c.json({error: 'MEDIA_ACCESS_DENIED'}, 403);
-      const {value, metadata} = await c.env.BLOBS.getWithMetadata<{contentType?: string}>(key, 'arrayBuffer');
-      if (!value) return c.notFound();
+      let {value, metadata} = await c.env.BLOBS.getWithMetadata<{contentType?: string; from?: number}>(key, 'arrayBuffer');
+      // Bai cu chua co doan cat, hoac doan cat tu dau bai: cat lai tu 1/4 bai va luu
+      if (!value || metadata?.from !== PREVIEW_FROM) {
+        const full = await c.env.BLOBS.get(`audio/${id}/${n}`, 'arrayBuffer');
+        if (!full) return c.notFound();
+        try {
+          value = mp3Preview(new Uint8Array(full), 40, PREVIEW_FROM).slice().buffer;
+        } catch {
+          return c.notFound();
+        }
+        metadata = {contentType: 'audio/mpeg', from: PREVIEW_FROM};
+        c.executionCtx.waitUntil(c.env.BLOBS.put(key, value, {metadata}));
+      }
       return new Response(value, {headers: {'Content-Type': metadata?.contentType ?? 'audio/mpeg', 'Content-Length': String(value.byteLength), 'Cache-Control': 'private, no-store', 'Accept-Ranges': 'none'}});
     }
     const products = await ownedProducts(c.env.DB, id);

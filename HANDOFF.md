@@ -157,7 +157,7 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
   - Trạng thái đã thanh toán nằm trong `App` nên đi Xưởng MV rồi quay lại vẫn giữ. Tải lại trang thì mất (thanh toán còn giả lập), trừ khi đơn đã đặt bản acoustic.
   - Nghe thử 40s bắt đầu từ khoảng 1/4 bài, vì Suno không trả mốc điệp khúc.
   - Lời bài mờ từ sau điệp khúc đầu.
-- Khoá nghe thử chỉ làm phía client. File mp3 đầy đủ vẫn tải được qua `/api/media/...` nếu biết link.
+- Nghe thử (màn kết quả): máy chủ cắt sẵn đoạn 40 giây từ 1/4 bài (`mp3Preview`, khoá KV `preview/<id>/<n>`, metadata `from`), trả qua `/api/media/preview/...` có chữ ký, không cần thanh toán. Bài cũ chưa có đoạn cắt (hoặc đoạn cắt từ đầu bài) thì cắt lại lúc nghe lần đầu. Bản đầy đủ chỉ có link khi đã thanh toán.
 
 ## Tài khoản (thiết kế `ref/solsongs-v3.2.html`, làm 2026-12-06)
 

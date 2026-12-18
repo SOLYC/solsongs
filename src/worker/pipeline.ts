@@ -4,7 +4,7 @@ import {
   DECADES, GENRES, INSTRUMENTS, MAX_REGENS, MOODS, OCCASIONS, PRON, TEMPOS, VOCAL_STYLE, WRITERS,
   type AcousticView, type RegenMode, type RegenView, type AgentKey, type Answers, type LyricSection, type OrderView, type Take, type WriterKey,
 } from '../shared/catalog';
-import {mp3Preview} from './mp3Preview';
+import {mp3Preview, PREVIEW_FROM} from './mp3Preview';
 import {critique, type Critique} from './critic';
 import {checkOwnLyrics, ownTitle, parseOwnLyrics} from '../shared/ownLyrics';
 import {NOTE, STUDIO_STYLES, STUDIO_VOICES, studioError, type Studio} from '../shared/studio';
@@ -484,7 +484,7 @@ async function stepProducer(env: Env, row: Row) {
     await putUrl(env, audioKey, audios[i].url, audios[i].mime);
     if (i < 2 && audios[i].mime.includes('mpeg')) {
       const storedAudio = await env.BLOBS.get(audioKey, 'arrayBuffer');
-      if (storedAudio) await env.BLOBS.put(`preview/${row.id}/${i}`, mp3Preview(new Uint8Array(storedAudio), 40), {metadata: {contentType: 'audio/mpeg'}});
+      if (storedAudio) await env.BLOBS.put(`preview/${row.id}/${i}`, mp3Preview(new Uint8Array(storedAudio), 40, PREVIEW_FROM), {metadata: {contentType: 'audio/mpeg', from: PREVIEW_FROM}});
     }
     let coverUrl: string | null = null;
     if (covers[i]) {
@@ -656,7 +656,7 @@ export async function advanceAcoustic(env: Env, id: string): Promise<void> {
     await putUrl(env, audioKey, audio.url, audio.mime);
     if (audio.mime.includes('mpeg')) {
       const storedAudio = await env.BLOBS.get(audioKey, 'arrayBuffer');
-      if (storedAudio) await env.BLOBS.put(`preview/${id}/acoustic`, mp3Preview(new Uint8Array(storedAudio), 40), {metadata: {contentType: 'audio/mpeg'}});
+      if (storedAudio) await env.BLOBS.put(`preview/${id}/acoustic`, mp3Preview(new Uint8Array(storedAudio), 40, PREVIEW_FROM), {metadata: {contentType: 'audio/mpeg', from: PREVIEW_FROM}});
     }
     const [cover] = outputsOf(res, 'image');
     let coverUrl: string | null = null;
