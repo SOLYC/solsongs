@@ -22,6 +22,7 @@ import {ipnIpAllowed, logVnpay} from './vnpayGuard';
 import {createAttempt, findPayment, hasEntitlement, ownedProducts, paymentItemsByAttempt, paymentStatus, settlePayment} from './paymentRepository';
 import {taggedMp3} from './download';
 import {TURNSTILE_FAIL, TURNSTILE_HEADER, turnstileOk} from './turnstile';
+import {CLAIM_FILE_TTL_MS, ClaimError, checkFiles, cleanClaim, createClaim, sendClaimMails} from './claims';
 
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 const MAX_COVER_BYTES = 6 * 1024 * 1024;
@@ -1027,6 +1028,49 @@ app.post('/api/mv/:id/approve', async c => {
 });
 
 const MEDIA_KINDS = new Set(['audio', 'cover', 'mvimg', 'mvclip', 'albumcover', 'preview', 'download']);
+
+// ── Khieu nai (/khieu-nai) ──
+app.post('/api/claims', async c => {
+  if (!(await turnstileOk(c.env, c.req.header(TURNSTILE_HEADER), c.req.header('CF-Connecting-IP')))) return c.json({error: TURNSTILE_FAIL}, 403);
+  if (Number(c.req.header('Content-Length') ?? 0) > 17 * 1024 * 1024) return c.json({error: 'Ảnh quá lớn, mỗi ảnh tối đa 5 MB.'}, 413);
+  const form = await c.req.formData().catch(() => null);
+  if (!form) return c.json({error: 'Dữ liệu gửi lên chưa đúng.'}, 400);
+  const u = await me(c);
+  try {
+    let raw: unknown = null;
+    try {
+      raw = JSON.parse(String(form.get('data') ?? ''));
+    } catch {
+      throw new ClaimError('Dữ liệu gửi lên chưa đúng.');
+    }
+    const input = cleanClaim(raw, u?.email ?? null);
+    const files = await Promise.all(
+      form.getAll('files').flatMap(f => (typeof f === 'string' ? [] : [f])).map(async f => ({name: f.name || 'anh', type: f.type, data: await f.arrayBuffer()})),
+    );
+    checkFiles(files);
+    const meta = {userEmail: u?.email ?? null, ip: c.req.header('CF-Connecting-IP') ?? null, ua: c.req.header('User-Agent') ?? null, origin: new URL(c.req.url).origin};
+    const saved = await createClaim(c.env, input, files, meta);
+    c.executionCtx.waitUntil(sendClaimMails(c.env, input, saved, meta));
+    return c.json({id: saved.id, email: input.email});
+  } catch (e) {
+    if (e instanceof ClaimError) return c.json({error: e.message}, e.status);
+    console.error('claim', e);
+    return c.json({error: 'Chưa gửi được khiếu nại. Thử lại sau ít phút hoặc gọi hotline.'}, 500);
+  }
+});
+
+/** Anh dinh kem khieu nai, mo tu link trong email noi bo (khoa rieng tung khieu nai, co han). */
+app.get('/api/claims/:id/files/:n', async c => {
+  const id = c.req.param('id');
+  const n = Number(c.req.param('n'));
+  const row = await c.env.DB.prepare('SELECT file_token, created_at FROM claims WHERE id = ?').bind(id).first<{file_token: string; created_at: number}>();
+  if (!row || !Number.isInteger(n) || n < 0 || n > 2 || c.req.query('k') !== row.file_token || Date.now() - row.created_at > CLAIM_FILE_TTL_MS) {
+    return c.json({error: 'Không tìm thấy.'}, 404);
+  }
+  const {value, metadata} = await c.env.BLOBS.getWithMetadata<{type?: string}>(`claim/${id}/${n}`, 'arrayBuffer');
+  if (!value) return c.json({error: 'Không tìm thấy.'}, 404);
+  return new Response(value, {headers: {'Content-Type': metadata?.type ?? 'application/octet-stream', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'}});
+});
 
 app.get('/api/media/:kind/:id/:n', async c => {
   const {kind, id, n} = c.req.param();

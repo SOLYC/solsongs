@@ -226,6 +226,14 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
   - Site key là var `TURNSTILE_SITE_KEY` (wrangler.jsonc); secret `TURNSTILE_SECRET` đặt bằng `wrangler secret put`. **Chưa có secret thì không kiểm** (và `/api/me` không gửi site key), nên deploy trước rồi đặt secret sau vẫn an toàn.
   - Local `.dev.vars` dùng khoá test của Cloudflare (luôn qua); secret thật cất ở `TURNSTILE_SECRET_PROD` trong `.dev.vars`.
 
+## Khiếu nại `/khieu-nai` (mockup `mockups/khieu-nai.html`, làm 2026-12-18)
+- Web `src/web/Claim.tsx`, danh sách loại/vấn đề dùng chung `src/shared/claims.ts`, máy chủ `src/worker/claims.ts`, bảng `claims` (migration `0014_claims.sql`).
+- `POST /api/claims` (multipart: `data` JSON + tối đa 3 ảnh `files`, mỗi ảnh 5 MB): kiểm Turnstile, tối đa 5 khiếu nại/email/ngày. Đã đăng nhập thì email lấy từ tài khoản.
+- Ảnh lưu KV `BLOBS` khoá `claim/<id>/<n>`; email nội bộ có link `/api/claims/<id>/files/<n>?k=<file_token>`, hết hạn sau 180 ngày.
+- Mã khiếu nại `KN-YYMMDD-XXXX` (giờ VN). Sau khi lưu gửi 2 email: báo về `CLAIMS_EMAIL` (mặc định hello@solyc.net, Reply-To là email khách) và xác nhận cho khách (Reply-To hello@solyc.net). Trạng thái gửi ở cột `notify_status`, `ack_status`; local không có SMTP thì `skipped`.
+- `?loai=ban-quyen` mở sẵn loại bản quyền. Link "Khiếu nại" ở chân trang chủ và dải mỏng.
+- Thời hạn "phản hồi 1 ngày làm việc, giải quyết 7 ngày làm việc" là số tạm, chờ sếp chốt.
+
 ## Chạy và deploy
 
 ```bash
