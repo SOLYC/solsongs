@@ -1,4 +1,5 @@
-import {mp3Preview, PREVIEW_FROM} from './mp3Preview';
+import type {ChatThread} from '../shared/chat';
+import {cutPreview, PREVIEW_FROM} from './mp3Preview';
 import {Hono, type Context} from 'hono';
 import {deleteCookie, getCookie, setCookie} from 'hono/cookie';
 import {addMember, convCount, directWith, findUser, listConvs, postMessage, setListening, thread, toggleHeart} from './chat';
@@ -189,11 +190,41 @@ app.post('/api/chat/direct', async c => {
   }
 });
 
+/**
+ * Bai hat trong tin nhan: link nhac/anh bia co chu ky cua chu bai (nguoi nhan khong phai chu bai).
+ * Da thanh toan: ca bai. Chua: doan nghe thu 40 giay.
+ */
+async function signChat(env: Env, t: ChatThread): Promise<ChatThread> {
+  const rows = new Map<string, Promise<{row: OrderRow | null; products: string[]}>>();
+  const load = (id: string) => {
+    if (!rows.has(id)) rows.set(id, getRow(env, id).then(async row => ({row, products: row ? await ownedProducts(env.DB, id) : []})));
+    return rows.get(id)!;
+  };
+  for (const m of t.messages) {
+    const s = m.song;
+    if (!s) continue;
+    const {row, products} = await load(s.orderId);
+    if (!row) {
+      s.audioUrl = null;
+      s.coverUrl = null;
+      continue;
+    }
+    const take = /^\/api\/media\/audio\/[^/]+\/([^/?]+)/.exec(s.audioUrl ?? '')?.[1] ?? null;
+    s.full = products.includes('song') && (take !== 'acoustic' || products.includes('acoustic'));
+    s.audioUrl = !take ? null
+      : s.full ? await signedMediaUrl(env, row, s.audioUrl)
+      : /^\d+$/.test(take) ? await signedMediaUrl(env, row, `/api/media/preview/${row.id}/${take}`, `preview/${row.id}/${take}`)
+      : null;
+    s.coverUrl = await signedMediaUrl(env, row, s.coverUrl);
+  }
+  return t;
+}
+
 app.get('/api/chat/:conv', async c => {
   const u = await me(c);
   if (!u) return c.json({error: DENIED}, 401);
   try {
-    return c.json(await thread(c.env, u, c.req.param('conv')));
+    return c.json(await signChat(c.env, await thread(c.env, u, c.req.param('conv'))));
   } catch (e) {
     return authFail(c, e);
   }
@@ -205,7 +236,7 @@ app.post('/api/chat/:conv/members', async c => {
   const b = (await c.req.json().catch(() => ({}))) as {email?: unknown};
   try {
     await addMember(c.env, u, c.req.param('conv'), b.email);
-    return c.json(await thread(c.env, u, c.req.param('conv')));
+    return c.json(await signChat(c.env, await thread(c.env, u, c.req.param('conv'))));
   } catch (e) {
     return authFail(c, e);
   }
@@ -217,7 +248,7 @@ app.post('/api/chat/:conv/messages', async c => {
   const b = (await c.req.json().catch(() => ({}))) as {type?: unknown; text?: unknown; orderId?: unknown};
   try {
     await postMessage(c.env, u, c.req.param('conv'), b);
-    return c.json(await thread(c.env, u, c.req.param('conv')));
+    return c.json(await signChat(c.env, await thread(c.env, u, c.req.param('conv'))));
   } catch (e) {
     return authFail(c, e);
   }
@@ -1181,20 +1212,23 @@ app.get('/api/media/:kind/:id/:n', async c => {
       // Nghe thu 40 giay mien phi (link co chu ky cua chu don). Ban day du van can thanh toan.
       const key = `preview/${id}/${n}`;
       if (!/^\d+$/.test(n) || !await verifyMediaSig(row, key, Number(c.req.query('expires')), c.req.query('sig') ?? '')) return c.json({error: 'MEDIA_ACCESS_DENIED'}, 403);
-      let {value, metadata} = await c.env.BLOBS.getWithMetadata<{contentType?: string; from?: number}>(key, 'arrayBuffer');
-      // Bai cu chua co doan cat, hoac doan cat tu dau bai: cat lai tu 1/4 bai va luu
-      if (!value || metadata?.from !== PREVIEW_FROM) {
+      let {value, metadata} = await c.env.BLOBS.getWithMetadata<{contentType?: string; from?: number; start?: number; total?: number}>(key, 'arrayBuffer');
+      // Bai cu chua co doan cat, doan cat tu dau bai, hoac chua ghi vi tri: cat lai tu 1/4 bai va luu
+      if (!value || metadata?.from !== PREVIEW_FROM || metadata.start == null || metadata.total == null) {
         const full = await c.env.BLOBS.get(`audio/${id}/${n}`, 'arrayBuffer');
         if (!full) return c.notFound();
         try {
-          value = mp3Preview(new Uint8Array(full), 40, PREVIEW_FROM).slice().buffer;
+          const p = cutPreview(new Uint8Array(full), 40, PREVIEW_FROM);
+          value = p.bytes.slice().buffer;
+          metadata = {contentType: 'audio/mpeg', from: PREVIEW_FROM, start: p.start, total: p.total};
         } catch {
           return c.notFound();
         }
-        metadata = {contentType: 'audio/mpeg', from: PREVIEW_FROM};
         c.executionCtx.waitUntil(c.env.BLOBS.put(key, value, {metadata}));
       }
-      return new Response(value, {headers: {'Content-Type': metadata?.contentType ?? 'audio/mpeg', 'Content-Length': String(value.byteLength), 'Cache-Control': 'private, no-store', 'Accept-Ranges': 'none'}});
+      // Vi tri doan nghe thu trong bai: album chay loi theo dung doan dang phat
+      return new Response(value, {headers: {'Content-Type': metadata.contentType ?? 'audio/mpeg', 'Content-Length': String(value.byteLength), 'Cache-Control': 'private, no-store', 'Accept-Ranges': 'none',
+        'X-Preview-Start': metadata.start!.toFixed(3), 'X-Preview-Total': metadata.total!.toFixed(3)}});
     }
     const products = await ownedProducts(c.env.DB, id);
     if (!products.includes('download')) return c.json({error: 'DOWNLOAD_NOT_ENTITLED'}, 403);
