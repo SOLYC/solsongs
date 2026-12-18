@@ -225,7 +225,7 @@ export function Chat({user, open, convs, refresh, share, ids, onOpen, onClose, o
   };
 
   const invite = async () => {
-    const txt = `${user.name} mời bạn tham gia Sol Songs để cùng nghe bài hát và trò chuyện: ${location.origin}/`;
+    const txt = `${user.name} mời bạn tham gia Solsong để cùng nghe bài hát và trò chuyện: ${location.origin}/`;
     try {
       await navigator.clipboard.writeText(txt);
     } catch {
@@ -314,7 +314,7 @@ export function Chat({user, open, convs, refresh, share, ids, onOpen, onClose, o
         <span className="l">Trò chuyện</span>
         {convs.reduce((s, c) => s + c.unread, 0) > 0 && <span className="bd">{Math.min(99, convs.reduce((s, c) => s + c.unread, 0))}</span>}
       </button>
-      <section className={`cw v32${convId && !pickAdd ? ' inconv' : ''}`} aria-label="Trò chuyện Sol Songs" hidden={!open}>
+      <section className={`cw v32${convId && !pickAdd ? ' inconv' : ''}`} aria-label="Trò chuyện Solsong" hidden={!open}>
         <aside className="cside">
           <div className="me">
             <Av u={user} />
@@ -355,7 +355,7 @@ export function Chat({user, open, convs, refresh, share, ids, onOpen, onClose, o
               ) : found === null ? (
                 <div className="found no">
                   <p>
-                    <b style={{color: '#fff', display: 'inline'}}>{qn}</b> chưa có tài khoản Sol Songs.
+                    <b style={{color: '#fff', display: 'inline'}}>{qn}</b> chưa có tài khoản Solsong.
                   </p>
                   <div className="acts">
                     {invited ? (
@@ -428,7 +428,7 @@ export function Chat({user, open, convs, refresh, share, ids, onOpen, onClose, o
                 <h4>
                   Gửi bài hát <em>cho người thương.</em>
                 </h4>
-                <p>Mỗi bài hát bạn tạo ở Sol Songs đều có thể gửi vào đây để mọi người cùng nghe, thả tim và trò chuyện.</p>
+                <p>Mỗi bài hát bạn tạo ở Solsong đều có thể gửi vào đây để mọi người cùng nghe, thả tim và trò chuyện.</p>
                 <ol>
                   <li>
                     Dán email người nhận vào ô <b>Tìm người dùng</b>

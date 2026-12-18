@@ -3,7 +3,7 @@ import type {LyricSection, Take} from '../shared/catalog';
 import {tagMp3, type SongTags} from '../shared/id3';
 import {lyricsOf, type Brief, type Env, type OrderRow} from './pipeline';
 
-export const ARTIST = 'Sol Songs';
+export const ARTIST = 'Solsong';
 
 /** Loi bai dang chu, giong file TXT tai ve. */
 export const lyricsText = (sections: LyricSection[]) => sections.map(s => `[${s.name}]\n${s.lines.join('\n')}`).join('\n\n');

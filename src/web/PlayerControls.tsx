@@ -160,7 +160,7 @@ export function mediaSession(
       ? new MediaMetadata({
           title: meta.title,
           artist: meta.artist,
-          album: meta.album ?? 'Sol Songs',
+          album: meta.album ?? 'Solsong',
           artwork: meta.cover ? [{src: new URL(meta.cover, location.href).href, sizes: '512x512', type: 'image/jpeg'}] : [],
         })
       : null;

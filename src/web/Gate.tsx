@@ -3,6 +3,7 @@
 import {useEffect, useRef, useState, type FormEvent} from 'react';
 import {isEmail, normEmail, sendCode, verifyCode, type User} from './account';
 import {WaveMark} from './StudioShell';
+import {Turnstile, type TurnstileHandle} from './Turnstile';
 
 const LAST_KEY = 'solsongs_last_email';
 const RESEND_S = 30;
@@ -48,6 +49,7 @@ export function Gate({ids, kind = 'acct', title, onDone, onHome, onClose}: {
   const [sentAt, setSentAt] = useState(0);
   const [now, setNow] = useState(Date.now());
   const firstRef = useRef<HTMLInputElement>(null);
+  const human = useRef<TurnstileHandle>(null);
 
   useEffect(() => {
     document.body.classList.add('locked');
@@ -74,7 +76,7 @@ export function Gate({ids, kind = 'acct', title, onDone, onHome, onClose}: {
     setBusy(true);
     setErr('');
     try {
-      const r = await sendCode(em);
+      const r = await sendCode(em, human.current?.take() ?? '');
       setKnown(r.known);
       setDevCode(r.devCode);
       setCode('');
@@ -119,7 +121,7 @@ export function Gate({ids, kind = 'acct', title, onDone, onHome, onClose}: {
   };
 
   return (
-    <div className="gate v32" role="dialog" aria-modal="true" aria-label="Đăng nhập Sol Songs">
+    <div className="gate v32" role="dialog" aria-modal="true" aria-label="Đăng nhập Solsong">
       <div className="gcard">
         {onClose && (
           <button className="gx" type="button" aria-label="Đóng" onClick={onClose}>
@@ -148,7 +150,7 @@ export function Gate({ids, kind = 'acct', title, onDone, onHome, onClose}: {
                 {busy ? 'Đang gửi mã…' : 'Nhận mã đăng nhập →'}
               </button>
             </form>
-            <p className="tiny">Không cần mật khẩu. Mỗi lần đăng nhập, Sol Songs gửi một mã 6 số tới email của bạn.</p>
+            <p className="tiny">Không cần mật khẩu. Mỗi lần đăng nhập, Solsong gửi một mã 6 số tới email của bạn.</p>
           </>
         ) : (
           <>
@@ -163,7 +165,7 @@ export function Gate({ids, kind = 'acct', title, onDone, onHome, onClose}: {
               <div className="mailbox" aria-live="polite">
                 <small>HỘP THƯ DEMO · bản chính thức gửi mã qua email thật</small>
                 <b>
-                  Mã đăng nhập Sol Songs của bạn: <span className="code">{devCode}</span>
+                  Mã đăng nhập Solsong của bạn: <span className="code">{devCode}</span>
                 </b>
               </div>
             )}
@@ -213,10 +215,11 @@ export function Gate({ids, kind = 'acct', title, onDone, onHome, onClose}: {
                 e.preventDefault();
                 onHome();
               }}>
-              ← Về trang chủ Sol Songs
+              ← Về trang chủ Solsong
             </a>
           )}
         </p>
+        <Turnstile ref={human} action="login" />
       </div>
     </div>
   );

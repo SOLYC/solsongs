@@ -274,7 +274,7 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
     setMaking(label);
     setDlError(null);
     try {
-      const info = {title, artist: 'Sol Songs', year, comment: 'solsong.ai', copyright: `© ${year} Sol Songs`};
+      const info = {title, artist: 'Solsong', year, comment: 'solsong.ai', copyright: `© ${year} Solsong`};
       saveBlob(await toWav(mp3Url(take, i), info), `${fileName(title)} - ${label} (WAV).wav`);
     } catch (e) {
       setDlError(e instanceof Error ? e.message : String(e));
@@ -509,7 +509,7 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
               <div className="done-card">
                 <p className="pk dark">ĐÃ MỞ KHOÁ</p>
                 <h3 className="serif">Bài hát đã sẵn sàng để trao tặng 🎉</h3>
-                <p className="sub">Gửi đường link này — người nhận nghe {tracks.length > 1 && <b>{tracks[takeIdx]?.label} </b>}trọn bài ngay trên Sol Songs, không cần cài đặt.</p>
+                <p className="sub">Gửi đường link này — người nhận nghe {tracks.length > 1 && <b>{tracks[takeIdx]?.label} </b>}trọn bài ngay trên Solsong, không cần cài đặt.</p>
                 {paymentMessage && <p className="note" role="status">{paymentMessage}</p>}
                 <div className="share">
                   <input id="shareUrl" readOnly value={shareUrl} aria-label="Đường link chia sẻ" onFocus={e => e.currentTarget.select()} />
@@ -584,9 +584,9 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
                 <h3>Giữ bài hát này mãi mãi</h3>
                 <div className="price">{vnd(PRICES.song)}</div>
                 <ul className="incl">
-                  <li>Bài hát trọn vẹn (~3 phút), bản bạn đã chọn</li>
+                  <li>Bài hát trọn vẹn (~2 phút), bản bạn đã chọn</li>
                   <li><b>{1 + MAX_REGENS} lượt tạo — tối đa {2 * (1 + MAX_REGENS)} bản</b> để chọn bản ưng nhất</li>
-                  <li>Đường link chia sẻ riêng — nghe trực tiếp trên Sol Songs</li>
+                  <li>Đường link chia sẻ riêng — nghe trực tiếp trên Solsong</li>
                 </ul>
                 <label className="upsell">
                   <input type="checkbox" checked={wantDownload} onChange={e => setWantDownload(e.target.checked)} />

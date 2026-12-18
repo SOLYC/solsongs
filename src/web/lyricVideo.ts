@@ -1,5 +1,5 @@
 // Video lyric 9:16 cua Album, chep tu alPaint() trong ref/solsongs-v1.8.html: anh bia trong khung polaroid,
-// loi chay theo tung chu, song am theo nhac, logo Sol Songs. Ve tren canvas 540x960 (xem truoc) hoac 720x1280 (xuat).
+// loi chay theo tung chu, song am theo nhac, logo Solsong. Ve tren canvas 540x960 (xem truoc) hoac 720x1280 (xuat).
 import type {AlbumTheme, LyricTiming} from '../shared/album';
 
 export type Frame = {
@@ -252,12 +252,12 @@ export function paint(ax: CanvasRenderingContext2D, t: number, f: Frame) {
   const bwid = 46 * k;
   const bgap = 12 * k;
   ax.font = `600 ${24 * k}px Sora,"Be Vietnam Pro",Arial`;
-  const tw = ax.measureText('Sol Songs').width;
+  const tw = ax.measureText('Solsong').width;
   const bx = (W - (bwid + bgap + tw)) / 2;
   drawMark(ax, bx, 850 * k, bwid, 14);
   ax.textAlign = 'left';
   ax.fillStyle = C.ink;
-  ax.fillText('Sol Songs', bx + bwid + bgap, 877 * k);
+  ax.fillText('Solsong', bx + bwid + bgap, 877 * k);
   ax.textAlign = 'center';
   ax.fillStyle = C.sub;
   ax.font = `500 ${9.5 * k}px "DM Sans","Be Vietnam Pro",Arial`;

@@ -8,9 +8,11 @@
   "workers_dev": true,
   // "0": tam tat bat buoc dang nhap de cac sep test, tao bai bang ma truy cap PoC (POC_PASSCODE). Doi "1" de bat lai.
   // SVC_URL: endpoint doi giong "Giong cua toi" (Modal, tools/modal/svc_app.py); token la secret SVC_TOKEN
+  // TURNSTILE_SITE_KEY: widget "solsong" (Cloudflare Turnstile, account SOLYC); secret la TURNSTILE_SECRET. Chua co secret thi khong kiem.
   // VNPAY: TAM dung SANDBOX (SOLYCTT1) tren ban chinh thuc, khong thu tien that. Doi sang ma production khi VNPAY cap.
   "vars": {
     "REQUIRE_LOGIN": "0",
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAG1WysrUu0NiZp76",
     "SVC_URL": "https://nduydung--solsongs-svc-api.us-east.modal.run",
     "APP_ENV": "test",
     "APP_BASE_URL": "https://solsong.ai",

@@ -9,9 +9,9 @@ type Lines = LyricTiming['lines'];
 const pad = (n: number, w = 2) => String(Math.floor(n)).padStart(w, '0');
 
 /** File LRC: moi cau 1 dong [mm:ss.xx]. */
-export function toLrc(lines: Lines, title: string, artist = 'Sol Songs'): string {
+export function toLrc(lines: Lines, title: string, artist = 'Solsong'): string {
   const ts = (t: number) => `${pad(t / 60)}:${pad(t % 60)}.${pad((t % 1) * 100)}`;
-  return [`[ti:${title}]`, `[ar:${artist}]`, '[by:Sol Songs]', ...lines.map(l => `[${ts(l.start)}]${l.text}`), ''].join('\n');
+  return [`[ti:${title}]`, `[ar:${artist}]`, '[by:Solsong]', ...lines.map(l => `[${ts(l.start)}]${l.text}`), ''].join('\n');
 }
 
 /** File phu de SRT. */
@@ -123,7 +123,7 @@ function paintKaraoke(c: CanvasRenderingContext2D, bg: HTMLCanvasElement, t: num
   c.textAlign = 'left';
   c.fillStyle = GOLD;
   c.font = `700 22px ${FONT}`;
-  c.fillText('♪ SOL SONGS · KARAOKE', 60, 70);
+  c.fillText('♪ SOLSONG · KARAOKE', 60, 70);
   c.fillStyle = '#fff';
   c.font = `400 54px Lora, Georgia, serif`;
   let title = f.title;

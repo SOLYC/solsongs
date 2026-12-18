@@ -56,7 +56,7 @@ export function songReadyEmail(v: OrderView, origin: string): SongEmail {
 <tr><td align="center" style="padding:4px 0 18px">
 <table role="presentation" cellpadding="0" cellspacing="0"><tr>
 <td style="vertical-align:middle;padding-right:10px"><img src="${origin}/email/logo.png" width="36" height="25" alt="" style="display:block;border:0"></td>
-<td style="vertical-align:middle;font:700 20px ${SANS};color:#2a2440">Sol Songs</td>
+<td style="vertical-align:middle;font:700 20px ${SANS};color:#2a2440">Solsong</td>
 </tr></table>
 </td></tr>
 <tr><td style="background:#fffdf9;border-radius:22px;overflow:hidden;border:1px solid #eadfce">
@@ -84,7 +84,7 @@ ${step(3, `Gửi link bài hát cho ${esc(to)}, hoặc làm video lời bài há
 </table>
 </td></tr>
 <tr><td align="center" style="padding:20px 16px 8px;font:12px/1.6 ${SANS};color:#8a8296">
-Bạn nhận email này vì đã tạo bài hát trên Sol Songs.<br>
+Bạn nhận email này vì đã tạo bài hát trên Solsong.<br>
 <span style="letter-spacing:2.5px;font-size:10.5px">SOUND YOU CAN SEE</span> · <a href="${origin}" style="color:#8a8296">solsong.ai</a>
 </td></tr>
 </table>
@@ -103,7 +103,7 @@ Bạn nhận email này vì đã tạo bài hát trên Sol Songs.<br>
     '2. Mở khoá để nghe và tải bản đầy đủ.',
     `3. Gửi link bài hát cho ${to}, hoặc làm video lời bài hát.`,
     '',
-    'Sol Songs',
+    'Solsong',
   ].join('\n');
 
   return {subject, preheader, html, text};

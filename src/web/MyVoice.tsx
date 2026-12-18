@@ -54,7 +54,7 @@ export function MyVoicePanel({mine, consent, onMine, onConsent}: {
   };
 
   const use = async (blob: Blob, label: string) => {
-    setMsg('Sol Songs đang nghe và phân tích giọng…');
+    setMsg('Solsong đang nghe và phân tích giọng…');
     let buf: AudioBuffer;
     try {
       buf = await ac().decodeAudioData(await blob.arrayBuffer());
@@ -209,7 +209,7 @@ export function MyVoicePanel({mine, consent, onMine, onConsent}: {
         <label className="consent" ref={consentRef}>
           <input type="checkbox" checked={consent} onChange={e => onConsent(e.target.checked)} />
           <span>
-            Đây là <b>giọng của chính tôi</b>. Tôi đồng ý để Sol Songs dùng bản thu này tạo giọng mẫu riêng, chỉ dùng cho bài hát của tôi. Tôi có thể
+            Đây là <b>giọng của chính tôi</b>. Tôi đồng ý để Solsong dùng bản thu này tạo giọng mẫu riêng, chỉ dùng cho bài hát của tôi. Tôi có thể
             xoá giọng mẫu bất cứ lúc nào.
           </span>
         </label>
@@ -234,7 +234,7 @@ export function MyVoicePanel({mine, consent, onMine, onConsent}: {
           </div>
           {p && <canvas ref={pitchRef} width={900} height={200} aria-label="Đường cao độ giọng hát" />}
           <p className="note">
-            Sol Songs cho ca sĩ AI <b>{mine.gender === 'male' ? 'giọng nam' : 'giọng nữ'}</b> hát ở tone hợp quãng giọng bạn ({noteName(mine.lo + 1)}–
+            Solsong cho ca sĩ AI <b>{mine.gender === 'male' ? 'giọng nam' : 'giọng nữ'}</b> hát ở tone hợp quãng giọng bạn ({noteName(mine.lo + 1)}–
             {noteName(mine.hi - 1)}), rồi chuyển sang giọng của bạn.
           </p>
         </div>

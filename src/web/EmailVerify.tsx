@@ -1,7 +1,8 @@
 // Xac minh email bang ma 6 so ngay trong buoc gui (mockups/xac-minh-email-chuong-8.html).
 // Xac minh xong = dang nhap (cung he thong ma dang nhap), bai tao ra gan vao tai khoan do.
-import {useEffect, useState, type KeyboardEvent} from 'react';
+import {useEffect, useRef, useState, type KeyboardEvent} from 'react';
 import {sendCode, verifyCode, type User} from './account';
+import {Turnstile, type TurnstileHandle} from './Turnstile';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const RESEND_S = 30;
@@ -34,6 +35,7 @@ export function EmailVerify({email, onEmail, user, nameHint, ids, onVerified, on
   const [busy, setBusy] = useState(false);
   const [sentAt, setSentAt] = useState(0);
   const [now, setNow] = useState(Date.now());
+  const human = useRef<TurnstileHandle>(null);
 
   const wait = Math.max(0, RESEND_S - Math.floor((now - sentAt) / 1000));
   useEffect(() => {
@@ -56,7 +58,7 @@ export function EmailVerify({email, onEmail, user, nameHint, ids, onVerified, on
     setBusy(true);
     setErr('');
     try {
-      const r = await sendCode(clean);
+      const r = await sendCode(clean, human.current?.take() ?? '');
       setSentTo(clean);
       setDevCode(r.devCode);
       setCode('');
@@ -166,6 +168,7 @@ export function EmailVerify({email, onEmail, user, nameHint, ids, onVerified, on
         )}
       </div>
       {!isSent && err && <p className="cerr em-err" role="alert">{err}</p>}
+      <Turnstile ref={human} action="send-code" />
     </>
   );
 }

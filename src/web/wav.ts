@@ -49,7 +49,7 @@ function chunk(id: string, body: Uint8Array): Uint8Array {
 /** LIST/INFO: chuoi UTF-8 ket thuc bang 0. */
 function infoChunk(i: WavInfo): Uint8Array {
   const fields: [string, string | undefined][] = [
-    ['INAM', i.title], ['IART', i.artist], ['IGNR', i.genre], ['ICRD', i.year], ['ICMT', i.comment], ['ICOP', i.copyright], ['ISFT', 'Sol Songs'],
+    ['INAM', i.title], ['IART', i.artist], ['IGNR', i.genre], ['ICRD', i.year], ['ICMT', i.comment], ['ICOP', i.copyright], ['ISFT', 'Solsong'],
   ];
   const subs = fields.filter(([, v]) => v).map(([id, v]) => chunk(id, enc.encode(`${v}\0`)));
   const body = new Uint8Array(4 + subs.reduce((n, s) => n + s.length, 0));

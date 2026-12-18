@@ -217,6 +217,15 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - Tự nhận đoạn (`autoTag`, nay ở `src/shared/ownLyrics.ts`): lời đã có nhãn (kể cả nhãn trần như `Chorus`, `ĐK:`, `Verse 2`) thì giữ nguyên, chỉ đổi sang dạng `[..]`. Lời không có dòng trống thì chia 4 câu một đoạn rồi mới tìm điệp khúc. Tải tệp cũng qua hàm này, và dòng đầu là nhãn thì không bị lấy làm tên bài.
 - `?mock=1` giờ coi như `REQUIRE_LOGIN="0"` để thử đúng luồng này.
 
+## Tên, chủ sở hữu, chống bot (2026-12-18)
+- Tên chính thức hiển thị cho khách: **Solsong** (web, email, tên người gửi, metadata file nhạc, video). Repo, worker `songreel-poc`, khoá lưu trữ (`solsongs_*`) giữ nguyên. Chuỗi `SolSongsPayment` gửi VNPAY giữ nguyên (mã kỹ thuật).
+- Thời lượng bài hát ghi cho khách: khoảng 2 phút. Các câu "1–3 phút" là thời gian chờ xử lý, không phải độ dài bài.
+- Chân trang + `/ve-chung-toi` (`src/web/Solyc.tsx`): thông tin Công ty TNHH Solyc Spaces, chép nguyên văn; logo SVG ở `public/brand/`.
+- **Cloudflare Turnstile** (`src/worker/turnstile.ts`, `src/web/Turnstile.tsx`): widget "solsong" trên account SOLYC, domain solsong.ai + v1.solsong.ai, chế độ managed, chỉ hiện ô khi Cloudflare nghi ngờ.
+  - Máy chủ kiểm header `X-Turnstile` ở `POST /api/auth/code` và `POST /api/orders`; sai trả 403.
+  - Site key là var `TURNSTILE_SITE_KEY` (wrangler.jsonc); secret `TURNSTILE_SECRET` đặt bằng `wrangler secret put`. **Chưa có secret thì không kiểm** (và `/api/me` không gửi site key), nên deploy trước rồi đặt secret sau vẫn an toàn.
+  - Local `.dev.vars` dùng khoá test của Cloudflare (luôn qua); secret thật cất ở `TURNSTILE_SECRET_PROD` trong `.dev.vars`.
+
 ## Chạy và deploy
 
 ```bash

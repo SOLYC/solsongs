@@ -1,4 +1,4 @@
-// Trang chu Sol Songs, dung theo ref/solsongs-v1.8.html (thiet ke cua sep). Noi dung va CSS giu nguyen ban goc,
+// Trang chu Solsong, dung theo ref/solsongs-v1.8.html (thiet ke cua sep). Noi dung va CSS giu nguyen ban goc,
 // chi doi phan tuong tac: bam "Tao bai hat" / chon dip thi mo bang hoi voi dip va nguoi nhan dien san.
 import {useEffect, useRef, useState, type CSSProperties, type PointerEvent} from 'react';
 import {BEDS, instrumental} from './homeBed';
@@ -28,7 +28,7 @@ type Sample = {
   pts: string[];
   /** Giai dieu nen khong loi tao trong trinh duyet, dung khi chua co ban nhac that. */
   bed: keyof typeof BEDS;
-  /** Ban nhac that da tao bang Sol Songs (neu co). */
+  /** Ban nhac that da tao bang Solsong (neu co). */
   audio?: string;
 };
 
@@ -71,8 +71,8 @@ const OCCS: [string, string, string, string, string | null, 'near' | 'mid' | 'fa
 ];
 
 const FAQ: [string, string][] = [
-  ['Tôi có cần tự viết lời không?', 'Không. Bạn chỉ cần kể kỷ niệm bằng lời của mình. Sol Songs viết thành ca từ có vần, có tên người nhận trong điệp khúc, rồi phổ nhạc.'],
-  ['Tôi nhận được những gì?', 'Bài hát trọn vẹn khoảng 3 phút và một đường link chia sẻ riêng — người nhận nghe ngay trên Sol Songs. Muốn tải file WAV chất lượng cao và lời bài hát về máy: thêm 99.000đ.'],
+  ['Tôi có cần tự viết lời không?', 'Không. Bạn chỉ cần kể kỷ niệm bằng lời của mình. Solsong viết thành ca từ có vần, có tên người nhận trong điệp khúc, rồi phổ nhạc.'],
+  ['Tôi nhận được những gì?', 'Bài hát trọn vẹn khoảng 2 phút và một đường link chia sẻ riêng — người nhận nghe ngay trên Solsong. Muốn tải file WAV chất lượng cao và lời bài hát về máy: thêm 99.000đ.'],
   ['Mất bao lâu?', 'Bản nghe thử có sau vài phút. Mở khoá xong là có ngay bài hát trọn vẹn và link chia sẻ.'],
   ['Nếu bản đầu tiên chưa ưng thì sao?', 'Bạn được nghe thử miễn phí trước khi thanh toán, chưa ưng thì chưa cần trả tiền. Sau khi thanh toán, nếu vẫn chưa hài lòng, bạn có thêm 2 lần tạo lại, mỗi lần 2 bản mới.'],
   ['Ảnh gia đình của tôi được dùng thế nào?', 'Ảnh bìa chỉ dùng để trình bày album và video lyric của bạn. Bạn cần có quyền dùng ảnh và sự đồng ý của người trong ảnh.'],
@@ -89,7 +89,7 @@ const Trust = ({center}: {center?: boolean}) => (
 const Logo = ({light}: {light?: boolean}) => (
   <a className={light ? 'h-logo light' : 'h-logo'} href="#top" onClick={toTop}>
     <WaveMark width={38} height={29} />
-    <span className="wm">Sol Songs</span>
+    <span className="wm">Solsong</span>
     {!light && <span className="wtag">Sound you can see</span>}
   </a>
 );
@@ -287,7 +287,7 @@ export function Home({onStart, onAlbum, onMine}: {
             </h1>
             <p className="h-tagline">Sound you can see.</p>
             <p className="h-lead">
-              Kể cho Sol Songs một kỷ niệm. Chúng tôi viết thành ca từ, phổ thành giai điệu và lưu lại trong một album mang ảnh của
+              Kể cho Solsong một kỷ niệm. Chúng tôi viết thành ca từ, phổ thành giai điệu và lưu lại trong một album mang ảnh của
               người ấy — để người bạn thương được <b>nghe lại</b>, <b>nhìn lại</b> và <b>cảm lại</b> khoảnh khắc ấy.
             </p>
             <div className="h-btns">
@@ -382,7 +382,7 @@ export function Home({onStart, onAlbum, onMine}: {
           <ol className="h-steps">
             <li><span className="n">1</span><h3>Kể khoảnh khắc</h3><p>Người nhận, dịp tặng và những kỷ niệm bạn nhớ nhất.</p><em>~5 phút</em></li>
             <li><span className="n">2</span><h3>Nhận ca từ & giai điệu</h3><p>AI viết lời theo câu chuyện, chấm vần, rồi thu hai bản để bạn chọn.</p><em>Nghe thử miễn phí</em></li>
-            <li><span className="n">3</span><h3>Mở khoá & chia sẻ</h3><p>Nhận đường link riêng — người nhận nghe trọn bài ngay trên Sol Songs.</p><em>Link chia sẻ</em></li>
+            <li><span className="n">3</span><h3>Mở khoá & chia sẻ</h3><p>Nhận đường link riêng — người nhận nghe trọn bài ngay trên Solsong.</p><em>Link chia sẻ</em></li>
             <li><span className="n">4</span><h3>Giữ mãi</h3><p>Gom vào album với ảnh bìa của người ấy, tải bản chất lượng cao khi cần.</p><em>Album · WAV</em></li>
           </ol>
           <div className="h-center">
@@ -423,7 +423,7 @@ export function Home({onStart, onAlbum, onMine}: {
               <button className="h-cta" onClick={() => start({occ: s.occ, rel: s.rel})}>Tạo bài cho dịp này →</button>
               <p className="h-small dark">
                 {s.audio
-                  ? 'Bài mẫu thật do Sol Songs tạo (lời khác với lời minh hoạ ở trên).'
+                  ? 'Bài mẫu thật do Solsong tạo (lời khác với lời minh hoạ ở trên).'
                   : 'Lời mẫu minh hoạ; giai điệu nền không lời được tạo ngay trong trình duyệt.'}
               </p>
             </div>

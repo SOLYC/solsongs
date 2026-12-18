@@ -771,7 +771,7 @@ function AlbumPlayer({meta, tracks, error = null, hint, request, onCur, children
   useEffect(() => {
     if (!T) return;
     mediaSession(
-      {title: T.title, artist: T.recipient ? `Tặng ${T.recipient}` : 'Sol Songs', album: meta?.title || 'Sol Songs', cover: T.coverUrl ?? null},
+      {title: T.title, artist: T.recipient ? `Tặng ${T.recipient}` : 'Solsong', album: meta?.title || 'Solsong', cover: T.coverUrl ?? null},
       {
         play: () => !player.isPlaying && ctl.current.toggle(),
         pause: () => player.isPlaying && ctl.current.toggle(),
@@ -784,7 +784,7 @@ function AlbumPlayer({meta, tracks, error = null, hint, request, onCur, children
   useEffect(() => () => mediaSession(null, {}), []);
 
   const share = async () => {
-    const r = await shareLink(meta?.title || 'Album Sol Songs');
+    const r = await shareLink(meta?.title || 'Album Solsong');
     if (r === 'copied') {
       setNote('Đã chép link album');
       setTimeout(() => setNote(''), 2000);
@@ -797,7 +797,7 @@ function AlbumPlayer({meta, tracks, error = null, hint, request, onCur, children
   return (
     <div className="sp pl">
       <div className="pl-top">
-        <span className="pl-logo"><WaveMark width={22} height={17} className="pl-mark" />Sol Songs</span>
+        <span className="pl-logo"><WaveMark width={22} height={17} className="pl-mark" />Solsong</span>
         <span>ALBUM DÀNH TẶNG</span>
       </div>
       {error ? (
@@ -874,7 +874,7 @@ export function AlbumPublic({code, onCreate}: {code: string; onCreate: () => voi
         const cover = a.coverUrl ? await loadImage(a.coverUrl).catch(() => null) : null;
         setMeta({title: a.title, forName: a.forName, sub: a.sub, theme: a.theme, cover});
         setTracks(a.tracks.map(t => ({...t, unlocked: true})));
-        document.title = `${a.title || 'Album'} · Sol Songs`;
+        document.title = `${a.title || 'Album'} · Solsong`;
       })
       .catch(e => setError(e instanceof Error ? e.message : String(e)));
   }, [code]);
@@ -883,7 +883,7 @@ export function AlbumPublic({code, onCreate}: {code: string; onCreate: () => voi
     <div className="studio sp-page">
       <AlbumPlayer meta={meta} tracks={tracks} error={error} hint="Bấm ▶ để nghe album">
         <div className="sp-foot">
-          <p>Được tạo trên <b>Sol Songs</b> — Sound you can see.</p>
+          <p>Được tạo trên <b>Solsong</b> — Sound you can see.</p>
           <button className="btn primary" onClick={onCreate}>Tạo bài hát tặng người bạn thương →</button>
         </div>
       </AlbumPlayer>
