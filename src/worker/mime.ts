@@ -33,6 +33,7 @@ const b64Body = (s: string) =>
 export function buildMessage(m: SmtpMail): string {
   const from = m.fromName ? `${encodedWord(m.fromName)} <${m.user}>` : `<${m.user}>`;
   const head = [`From: ${from}`, `To: <${m.recipient}>`, `Subject: ${encodedWord(m.subject)}`, `Date: ${new Date().toUTCString()}`, 'MIME-Version: 1.0'];
+  if (m.replyTo && /^[^@\s<>]+@[^@\s<>]+$/.test(m.replyTo)) head.push(`Reply-To: <${m.replyTo}>`);
   if (!m.html) {
     return [...head, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', b64Body(m.text)].join('\r\n');
   }

@@ -13,6 +13,8 @@ export type SmtpMail = {
   html?: string;
   /** Ten hien thi cua nguoi gui, vd "Solsong". */
   fromName?: string;
+  /** Dia chi nhan khi bam "Tra loi" (vd email khach o thu bao khieu nai). */
+  replyTo?: string;
 };
 
 const decoder = new TextDecoder();

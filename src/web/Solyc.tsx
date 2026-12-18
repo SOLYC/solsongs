@@ -1,11 +1,12 @@
 // Thong tin chu so huu (Cong ty TNHH Solyc Spaces): khoi phap ly o chan trang chu, dai mong cuoi studio/trang nghe,
-// va trang /ve-chung-toi. Mockup: mockups/chan-trang-ve-chung-toi.html. Thong tin cong ty chep nguyen van, dung sua.
+// va trang /ve-chung-toi; thanh tren cung dung chung voi /khieu-nai (Claim.tsx). Mockup: mockups/chan-trang-ve-chung-toi.html. Thong tin cong ty chep nguyen van, dung sua.
 import {WaveMark} from './StudioShell';
 import './home.css';
 
 export const ABOUT_PATH = '/ve-chung-toi';
+export const CLAIM_PATH = '/khieu-nai';
 const COPYRIGHT = 'Copyright© Solyc Spaces Company. All Reserved.';
-const CO = {
+export const CO = {
   name: 'CÔNG TY TNHH SOLYC SPACES',
   license:
     'Giấy phép kinh doanh số: 0111656654 cấp ngày 12/10/2026 tại Phòng đăng ký kinh doanh và tài chính doanh nghiệp - Sở Tài chính Thành phố Hà Nội',
@@ -15,7 +16,8 @@ const CO = {
   email: 'hello@solyc.net',
 };
 
-const aboutHref = () => (new URLSearchParams(location.search).has('mock') ? `${ABOUT_PATH}?mock=1` : ABOUT_PATH);
+export const pageHref = (path: string) => (new URLSearchParams(location.search).has('mock') ? `${path}?mock=1` : path);
+const aboutHref = () => pageHref(ABOUT_PATH);
 
 function SolycMark({word, cls = ''}: {word?: boolean; cls?: string}) {
   return (
@@ -66,7 +68,39 @@ export function LegalStrip() {
       <span>{COPYRIGHT}</span>
       <span className="dot" aria-hidden="true">·</span>
       <a href={aboutHref()}>Về chúng tôi</a>
+      <span className="dot" aria-hidden="true">·</span>
+      <a href={pageHref(CLAIM_PATH)}>Khiếu nại</a>
     </footer>
+  );
+}
+
+/** Thanh tren cung cua cac trang thong tin (/ve-chung-toi, /khieu-nai). */
+export function PageNav({onHome, onCreate}: {onHome: () => void; onCreate: () => void}) {
+  return (
+    <nav className="ab-nav">
+      <a
+        className="h-logo light"
+        href="/"
+        onClick={e => {
+          e.preventDefault();
+          onHome();
+        }}>
+        <WaveMark width={38} height={29} />
+        <span className="wm">Solsong</span>
+      </a>
+      <span className="sp" />
+      <a
+        className="lk"
+        href="/"
+        onClick={e => {
+          e.preventDefault();
+          onHome();
+        }}>
+        Trang chủ
+      </a>
+      <a className="lk" href="/huong-dan.html">Hướng dẫn</a>
+      <button className="cta" onClick={onCreate}>Tạo bài hát</button>
+    </nav>
   );
 }
 
@@ -74,30 +108,7 @@ export function LegalStrip() {
 export function About({onHome, onCreate}: {onHome: () => void; onCreate: () => void}) {
   return (
     <main className="home ab">
-      <nav className="ab-nav">
-        <a
-          className="h-logo light"
-          href="/"
-          onClick={e => {
-            e.preventDefault();
-            onHome();
-          }}>
-          <WaveMark width={38} height={29} />
-          <span className="wm">Solsong</span>
-        </a>
-        <span className="sp" />
-        <a
-          className="lk"
-          href="/"
-          onClick={e => {
-            e.preventDefault();
-            onHome();
-          }}>
-          Trang chủ
-        </a>
-        <a className="lk" href="/huong-dan.html">Hướng dẫn</a>
-        <button className="cta" onClick={onCreate}>Tạo bài hát</button>
-      </nav>
+      <PageNav onHome={onHome} onCreate={onCreate} />
       <header className="ab-hero">
         <div className="k">Về chúng tôi</div>
         <h1>

@@ -32,6 +32,8 @@ export type Env = {
   /** Gmail gui email "bai hat da xong" (App Password). Thieu thi don ghi email_status = 'unconfigured'. */
   SMTP_GMAIL_USER?: string;
   SMTP_GMAIL_APP_PASSWORD?: string;
+  /** Hop thu nhan khieu nai (mac dinh hello@solyc.net). */
+  CLAIMS_EMAIL?: string;
   /** Workers AI (Whisper nghe giong tach de do moc loi). */
   AI?: Ai;
   /** Payment and Admin configuration. All payment routes fail closed unless explicitly enabled. */

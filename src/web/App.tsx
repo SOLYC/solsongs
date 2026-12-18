@@ -16,7 +16,8 @@ import {createMv, type MvRequest} from './mvApi';
 import {PaymentResult} from './PaymentResult';
 import {Result, type Purchase} from './Result';
 import {SongsNav, StudioShell, WaveMark} from './StudioShell';
-import {ABOUT_PATH, About} from './Solyc';
+import {ABOUT_PATH, About, CLAIM_PATH} from './Solyc';
+import {Claim} from './Claim';
 import {Waiting} from './Waiting';
 import {NoAccess} from './NoAccess';
 import {Wizard} from './Wizard';
@@ -94,6 +95,9 @@ export function App() {
   if (pub) {
     const create = () => location.assign(MOCK ? '/?mock=1&start=1' : '/?start=1');
     return pub.kind === 's' ? <Listen code={pub.code} onCreate={create} /> : <AlbumPublic code={pub.code} onCreate={create} />;
+  }
+  if (location.pathname.replace(/\/$/, '') === CLAIM_PATH) {
+    return <Claim onHome={() => location.assign(MOCK ? '/?mock=1' : '/')} onCreate={() => location.assign(MOCK ? '/?mock=1&start=1' : '/?start=1')} />;
   }
   if (location.pathname.replace(/\/$/, '') === ABOUT_PATH) {
     const home = () => location.assign(MOCK ? '/?mock=1' : '/');
