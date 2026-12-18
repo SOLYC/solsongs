@@ -363,6 +363,8 @@ app.post('/api/orders/:id/owner-token', c => c.json({error: 'OWNER_TOKEN_RECOVER
 
 app.get('/api/orders/:id', async c => {
   const id = c.req.param('id');
+  // Khong co don: 404 de trang hien "Khong tim thay" thay vi "Chua mo duoc"
+  if (!(await c.env.DB.prepare('SELECT 1 FROM orders WHERE id = ?').bind(id).first())) return c.json({error: 'Không tìm thấy đơn.'}, 404);
   if (!await ownerOk(c, id)) return c.json({error: 'Không có quyền xem đơn này.'}, 403);
   // Chay buoc tiep theo ngay trong request (viet loi co the mat ~40s), cron lo don bi bo do
   await advance(c.env, id);

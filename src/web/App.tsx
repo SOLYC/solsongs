@@ -3,7 +3,7 @@ import {EMPTY_ANSWERS, type Answers, type OrderView, type RegenMode} from '../sh
 import {isMvTier, type MvTier} from '../shared/mv';
 import {parseOwnLyrics} from '../shared/ownLyrics';
 import {AlbumPublic, AlbumStudio} from './Album';
-import {buyDownload, buyKaraoke, createOrder, createPayment, createTestFixtureOrder, getOrder, getPaymentReadiness, getPaymentStatus, MOCK, pickTake, startRegen, unlockOrder, type PaymentAttemptView} from './api';
+import {buyDownload, buyKaraoke, createOrder, createPayment, createTestFixtureOrder, getOrder, getPaymentReadiness, getPaymentStatus, MOCK, OrderAccessError, pickTake, startRegen, unlockOrder, type PaymentAttemptView} from './api';
 import {Home, type StartPrefill} from './Home';
 import {Listen} from './Listen';
 import {MvStudio} from './MvStudio';
@@ -17,6 +17,7 @@ import {PaymentResult} from './PaymentResult';
 import {Result, type Purchase} from './Result';
 import {SongsNav, StudioShell} from './StudioShell';
 import {Waiting} from './Waiting';
+import {NoAccess} from './NoAccess';
 import {Wizard} from './Wizard';
 import {Entry, OwnStudio} from './OwnStudio';
 
@@ -117,6 +118,8 @@ function Studio() {
   const [orderId, setOrderId] = useState<string | null>(() => new URLSearchParams(location.search).get('order'));
   const [order, setOrder] = useState<OrderView | null>(null);
   const [pollKey, setPollKey] = useState(0);
+  // Khong mo duoc don dang xem: 403 (bai cua trinh duyet/tai khoan khac) hoac 404; null = binh thuong
+  const [denied, setDenied] = useState<403 | 404 | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   // Ma truy cap ban chay thu: nho trong trinh duyet de tao MV sau khi tai lai trang
@@ -230,6 +233,7 @@ function Studio() {
   }, [paymentResult, passcode, resultPaymentId]);
 
   useEffect(() => {
+    setDenied(null);
     if (!orderId) return;
     let stop = false;
     const tick = async () => {
@@ -238,13 +242,20 @@ function Studio() {
         if (stop) return;
         setOrder(o);
         if (o.status === 'running' || o.acoustic?.status === 'running' || o.regens.some(g => g.status === 'running')) window.setTimeout(tick, POLL_MS);
-      } catch {
-        if (!stop) window.setTimeout(tick, POLL_MS * 2);
+      } catch (e) {
+        if (stop) return;
+        // Khong co quyen / khong co bai: dung hoi lai, hien man bao (khong quay vong "Dang sang tac" mai)
+        if (e instanceof OrderAccessError) setDenied(e.status);
+        else window.setTimeout(tick, POLL_MS * 2);
       }
     };
     void tick();
     return () => { stop = true; };
   }, [orderId, pollKey]);
+  // Dang nhap (hoac doi tai khoan) khi dang o man "Chua mo duoc": hoi lai don
+  useEffect(() => {
+    if (denied === 403 && user) setPollKey(k => k + 1);
+  }, [user?.email]);
 
 
   // Xuong MV da an tu v1.8: goi phim khong con ban kem
@@ -458,7 +469,8 @@ function Studio() {
     setIsStarted(true);
   };
 
-  const signOut = async () => {
+  /** `stay` = giu nguyen man dang mo (doi email o man "Chua mo duoc"). */
+  const signOut = async (stay = false) => {
     await logout().catch(() => {});
     try {
       localStorage.removeItem(MINE_KEY);
@@ -467,7 +479,7 @@ function Studio() {
     }
     setMine([]);
     setUser(null);
-    goHome();
+    if (!stay) goHome();
   };
 
   const isHome = !orderId && !isStarted && !isAlbum && !isSongs;
@@ -646,6 +658,20 @@ function Studio() {
           onSubmit={submit}
           isSubmitting={isSubmitting}
           submitError={submitError}
+          onHome={goHome}
+          onAlbum={openAlbum}
+        />
+      );
+    }
+    if (denied) {
+      return (
+        <NoAccess
+          status={denied}
+          user={user}
+          onLogin={() => setGateReq({kind: 'acct'})}
+          onSwitch={() => void signOut(true).then(() => setGateReq({kind: 'acct'}))}
+          onMine={openSongs}
+          onNew={() => reset()}
           onHome={goHome}
           onAlbum={openAlbum}
         />

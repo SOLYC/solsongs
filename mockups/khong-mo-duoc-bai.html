@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mockup: màn "Không mở được bài hát" (403 / 404)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600&display=swap">
+<link rel="stylesheet" href="../src/web/app.css">
+<link rel="stylesheet" href="../src/web/studio.css">
+<style>
+  body { background: #e9e2d6; margin: 0; }
+  h1.top { font: 800 20px 'Be Vietnam Pro', sans-serif; color: #1d2a44; text-align: center; margin: 24px 0 4px; }
+  .lead { text-align: center; font: 14px 'Be Vietnam Pro', sans-serif; color: #33405a; margin: 0 auto 8px; max-width: 760px; }
+  .grid { display: flex; gap: 24px; flex-wrap: wrap; justify-content: center; padding: 16px 16px 60px; }
+  .col { width: 420px; }
+  .cap { font: 700 14px 'Be Vietnam Pro', sans-serif; color: #b5561f; margin: 0 0 4px; }
+  .capn { font: 13px 'Be Vietnam Pro', sans-serif; color: #33405a; margin: 0 0 10px; min-height: 52px; }
+  .frame { height: 600px; border-radius: 14px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+  .frame .studio .shell { min-height: 0; }
+  .frame .studio .shell, .frame .studio .step.wait { min-height: 0 !important; height: auto !important; }
+  .frame .studio .step.wait { padding: 36px 20px 44px !important; }
+  .frame .studio .step.wait h1.q { font-size: 34px; }
+  .hint { color: rgba(245,239,228,.75) !important; }
+  .mini-nav { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid rgba(255,255,255,.08); }
+  .mini-nav b { font: 700 15px 'Lora', serif; color: #f5efe4; }
+  .mini-nav .sp { flex: 1; }
+  .mini-nav .acc { font: 600 12px 'Be Vietnam Pro', sans-serif; color: #f5efe4; border: 1px solid rgba(255,255,255,.25); border-radius: 999px; padding: 5px 12px; }
+  .acts { display: flex; flex-direction: column; gap: 10px; align-items: center; margin-top: 22px; }
+  .acts .btn { min-width: 240px; justify-content: center; }
+  .hint { font: 13px 'Be Vietnam Pro', sans-serif; color: rgba(245,239,228,.62); margin: 18px auto 0; max-width: 320px; text-align: center; line-height: 1.5; }
+  .hint b { color: rgba(245,239,228,.9); font-weight: 600; }
+  .ico { font-size: 44px; line-height: 1; margin-bottom: 6px; }
+  .old .ring { width: 54px; height: 54px; border-radius: 50%; border: 4px solid rgba(255,255,255,.15); border-top-color: #f2b33d; margin: 0 auto 14px; }
+</style>
+</head>
+<body data-page="studio">
+<h1 class="top">Màn "Không mở được bài hát"</h1>
+<p class="lead">Thay cho màn "Đang sáng tác" quay vòng mãi khi máy chủ không cho mở bài (403) hoặc không có bài (404). Không hiện mã lỗi kỹ thuật cho khách. Thanh điều hướng trên cùng giữ nguyên như các màn khác (ở đây vẽ gọn).</p>
+
+<div class="grid">
+
+  <!-- Hiện tại -->
+  <div class="col">
+    <p class="cap">Hiện tại (lỗi)</p>
+    <p class="capn">Bị 403 thì app cứ hỏi lại mãi và hiện màn "Đang sáng tác", khách tưởng bài đang tạo lại từ đầu.</p>
+    <div class="frame"><div class="studio"><div class="shell">
+      <div class="mini-nav"><b>Sol Songs</b><span class="sp"></span><span class="acc">Đăng nhập</span></div>
+      <section class="step wait on old"><div class="w-wrap">
+        <div class="ring"></div>
+        <p class="ch light">ĐANG SÁNG TÁC</p>
+        <h1 class="q">Bài hát cho <span>…</span></h1>
+        <p class="sub">Các AI agent đang viết lời, chấm vần và thu âm. Thường mất 1 đến 3 phút, cứ giữ trang này mở.</p>
+      </div></section>
+    </div></div></div>
+  </div>
+
+  <!-- A. Chưa đăng nhập -->
+  <div class="col">
+    <p class="cap">A. Chưa đăng nhập (403)</p>
+    <p class="capn">Bài được tạo trên trình duyệt khác. Bấm "Đăng nhập" mở cửa sổ đăng nhập có sẵn; đăng nhập xong tự tải lại bài.</p>
+    <div class="frame"><div class="studio"><div class="shell">
+      <div class="mini-nav"><b>Sol Songs</b><span class="sp"></span><span class="acc">Đăng nhập</span></div>
+      <section class="step wait on"><div class="w-wrap">
+        <div class="ico">🔒</div>
+        <p class="ch light">CHƯA MỞ ĐƯỢC</p>
+        <h1 class="q">Bài hát này đang ở <span>trình duyệt khác</span></h1>
+        <p class="sub">Đăng nhập bằng email bạn đã dùng khi tạo bài để mở lại bài hát.</p>
+        <div class="acts">
+          <button class="btn gold">Đăng nhập để mở bài</button>
+          <button class="btn ghost">Tạo bài hát mới</button>
+        </div>
+        <p class="hint">Bạn được tặng bài hát này? Hãy mở <b>link nghe</b> mà người tặng gửi cho bạn.</p>
+      </div></section>
+    </div></div></div>
+  </div>
+
+  <!-- B. Đã đăng nhập, không phải chủ -->
+  <div class="col">
+    <p class="cap">B. Đã đăng nhập, bài của tài khoản khác (403)</p>
+    <p class="capn">Hiện email đang đăng nhập để khách biết mình dùng nhầm email. "Đổi email" = đăng xuất rồi mở cửa sổ đăng nhập.</p>
+    <div class="frame"><div class="studio"><div class="shell">
+      <div class="mini-nav"><b>Sol Songs</b><span class="sp"></span><span class="acc">Minh</span></div>
+      <section class="step wait on"><div class="w-wrap">
+        <div class="ico">🔒</div>
+        <p class="ch light">CHƯA MỞ ĐƯỢC</p>
+        <h1 class="q">Bài hát này thuộc <span>tài khoản khác</span></h1>
+        <p class="sub">Bạn đang đăng nhập bằng <b>minh@gmail.com</b>. Nếu bài được tạo bằng email khác, hãy đăng nhập bằng email đó.</p>
+        <div class="acts">
+          <button class="btn gold">Đăng nhập bằng email khác</button>
+          <button class="btn ghost">Bài hát của tôi</button>
+        </div>
+        <p class="hint">Bạn được tặng bài hát này? Hãy mở <b>link nghe</b> mà người tặng gửi cho bạn.</p>
+      </div></section>
+    </div></div></div>
+  </div>
+
+  <!-- C. Không có bài -->
+  <div class="col">
+    <p class="cap">C. Không tìm thấy bài (404)</p>
+    <p class="capn">Link sai hoặc bài đã bị xoá.</p>
+    <div class="frame"><div class="studio"><div class="shell">
+      <div class="mini-nav"><b>Sol Songs</b><span class="sp"></span><span class="acc">Đăng nhập</span></div>
+      <section class="step wait on"><div class="w-wrap">
+        <div class="ico">🎵</div>
+        <p class="ch light">KHÔNG TÌM THẤY</p>
+        <h1 class="q">Không tìm thấy <span>bài hát</span></h1>
+        <p class="sub">Đường link có thể bị sai hoặc thiếu ký tự. Kiểm tra lại link, hoặc tạo một bài hát mới.</p>
+        <div class="acts">
+          <button class="btn gold">Tạo bài hát mới</button>
+          <button class="btn ghost">Về trang chủ</button>
+        </div>
+      </div></section>
+    </div></div></div>
+  </div>
+
+</div>
+</body>
+</html>

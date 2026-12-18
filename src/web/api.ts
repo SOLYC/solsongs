@@ -67,11 +67,23 @@ export async function createTestFixtureOrder(passcode: string): Promise<OwnedOrd
   return created;
 }
 
+/** Khong mo duoc don: 403 (khong phai chu don tren trinh duyet/tai khoan nay) hoac 404 (khong co don). */
+export class OrderAccessError extends Error {
+  constructor(readonly status: 403 | 404) {
+    super(status === 404 ? 'ORDER_NOT_FOUND' : 'ORDER_FORBIDDEN');
+  }
+}
+
 export async function getOrder(id: string): Promise<OrderView> {
-  if (MOCK) return mockView(id);
+  if (MOCK) {
+    if (id === 'mock403') throw new OrderAccessError(403);
+    if (id === 'mock404') throw new OrderAccessError(404);
+    return mockView(id);
+  }
+  // Khong co token van hoi may chu: don cu va chu don da dang nhap mo duoc khong can token
   const token = ownerTokenOf(id);
-  if (!token) throw new Error('OWNER_TOKEN_REQUIRED');
-  const r = await fetch(`/api/orders/${encodeURIComponent(id)}`, {headers: {'X-Order-Token': token}});
+  const r = await fetch(`/api/orders/${encodeURIComponent(id)}`, {headers: token ? {'X-Order-Token': token} : {}});
+  if (r.status === 403 || r.status === 404) throw new OrderAccessError(r.status);
   if (!r.ok) throw new Error(await errorOf(r));
   return r.json();
 }
