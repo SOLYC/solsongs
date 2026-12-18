@@ -1,6 +1,6 @@
 // Man loi vao "Bạn đã có lời chưa?" va studio 4 buoc "Hát lời của bạn" (markup + CSS theo ref/solsongs-v3.2.html,
 // CSS sinh vao v32studio.css, boc trong .v32s). Buoc 3 co tab "Giọng của tôi" (MyVoice.tsx): Suno hat roi doi sang giong khach.
-import {useMemo, useState, type KeyboardEvent} from 'react';
+import {useMemo, useRef, useState, type KeyboardEvent} from 'react';
 import {EMPTY_ANSWERS, type Answers} from '../shared/catalog';
 import {autoTag, checkOwnLyrics, hasOwnLabels} from '../shared/ownLyrics';
 import {
@@ -10,6 +10,7 @@ import {
 import {uploadVoiceSample} from './api';
 import type {User} from './account';
 import {EmailVerify} from './EmailVerify';
+import {Turnstile, type TurnstileHandle} from './Turnstile';
 import {MyVoicePanel, type MineState} from './MyVoice';
 import {StudioShell, WaveMark} from './StudioShell';
 import './v32studio.css';
@@ -60,15 +61,15 @@ export function Entry({onOwn, onWrite, onHome, onAlbum}: {onOwn: () => void; onW
             <em>chưa?</em>
           </h1>
           <p className="lead">
-            Nếu đã có sẵn lời — bài thơ, đoạn nhật ký, bài hát bạn tự viết — Sol Songs phổ nhạc và hát lên bằng giọng ca sĩ mẫu. Nếu chưa, hãy
-            kể câu chuyện, Sol Songs sẽ viết lời giúp bạn.
+            Nếu đã có sẵn lời — bài thơ, đoạn nhật ký, bài hát bạn tự viết — Solsong phổ nhạc và hát lên bằng giọng ca sĩ mẫu. Nếu chưa, hãy
+            kể câu chuyện, Solsong sẽ viết lời giúp bạn.
           </p>
           <div className="entry">
             <button className="door a" type="button" onClick={onOwn}>
               <span className="pill">MỚI</span>
               <span className="k">TÔI ĐÃ CÓ LỜI</span>
               <h2>Hát lời của bạn</h2>
-              <p>Tải lời lên, chọn phong cách, giọng hát và tone. Sol Songs phổ nhạc và hát lời của bạn thành bài hát trọn vẹn.</p>
+              <p>Tải lời lên, chọn phong cách, giọng hát và tone. Solsong phổ nhạc và hát lời của bạn thành bài hát trọn vẹn.</p>
               <ul>
                 <li>Dán lời hoặc tải tệp .txt, .docx, .lrc</li>
                 <li>12 phong cách · 6 giọng ca sĩ mẫu · chọn tone</li>
@@ -79,8 +80,8 @@ export function Entry({onOwn, onWrite, onHome, onAlbum}: {onOwn: () => void; onW
             </button>
             <button className="door b" type="button" onClick={onWrite}>
               <span className="k">TÔI CHƯA CÓ LỜI</span>
-              <h2>Kể câu chuyện, Sol Songs viết lời</h2>
-              <p>Trả lời 8 chương ngắn về người ấy và kỷ niệm của hai người. Sol Songs viết lời có tên người nhận trong điệp khúc, rồi phổ nhạc.</p>
+              <h2>Kể câu chuyện, Solsong viết lời</h2>
+              <p>Trả lời 8 chương ngắn về người ấy và kỷ niệm của hai người. Solsong viết lời có tên người nhận trong điệp khúc, rồi phổ nhạc.</p>
               <ul>
                 <li>Khoảng 2 phút</li>
                 <li>Nghe thử miễn phí 2 bản</li>
@@ -194,7 +195,7 @@ export function OwnStudio({initial, user, ids, onUser, onSwitch, needPass = fals
   /** Chua dang nhap va server tat bat buoc dang nhap: hoi ma truy cap PoC o buoc 4. */
   needPass?: boolean;
   passcode?: string;
-  onSubmit: (a: Answers, passcode: string) => void;
+  onSubmit: (a: Answers, passcode: string, turnstile: string) => void;
   isSubmitting: boolean;
   submitError: string | null;
   /** Quay ve man loi vao. */
@@ -210,6 +211,7 @@ export function OwnStudio({initial, user, ids, onUser, onSwitch, needPass = fals
   const [isUploading, setIsUploading] = useState(false);
   const [upError, setUpError] = useState<string | null>(null);
   const up = (p: Partial<St>) => setSt(s => ({...s, ...p}));
+  const human = useRef<TurnstileHandle>(null);
 
   const ly = useMemo(() => {
     const c = checkOwnLyrics(st.lyrics, MIN_LINES);
@@ -304,7 +306,7 @@ export function OwnStudio({initial, user, ids, onUser, onSwitch, needPass = fals
       ownRights: true,
       email: user?.email ?? st.email.trim(),
       studio,
-    }, pass.trim());
+    }, pass.trim(), human.current?.take() ?? '');
   };
 
   const next = () => {
@@ -376,7 +378,7 @@ export function OwnStudio({initial, user, ids, onUser, onSwitch, needPass = fals
                   <p className="ch">BƯỚC 1 · LỜI CỦA BẠN</p>
                   <h2 className="q">Những câu hát bạn đã viết.</h2>
                   <p className="sub">
-                    Dán lời vào đây hoặc tải tệp lên. Đánh dấu đoạn bằng <b>[Verse]</b>, <b>[Chorus]</b>… nếu bạn muốn — chưa có thì Sol Songs tự nhận
+                    Dán lời vào đây hoặc tải tệp lên. Đánh dấu đoạn bằng <b>[Verse]</b>, <b>[Chorus]</b>… nếu bạn muốn — chưa có thì Solsong tự nhận
                     ra điệp khúc.
                   </p>
                   <div
@@ -481,7 +483,7 @@ export function OwnStudio({initial, user, ids, onUser, onSwitch, needPass = fals
                   <p className="ch">BƯỚC 3 · GIỌNG HÁT & TONE</p>
                   <h2 className="q">Ai sẽ hát bài này?</h2>
                   <p className="sub">
-                    Chọn một giọng ca sĩ mẫu, hoặc hát một đoạn bất kỳ để Sol Songs học giọng và tạo <b>giọng mẫu của chính bạn</b>.
+                    Chọn một giọng ca sĩ mẫu, hoặc hát một đoạn bất kỳ để Solsong học giọng và tạo <b>giọng mẫu của chính bạn</b>.
                   </p>
                   <div className="seg" role="tablist">
                     <button className={st.voiceMode === 'preset' ? 'on' : undefined} type="button" role="tab" aria-selected={st.voiceMode === 'preset'} onClick={() => up({voiceMode: 'preset'})}>
@@ -540,7 +542,7 @@ export function OwnStudio({initial, user, ids, onUser, onSwitch, needPass = fals
                   <p className="note">
                     {voice && key
                       ? `${st.keyAuto ? 'Gợi ý' : 'Đã chọn'}: ${keyName(key.pc, key.mode)} — giai điệu nằm trong quãng ${noteName(Math.max(voice.lo, tonic - 3))}–${noteName(Math.min(voice.hi, tonic + 12))}, vừa với ${st.voiceMode === 'mine' ? 'giọng của bạn' : `giọng ${voice.name}`}.`
-                      : 'Chọn giọng hát để Sol Songs gợi ý tone phù hợp.'}
+                      : 'Chọn giọng hát để Solsong gợi ý tone phù hợp.'}
                   </p>
                 </section>
               )}
@@ -567,6 +569,7 @@ export function OwnStudio({initial, user, ids, onUser, onSwitch, needPass = fals
                   </div>
                   <label className="lbl" htmlFor="os_email">Email</label>
                   <EmailVerify id="os_email" email={st.email} onEmail={v => up({email: v})} user={user} nameHint="" ids={ids} onVerified={onUser} onSwitch={onSwitch} />
+                  {user && <Turnstile ref={human} action="create-song" />}
                   {needPass && (
                     <>
                       <label className="lbl" htmlFor="os_pass">Mã truy cập</label>
@@ -587,7 +590,7 @@ export function OwnStudio({initial, user, ids, onUser, onSwitch, needPass = fals
                 </button>
               </div>
               <p className="legal">
-                Bằng việc tiếp tục, bạn xác nhận có quyền sử dụng lời bài hát đã tải lên và đồng ý với Điều khoản &amp; Chính sách bảo mật của Sol Songs.
+                Bằng việc tiếp tục, bạn xác nhận có quyền sử dụng lời bài hát đã tải lên và đồng ý với Điều khoản &amp; Chính sách bảo mật của Solsong.
               </p>
             </div>
           </div>

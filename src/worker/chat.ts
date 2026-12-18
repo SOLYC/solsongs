@@ -161,7 +161,7 @@ export async function thread(env: Env, me: User, convId: string): Promise<ChatTh
       .bind(...orderIds)
       .all<OrderRow>();
     const owners = await names(env, results.map(r => r.owner_email ?? ''));
-    for (const r of results) songs.set(r.id, songOf(r, {email: r.owner_email ?? '', name: owners.get(r.owner_email ?? '') ?? 'Sol Songs'}));
+    for (const r of results) songs.set(r.id, songOf(r, {email: r.owner_email ?? '', name: owners.get(r.owner_email ?? '') ?? 'Solsong'}));
   }
   const last = msgs.length ? msgs[msgs.length - 1].created_at : 0;
   await env.DB.prepare('UPDATE conv_members SET last_read_at = MAX(last_read_at, ?) WHERE conv_id = ? AND email = ?').bind(last, convId, me.email).run();
@@ -201,7 +201,7 @@ async function sys(env: Env, convId: string, sender: string, text: string, at = 
 /** Cuoc tro chuyen 2 nguoi voi `email` (co roi thi dung lai). */
 export async function directWith(env: Env, me: User, raw: unknown): Promise<string> {
   const other = await findUser(env, raw);
-  if (!other) throw new AuthError('Email này chưa có tài khoản Sol Songs.');
+  if (!other) throw new AuthError('Email này chưa có tài khoản Solsong.');
   if (other.email === me.email) throw new AuthError('Đây là email của bạn.');
   const ex = await env.DB.prepare(
     `SELECT c.id FROM convs c
@@ -227,7 +227,7 @@ export async function directWith(env: Env, me: User, raw: unknown): Promise<stri
 export async function addMember(env: Env, me: User, convId: string, raw: unknown) {
   if (!(await isMember(env, convId, me.email))) throw new AuthError('Bạn không ở trong cuộc trò chuyện này.');
   const other = await findUser(env, raw);
-  if (!other) throw new AuthError('Email này chưa có tài khoản Sol Songs.');
+  if (!other) throw new AuthError('Email này chưa có tài khoản Solsong.');
   if (await isMember(env, convId, other.email)) return;
   const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM conv_members WHERE conv_id = ?').bind(convId).first<{n: number}>();
   if ((n?.n ?? 0) >= MAX_MEMBERS) throw new AuthError(`Mỗi cuộc trò chuyện tối đa ${MAX_MEMBERS} người.`);

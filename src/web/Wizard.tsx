@@ -8,6 +8,7 @@ import {
 import {checkOwnLyrics, OWN_LONG_WORDS, OWN_MAX_CHARS} from '../shared/ownLyrics';
 import type {User} from './account';
 import {EmailVerify} from './EmailVerify';
+import {Turnstile, type TurnstileHandle} from './Turnstile';
 import {StudioShell, WaveMark} from './StudioShell';
 
 const BAR_COUNT = 11;
@@ -24,7 +25,7 @@ const CHAPTER: Record<StepKey, [string, string]> = {
   music: ['Giai điệu', 'Chọn ánh sáng cho thước phim'],
   qual: ['Điều đặc biệt', 'Những điều chỉ bạn biết'],
   mem: ['Kỷ niệm', 'Trái tim của bài hát'],
-  own: ['Lời bài hát', 'Lời của bạn, giọng hát của Sol Songs'],
+  own: ['Lời bài hát', 'Lời của bạn, giọng hát của Solsong'],
   ded: ['Lời nhắn', 'Nốt lặng cuối cùng'],
   send: ['Trao gửi', 'Sắp vang lên rồi'],
 };
@@ -74,7 +75,7 @@ export function Wizard({initial, needPass = false, initialPass = '', user, ids, 
   /** Chua dang nhap va server tat bat buoc dang nhap: hoi ma truy cap PoC. */
   needPass?: boolean;
   initialPass?: string;
-  onSubmit: (a: Answers, passcode: string) => void;
+  onSubmit: (a: Answers, passcode: string, turnstile: string) => void;
   isSubmitting: boolean;
   submitError: string | null;
   onHome: () => void;
@@ -84,6 +85,7 @@ export function Wizard({initial, needPass = false, initialPass = '', user, ids, 
   const [a, setA] = useState<Answers>(initial);
   const [passcode, setPasscode] = useState(initialPass);
   const cardRef = useRef<HTMLDivElement>(null);
+  const human = useRef<TurnstileHandle>(null);
   const qualRef = useRef<HTMLTextAreaElement>(null);
   const memRef = useRef<HTMLTextAreaElement>(null);
 
@@ -128,7 +130,7 @@ export function Wizard({initial, needPass = false, initialPass = '', user, ids, 
       setStep(bad + 1);
       return;
     }
-    onSubmit({...a, email: user?.email ?? a.email}, passcode);
+    onSubmit({...a, email: user?.email ?? a.email}, passcode, human.current?.take() ?? '');
   };
   const back = () => (step === 1 ? onHome() : setStep(step - 1));
 
@@ -319,7 +321,7 @@ export function Wizard({initial, needPass = false, initialPass = '', user, ids, 
             <section className="step on">
               <p className="ch">CHƯƠNG {step} · LỜI BÀI HÁT</p>
               <h1 className="q">Dán lời bài hát của bạn.</h1>
-              <p className="sub">Sol Songs giữ nguyên từng chữ, chỉ chia đoạn để phổ nhạc. Bên phải là cách bài hát sẽ được hát.</p>
+              <p className="sub">Solsong giữ nguyên từng chữ, chỉ chia đoạn để phổ nhạc. Bên phải là cách bài hát sẽ được hát.</p>
               <div className="field wide own-title">
                 <label htmlFor="f_title">Tên bài hát <small>(không bắt buộc)</small></label>
                 <input id="f_title" value={a.ownTitle ?? ''} maxLength={80} onChange={e => set('ownTitle')(e.target.value)} placeholder="Để trống: dùng câu đầu điệp khúc" />
@@ -359,7 +361,7 @@ export function Wizard({initial, needPass = false, initialPass = '', user, ids, 
               {own.warning && <p className="own-warn w">{own.warning}</p>}
               <label className="rights">
                 <input type="checkbox" checked={!!a.ownRights} onChange={e => set('ownRights')(e.target.checked)} />
-                <span>Tôi là người viết lời này hoặc được phép sử dụng. Sol Songs không phổ nhạc cho lời bài hát của người khác khi chưa được phép.</span>
+                <span>Tôi là người viết lời này hoặc được phép sử dụng. Solsong không phổ nhạc cho lời bài hát của người khác khi chưa được phép.</span>
               </label>
             </section>
           )}
@@ -405,6 +407,7 @@ export function Wizard({initial, needPass = false, initialPass = '', user, ids, 
                 <li><b>🎧</b>Nghe thử miễn phí 2 bản</li>
                 <li><b>✓</b>3 lần tạo nhạc</li>
               </ul>
+              {user && <Turnstile ref={human} action="create-song" />}
               {submitError && <p className="err" role="alert">Chưa tạo được bài: {submitError}</p>}
             </section>
           )}

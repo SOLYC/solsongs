@@ -11,7 +11,7 @@ export type SmtpMail = {
   /** Ban chu thuan (luon co, cho app mail khong hien HTML). */
   text: string;
   html?: string;
-  /** Ten hien thi cua nguoi gui, vd "Sol Songs". */
+  /** Ten hien thi cua nguoi gui, vd "Solsong". */
   fromName?: string;
 };
 

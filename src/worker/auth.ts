@@ -71,7 +71,7 @@ export async function requestCode(env: Env, rawEmail: unknown): Promise<{known: 
     const password = env.SMTP_GMAIL_APP_PASSWORD;
     if (!user || !password) throw new AuthError('Chưa gửi được mã đăng nhập. Thử lại sau ít phút.');
     const mail = loginEmail(code);
-    await sendGmailSmtp({user, password, recipient: email, fromName: 'Sol Songs', subject: mail.subject, text: mail.text, html: mail.html}).catch(() => {
+    await sendGmailSmtp({user, password, recipient: email, fromName: 'Solsong', subject: mail.subject, text: mail.text, html: mail.html}).catch(() => {
       throw new AuthError('Chưa gửi được mã tới email này. Kiểm tra lại địa chỉ hoặc thử lại sau.');
     });
   }
@@ -163,12 +163,12 @@ export async function ordersToday(env: Env, email: string) {
 }
 
 function loginEmail(code: string) {
-  const subject = `Mã đăng nhập Sol Songs: ${code}`;
-  const text = `Mã đăng nhập Sol Songs của bạn: ${code}\n\nMã có hiệu lực trong 10 phút. Nếu bạn không yêu cầu đăng nhập, hãy bỏ qua email này.\n\nSol Songs`;
+  const subject = `Mã đăng nhập Solsong: ${code}`;
+  const text = `Mã đăng nhập Solsong của bạn: ${code}\n\nMã có hiệu lực trong 10 phút. Nếu bạn không yêu cầu đăng nhập, hãy bỏ qua email này.\n\nSolsong`;
   const html = `<!doctype html><html lang="vi"><body style="margin:0;background:#f6efe4;font-family:Arial,sans-serif;color:#221a33">
 <div style="max-width:460px;margin:0 auto;padding:32px 20px">
 <div style="background:#fff;border-radius:20px;padding:28px 26px;text-align:center">
-<p style="margin:0 0 6px;font-size:12px;letter-spacing:.18em;font-weight:700;color:#c95a1e">SOL SONGS</p>
+<p style="margin:0 0 6px;font-size:12px;letter-spacing:.18em;font-weight:700;color:#c95a1e">SOLSONG</p>
 <h1 style="margin:0 0 14px;font-family:Georgia,serif;font-weight:500;font-size:24px">Mã đăng nhập của bạn</h1>
 <p style="margin:0 0 18px;font-size:34px;font-weight:800;letter-spacing:.3em;color:#221a33">${code}</p>
 <p style="margin:0;font-size:14px;color:#6b6280">Mã có hiệu lực trong 10 phút. Nếu bạn không yêu cầu đăng nhập, hãy bỏ qua email này.</p>

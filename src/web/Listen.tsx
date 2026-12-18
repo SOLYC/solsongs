@@ -30,7 +30,7 @@ export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
     getShare(code)
       .then(s => {
         setSong(s);
-        document.title = `${s.title} · Sol Songs`;
+        document.title = `${s.title} · Solsong`;
         if (s.coverUrl) loadImage(s.coverUrl).then(setCover, () => setCover(null));
       })
       .catch(e => setError(e instanceof Error ? e.message : String(e)));
@@ -109,7 +109,7 @@ export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
   useEffect(() => {
     if (!song) return;
     mediaSession(
-      {title: song.title, artist: !song.recipient ? song.sender || 'Sol Songs' : song.sender ? `${song.sender} tặng ${song.recipient}` : `Tặng ${song.recipient}`, cover: song.coverUrl},
+      {title: song.title, artist: !song.recipient ? song.sender || 'Solsong' : song.sender ? `${song.sender} tặng ${song.recipient}` : `Tặng ${song.recipient}`, cover: song.coverUrl},
       {
         play: () => audio.current?.paused && ctl.current.toggle(),
         pause: () => !audio.current?.paused && ctl.current.toggle(),
@@ -122,7 +122,7 @@ export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
   }, [song]);
 
   const share = async () => {
-    const r = await shareLink(song?.title ?? 'Sol Songs');
+    const r = await shareLink(song?.title ?? 'Solsong');
     if (r === 'copied') {
       setNote('Đã chép link bài hát');
       setTimeout(() => setNote(''), 2000);
@@ -134,7 +134,7 @@ export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
       <div className="studio sp-page">
         <div className="sp">
           <div className="sp-hero">
-            <p className="pk">SOL SONGS</p>
+            <p className="pk">SOLSONG</p>
             <h2>Không mở được bài hát</h2>
             <p>{error}. Kiểm tra lại đường link người gửi chia sẻ.</p>
           </div>
@@ -153,7 +153,7 @@ export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
     <div className="studio sp-page">
       <div className="sp pl">
         <div className="pl-top">
-          <span className="pl-logo"><WaveMark width={22} height={17} className="pl-mark" />Sol Songs</span>
+          <span className="pl-logo"><WaveMark width={22} height={17} className="pl-mark" />Solsong</span>
           <span>MỘT BÀI HÁT DÀNH TẶNG</span>
         </div>
         <div className="pl-art" onClick={toggle}>
@@ -214,7 +214,7 @@ export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
             ))}
         </div>
         <div className="sp-foot">
-          <p>Được tạo trên <b>Sol Songs</b> — Sound you can see.</p>
+          <p>Được tạo trên <b>Solsong</b> — Sound you can see.</p>
           <button className="btn primary" onClick={onCreate}>Tạo bài hát tặng người bạn thương →</button>
         </div>
       </div>

@@ -1,6 +1,6 @@
 // Khung chung cho cac man ben trong (bang hoi, cho, ket qua, album), dung theo ref/solsongs-v1.8.html.
 // Xuong MV da an khoi thanh tab tu v1.8; link cu (?studio=1, ?mv=) van mo duoc.
-// Chu "Sol Songs" (.wm, .wtag) dung chung CSS voi trang chu trong home.css.
+// Chu "Solsong" (.wm, .wtag) dung chung CSS voi trang chu trong home.css.
 import {createContext, useContext, useEffect, useId, useState, type ReactNode} from 'react';
 import './studio.css';
 import './v32.css';
@@ -84,7 +84,7 @@ export function StudioShell({onHome, onBack, tab = 'song', onSong, onAlbum, wide
                 onHome();
               }}>
               <WaveMark width={40} height={31} />
-              <span className="wm">Sol Songs</span>
+              <span className="wm">Solsong</span>
               <span className="wtag">Sound you can see</span>
             </a>
             <nav className="tabs" aria-label="Các khu vực">

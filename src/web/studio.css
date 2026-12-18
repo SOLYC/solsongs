@@ -671,3 +671,6 @@ a.btn{text-decoration:none}
 .studio .em-note{font-size:12.5px;color:rgba(255,255,255,.72);margin:6px 0 0}
 .studio .nav-hint{font-size:12.5px;color:rgba(255,255,255,.7);text-align:right;margin:8px 0 0}
 @media (max-width:640px){.studio .code-box{flex-basis:100%}}
+
+/* Turnstile (chong bot): chi hien khi Cloudflare can khach bam */
+.studio .ts-box:not(:empty),.gate .ts-box:not(:empty){margin:12px 0 0;display:flex;justify-content:center}

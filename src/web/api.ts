@@ -42,14 +42,14 @@ export async function uploadVoiceSample(blob: Blob, passcode: string): Promise<s
 }
 const mockSamples = new Map<string, Blob>();
 
-export async function createOrder(answers: Answers, passcode: string): Promise<OwnedOrder> {
+export async function createOrder(answers: Answers, passcode: string, turnstile = ''): Promise<OwnedOrder> {
   if (MOCK) {
     const id = Math.random().toString(36).slice(2, 10);
     mockOrders.set(id, {answers, start: Date.now()});
     return {id, ownerToken: 'mock-owner'};
   }
   const r = await fetch('/api/orders', {
-    method: 'POST', headers: {'Content-Type': 'application/json', 'X-Passcode': passcode}, body: JSON.stringify(answers),
+    method: 'POST', headers: {'Content-Type': 'application/json', 'X-Passcode': passcode, 'X-Turnstile': turnstile}, body: JSON.stringify(answers),
   });
   if (!r.ok) throw new Error(((await r.json().catch(() => null)) as {error?: string} | null)?.error ?? `Lỗi ${r.status}`);
   const created = await r.json() as OwnedOrder;

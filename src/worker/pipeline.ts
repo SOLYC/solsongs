@@ -24,6 +24,9 @@ export type Env = {
   DEV_LOGIN_CODES?: string;
   /** '0' thi khong bat dang nhap: tao bai bang ma truy cap PoC (X-Passcode). Mac dinh bat. */
   REQUIRE_LOGIN?: string;
+  /** Cloudflare Turnstile: site key (var, gui cho trinh duyet) va secret (kiem token o may chu). */
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_SECRET?: string;
   /** Whisper de do moc loi cho MV Pro. Khong co thi dung moc uoc luong. */
   OPENAI_API_KEY?: string;
   /** Gmail gui email "bai hat da xong" (App Password). Thieu thi don ghi email_status = 'unconfigured'. */
@@ -561,7 +564,7 @@ export async function deliverReadyEmail(env: Env, id: string) {
   const origin = (env.PUBLIC_APP_URL || 'https://v1.solsong.ai').replace(/\/+$/, '');
   const mail = songReadyEmail(toView(row), origin);
   try {
-    await sendGmailSmtp({user, password, recipient, fromName: 'Sol Songs', subject: mail.subject, text: mail.text, html: mail.html});
+    await sendGmailSmtp({user, password, recipient, fromName: 'Solsong', subject: mail.subject, text: mail.text, html: mail.html});
     await env.DB.prepare("UPDATE orders SET email_status = 'sent', email_sent_at = ?, email_error = NULL, email_busy_until = NULL WHERE id = ? AND email_status = 'sending'")
       .bind(Date.now(), id)
       .run();

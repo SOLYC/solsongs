@@ -33,23 +33,30 @@ function setMockMe(u: User | null) {
   }
 }
 
+/** Site key Cloudflare Turnstile (chong bot), may chu gui kem /api/me; rong = khong kiem. */
+let siteKey = '';
+export const turnstileSiteKey = () => siteKey;
+
 /** `requireLogin` false: server dang tat bat buoc dang nhap, tao bai bang ma truy cap PoC. */
 export async function fetchMe(): Promise<{user: User | null; requireLogin: boolean}> {
   if (MOCK) return {user: mockMe(), requireLogin: false}; // giong production: nghe thu truoc, dang nhap sau
   const r = await fetch('/api/me');
   if (!r.ok) throw new Error(await errorOf(r));
-  const j = (await r.json()) as {user: User | null; requireLogin?: boolean};
+  const j = (await r.json()) as {user: User | null; requireLogin?: boolean; turnstileSiteKey?: string | null};
+  siteKey = j.turnstileSiteKey ?? '';
   return {user: j.user, requireLogin: j.requireLogin !== false};
 }
 
 /** Gui ma 6 so. `devCode` chi co khi chay local (DEV_LOGIN_CODES) hoac ?mock=1, de hien o "hop thu demo". */
-export async function sendCode(email: string): Promise<{known: boolean; devCode?: string}> {
+export async function sendCode(email: string, turnstile = ''): Promise<{known: boolean; devCode?: string}> {
   if (MOCK) {
     const code = String(Math.floor(Math.random() * 1e6)).padStart(6, '0');
     mockCodes.set(email, code);
     return {known: mockMe()?.email === email, devCode: code};
   }
-  return post('/api/auth/code', {email});
+  const r = await fetch('/api/auth/code', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Turnstile': turnstile}, body: JSON.stringify({email})});
+  if (!r.ok) throw new Error(await errorOf(r));
+  return r.json();
 }
 
 export async function verifyCode(b: {email: string; code: string; name?: string; remember: boolean; ids: string[]}): Promise<User> {

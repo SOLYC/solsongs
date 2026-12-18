@@ -383,13 +383,13 @@ function Studio() {
     window.scrollTo({top: 0});
   };
 
-  const submit = async (a: Answers, code: string) => {
+  const submit = async (a: Answers, code: string, turnstile = '') => {
     setPasscode(code);
     setAnswers(a);
     setIsSubmitting(true);
     setSubmitError(null);
     try {
-      const {id} = await createOrder(a, code);
+      const {id} = await createOrder(a, code, turnstile);
       history.replaceState(null, '', qs(`order=${id}`));
       setOrder(null);
       setPayError(null);
@@ -606,7 +606,7 @@ function Studio() {
           <section className="step on" style={{maxWidth: 560, margin: '36px auto', padding: '0 16px'}}>
             <div className="paywall" style={{background: '#fbf6ee', color: '#1b1d28'}}>
               <p className="pk dark">CHẾ ĐỘ KIỂM THỬ UAT · SANDBOX</p>
-              <h3>Tạo đơn hàng mẫu Sol Songs</h3>
+              <h3>Tạo đơn hàng mẫu Solsong</h3>
               <p className="note">Tạo nhanh đơn hàng có sẵn bài hát mẫu, ảnh bìa, lời bài hát và bản nghe thử 40 giây để kiểm thử thanh toán VNPAY Sandbox mà không gọi API tạo nhạc trả phí.</p>
               <label style={{display: 'block', margin: '14px 0 6px', fontWeight: 600, color: '#1b1d28'}}>
                 Mã truy cập kiểm thử
@@ -642,7 +642,7 @@ function Studio() {
           onSwitch={() => void signOut(true)}
           needPass={needPass}
           passcode={passcode}
-          onSubmit={(a, code) => void submit(a, code)}
+          onSubmit={(a, code, ts) => void submit(a, code, ts)}
           isSubmitting={isSubmitting}
           submitError={submitError}
           onEntry={() => goPath('entry')}

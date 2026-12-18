@@ -21,6 +21,7 @@ import {amountOf, createVnpayUrl, formatVnpayDate, generateVnpayQr, normalizeSel
 import {ipnIpAllowed, logVnpay} from './vnpayGuard';
 import {createAttempt, findPayment, hasEntitlement, ownedProducts, paymentItemsByAttempt, paymentStatus, settlePayment} from './paymentRepository';
 import {taggedMp3} from './download';
+import {TURNSTILE_FAIL, TURNSTILE_HEADER, turnstileOk} from './turnstile';
 
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 const MAX_COVER_BYTES = 6 * 1024 * 1024;
@@ -123,6 +124,8 @@ const authFail = (c: Ctx, e: unknown) =>
 // ── Tai khoan (v3.2): dang nhap bang ma 6 so qua email ──
 app.post('/api/auth/code', async c => {
   const b = (await c.req.json().catch(() => ({}))) as {email?: unknown};
+  // Chong bot gui ma hang loat toi email nguoi khac
+  if (!(await turnstileOk(c.env, c.req.header(TURNSTILE_HEADER), c.req.header('CF-Connecting-IP')))) return c.json({error: TURNSTILE_FAIL}, 403);
   try {
     return c.json(await requestCode(c.env, b.email));
   } catch (e) {
@@ -151,7 +154,8 @@ app.post('/api/auth/logout', async c => {
 app.get('/api/me', async c => {
   const u = await me(c);
   const requireLogin = loginRequired(c.env);
-  return u ? c.json({user: u, convs: await convCount(c.env, u.email), requireLogin}) : c.json({user: null, requireLogin});
+  const turnstileSiteKey = c.env.TURNSTILE_SECRET ? c.env.TURNSTILE_SITE_KEY ?? null : null;
+  return u ? c.json({user: u, convs: await convCount(c.env, u.email), requireLogin, turnstileSiteKey}) : c.json({user: null, requireLogin, turnstileSiteKey});
 });
 
 // ── Tro chuyen (v3.2) ──
@@ -291,6 +295,8 @@ app.post('/api/orders', async c => {
   if (!loginRequired(c.env) && (!c.env.POC_PASSCODE || !passOk(c.env, c.req.header('X-Passcode')))) {
     return c.json({error: 'Mã truy cập chưa đúng.'}, 401);
   }
+  // Chong bot tao bai hang loat (moi bai ton tien that)
+  if (!(await turnstileOk(c.env, c.req.header(TURNSTILE_HEADER), c.req.header('CF-Connecting-IP')))) return c.json({error: TURNSTILE_FAIL}, 403);
   if (u && DAILY_ORDER_LIMIT > 0 && (await ordersToday(c.env, u.email)) >= DAILY_ORDER_LIMIT) {
     return c.json({error: `Mỗi tài khoản tạo tối đa ${DAILY_ORDER_LIMIT} bài trong 24 giờ. Thử lại sau nhé.`}, 429);
   }
@@ -339,7 +345,7 @@ app.post('/api/test/fixture-order', async c => {
   ]);
   const brief = JSON.stringify({
     name: 'Người thương (UAT)',
-    sender: 'Sol Songs UAT',
+    sender: 'Solsong UAT',
     dedication: 'Đơn hàng mẫu kiểm thử thanh toán VNPAY Sandbox',
     occLabel: 'UAT',
     memories: [],
@@ -794,7 +800,7 @@ app.post('/api/orders/:id/pick', async c => {
 });
 
 
-/** Tai MP3 co metadata (ten bai, Sol Songs, anh bia, loi) cua 1 ban: can da mua goi tai ve. */
+/** Tai MP3 co metadata (ten bai, Solsong, anh bia, loi) cua 1 ban: can da mua goi tai ve. */
 app.get('/api/orders/:id/mp3/:take', async c => {
   const {id, take} = c.req.param();
   const row = await getRow(c.env, id);
@@ -866,7 +872,7 @@ app.get('/api/karaoke/:id/:take/beat.wav', async c => {
   const row = await getRow(c.env, id);
   if (!row?.unlocked_at || !row.karaoke_paid) return c.notFound();
   if (!/^(\d|acoustic)$/.test(take) || !await verifyMediaSig(row, `beat/${id}/${take}`, Number(c.req.query('expires')), c.req.query('sig') ?? '')) return c.json({error: 'MEDIA_ACCESS_DENIED'}, 403);
-  const res = await beatResponse(c.env, id, take, `${(row.title ?? 'Sol Songs').replace(/[\\/:*?"<>|]+/g, ' ').trim()} - beat karaoke.wav`);
+  const res = await beatResponse(c.env, id, take, `${(row.title ?? 'Solsong').replace(/[\\/:*?"<>|]+/g, ' ').trim()} - beat karaoke.wav`);
   return res ?? c.notFound();
 });
 

@@ -29,7 +29,7 @@ async function songMeta(env: Env, code: string): Promise<Meta | null> {
   const words = brief.dedication?.trim() || chorus(row);
   return {
     title: row.title ?? `Bài hát cho ${brief.name}`,
-    description: clip(words ? `${who} · ${words}` : `${who} · Một bài hát riêng từ Sol Songs`, 180),
+    description: clip(words ? `${who} · ${words}` : `${who} · Một bài hát riêng từ Solsong`, 180),
     image: sentCover(row),
     type: 'music.song',
     audio: `/api/media/audio/${row.id}/${sentTake(row)}`,
@@ -43,7 +43,7 @@ async function albumMeta(env: Env, code: string): Promise<Meta | null> {
   // Album without its own cover: use the cover of the first song that has one
   image ??= v.tracks.find(t => t.coverUrl)?.coverUrl ?? null;
   const parts = [v.forName ? `Tặng ${v.forName}` : '', v.sub, `${v.tracks.length} bài hát`].filter(Boolean);
-  const title = v.title.trim() || (v.forName.trim() ? `Album tặng ${v.forName.trim()}` : 'Album Sol Songs');
+  const title = v.title.trim() || (v.forName.trim() ? `Album tặng ${v.forName.trim()}` : 'Album Solsong');
   return {title, description: clip(parts.join(' · '), 180), image, type: 'music.album'};
 }
 
@@ -59,7 +59,7 @@ export async function sharePage(env: Env, req: Request, kind: 's' | 'a', code: s
     return image.href;
   };
   const tags: [string, string][] = [
-    ['og:site_name', 'Sol Songs'],
+    ['og:site_name', 'Solsong'],
     ['og:type', meta.type],
     ['og:title', meta.title],
     ['og:description', meta.description],
@@ -74,7 +74,7 @@ export async function sharePage(env: Env, req: Request, kind: 's' | 'a', code: s
     `<meta name="description" content="${esc(meta.description)}" />` +
     tags.map(([k, v]) => `<meta ${k.startsWith('og:') ? 'property' : 'name'}="${k}" content="${esc(v)}" />`).join('');
   const res = new HTMLRewriter()
-    .on('title', {element: el => void el.setInnerContent(`${meta.title} · Sol Songs`)})
+    .on('title', {element: el => void el.setInnerContent(`${meta.title} · Solsong`)})
     .on('head', {element: el => void el.append(html, {html: true})})
     .transform(page);
   const headers = new Headers(res.headers);
