@@ -382,7 +382,7 @@ app.post('/api/me/songs', async c => {
   if (!u) return c.json({error: DENIED}, 401);
   const b = (await c.req.json().catch(() => ({}))) as {ids?: unknown};
   await claimIds(c.env, u.email, b.ids);
-  const {results} = await c.env.DB.prepare('SELECT * FROM orders WHERE owner_email = ? ORDER BY created_at DESC LIMIT 100').bind(u.email).all<OrderRow>();
+  const {results} = await c.env.DB.prepare('SELECT * FROM orders WHERE owner_email = ? AND replaced_by IS NULL ORDER BY created_at DESC LIMIT 100').bind(u.email).all<OrderRow>();
   // Link nhac/anh bia co chu ky nhu trang bai hat: link tran bi /api/media tu choi
   return c.json({songs: await Promise.all(results.map(r => ownerView(c.env, r)))});
 });
@@ -441,6 +441,12 @@ app.post('/api/orders', async c => {
   if (a.studio?.mine && !(await hasSample(c.env, a.studio.mine.sample))) return c.json({error: 'Mẫu giọng đã hết hạn, bạn thu lại giúp nhé.'}, 400);
   try {
     const order = await createOrder(c.env, a, u?.email ?? null);
+    // Gui lai tu bai loi: don loi cu (cua chinh tai khoan nay) an khoi danh sach, khong tinh vao gioi han ngay
+    const replaces = c.req.header('X-Replaces')?.trim();
+    if (replaces && /^[A-Za-z0-9_-]{1,40}$/.test(replaces)) {
+      await c.env.DB.prepare("UPDATE orders SET replaced_by = ? WHERE id = ? AND owner_email = ? AND stage = 'failed' AND replaced_by IS NULL")
+        .bind(order.id, replaces, u.email).run();
+    }
     return c.json(order);
   } catch (e) {
     return c.json({error: e instanceof Error ? e.message : String(e)}, 400);

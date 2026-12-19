@@ -120,6 +120,8 @@ type Row = {
   email_busy_until: number | null;
   /** Tai khoan so huu (migration 0008). NULL: don cu chua gom. */
   owner_email: string | null;
+  /** Don loi da duoc khach gui lai thanh don nay: an khoi tai khoan. */
+  replaced_by?: string | null;
   regens: string | null;
 };
 

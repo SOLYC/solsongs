@@ -191,7 +191,7 @@ export async function claimIds(env: Env, email: string, ids: unknown) {
 }
 
 export async function ordersToday(env: Env, email: string) {
-  const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM orders WHERE owner_email = ? AND created_at > ?')
+  const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM orders WHERE owner_email = ? AND created_at > ? AND replaced_by IS NULL')
     .bind(email, Date.now() - 24 * 3600_000)
     .first<{n: number}>();
   return r?.n ?? 0;
