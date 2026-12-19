@@ -203,6 +203,17 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - Đơn có `replaced_by` không hiện trong tài khoản (`/api/me/songs`) và không tính vào giới hạn bài mỗi ngày. Dữ liệu vẫn giữ trong D1 để tra lỗi.
 - Migration `0016_order_replaced.sql` ẩn luôn các đơn lỗi cũ đã có bài gửi lại sau đó (cùng tài khoản, cùng người nhận, dịp, kiểu lời).
 
+## Video ảnh kỷ niệm (slideshow, mockup `mockups/slideshow.html`, đề xuất `docs/research/slideshow.md`, làm 2026-12-19)
+
+- Mua thêm 99.000đ (`PRICES.slideshow`, sản phẩm `slideshow` trong VNPAY): ô chọn ở khung thanh toán hoặc dòng khoá trong thẻ "Đã mở khoá" (`paySlideshow` trong `App.tsx`, như karaoke). Migration `0017_slideshow.sql` thêm `slideshow` vào CHECK của `payment_items`/`entitlements` (dựng lại 2 bảng) và cột `orders.slideshow` (JSON trạng thái), `orders.slides_busy` (khoá).
+- Khách tải 5–30 ảnh (chỉ ảnh, không nhận video). Trình duyệt thu về cạnh dài 1920 px JPEG (`slidesApi.ts` `preparePhoto`), lưu KV `slide/<order>/<pid>`. Chọn thứ tự (kéo thả hoặc nút), điểm chính mỗi ảnh, kiểu Dịu dàng / Sôi động / Polaroid, khung 9:16 hoặc 16:9, bật/tắt lời. Xem trước trên canvas (`slidePaint.ts`) dùng chung công thức với bản dựng (`src/shared/slideshow.ts`, bản Python ở `tools/modal/slides_render.py`; sửa một bên phải sửa bên kia).
+- Mỗi bài 3 lần tạo video (`SLIDE_RENDERS`), tính theo bộ ảnh (`version`): làm thêm khung khác cho cùng bộ ảnh (`from`) không tính lượt, thử lại sau lỗi không tính lượt.
+- Dựng trên Modal app `solsongs-slides` (`tools/modal/slides_app.py`, Pillow vẽ khung + ffmpeg libx264/AAC, lời karaoke bằng phụ đề ASS `\kf`). Worker đẩy file lên volume (`PUT /job/<id>/file/<name>`), gọi `render`, hỏi kết quả, kéo MP4 về KV theo phần 16 MB `slidemp4/<order>/<job>/<i>`, xoá job trên Modal. Các bước ở `src/worker/slideshow.ts` (`timing → uploading → rendering → saving → ready|failed`), đẩy tiếp khi khách mở trang (`GET /api/orders/:id/slides`) và cron (`sweepSlides`). Bước `timing` chờ đo mốc lời tối đa 8 phút. Xong thì gửi email 1 lần.
+- MP4 phát qua `GET /api/slides/:id/video/<9x16|16x9>` (chữ ký 30 phút cho chủ đơn, hoặc `?share=<mã chia sẻ>`), hỗ trợ Range, `&dl=1` để tải. Trang người nhận (`Listen.tsx`) thay khung chữ chạy bằng video (tắt tiếng, chạy theo nhạc) và có nút tải MP4 khi chủ đơn bật "Hiện trên trang người nhận".
+- Xoá dữ liệu cá nhân xoá luôn `slide/` và `slidemp4/` (`privacy.ts`).
+- **Deploy cần:** `modal deploy tools/modal/slides_app.py` (dùng chung secret `solsongs-svc`), thêm var `SLIDES_URL` (URL `api` của app, dạng `https://nduydung--solsongs-slides-api.us-east.modal.run`, kiểm lại sau deploy) vào wrangler config, chạy migration `0017` remote. Chưa có `SLIDES_URL` thì khách vẫn mua được nhưng không tạo được video: phải có URL trước khi bật.
+- Đã thử: `?mock=1` hết luồng (mua → tải ảnh → xem trước → dựng → bản ngang → trang người nhận). Local thật 2026-12-19 với `modal serve` (bản dev): đơn mẫu, 6 ảnh, nhạc 192 s, Polaroid 9:16 → dựng ~2 phút 20 giây từ lúc bấm, MP4 8,9 MB, Range 206 đúng, tải về có tên file, link chia sẻ sai bị 403. Chưa thử: Safari/iPhone (HEIC, video), ảnh 30 tấm, đơn thật có đo mốc lời, email báo xong, `modal deploy`.
+
 ## "Giọng của tôi" (thiết kế `ref/solsongs-v3.4-v3.html` bước 3 studio, mockup `mockups/giong-cua-toi.html`, làm 2026-12-10)
 
 - Nghiên cứu và số đo: `docs/research/giong-cua-toi.md`. Hướng làm: Suno hát như cũ, rồi đổi âm sắc sang giọng khách bằng Seed-VC (singing voice conversion) chạy trên Modal.

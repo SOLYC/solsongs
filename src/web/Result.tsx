@@ -6,6 +6,7 @@ import {MAX_REGENS, PRICES, takeLyrics, type OrderView, type RegenMode, type Tak
 import {useAccount} from './account';
 import {MOCK, type PaymentAttemptView} from './api';
 import {KaraokeBox} from './KaraokeBox';
+import {SlideshowBox} from './Slideshow';
 import {StudioShell} from './StudioShell';
 import {saveBlob, toWav} from './wav';
 
@@ -13,7 +14,7 @@ const PREVIEW_SEC = 40;
 const FADE_SEC = 2;
 
 /** Nhung gi khach chon khi thanh toan. */
-export type Purchase = {chosen: number; download: boolean; acoustic: boolean; karaoke: boolean; bankCode?: 'VNPAYQR'; forceNew?: boolean};
+export type Purchase = {chosen: number; download: boolean; acoustic: boolean; karaoke: boolean; slideshow?: boolean; bankCode?: 'VNPAYQR'; forceNew?: boolean};
 
 export const shareUrlOf = (code: string) => `${location.origin}/s/${code}${MOCK ? '?mock=1' : ''}`;
 const fileName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, ' ').trim();
@@ -24,12 +25,14 @@ const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 
 /** Diem bat dau nghe thu. Chua co moc dieu khuc tu Suno nen lay khoang 1/4 bai. */
 
-export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onRegen, payError, paymentEnabled, paymentMessage, onNew, onHome, onAlbum}: {
+export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onBuySlideshow, onPick, onRegen, payError, paymentEnabled, paymentMessage, onNew, onHome, onAlbum}: {
   order: OrderView;
   onPay: (p: Purchase) => Promise<PaymentAttemptView | void>;
   onBuyDownload: (bankCode?: 'VNPAYQR') => Promise<void>;
   /** Mua karaoke sau khi da mo khoa. */
   onBuyKaraoke: (bankCode?: 'VNPAYQR') => Promise<void>;
+  /** Mua video anh ky niem sau khi da mo khoa. */
+  onBuySlideshow: (bankCode?: 'VNPAYQR') => Promise<void>;
   /** Doi ban gui di (link chia se, album) sau khi mo khoa. */
   onPick: (take: string) => void;
   /** Tao lai 2 ban moi (chi sau khi mo khoa). */
@@ -63,6 +66,7 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
   const [wantDownload, setWantDownload] = useState(false);
   const [wantAcoustic, setWantAcoustic] = useState(false);
   const [wantKaraoke, setWantKaraoke] = useState(false);
+  const [wantSlideshow, setWantSlideshow] = useState(false);
   const [bankCode, setBankCode] = useState<'card' | 'VNPAYQR'>('VNPAYQR');
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [qrAttempt, setQrAttempt] = useState<PaymentAttemptView | null>(null);
@@ -201,7 +205,7 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
   };
 
   const total =
-    PRICES.song + (wantDownload ? PRICES.download : 0) + (wantAcoustic ? PRICES.acoustic : 0) + (wantKaraoke ? PRICES.karaoke : 0);
+    PRICES.song + (wantDownload ? PRICES.download : 0) + (wantAcoustic ? PRICES.acoustic : 0) + (wantKaraoke ? PRICES.karaoke : 0) + (wantSlideshow ? PRICES.slideshow : 0);
   const payAfterLogin = useRef<'pay' | 'force' | null>(null);
   useEffect(() => {
     if (!user || !payAfterLogin.current) return;
@@ -221,7 +225,7 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
     }
     setIsPaying(true);
     try {
-      const res = await onPay({chosen: Math.min(takeIdx, order.takes.length - 1), download: wantDownload, acoustic: wantAcoustic, karaoke: wantKaraoke, ...(bankCode === 'VNPAYQR' ? {bankCode} : {}), forceNew});
+      const res = await onPay({chosen: Math.min(takeIdx, order.takes.length - 1), download: wantDownload, acoustic: wantAcoustic, karaoke: wantKaraoke, slideshow: wantSlideshow, ...(bankCode === 'VNPAYQR' ? {bankCode} : {}), forceNew});
       if (res?.qrContent) setQrAttempt(res);
     } finally {
       setIsPaying(false);
@@ -569,6 +573,7 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
                     </div>
                   </div>
                 )}
+                <SlideshowBox order={order} onBuy={() => onBuySlideshow(bankCode === 'VNPAYQR' ? bankCode : undefined)} />
                 {acoustic?.status === 'running' && <p className="note">Bản acoustic đang thu, xong sẽ hiện trong trình phát.</p>}
                 {acoustic?.status === 'failed' && <p className="err" role="alert">Chưa thu được bản acoustic: {acoustic.error ?? 'lỗi không rõ'}</p>}
                 {payError && <p className="err" role="alert">{payError}</p>}
@@ -605,6 +610,14 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onReg
                     <b>Thêm karaoke +{vnd(PRICES.karaoke)}</b>
                     <br />
                     <span>Video hát theo có chữ chạy, beat không lời, file lời có mốc (LRC/SRT)</span>
+                  </span>
+                </label>
+                <label className="upsell">
+                  <input type="checkbox" checked={wantSlideshow} onChange={e => setWantSlideshow(e.target.checked)} />
+                  <span>
+                    <b>Thêm video ảnh kỷ niệm +{vnd(PRICES.slideshow)}</b>
+                    <br />
+                    <span>Tải tới 30 ảnh của hai người, Solsong dựng thành video chạy theo bài hát, lời hiện đúng lúc hát. Gửi Zalo, TikTok, Facebook.</span>
                   </span>
                 </label>
                 <fieldset className="payment-methods">

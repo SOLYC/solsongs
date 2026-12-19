@@ -126,6 +126,11 @@ Rủi ro chính về chi phí là **dung lượng KV** (không phải tính toá
 - Modal function ffmpeg + job + lưu KV theo phần + email: ~2–3 ngày.
 - Trang người nhận + quyền riêng tư (xoá, tải dữ liệu): ~1 ngày.
 
+## Đo thật (2026-12-19, `modal serve`)
+
+- Bài 192 s, 6 ảnh, Polaroid 9:16 720×1280: từ lúc bấm đến lúc xong ~2 phút 20 giây (dựng trên Modal ~2 phút, 4 CPU). MP4 8,9 MB (không phải ~70 MB như ước tính: ảnh tĩnh nén tốt).
+- Trên máy (ffmpeg 8, Pillow 12): 50 s video mất 10–19 s tuỳ kiểu.
+
 ## Còn mở
 
 - Gói gộp (mở khoá + video ảnh) có giảm giá không: chưa hỏi, bản đầu cộng giá thường.

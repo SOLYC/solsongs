@@ -27,6 +27,8 @@ import {TURNSTILE_FAIL, TURNSTILE_HEADER, turnstileOk} from './turnstile';
 import {CLAIM_FILE_TTL_MS, ClaimError, checkFiles, cleanClaim, createClaim, sendClaimMails} from './claims';
 import {cancelDelete, changeEmail, createExport, exportResponse, type Purpose, privacyView, requestDelete, sendActionCode, setPhone, sweepPrivacy} from './privacy';
 import {recordTerms} from './auth';
+import {addPhoto, advanceSlides, photoResponse, sharedRatio, SlideError, slidesView, startRender, sweepSlides, updateCfg, videoResponse} from './slideshow';
+import type {SlideRatio} from '../shared/slideshow';
 
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 const MAX_COVER_BYTES = 6 * 1024 * 1024;
@@ -67,7 +69,7 @@ async function ownerView(env: Env, row: OrderRow) {
     coverUrl: await signedMediaUrl(env, row, view.acoustic.take.coverUrl),
     downloadUrl: products.includes('song') && products.includes('download') && products.includes('acoustic') ? await signedMediaUrl(env, row, `/api/media/download/${row.id}/acoustic`, `download/${row.id}/acoustic`) : null,
   }} : view.acoustic;
-  return {...view, takes, acoustic};
+  return {...view, takes, acoustic, slideshowPaid: products.includes('slideshow')};
 }
 async function verifyMediaSig(row: OrderRow, key: string, expires: number, sig: string): Promise<boolean> {
   if (!Number.isSafeInteger(expires) || expires < Date.now() || expires > Date.now() + MEDIA_URL_TTL_MS + 60_000 || !/^[0-9a-f]{64}$/i.test(sig)) return false;
@@ -659,7 +661,7 @@ app.get('/api/payments/status/:paymentId', async c => {
   return c.json({paymentId: status.payment_id, orderId: status.order_id, txnRef: status.txn_ref, amountVnd: status.amount_vnd, currency: status.currency, status: status.status, createdAt: status.created_at, expiresAt: status.expires_at, paidAt: status.paid_at, responseCode: status.response_code, entitlements: await ownedProducts(c.env.DB, order.id)});
 });
 
-const PRODUCT_ORDER = ['song', 'download', 'acoustic', 'karaoke'];
+const PRODUCT_ORDER = ['song', 'download', 'acoustic', 'karaoke', 'slideshow'];
 /** Mo ta ma phan hoi VNPAY (vnp_ResponseCode) cho man hinh ket qua. */
 const VNPAY_RESPONSE_TEXT: Record<string, string> = {
   '00': 'Giao dịch thành công',
@@ -1036,7 +1038,96 @@ app.get('/api/s/:code', async c => {
   const key = `audio/${row.id}/${sentTake(row)}`;
   const expires = Date.now() + MEDIA_URL_TTL_MS;
   const sig = await mediaSignature(row.owner_token, key, expires);
-  return c.json({...shareView(row), audioUrl: `/api/media/audio/${row.id}/${sentTake(row)}?expires=${expires}&sig=${sig}&share=${encodeURIComponent(row.share_code!)}`});
+  // Video anh ky niem: chu bai da mua va bat "Hien tren trang nguoi nhan"
+  const ratio = (await hasEntitlement(c.env.DB, row.id, 'slideshow')) ? sharedRatio(row) : null;
+  const slideshowUrl = ratio ? `/api/slides/${row.id}/video/${ratio.replace(':', 'x')}?share=${encodeURIComponent(row.share_code!)}` : null;
+  return c.json({...shareView(row), audioUrl: `/api/media/audio/${row.id}/${sentTake(row)}?expires=${expires}&sig=${sig}&share=${encodeURIComponent(row.share_code!)}`,
+    slideshowUrl, slideshowRatio: ratio});
+});
+
+// ── Video anh ky niem (slideshow, mua them) ──
+const slideSigner = (row: OrderRow) => async (path: string, key: string) => {
+  const expires = Date.now() + MEDIA_URL_TTL_MS;
+  return `${path}?expires=${expires}&sig=${await mediaSignature(row.owner_token, key, expires)}`;
+};
+const ratioParam = (x: string): SlideRatio | null => (x === '9x16' ? '9:16' : x === '16x9' ? '16:9' : null);
+const slideFail = (c: Ctx, e: unknown) =>
+  e instanceof SlideError ? c.json({error: e.message}, e.status) : c.json({error: 'Có lỗi, bạn thử lại sau ít phút nhé.'}, 500);
+/** Chu don da mua video anh. Tra row hoac loi. */
+async function slideOwner(c: Ctx): Promise<OrderRow | Response> {
+  const row = await getRow(c.env, c.req.param('id')!);
+  if (!row || !isOwner(c.req.header('X-Order-Token'), row.owner_email ? (await me(c))?.email : null, row)) return c.json({error: 'Không có quyền dùng đơn này.'}, 403);
+  if (!row.unlocked_at || !(await hasEntitlement(c.env.DB, row.id, 'slideshow'))) return c.json({error: 'Mua video ảnh kỷ niệm để dùng tính năng này.'}, 403);
+  return row;
+}
+
+app.get('/api/orders/:id/slides', async c => {
+  const row = await slideOwner(c);
+  if (row instanceof Response) return row;
+  // Dang dung thi day them 1 buoc (sau khi tra loi) de khong phai cho cron
+  c.executionCtx.waitUntil(advanceSlides(c.env, row.id).catch(() => {}));
+  return c.json(await slidesView(row, slideSigner(row)));
+});
+
+app.post('/api/orders/:id/slides/photos', async c => {
+  const row = await slideOwner(c);
+  if (row instanceof Response) return row;
+  const type = (c.req.header('Content-Type') ?? '').split(';')[0].trim();
+  const len = Number(c.req.header('Content-Length') ?? 0);
+  if (len > 4 * 1024 * 1024) return c.json({error: 'Ảnh quá lớn.'}, 413);
+  try {
+    await addPhoto(c.env, row, await c.req.arrayBuffer(), type, Number(c.req.query('w')), Number(c.req.query('h')));
+    return c.json(await slidesView((await getRow(c.env, row.id))!, slideSigner(row)));
+  } catch (e) {
+    return slideFail(c, e);
+  }
+});
+
+app.put('/api/orders/:id/slides', async c => {
+  const row = await slideOwner(c);
+  if (row instanceof Response) return row;
+  try {
+    await updateCfg(c.env, row, (await c.req.json().catch(() => ({}))) as Record<string, unknown>);
+    return c.json(await slidesView((await getRow(c.env, row.id))!, slideSigner(row)));
+  } catch (e) {
+    return slideFail(c, e);
+  }
+});
+
+app.post('/api/orders/:id/slides/render', async c => {
+  const row = await slideOwner(c);
+  if (row instanceof Response) return row;
+  const b = (await c.req.json().catch(() => ({}))) as {ratio?: string; dur?: number; from?: string};
+  const ratio = b.ratio === '9:16' || b.ratio === '16:9' ? b.ratio : null;
+  const from = b.from === '9:16' || b.from === '16:9' ? b.from : undefined;
+  if (!ratio) return c.json({error: 'Khung hình không hợp lệ.'}, 400);
+  try {
+    await startRender(c.env, row, ratio, Number(b.dur), from);
+    c.executionCtx.waitUntil(advanceSlides(c.env, row.id).catch(() => {}));
+    return c.json(await slidesView((await getRow(c.env, row.id))!, slideSigner(row)));
+  } catch (e) {
+    return slideFail(c, e);
+  }
+});
+
+app.get('/api/slides/:id/photo/:pid', async c => {
+  const {id, pid} = c.req.param();
+  const row = await getRow(c.env, id);
+  if (!row || !await verifyMediaSig(row, `slide/${id}/${pid}`, Number(c.req.query('expires')), c.req.query('sig') ?? '')) return c.json({error: 'MEDIA_ACCESS_DENIED'}, 403);
+  return (await photoResponse(c.env, id, pid)) ?? c.notFound();
+});
+
+/** MP4: chu bai (link co chu ky) hoac nguoi nhan qua link chia se (khi chu bai bat hien tren trang nghe). `dl=1` tai ve. */
+app.get('/api/slides/:id/video/:ratio', async c => {
+  const {id} = c.req.param();
+  const ratio = ratioParam(c.req.param('ratio'));
+  const row = await getRow(c.env, id);
+  if (!row || !ratio || !(await hasEntitlement(c.env.DB, id, 'slideshow'))) return c.json({error: 'MEDIA_ACCESS_DENIED'}, 403);
+  const share = c.req.query('share');
+  const shareRow = share ? await getByShareCode(c.env, share) : null;
+  const shareOk = !!shareRow && shareRow.id === id && sharedRatio(shareRow) === ratio;
+  if (!shareOk && !await verifyMediaSig(row, `slidemp4/${id}/${ratio}`, Number(c.req.query('expires')), c.req.query('sig') ?? '')) return c.json({error: 'MEDIA_ACCESS_DENIED'}, 403);
+  return (await videoResponse(c.env, row, ratio, c.req.header('Range'), c.req.query('dl') === '1')) ?? c.notFound();
 });
 
 // ── Album ──
@@ -1307,6 +1398,6 @@ export default {
   fetch: app.fetch,
   scheduled: (e: ScheduledController, env: Env, ctx: ExecutionContext) => {
     const tenth = new Date(e.scheduledTime).getUTCMinutes() % 10 === 0;
-    ctx.waitUntil(Promise.all([sweep(env), sweepMv(env), sweepSync(env, (id, take) => orderLines(env, id, take)), sweepBeat(env), tenth ? sweepPrivacy(env) : null]));
+    ctx.waitUntil(Promise.all([sweep(env), sweepMv(env), sweepSync(env, (id, take) => orderLines(env, id, take)), sweepBeat(env), sweepSlides(env), tenth ? sweepPrivacy(env) : null]));
   },
 } satisfies ExportedHandler<Env>;

@@ -14,7 +14,7 @@ const tsec = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).
 /** So tien da tra (gia lap): bai + goi tai ve + ban acoustic. */
 const spentOf = (o: OrderView) =>
   o.unlocked
-    ? PRICES.song + (o.dlPaid ? PRICES.download : 0) + (o.acoustic ? PRICES.acoustic : 0) + (o.karaokePaid && !o.karaokeFree ? PRICES.karaoke : 0)
+    ? PRICES.song + (o.dlPaid ? PRICES.download : 0) + (o.acoustic ? PRICES.acoustic : 0) + (o.karaokePaid && !o.karaokeFree ? PRICES.karaoke : 0) + (o.slideshowPaid ? PRICES.slideshow : 0)
     : 0;
 
 /** File nhac cua ban gui di; chua mo khoa thi doan nghe thu 40 giay may chu cat san (ban 1). */
