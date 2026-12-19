@@ -197,6 +197,12 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - Bỏ so với v3.2: nút ▶ nghe mẫu giọng (v3.2 dùng synth trong trình duyệt). Màn chờ và kết quả giữ bản hiện có (2 bản Suno thật), không dùng bản phác thảo dựng trong trình duyệt của v3.2.
 - Đã chạy thật local 1 đơn (Acoustic, Nam ấm áp, Mi trưởng): ra 2 bản, $0.08. Chưa nghe đánh giá Suno có theo đúng tone yêu cầu không.
 
+## Gửi lại bài lỗi (2026-12-19)
+
+- "Sửa thông tin" trên màn bài lỗi rồi gửi lại vẫn tạo đơn mới, nhưng web gửi kèm header `X-Replaces: <id đơn lỗi>`. Máy chủ ghi `replaced_by` cho đơn lỗi (chỉ đơn `failed` của chính tài khoản đó).
+- Đơn có `replaced_by` không hiện trong tài khoản (`/api/me/songs`) và không tính vào giới hạn bài mỗi ngày. Dữ liệu vẫn giữ trong D1 để tra lỗi.
+- Migration `0016_order_replaced.sql` ẩn luôn các đơn lỗi cũ đã có bài gửi lại sau đó (cùng tài khoản, cùng người nhận, dịp, kiểu lời).
+
 ## "Giọng của tôi" (thiết kế `ref/solsongs-v3.4-v3.html` bước 3 studio, mockup `mockups/giong-cua-toi.html`, làm 2026-12-10)
 
 - Nghiên cứu và số đo: `docs/research/giong-cua-toi.md`. Hướng làm: Suno hát như cũ, rồi đổi âm sắc sang giọng khách bằng Seed-VC (singing voice conversion) chạy trên Modal.

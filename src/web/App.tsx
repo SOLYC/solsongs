@@ -132,6 +132,8 @@ function Studio() {
   const [chatOpen, setChatOpen] = useState(() => location.hash === '#chat');
   const [share, setShare] = useState<ShareSong | null>(null);
   const [answers, setAnswers] = useState<Answers>(EMPTY_ANSWERS);
+  // Dang gui lai bai loi nay: bai moi thay the don loi (an khoi tai khoan)
+  const [replaces, setReplaces] = useState('');
   const [orderId, setOrderId] = useState<string | null>(() => new URLSearchParams(location.search).get('order'));
   // Bai dang mo (doc trong vong hoi trang thai thanh toan): chi cap nhat man hinh khi khach van o dung bai do
   const viewingRef = useRef<string | null>(null);
@@ -422,7 +424,8 @@ function Studio() {
     setIsSubmitting(true);
     setSubmitError(null);
     try {
-      const {id} = await createOrder(a, code, turnstile);
+      const {id} = await createOrder(a, code, turnstile, replaces);
+      setReplaces('');
       history.replaceState(null, '', qs(`order=${id}`));
       setOrder(null);
       setPayError(null);
@@ -438,6 +441,7 @@ function Studio() {
 
   const start = (p?: StartPrefill) => {
     // Bai moi: form trong, chi giu dip/nguoi nhan khach chon san o trang chu
+    setReplaces('');
     setAnswers({...EMPTY_ANSWERS, ...(p?.occ ? {occ: p.occ} : {}), ...(p?.rel ? {rel: p.rel} : {})});
     setIsStarted(true);
     // Chon dip/nguoi nhan o trang chu: vao thang bang hoi viet loi; con lai hoi "đã có lời chưa?"
@@ -495,6 +499,7 @@ function Studio() {
     // Don mo tu danh sach/link/tai lai trang: bo nho trong, lay cau tra loi server gui kem don loi
     dropPendingPayment();
     const kept = keep ? (order?.answers ? {...EMPTY_ANSWERS, ...order.answers} : answers) : EMPTY_ANSWERS;
+    setReplaces(keep && order?.status === 'failed' ? order.id : '');
     const next: StartPath = keep ? (kept.studio ? 'own' : 'write') : 'entry';
     history.replaceState(null, '', qs(next === 'entry' ? 'start=1' : `start=${next}`));
     setPath(next);
