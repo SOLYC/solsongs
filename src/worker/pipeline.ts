@@ -62,6 +62,8 @@ export type Env = {
   /** "Giong cua toi": endpoint doi giong Seed-VC tren Modal (tools/modal/svc_app.py) va token. Thieu thi bo qua buoc doi giong. */
   SVC_URL?: string;
   SVC_TOKEN?: string;
+  /** Video anh ky niem: endpoint dung video tren Modal (tools/modal/slides_app.py), dung chung SVC_TOKEN. */
+  SLIDES_URL?: string;
 };
 
 export type Brief = {
@@ -123,6 +125,9 @@ type Row = {
   /** Don loi da duoc khach gui lai thanh don nay: an khoi tai khoan. */
   replaced_by?: string | null;
   regens: string | null;
+  /** Video anh ky niem: trang thai JSON (src/worker/slideshow.ts), migration 0017. */
+  slideshow?: string | null;
+  slides_busy?: number | null;
 };
 
 /** Trang thai ban acoustic luu trong cot orders.acoustic. */

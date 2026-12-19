@@ -365,7 +365,7 @@ export async function cancelDelete(env: Env, user: User, meta: ReqMeta) {
 }
 
 /** Cac tien to KV gan voi mot don (file nhac, anh, video, moc loi...). */
-const ORDER_PREFIXES = ['audio', 'cover', 'preview', 'download', 'beat', 'beatpart', 'timing', 'sync', 'voicejob'];
+const ORDER_PREFIXES = ['audio', 'cover', 'preview', 'download', 'beat', 'beatpart', 'timing', 'sync', 'voicejob', 'slide', 'slidemp4'];
 
 async function deletePrefix(env: Env, prefix: string) {
   let cursor: string | undefined;

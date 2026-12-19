@@ -101,7 +101,7 @@ export async function requestAcoustic(id: string, passcode: string): Promise<Ord
 }
 
 const mockAcoustic = new Map<string, number>();
-const mockUnlock = new Map<string, {chosen: number; dlPaid: boolean; karaokePaid: boolean}>();
+const mockUnlock = new Map<string, {chosen: number; dlPaid: boolean; karaokePaid: boolean; slideshowPaid?: boolean}>();
 
 const errorOf = async (r: Response) => ((await r.json().catch(() => null)) as {error?: string} | null)?.error ?? `Lỗi ${r.status}`;
 
@@ -119,7 +119,7 @@ export type PaymentAttemptView = {
 };
 
 /** Create a provider payment attempt; the server computes all amounts. */
-export async function createPayment(id: string, chosen: number, products: ('song' | 'download' | 'acoustic' | 'karaoke')[], passcode: string, bankCode?: 'VNPAYQR', forceNew = false) {
+export async function createPayment(id: string, chosen: number, products: ('song' | 'download' | 'acoustic' | 'karaoke' | 'slideshow')[], passcode: string, bankCode?: 'VNPAYQR', forceNew = false) {
   const keyName = `solsongs_payment_key_${id}_${chosen}_${[...products].sort().join('_')}_${bankCode ?? 'card'}`;
   let key = '';
   if (!forceNew) {
@@ -163,11 +163,11 @@ export async function getPaymentReadiness() {
 }
 
 /** Payment is never simulated in the live API path. */
-export async function unlockOrder(_id: string, _o: {chosen: number; download: boolean; acoustic: boolean; karaoke: boolean}, _passcode: string): Promise<OrderView> {
+export async function unlockOrder(_id: string, _o: {chosen: number; download: boolean; acoustic: boolean; karaoke: boolean; slideshow?: boolean}, _passcode: string): Promise<OrderView> {
   if (MOCK) {
     const id = _id;
     const o = _o;
-    mockUnlock.set(id, {chosen: o.chosen, dlPaid: o.download, karaokePaid: o.karaoke});
+    mockUnlock.set(id, {chosen: o.chosen, dlPaid: o.download, karaokePaid: o.karaoke, slideshowPaid: !!o.slideshow});
     mockPick.set(id, String(o.chosen));
     if (o.acoustic) mockAcoustic.set(id, Date.now());
     return mockView(id);
@@ -230,6 +230,16 @@ export async function buyKaraoke(id: string, passcode: string): Promise<OrderVie
   throw new Error('PAYMENT_NOT_CONFIGURED');
 }
 
+/** Mua video anh ky niem sau khi da mo khoa (chi gia lap; that thi qua cong thanh toan). */
+export async function buySlideshow(id: string): Promise<OrderView> {
+  if (MOCK) {
+    const u = mockUnlock.get(id) ?? {chosen: 0, dlPaid: false, karaokePaid: false};
+    mockUnlock.set(id, {...u, slideshowPaid: true});
+    return mockView(id);
+  }
+  throw new Error('PAYMENT_NOT_CONFIGURED');
+}
+
 /** Moc loi tung cau, tung chu cua 1 ban nhac. */
 export async function getTiming(orderId: string, take: string, dur: number, lyrics?: OrderView['lyrics'], shareCode?: string): Promise<LyricTiming> {
   if (MOCK) return mockTiming(lyrics ?? MOCK_LYRICS ?? [], dur);
@@ -244,7 +254,9 @@ export async function getTiming(orderId: string, take: string, dur: number, lyri
 export async function getShare(code: string): Promise<ShareView> {
   if (MOCK) {
     return {code, orderId: 'demo', title: 'Mẹ Ơi, Mừng Sinh Nhật', recipient: 'Mẹ Lan', sender: 'Con gái Mai', dedication: 'Chúc mẹ tuổi mới luôn khoẻ',
-      lyrics: MOCK_LYRICS ?? [], audioUrl: '/mock/take1.mp3', coverUrl: '/mock/cover1.jpg', take: '0', dlPaid: true};
+      lyrics: MOCK_LYRICS ?? [], audioUrl: '/mock/take1.mp3', coverUrl: '/mock/cover1.jpg', take: '0', dlPaid: true,
+      // ?mock=1&video=1: nguoi gui da mua video anh ky niem
+      ...(new URLSearchParams(location.search).has('video') ? {slideshowUrl: '/home/sample.mp4', slideshowRatio: '9:16' as const} : {})};
   }
   const r = await fetch(`/api/s/${encodeURIComponent(code)}`);
   if (!r.ok) throw new Error(await errorOf(r));
@@ -374,6 +386,7 @@ function mockView(id: string): OrderView {
     dlPaid: !!mockUnlock.get(id)?.dlPaid,
     karaokePaid: !!mockUnlock.get(id)?.karaokePaid,
     karaokeFree: false,
+    slideshowPaid: !!mockUnlock.get(id)?.slideshowPaid,
     shareCode: mockUnlock.has(id) ? 'demo1234' : null,
     sender: o.answers.sender || 'Con gái Mai',
     dedication: o.answers.dedication || 'Chúc mẹ tuổi mới luôn khoẻ',
