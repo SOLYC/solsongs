@@ -50,7 +50,6 @@
   .ss-grid .ph { aspect-ratio: 1; cursor: grab; }
   .ss-grid .n { position: absolute; top: 4px; left: 4px; background: rgba(20,26,43,.72); color: #fff; font: 700 10.5px 'Be Vietnam Pro'; border-radius: 999px; padding: 1px 6px; }
   .ss-grid .x { position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; border-radius: 50%; background: rgba(20,26,43,.72); color: #fff; font-size: 11px; display: grid; place-items: center; }
-  .ss-grid .vid { position: absolute; bottom: 4px; left: 4px; background: #F0506E; color: #fff; font: 700 10px 'Be Vietnam Pro'; border-radius: 6px; padding: 1px 5px; }
   .ss-grid .sel { box-shadow: 0 0 0 3px var(--blue); }
   .ss-grid .drag { opacity: .45; }
   .ss-grid .slot { border: 2px dashed var(--blue); border-radius: 10px; background: #fbe7d7; aspect-ratio: 1; }
@@ -62,11 +61,7 @@
   .ss-focus .dot { position: absolute; left: 58%; top: 34%; width: 22px; height: 22px; margin: -11px; border-radius: 50%; border: 2.5px solid #fff; box-shadow: 0 0 0 2px var(--blue), 0 0 12px rgba(0,0,0,.4); }
   .ss-focus b { color: var(--ink); font-size: 13.5px; display: block; }
   .ss-focus small { color: var(--muted); font-size: 12px; display: block; }
-  .ss-trim { margin-top: 8px; }
   .studio .dlbox .lock .btn { white-space: nowrap; flex: none; }
-  .ss-trim .track { position: relative; overflow: hidden; height: 26px; border-radius: 6px; background: repeating-linear-gradient(90deg, #b45a78 0 22px, #8a3f5c 22px 24px); }
-  .ss-trim .win { position: absolute; left: 22%; width: 40%; top: 0; bottom: 0; border: 3px solid var(--gold2); border-radius: 6px; box-shadow: 0 0 0 999px rgba(251,246,238,.55); }
-  .ss-trim .lbl { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); margin-top: 4px; }
 
   .ss-sec { font-weight: 700; color: var(--ink); font-size: 13.5px; margin: 16px 0 6px; }
   .ss-opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -156,7 +151,7 @@
 
 <div class="mh">
   <h1>Video ảnh kỷ niệm — mua thêm trên trang bài hát</h1>
-  <p>Khách tải ảnh (và vài đoạn video ngắn), Solsong dựng video chạy theo bài hát, lời hiện đúng lúc hát. Viền cam đứt nét là phần mới. Giá 99.000 ₫ là giá tạm, chờ chốt.</p>
+  <p>Khách tải tối đa 30 ảnh, Solsong dựng video chạy theo bài hát, lời hiện đúng lúc hát. Viền cam đứt nét là phần mới. Đã chốt: 99.000 ₫, tối đa 30 ảnh, chỉ nhận ảnh, có cả khung dọc và ngang, người nhận tải được MP4, 3 lần tạo.</p>
 </div>
 
 <p class="div">1 · MUA THÊM</p>
@@ -178,7 +173,7 @@
       <label class="upsell"><input type="checkbox"><span><b>Tải về chất lượng cao &amp; file riêng +99.000 ₫</b><br><span>MP3, WAV từng bản kèm lời bài hát</span></span></label>
       <label class="upsell"><input type="checkbox"><span><b>Thêm bản acoustic +49.000 ₫</b><br><span>Cùng lời, phối guitar/piano mộc</span></span></label>
       <label class="upsell"><input type="checkbox"><span><b>Thêm karaoke +49.000 ₫</b><br><span>Video hát theo, beat không lời, file lời có mốc</span></span></label>
-      <label class="upsell new"><input type="checkbox" checked><span><b>Thêm video ảnh kỷ niệm +99.000 ₫</b><br><span>Tải tới 30 ảnh và 5 đoạn video của hai người, Solsong dựng thành video chạy theo bài hát, lời hiện đúng lúc hát. Gửi Zalo, TikTok, Facebook.</span></span></label>
+      <label class="upsell new"><input type="checkbox" checked><span><b>Thêm video ảnh kỷ niệm +99.000 ₫</b><br><span>Tải tới 30 ảnh của hai người, Solsong dựng thành video chạy theo bài hát, lời hiện đúng lúc hát. Gửi Zalo, TikTok, Facebook.</span></span></label>
       <button class="btn primary big wide">Thanh toán 248.000 ₫</button>
       <div class="trust"><span>🔒 Thanh toán qua VNPAY</span><span>✓ 3 lần tạo nhạc</span></div>
     </div>
@@ -220,23 +215,23 @@
   <!-- C. Upload + sap xep -->
   <div class="col w">
     <p class="cap">C. Tải ảnh, sắp xếp, chọn kiểu</p>
-    <p class="capn">Mở ngay trong trang bài hát (thay chỗ thẻ "Đã mở khoá" trên máy tính, toàn màn trên điện thoại). Ảnh được thu nhỏ trên máy trước khi tải lên, bỏ thông tin vị trí. Kéo thả để đổi thứ tự; chạm 1 ảnh để chọn điểm chính hoặc cắt đoạn video.</p>
+    <p class="capn">Mở ngay trong trang bài hát (thay chỗ thẻ "Đã mở khoá" trên máy tính, toàn màn trên điện thoại). Ảnh được thu nhỏ trên máy trước khi tải lên, bỏ thông tin vị trí. Kéo thả để đổi thứ tự; chạm 1 ảnh để chọn điểm chính.</p>
     <div class="ss-card new">
       <div class="ss-steps"><span class="on">1 · Ảnh</span><span>2 · Xem trước</span><span>3 · Tải về</span></div>
       <h3>Video ảnh kỷ niệm</h3>
       <p class="sub">Cho bài <b>"Bát Cháo Ấm Đêm Nào"</b> · bản đang gửi đi · 2:58</p>
 
       <div class="ss-drop">
-        <b>Kéo ảnh và video vào đây</b>
-        <small>JPG, PNG, HEIC từ iPhone · video MP4/MOV, mỗi đoạn dùng tối đa 10 giây</small>
-        <div class="row"><button class="btn primary sm">＋ Chọn ảnh</button><button class="btn outline sm">＋ Chọn video</button></div>
+        <b>Kéo ảnh vào đây</b>
+        <small>JPG, PNG, WebP, HEIC từ iPhone · từ 5 đến 30 ảnh</small>
+        <div class="row"><button class="btn primary sm">＋ Chọn ảnh</button></div>
       </div>
 
-      <div class="ss-count"><span><b>12</b> / 30 ảnh · <b>1</b> / 5 video</span><span>Nên có từ 12 ảnh cho bài 3 phút</span></div>
+      <div class="ss-count"><span><b>12</b> / 30 ảnh</span><span>Nên có từ 12 ảnh cho bài 3 phút</span></div>
       <div class="ss-grid">
         <div class="ph p1"><span class="n">1</span><span class="x">✕</span>👵</div>
         <div class="ph p2"><span class="n">2</span><span class="x">✕</span>🏠</div>
-        <div class="ph p5 sel"><span class="n">3</span><span class="x">✕</span><span class="vid">▶ 0:42</span>🎂</div>
+        <div class="ph p5 sel"><span class="n">3</span><span class="x">✕</span>🎂</div>
         <div class="ph p3"><span class="n">4</span><span class="x">✕</span>👨‍👩‍👧</div>
         <div class="slot"></div>
         <div class="ph p4"><span class="n">6</span><span class="x">✕</span>🌳</div>
@@ -252,12 +247,11 @@
       <div class="ss-focus">
         <div class="ph p5" style="font-size:34px">🎂<span class="dot"></span></div>
         <div style="flex:1">
-          <b>Video 3 · sinh nhật mẹ 60 tuổi</b>
-          <small>Kéo khung vàng để chọn 10 giây dùng trong video. Tiếng của video được tắt, chỉ có nhạc bài hát.</small>
-          <div class="ss-trim"><div class="track"><div class="win"></div></div><div class="lbl"><span>0:00</span><span>đoạn 0:09 – 0:19</span><span>0:42</span></div></div>
+          <b>Ảnh 3 · điểm chính</b>
+          <small>Chạm vào chỗ quan trọng (thường là khuôn mặt). Video sẽ phóng dần về chỗ đó, và giữ chỗ đó khi cắt ảnh cho khung dọc hoặc ngang.</small>
+          <div class="ss-act" style="margin-top:8px"><button class="btn ghost sm dark">↺ Về giữa ảnh</button><button class="btn ghost sm dark">✕ Bỏ ảnh</button></div>
         </div>
       </div>
-      <p class="ss-hint">Với ảnh: chạm vào chỗ quan trọng (thường là khuôn mặt), video sẽ phóng dần về chỗ đó.</p>
 
       <p class="ss-sec">Kiểu chuyển cảnh</p>
       <div class="ss-opts">
@@ -275,7 +269,7 @@
         <span class="ss-sw"></span>
       </div>
 
-      <p class="ss-priv">Ảnh và video chỉ dùng để dựng video này. Người có đường link chia sẻ sẽ xem được video. Xoá tài khoản thì ảnh cũng bị xoá.</p>
+      <p class="ss-priv">Ảnh chỉ dùng để dựng video này. Người có đường link chia sẻ sẽ xem được video. Xoá tài khoản thì ảnh cũng bị xoá.</p>
       <div class="ss-act"><button class="btn ghost sm dark">Để sau</button><button class="btn primary">Xem trước →</button></div>
     </div>
   </div>
@@ -320,7 +314,7 @@
         <div class="ss-prog"><i></i></div>
         <ul class="ss-stages">
           <li class="ok">Khớp lời với giọng hát</li>
-          <li class="ok">Chuẩn bị 12 ảnh, 1 đoạn video</li>
+          <li class="ok">Chuẩn bị 12 ảnh</li>
           <li class="run">Dựng hình theo bài hát</li>
           <li class="todo">Ghép nhạc, xuất file</li>
         </ul>
@@ -335,7 +329,7 @@
   <!-- E. Ket qua -->
   <div class="col">
     <p class="cap">E. Video đã xong (trong thẻ "Đã mở khoá")</p>
-    <p class="capn">Trình phát + tải MP4. Công tắc quyết định người nhận có thấy video trên trang nghe không. Sửa ảnh rồi tạo lại tính 1 lượt.</p>
+    <p class="capn">Trình phát + tải MP4. Công tắc quyết định người nhận có thấy video trên trang nghe không. Sửa ảnh rồi tạo lại tính 1 lượt (3 lượt mỗi bài). Thêm bản ngang từ cùng ảnh không tính lượt.</p>
     <div class="done-card">
       <p class="pk dark">ĐÃ MỞ KHOÁ</p>
       <h3 class="serif">Bài hát đã sẵn sàng để trao tặng 🎉</h3>
@@ -347,10 +341,10 @@
           <div class="play"><span>▶</span></div>
           <div class="mark">Solsong</div>
         </div>
-        <p class="ss-meta" style="text-align:center">2:58 · dọc 9:16 · 12 ảnh, 1 video · MP4 68 MB</p>
+        <p class="ss-meta" style="text-align:center">2:58 · dọc 9:16 · 12 ảnh · MP4 68 MB</p>
         <div class="ss-dl">
           <button class="btn primary sm">⬇ Tải video · MP4</button>
-          <button class="btn outline sm">Tạo bản ngang 16:9</button>
+          <button class="btn outline sm">＋ Bản ngang 16:9 · không tính lượt</button>
           <button class="btn outline sm">✎ Sửa ảnh và tạo lại</button>
         </div>
         <div class="ss-line">
@@ -365,7 +359,7 @@
   <!-- F. Trang nguoi nhan -->
   <div class="col">
     <p class="cap">F. Trang người nhận <code>/s/&lt;mã&gt;</code></p>
-    <p class="capn">Khung video lyric 9:16 hiện nay thay bằng video ảnh, các nút điều khiển giữ nguyên. Nút tải video chỉ hiện nếu người gửi cho phép (chờ chốt).</p>
+    <p class="capn">Khung video lyric 9:16 hiện nay thay bằng video ảnh, các nút điều khiển giữ nguyên. Người nhận tải được MP4 khung dọc.</p>
     <div class="ss-listen new">
       <p class="for">Dành tặng mẹ Lan · từ Mai</p>
       <h4>Bát Cháo Ấm Đêm Nào</h4>
@@ -378,6 +372,7 @@
       </div>
       <div class="seek"><i></i></div>
       <div class="ctl"><span>⟲10</span><span class="pp">❚❚</span><span>10⟳</span></div>
+      <div style="text-align:center;margin-top:12px"><button class="btn primary sm">⬇ Tải video · MP4</button></div>
     </div>
   </div>
 </div>
