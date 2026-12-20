@@ -98,7 +98,7 @@ export async function createClaim(env: Env, input: ClaimInput, files: FileIn[], 
   const recent = await env.DB.prepare('SELECT COUNT(*) AS n FROM claims WHERE email = ? AND created_at > ?')
     .bind(input.email, now - 24 * 3600_000)
     .first<{n: number}>();
-  if ((recent?.n ?? 0) >= MAX_PER_DAY) throw new ClaimError('Email này đã gửi nhiều khiếu nại hôm nay. Gọi hotline nếu cần gấp.', 429);
+  if ((recent?.n ?? 0) >= MAX_PER_DAY) throw new ClaimError('Email này đã gửi nhiều khiếu nại hôm nay. Cần gấp thì gửi email tới support@solsong.ai.', 429);
 
   const id = claimId(now);
   const fileToken = crypto.randomUUID().replace(/-/g, '');
@@ -174,7 +174,7 @@ function notifyMail(input: ClaimInput, s: Saved, meta: Meta) {
 
 function ackMail(input: ClaimInput, s: Saved) {
   const subject = `Solsong đã nhận khiếu nại ${s.id}`;
-  const textBody = `Chào ${input.name},\n\nSolsong đã nhận khiếu nại của bạn.\nMã khiếu nại: ${s.id}\nLoại: ${CLAIM_KINDS[input.kind].label}\nVấn đề: ${input.issue}\n\nChúng tôi sẽ phản hồi qua email này trong khoảng 12 giờ làm việc (tối đa 72 giờ làm việc nếu cần kiểm tra thêm). Muốn bổ sung thông tin, bạn chỉ cần trả lời email này.\n\nHotline: 085 769 31 86 · Email: support@solsong.ai\nCÔNG TY TNHH SOLYC SPACES`;
+  const textBody = `Chào ${input.name},\n\nSolsong đã nhận khiếu nại của bạn.\nMã khiếu nại: ${s.id}\nLoại: ${CLAIM_KINDS[input.kind].label}\nVấn đề: ${input.issue}\n\nChúng tôi sẽ phản hồi qua email này trong khoảng 12 giờ làm việc (tối đa 72 giờ làm việc nếu cần kiểm tra thêm). Muốn bổ sung thông tin, bạn chỉ cần trả lời email này.\n\nEmail: support@solsong.ai\nCÔNG TY TNHH SOLYC SPACES`;
   const html = `<!doctype html><html lang="vi"><body style="margin:0;background:#f6efe4;font-family:Arial,sans-serif;color:#221a33">
 <div style="max-width:500px;margin:0 auto;padding:32px 20px">
 <div style="background:#fff;border-radius:20px;padding:28px 26px">
@@ -185,7 +185,7 @@ function ackMail(input: ClaimInput, s: Saved) {
 <p style="margin:0 0 6px;font-size:14px;color:#6b6280">Loại: <b style="color:#221a33">${esc(CLAIM_KINDS[input.kind].label)}</b><br>Vấn đề: <b style="color:#221a33">${esc(input.issue)}</b></p>
 <p style="margin:14px 0 0;font-size:14px;line-height:1.6">Chúng tôi sẽ phản hồi qua email này trong khoảng 12 giờ làm việc (tối đa 72 giờ làm việc nếu cần kiểm tra thêm). Muốn bổ sung thông tin, bạn chỉ cần trả lời email này.</p>
 </div>
-<p style="margin:16px 0 0;font-size:12px;color:#8a8199;text-align:center;line-height:1.6">Hotline 085 769 31 86 · support@solsong.ai<br>CÔNG TY TNHH SOLYC SPACES</p>
+<p style="margin:16px 0 0;font-size:12px;color:#8a8199;text-align:center;line-height:1.6">support@solsong.ai<br>CÔNG TY TNHH SOLYC SPACES</p>
 </div></body></html>`;
   return {subject, text: textBody, html};
 }

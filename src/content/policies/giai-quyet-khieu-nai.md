@@ -3,7 +3,6 @@
 **Đơn vị tiếp nhận:** CÔNG TY TNHH SOLYC SPACES  
 **Email hỗ trợ:** support@solsong.ai  
 **Email về dữ liệu cá nhân:** hello@solyc.net  
-**Điện thoại:** 085 769 31 86  
 **Ngày cập nhật:** 18/12/2026
 
 ## 1. Phạm vi tiếp nhận
@@ -19,7 +18,7 @@ Khách hàng có thể gửi phản ánh, yêu cầu hoặc khiếu nại về:
 
 ## 2. Kênh gửi yêu cầu
 
-Gửi email tới **support@solsong.ai**. Có thể gọi **085 769 31 86** để được hướng dẫn liên hệ hỗ trợ. Yêu cầu liên quan đến dữ liệu cá nhân có thể gửi trực tiếp tới **hello@solyc.net**.
+Gửi email tới **support@solsong.ai**. Yêu cầu liên quan đến dữ liệu cá nhân có thể gửi trực tiếp tới **hello@solyc.net**.
 
 ## 3. Thông tin nên cung cấp
 
@@ -29,7 +28,7 @@ Solsong có thể yêu cầu bổ sung thông tin hợp lý để xác minh tài
 
 ## 4. Quy trình xử lý
 
-1. Solsong tiếp nhận yêu cầu qua email hoặc điện thoại.
+1. Solsong tiếp nhận yêu cầu qua email.
 2. Solsong xác nhận nội dung, kiểm tra thông tin cần thiết và có thể yêu cầu khách bổ sung dữ liệu liên quan.
 3. Solsong điều tra sự cố, kiểm tra đơn hàng/giao dịch và phối hợp với nhà cung cấp nếu cần.
 4. Solsong phản hồi tình trạng, hướng giải quyết hoặc lý do cần thêm thời gian.

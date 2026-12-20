@@ -178,7 +178,7 @@ export async function changeEmail(env: Env, user: User, code: unknown, meta: Req
   ]);
   await log(env, to, 'email', from, to, meta);
   // Bao cho email cu (phong khi khong phai chu tai khoan doi)
-  await send(env, from, noticeEmail('Email đăng nhập Solsong đã được đổi', `Email đăng nhập tài khoản Solsong của bạn vừa được đổi sang ${to} lúc ${fmtTime(Date.now())}. Nếu không phải bạn thực hiện, hãy trả lời email này hoặc gọi 085 769 31 86.`)).catch(() => {});
+  await send(env, from, noticeEmail('Email đăng nhập Solsong đã được đổi', `Email đăng nhập tài khoản Solsong của bạn vừa được đổi sang ${to} lúc ${fmtTime(Date.now())}. Nếu không phải bạn thực hiện, hãy trả lời email này.`)).catch(() => {});
   return to;
 }
 
@@ -504,7 +504,7 @@ function shell(title: string, body: string, buttons: {label: string; href: strin
 <p style="margin:0 0 6px;font-size:12px;letter-spacing:.18em;font-weight:700;color:#c95a1e">SOLSONG</p>
 <h1 style="margin:0 0 12px;font-family:Georgia,serif;font-weight:500;font-size:23px">${esc(title)}</h1>
 <p style="margin:0 0 14px;font-size:14.5px;line-height:1.6">${esc(body)}</p>${btns}
-<p style="margin:16px 0 0;font-size:12px;color:#8a8199;line-height:1.6">Hỏi về dữ liệu cá nhân: hello@solyc.net · Hotline 085 769 31 86<br>CÔNG TY TNHH SOLYC SPACES</p>
+<p style="margin:16px 0 0;font-size:12px;color:#8a8199;line-height:1.6">Hỏi về dữ liệu cá nhân: hello@solyc.net<br>CÔNG TY TNHH SOLYC SPACES</p>
 </div></div></body></html>`;
 }
 

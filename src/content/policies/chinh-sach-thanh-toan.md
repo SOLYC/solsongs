@@ -37,4 +37,4 @@ Solsong kiểm tra trạng thái đơn hàng và phối hợp với VNPAY khi c�
 
 ## 5. Liên hệ
 
-Gửi yêu cầu liên quan đến thanh toán tới **support@solsong.ai** hoặc gọi **085 769 31 86**. Chính sách này không hạn chế quyền của khách theo quy định bắt buộc của pháp luật.
+Gửi yêu cầu liên quan đến thanh toán tới **support@solsong.ai**. Chính sách này không hạn chế quyền của khách theo quy định bắt buộc của pháp luật.

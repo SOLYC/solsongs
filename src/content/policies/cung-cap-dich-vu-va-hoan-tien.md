@@ -55,4 +55,4 @@ Khách thanh toán qua VNPAY bằng phương thức được hiển thị tại 
 
 ## 7. Liên hệ
 
-Hỗ trợ, phản ánh và yêu cầu hoàn tiền: **support@solsong.ai**; dữ liệu cá nhân/xóa tài khoản: **hello@solyc.net**; điện thoại: **085 769 31 86**.
+Hỗ trợ, phản ánh và yêu cầu hoàn tiền: **support@solsong.ai**; dữ liệu cá nhân/xóa tài khoản: **hello@solyc.net**.
