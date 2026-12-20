@@ -43,7 +43,6 @@ Sản phẩm được cung cấp dưới dạng nội dung số, không giao hà
 
 - Hỗ trợ, phản ánh, khiếu nại và yêu cầu hoàn tiền: **support@solsong.ai**
 - Yêu cầu về quyền riêng tư/dữ liệu cá nhân: **hello@solyc.net**
-- Điện thoại: **085 769 31 86**
 - Địa chỉ: Tầng 07, tòa nhà Kim Khí Thăng Long, số 01 phố Lương Yên, Phường Hai Bà Trưng, Thành phố Hà Nội, Việt Nam
 
 Solsong có thể cập nhật chính sách khi dịch vụ hoặc cách xử lý dữ liệu thay đổi. Bản cập nhật được đăng trên website và áp dụng từ ngày công bố, trừ khi có ghi ngày khác. Khách hàng đã đặt hàng được áp dụng điều kiện hiển thị tại thời điểm đặt hàng, trừ trường hợp pháp luật quy định khác.

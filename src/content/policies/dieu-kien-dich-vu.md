@@ -42,4 +42,4 @@ Thời gian tạo có thể chịu ảnh hưởng của kết nối mạng, tả
 
 ## 7. Liên hệ và quyền theo pháp luật
 
-Hỗ trợ: **support@solsong.ai**; yêu cầu về dữ liệu cá nhân: **hello@solyc.net**; điện thoại: **085 769 31 86**. Các điều kiện này không hạn chế quyền mà khách có theo quy định bắt buộc của pháp luật.
+Hỗ trợ: **support@solsong.ai**; yêu cầu về dữ liệu cá nhân: **hello@solyc.net**. Các điều kiện này không hạn chế quyền mà khách có theo quy định bắt buộc của pháp luật.

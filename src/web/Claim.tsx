@@ -22,7 +22,7 @@ async function sendClaim(input: ClaimInput, files: File[], turnstile: string): P
   for (const f of files) fd.append('files', f, f.name);
   const r = await fetch('/api/claims', {method: 'POST', headers: {'X-Turnstile': turnstile}, body: fd});
   const j = (await r.json().catch(() => null)) as {id?: string; email?: string; error?: string} | null;
-  if (!r.ok || !j?.id) throw new Error(j?.error ?? 'Chưa gửi được khiếu nại. Thử lại sau ít phút hoặc gọi hotline.');
+  if (!r.ok || !j?.id) throw new Error(j?.error ?? 'Chưa gửi được khiếu nại. Thử lại sau ít phút hoặc gửi email tới support@solsong.ai.');
   return {id: j.id, email: j.email ?? input.email};
 }
 
@@ -385,8 +385,6 @@ export function Claim({onHome, onCreate}: {onHome: () => void; onCreate: () => v
           </div>
           <div className="kn-dark">
             <h3>Cần gấp?</h3>
-            Hotline: <a href={CO.tel}>{CO.hotline}</a>
-            <br />
             Email: <a href="mailto:support@solsong.ai">support@solsong.ai</a>
             <br />
             <span className="co">{CO.name}</span>

@@ -1283,7 +1283,7 @@ app.post('/api/claims', async c => {
   } catch (e) {
     if (e instanceof ClaimError) return c.json({error: e.message}, e.status);
     console.error('claim', e);
-    return c.json({error: 'Chưa gửi được khiếu nại. Thử lại sau ít phút hoặc gọi hotline.'}, 500);
+    return c.json({error: 'Chưa gửi được khiếu nại. Thử lại sau ít phút hoặc gửi email tới support@solsong.ai.'}, 500);
   }
 });
 

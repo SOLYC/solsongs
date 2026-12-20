@@ -11,8 +11,6 @@ export const CO = {
   license:
     'Giấy phép kinh doanh số: 0111656654 cấp ngày 12/10/2026 tại Phòng đăng ký kinh doanh và tài chính doanh nghiệp - Sở Tài chính Thành phố Hà Nội',
   address: 'Trụ sở chính: Tầng 07 tòa nhà Kim Khí Thăng Long, số 01 phố Lương Yên, Phường Hai Bà Trưng, Thành phố Hà Nội, Việt Nam',
-  hotline: '085 769 31 86',
-  tel: 'tel:+84857693186',
   email: 'hello@solyc.net',
 };
 
@@ -50,7 +48,7 @@ export function SolycLegal({short}: {short?: boolean}) {
         <br />
         {CO.address}
         <br />
-        Hotline: <a href={CO.tel}>{CO.hotline}</a> · Email: <a href={`mailto:${CO.email}`}>{CO.email}</a>
+        Email: <a href={`mailto:${CO.email}`}>{CO.email}</a>
       </div>
       <div className="h-copy2">
         <span>{COPYRIGHT}</span>
@@ -167,18 +165,13 @@ export function About({onHome, onCreate}: {onHome: () => void; onCreate: () => v
               <dd>{CO.license}</dd>
               <dt aria-hidden="true">⌂</dt>
               <dd>{CO.address}</dd>
-              <dt aria-hidden="true">☎</dt>
-              <dd>
-                Hotline: <a href={CO.tel}>{CO.hotline}</a>
-              </dd>
               <dt aria-hidden="true">✉</dt>
               <dd>
                 Email: <a href={`mailto:${CO.email}`}>{CO.email}</a>
               </dd>
             </dl>
             <div className="ab-contact">
-              <a href={CO.tel}>Gọi hotline</a>
-              <a className="ghost" href={`mailto:${CO.email}`}>
+              <a href={`mailto:${CO.email}`}>
                 Gửi email
               </a>
             </div>

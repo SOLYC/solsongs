@@ -50,6 +50,6 @@ Khi khách chọn thanh toán qua VNPAY, thông tin cần thiết để thực h
 
 ## 7. Yêu cầu và liên hệ
 
-Gửi yêu cầu xem, sửa, xóa dữ liệu hoặc phản ánh về quyền riêng tư tới **hello@solyc.net**. Hỗ trợ khách hàng nói chung: **support@solsong.ai**; điện thoại: **085 769 31 86**.
+Gửi yêu cầu xem, sửa, xóa dữ liệu hoặc phản ánh về quyền riêng tư tới **hello@solyc.net**. Hỗ trợ khách hàng nói chung: **support@solsong.ai**.
 
 Solsong cập nhật chính sách khi hoạt động hoặc cách xử lý dữ liệu thay đổi. Chính sách này không hạn chế quyền mà khách có theo quy định bắt buộc của pháp luật.
