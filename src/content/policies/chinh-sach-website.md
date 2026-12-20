@@ -2,7 +2,6 @@
 
 **Đơn vị vận hành:** CÔNG TY TNHH SOLYC SPACES  
 **Mã số doanh nghiệp:** 0111656654  
-**Địa chỉ:** Tầng 07, tòa nhà Kim Khí Thăng Long, số 01 phố Lương Yên, Phường Hai Bà Trưng, Thành phố Hà Nội, Việt Nam  
 **Ngày cập nhật:** 18/12/2026
 
 Chính sách này áp dụng khi truy cập và sử dụng website **solsong.ai**. Chính sách được áp dụng cùng với Chính sách bảo mật, Chính sách giá, Chính sách thanh toán, Điều kiện sử dụng, Chính sách cung cấp dịch vụ và hoàn tiền, cùng quy trình tiếp nhận phản ánh và khiếu nại được đăng trên website. Trường hợp có quy định bắt buộc của pháp luật khác với chính sách này, quy định pháp luật được ưu tiên áp dụng.
@@ -43,6 +42,5 @@ Sản phẩm được cung cấp dưới dạng nội dung số, không giao hà
 
 - Hỗ trợ, phản ánh, khiếu nại và yêu cầu hoàn tiền: **support@solsong.ai**
 - Yêu cầu về quyền riêng tư/dữ liệu cá nhân: **hello@solyc.net**
-- Địa chỉ: Tầng 07, tòa nhà Kim Khí Thăng Long, số 01 phố Lương Yên, Phường Hai Bà Trưng, Thành phố Hà Nội, Việt Nam
 
 Solsong có thể cập nhật chính sách khi dịch vụ hoặc cách xử lý dữ liệu thay đổi. Bản cập nhật được đăng trên website và áp dụng từ ngày công bố, trừ khi có ghi ngày khác. Khách hàng đã đặt hàng được áp dụng điều kiện hiển thị tại thời điểm đặt hàng, trừ trường hợp pháp luật quy định khác.

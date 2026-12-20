@@ -10,7 +10,6 @@ export const CO = {
   name: 'CÔNG TY TNHH SOLYC SPACES',
   license:
     'Giấy phép kinh doanh số: 0111656654 cấp ngày 12/10/2026 tại Phòng đăng ký kinh doanh và tài chính doanh nghiệp - Sở Tài chính Thành phố Hà Nội',
-  address: 'Trụ sở chính: Tầng 07 tòa nhà Kim Khí Thăng Long, số 01 phố Lương Yên, Phường Hai Bà Trưng, Thành phố Hà Nội, Việt Nam',
   email: 'hello@solyc.net',
 };
 
@@ -45,8 +44,6 @@ export function SolycLegal({short}: {short?: boolean}) {
       </a>
       <div className="h-co">
         <b>{CO.name}</b> · {CO.license.replace('Giấy phép kinh doanh số:', 'Giấy phép kinh doanh số')}
-        <br />
-        {CO.address}
         <br />
         Email: <a href={`mailto:${CO.email}`}>{CO.email}</a>
       </div>
@@ -163,8 +160,6 @@ export function About({onHome, onCreate}: {onHome: () => void; onCreate: () => v
             <dl>
               <dt aria-hidden="true">§</dt>
               <dd>{CO.license}</dd>
-              <dt aria-hidden="true">⌂</dt>
-              <dd>{CO.address}</dd>
               <dt aria-hidden="true">✉</dt>
               <dd>
                 Email: <a href={`mailto:${CO.email}`}>{CO.email}</a>
