@@ -337,8 +337,8 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
         if (saved) {
           await updateAlbum(saved.code, saved.token, input, coverFile);
         } else {
-          if (!passcode && !MOCK && !user) {
-            setStatus('Cần mã truy cập (nhập ở bước cuối bảng hỏi) để lưu album và lấy link.');
+          if (!MOCK && !user) {
+            setStatus('Đăng nhập để lưu album và lấy link.');
             return;
           }
           const s = await createAlbum(input, coverFile, passcode);
@@ -640,7 +640,7 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
             <div className="quote">
               <div className="now"><span>Link album</span><span className="lvl">CHIA SẺ</span></div>
               <div className="share dark">
-                <input id="alShare" readOnly value={shareUrl || (!real.length && !cover ? 'Tạo bài hát để có link album' : !passcode && !MOCK ? 'Cần mã truy cập để tạo link album' : 'Đang lưu album…')} aria-label="Link album" onFocus={e => e.currentTarget.select()} />
+                <input id="alShare" readOnly value={shareUrl || (!real.length && !cover ? 'Tạo bài hát để có link album' : !user && !MOCK ? 'Đăng nhập để tạo link album' : 'Đang lưu album…')} aria-label="Link album" onFocus={e => e.currentTarget.select()} />
                 <button className="btn primary sm" disabled={!shareUrl} onClick={() => void copy()}>{copied ? 'Đã chép ✓' : 'Sao chép'}</button>
               </div>
             </div>
