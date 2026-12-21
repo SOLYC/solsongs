@@ -2,6 +2,22 @@
 
 Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI viết lời tiếng Việt → Suno hát 2 bản → nghe thử 40s → thanh toán (giả lập) mở bản đầy đủ → tuỳ chọn dựng MV.
 
+## Hai bản: chính thức và thử (từ 2026-12-21)
+
+| | Chính thức | Bản thử |
+|---|---|---|
+| Tên miền | **solsong.ai** | **v1.solsong.ai** (và `songreel-staging.quan-dv.workers.dev`) |
+| Worker | `songreel-poc` | `songreel-staging` (`--env staging` trong `wrangler.jsonc`) |
+| D1 / KV | `songreel` / `0be48f4b…`: dữ liệu khách thật | `songreel-staging` / `cca1bd0f…`: dữ liệu thử |
+| Code | nhánh **`release`**: chỉ tính năng đã duyệt | nhánh **`main`** |
+| Deploy | `git checkout release && npm run deploy` | `npm run deploy:staging` |
+
+- Quy trình: PR merge vào `main` → `npm run deploy:staging` → team thử trên v1 → duyệt xong mới đưa vào `release` (merge hoặc cherry-pick) rồi deploy chính thức. Tính năng chưa duyệt không deploy lên solsong.ai.
+- Luôn kèm `CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709`. Migration: chạy trên DB của bản sắp deploy (`wrangler d1 migrations apply songreel-staging --remote --env staging` hoặc `songreel --remote`).
+- Link trong email, link tải, link chia sẻ lấy theo `APP_BASE_URL` của từng bản (`appOrigin()` trong `pipeline.ts`), không ghi cứng tên miền.
+- Bản thử thiếu secret `SMTP_GMAIL_USER`, `SMTP_GMAIL_APP_PASSWORD` (gửi mã email) và `VNPAY_HASH_SECRET` (thanh toán sandbox): ai có giá trị thì `wrangler secret put <TÊN> --env staging`. Các secret khác lấy từ `.dev.vars`.
+- 2026-12-21: solsong.ai về bản 19/12 (PR #57) cộng sửa chữ 20/12 và sửa link (version `9c10d53c`). Video ảnh kỷ niệm (#58), trang báo cáo (#59), Music Director (#60) chỉ có ở v1. Worker `songreel-v2` (bản 04/12) không còn gắn tên miền.
+
 - **Trang chủ:** `src/web/Home.tsx` + `home.css`, lấy theo `ref/solsongs-v1.6.1.html` (logo sóng âm, lưới dịp tặng 3D ở `homeOccArt.ts`, giai điệu mẫu ở `homeBed.ts`). `?start=1` vào thẳng bảng hỏi.
 - **Deploy gần nhất:** 2026-12-04, version `5b2d9ca5` lên **account tổ chức SOLYC** (nhánh `hide-tech-info`: phần âm nhạc theo v1.8, đã ẩn thông tin kỹ thuật khỏi giao diện khách). Migration `0005` đã chạy trên D1 remote. Secret `RUNNINGHUB_API_KEY`, `POC_PASSCODE` lấy từ `.dev.vars`; **chưa có `OPENAI_API_KEY`** nên mốc lời là ước lượng.
 - **Giao diện khách không hiện thông tin kỹ thuật** (yêu cầu 2026-12-04): không có nút Kết nối AI, nhật ký agent, ô chọn AI viết lời (đơn mới dùng mặc định `sol`), mã bài, dòng URL trên trang nghe. Giữ ô mã truy cập và chữ "(giả lập)" trên nút thanh toán.
@@ -289,7 +305,8 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 npm install
 npm run dev            # Vite :5180, proxy /api -> wrangler dev :8787
 npm run dev:worker     # wrangler dev (doc .dev.vars)
-CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm run deploy
+CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm run deploy:staging   # v1.solsong.ai, tu main
+git checkout release && CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm run deploy   # solsong.ai, chi ban da duyet
 ```
 
 ## Công cụ (`tools/`)
