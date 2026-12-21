@@ -1389,6 +1389,38 @@ app.get('/api/media/:kind/:id/:n', async c => {
 
 app.all('/api/*', c => c.json({error: 'Không có API này.'}, 404));
 
+/**
+ * Trang bao cao noi bo (vd nghe thu so sanh style nhac): file nam trong KV `report/<slug>/...`, khong nam trong repo.
+ * Slug dai, ngau nhien, la "chia khoa": ai co link moi xem duoc. Khong cho may tim kiem lap chi muc.
+ * Tai len: `wrangler kv key put --binding BLOBS --remote report/<slug>/<file> --path <file> --metadata '{"contentType":"..."}'`.
+ */
+const REPORT_TYPES: Record<string, string> = {html: 'text/html; charset=utf-8', mp3: 'audio/mpeg', css: 'text/css', js: 'text/javascript', json: 'application/json', png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp'};
+app.get('/bao-cao/:slug/*', async c => {
+  const slug = c.req.param('slug');
+  // Link khong co dau / cuoi: chuyen ve thu muc de duong dan tuong doi (audio/...) dung
+  if (c.req.path === `/bao-cao/${slug}`) return c.redirect(`/bao-cao/${slug}/`, 301);
+  const rest = decodeURIComponent(c.req.path.slice(`/bao-cao/${slug}/`.length)) || 'index.html';
+  if (!/^[a-z0-9-]{16,64}$/.test(slug) || !/^[\w.-]+(\/[\w.-]+)*$/.test(rest) || rest.includes('..')) return c.notFound();
+  const {value, metadata} = await c.env.BLOBS.getWithMetadata<{contentType?: string}>(`report/${slug}/${rest}`, 'arrayBuffer');
+  if (!value) return c.notFound();
+  const size = value.byteLength;
+  const headers: Record<string, string> = {
+    'Content-Type': metadata?.contentType ?? REPORT_TYPES[rest.split('.').pop() ?? ''] ?? 'application/octet-stream',
+    'Cache-Control': 'private, max-age=300',
+    'X-Robots-Tag': 'noindex, nofollow',
+    'Accept-Ranges': 'bytes',
+  };
+  // Tua nhac can Range
+  const range = c.req.header('Range')?.match(/bytes=(\d*)-(\d*)/);
+  if (range) {
+    const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+    const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+    if (start >= size || start > end) return new Response(null, {status: 416, headers: {'Content-Range': `bytes */${size}`}});
+    return new Response(value.slice(start, end + 1), {status: 206, headers: {...headers, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': String(end - start + 1)}});
+  }
+  return new Response(value, {headers: {...headers, 'Content-Length': String(size)}});
+});
+
 // Share links: index.html with og: tags (cover, title) so Zalo/Messenger show a preview
 app.get('/:kind{s|a}/:code{[A-Za-z0-9]{4,16}}', c => sharePage(c.env, c.req.raw, c.req.param('kind') as 's' | 'a', c.req.param('code')));
 app.get('/:kind{s|a}/:code{[A-Za-z0-9]{4,16}}/', c => sharePage(c.env, c.req.raw, c.req.param('kind') as 's' | 'a', c.req.param('code')));
