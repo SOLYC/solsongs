@@ -401,12 +401,6 @@ export function Wizard({initial, needPass = false, initialPass = '', user, ids, 
                 <EmailVerify email={a.email} onEmail={set('email')} user={user} nameHint={a.sender} ids={ids} onVerified={onUser} onSwitch={onSwitch} />
                 <label htmlFor="f_phone">Số Zalo <small>(không bắt buộc)</small></label>
                 <input id="f_phone" type="tel" value={a.phone} onChange={e => set('phone')(e.target.value)} placeholder="09xx xxx xxx" autoComplete="tel" />
-                {needPass && (
-                  <>
-                    <label htmlFor="f_pass">Mã truy cập</label>
-                    <input id="f_pass" value={passcode} onChange={e => setPasscode(e.target.value)} autoComplete="off" />
-                  </>
-                )}
               </div>
               <ul className="promise">
                 <li><b>🎧</b>Nghe thử miễn phí 2 bản</li>
