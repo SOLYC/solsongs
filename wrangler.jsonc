@@ -42,5 +42,37 @@
   "ai": {"binding": "AI"},
   // Day cac don dang do khi khach da dong tab
   "triggers": {"crons": ["* * * * *"]},
-  "observability": {"enabled": true}
+  "observability": {"enabled": true},
+  // Ban thu v1.solsong.ai: worker, D1, KV rieng. Tinh nang moi deploy len day truoc (npm run deploy:staging),
+  // duyet xong moi deploy ban chinh thuc solsong.ai (npm run deploy). Secret dat rieng: wrangler secret put X --env staging.
+  "env": {
+    "staging": {
+      "name": "songreel-staging",
+      "workers_dev": true,
+      "routes": [{"pattern": "v1.solsong.ai", "custom_domain": true}],
+      "vars": {
+        "REQUIRE_LOGIN": "0",
+        "TURNSTILE_SITE_KEY": "0x4AAAAAAG1WysrUu0NiZp76",
+        "SVC_URL": "https://nduydung--solsongs-svc-api.us-east.modal.run",
+        "SLIDES_URL": "https://nduydung--solsongs-slides-api.us-east.modal.run",
+        "APP_ENV": "staging",
+        "APP_BASE_URL": "https://v1.solsong.ai",
+        "PAYMENT_PROVIDER": "vnpay",
+        "PAYMENT_ENABLED": "true",
+        "VNPAY_ENV": "test",
+        "VNPAY_TMN_CODE": "SOLYCTT1",
+        "VNPAY_PAYMENT_URL": "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html",
+        "VNPAY_RETURN_URL": "https://v1.solsong.ai/api/payments/vnpay/return",
+        "VNPAY_IPN_URL": "https://v1.solsong.ai/api/payments/vnpay/ipn"
+      },
+      "d1_databases": [
+        {"binding": "DB", "database_name": "songreel-staging", "database_id": "ff4032d1-76b2-40a6-b40d-95282ad1517f"}
+      ],
+      "kv_namespaces": [
+        {"binding": "BLOBS", "id": "cca1bd0f9f55486cb5da5a354f01be97"}
+      ],
+      "ai": {"binding": "AI"},
+      "triggers": {"crons": ["* * * * *"]}
+    }
+  }
 }
