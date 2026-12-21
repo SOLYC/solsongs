@@ -197,6 +197,12 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - Bỏ so với v3.2: nút ▶ nghe mẫu giọng (v3.2 dùng synth trong trình duyệt). Màn chờ và kết quả giữ bản hiện có (2 bản Suno thật), không dùng bản phác thảo dựng trong trình duyệt của v3.2.
 - Đã chạy thật local 1 đơn (Acoustic, Nam ấm áp, Mi trưởng): ra 2 bản, $0.08. Chưa nghe đánh giá Suno có theo đúng tone yêu cầu không.
 
+## Trang báo cáo nội bộ `/bao-cao/<slug>/` (2026-12-21)
+
+- Worker đọc file từ KV `report/<slug>/...` (HTML, mp3...), có Range để tua nhạc, gắn `X-Robots-Tag: noindex`. File không nằm trong repo; slug dài ngẫu nhiên là chìa khoá, ai có link mới xem được.
+- Tải lên: `wrangler kv bulk put <file.json> --binding BLOBS --remote` (mỗi mục `{key, value (base64), base64: true, metadata: {contentType}}`).
+- Đang có: so sánh style Suno (3 thể loại × 4 cấu hình), slug `suno-ab-…` (link gửi riêng, không ghi ở đây).
+
 ## Gửi lại bài lỗi (2026-12-19)
 
 - "Sửa thông tin" trên màn bài lỗi rồi gửi lại vẫn tạo đơn mới, nhưng web gửi kèm header `X-Replaces: <id đơn lỗi>`. Máy chủ ghi `replaced_by` cho đơn lỗi (chỉ đơn `failed` của chính tài khoản đó).
