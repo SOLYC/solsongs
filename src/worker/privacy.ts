@@ -3,7 +3,7 @@
 // tu xoa tai khoan khong hoat dong 12 thang (nhac truoc 30 va 7 ngay). Thao tac quan trong xac nhan bang ma 6 so qua email.
 import {AuthError, type ReqMeta, type User, getUser, isEmail, normEmail, randomCode, randomToken, sha256} from './auth';
 import {sendGmailSmtp} from './gmailSmtp';
-import type {Env, OrderRow} from './pipeline';
+import {appOrigin, type Env, type OrderRow} from './pipeline';
 import {ownedProducts} from './paymentRepository';
 import {type ZipEntry, zipStream} from './zipWrite';
 import {
@@ -20,7 +20,6 @@ import {
 const CODE_TTL_MS = 10 * 60_000;
 const RESEND_MS = 30_000;
 const MAX_TRIES = 5;
-const ORIGIN = 'https://v1.solsong.ai';
 export type Purpose = 'email' | 'export' | 'delete';
 const PURPOSE_LABEL: Record<Purpose, string> = {email: 'đổi email đăng nhập', export: 'tải bản sao dữ liệu', delete: 'xoá tài khoản'};
 
@@ -200,7 +199,7 @@ export async function createExport(env: Env, user: User, code: unknown, meta: Re
     noticeEmail(
       'Bản sao dữ liệu Solsong của bạn đã sẵn sàng',
       `Bản sao gồm hồ sơ, lịch sử đồng ý, bài hát, câu chuyện, giao dịch, tin nhắn và khiếu nại của bạn. Link tải có hiệu lực tới ${fmtTime(expiresAt)}. Đừng chuyển tiếp email này cho người khác. Nếu không phải bạn yêu cầu, hãy trả lời email này.`,
-      {label: 'Tải về', href: `${ORIGIN}${url}`},
+      {label: 'Tải về', href: `${appOrigin(env)}${url}`},
     ),
   ).catch(() => {});
   return {id, url, expiresAt};
@@ -270,7 +269,7 @@ async function* exportEntries(env: Env, email: string, u: Record<string, unknown
         try {
           recipient = (JSON.parse(o.brief) as {name?: string}).name ?? '';
         } catch {}
-        return [o.id, iso(o.created_at), o.title ?? '', recipient, o.stage, iso(o.unlocked_at), o.share_code ? `${ORIGIN}/s/${o.share_code}` : ''];
+        return [o.id, iso(o.created_at), o.title ?? '', recipient, o.stage, iso(o.unlocked_at), o.share_code ? `${appOrigin(env)}/s/${o.share_code}` : ''];
       }),
     ),
   };
@@ -353,7 +352,7 @@ export async function requestDelete(env: Env, user: User, code: unknown, meta: R
     noticeEmail(
       `Tài khoản sẽ được xoá vào ${fmtDate(at)}`,
       `Chúng tôi đã nhận yêu cầu xoá tài khoản ${user.email} lúc ${fmtTime(now)}. Bài hát và link chia sẻ đã tạm ngừng. Nếu không phải bạn yêu cầu, hoặc bạn đổi ý, hãy đăng nhập và bấm "Huỷ xoá" trong ${DELETE_GRACE_DAYS} ngày. Giao dịch thanh toán được giữ ở dạng ẩn danh theo quy định kế toán.`,
-      {label: 'Huỷ xoá tài khoản', href: `${ORIGIN}/?account=privacy`},
+      {label: 'Huỷ xoá tài khoản', href: `${appOrigin(env)}/?account=privacy`},
     ),
   ).catch(() => {});
   return at;
@@ -472,7 +471,7 @@ export async function sweepPrivacy(env: Env) {
         .prepare('UPDATE users SET inactive_warn = ?, last_seen_at = MAX(COALESCE(last_seen_at, 0), ?) WHERE email = ?')
         .bind(stage, at - INACTIVE_DAYS * DAY_MS, u.email)
         .run();
-      await send(env, u.email, inactiveEmail(u.name, at, days)).catch(() => {});
+      await send(env, u.email, inactiveEmail(appOrigin(env), u.name, at, days)).catch(() => {});
     }
   }
   await db.batch([
@@ -525,7 +524,7 @@ function codeEmail(code: string, what: string): Mail {
   return {subject, text, html};
 }
 
-function inactiveEmail(name: string, at: number, days: number): Mail {
+function inactiveEmail(ORIGIN: string, name: string, at: number, days: number): Mail {
   const title = days >= 30 ? 'Bạn vẫn muốn giữ những bài hát này chứ?' : `Còn ${days} ngày trước khi tài khoản Solsong bị xoá`;
   const body = `Chào ${name}, đã lâu bạn chưa ghé Solsong. Theo Chính sách bảo mật, tài khoản không hoạt động trong 12 tháng sẽ được xoá vào ${fmtDate(at)}, gồm bài hát và các link chia sẻ. Đăng nhập một lần là giữ được tài khoản, hoặc tải bản sao dữ liệu về trước khi xoá.`;
   const buttons = [

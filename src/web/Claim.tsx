@@ -230,7 +230,7 @@ export function Claim({onHome, onCreate}: {onHome: () => void; onCreate: () => v
                     ))}
                   </select>
                 ) : (
-                  <input id="kn_ref" className="kn-in" maxLength={L.refMax} placeholder="Mã đơn hoặc link bài, vd https://v1.solsong.ai/s/…" value={orderRef} onChange={e => setOrderRef(e.target.value)} />
+                  <input id="kn_ref" className="kn-in" maxLength={L.refMax} placeholder="Mã đơn hoặc link bài, vd https://solsong.ai/s/…" value={orderRef} onChange={e => setOrderRef(e.target.value)} />
                 )}
               </>
             )}
@@ -251,7 +251,7 @@ export function Claim({onHome, onCreate}: {onHome: () => void; onCreate: () => v
                 <label className="kn-lbl" htmlFor="kn_links">
                   Link nội dung trên Solsong <span className="req">*</span>
                 </label>
-                <textarea id="kn_links" className="kn-ta sm" maxLength={L.linksMax} placeholder="https://v1.solsong.ai/s/…" value={links} onChange={e => setLinks(e.target.value)} />
+                <textarea id="kn_links" className="kn-ta sm" maxLength={L.linksMax} placeholder="https://solsong.ai/s/…" value={links} onChange={e => setLinks(e.target.value)} />
                 <p className="kn-hint">Link bài hát (/s/…) hoặc album (/a/…). Có thể dán nhiều link, mỗi dòng một link.</p>
                 <label className="kn-lbl" htmlFor="kn_work">
                   Tác phẩm gốc của bạn <span className="req">*</span>

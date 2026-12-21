@@ -9,6 +9,7 @@ import {isMvTier, type MvRatio} from '../shared/mv';
 import {advanceMv, approveMv, createMv, getMvRow, sweepMv, toMvView} from './mv';
 import {albumView, createAlbum, parseAlbumInput, updateAlbum} from './album';
 import {
+  appOrigin,
   advance, advanceAcoustic, advanceRegen, lyricsOf, startRegen, sentTake, type OrderRow, createOrder, deliverReadyEmail, retryReadyEmail, getByShareCode, getRow, pickTake, shareView, startAcoustic, sweep, toView, validateAnswers,
   type Env,
 } from './pipeline';
@@ -1024,7 +1025,7 @@ app.get('/api/orders/:id/email', async c => {
   if (v.status !== 'ready') return c.json({error: 'Bài hát chưa xong.'}, 409);
   const u = new URL(c.req.url);
   // Link trong email luon tro ve ten mien chinh, tru khi chay local
-  const origin = /^(localhost|127\.0\.0\.1)$/.test(u.hostname) ? u.origin : 'https://v1.solsong.ai';
+  const origin = /^(localhost|127\.0\.0\.1)$/.test(u.hostname) ? u.origin : appOrigin(c.env);
   const mail = songReadyEmail(v, origin);
   return c.req.query('format') === 'html' ? c.html(mail.html) : c.json(mail);
 });

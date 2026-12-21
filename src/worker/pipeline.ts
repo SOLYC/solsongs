@@ -346,6 +346,10 @@ function tagLyrics(sections: LyricSection[]) {
     .join('\n\n');
 }
 
+/** Ten mien cua ban dang chay (solsong.ai hoac ban thu v1) cho link trong email, link tai, link chia se. */
+export const appOrigin = (env: Pick<Env, 'PUBLIC_APP_URL' | 'APP_BASE_URL'>) =>
+  (env.PUBLIC_APP_URL || env.APP_BASE_URL || 'https://solsong.ai').replace(/\/+$/, '');
+
 // ── State ───────────────────────────────────────────────────────────────────
 export async function createOrder(env: Env, a: Answers, owner: string | null = null): Promise<{id: string; ownerToken: string}> {
   const brief = makeBrief(a);
@@ -581,7 +585,7 @@ export async function deliverReadyEmail(env: Env, id: string) {
     .run();
   if (claim.meta.changes !== 1) return;
   const attempt = (row.email_attempts ?? 0) + 1;
-  const origin = (env.PUBLIC_APP_URL || 'https://v1.solsong.ai').replace(/\/+$/, '');
+  const origin = appOrigin(env);
   const mail = songReadyEmail(toView(row), origin);
   try {
     await sendGmailSmtp({user, password, recipient, fromName: 'Solsong', subject: mail.subject, text: mail.text, html: mail.html});
