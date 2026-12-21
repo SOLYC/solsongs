@@ -133,6 +133,10 @@ type Row = {
   /** Don loi da duoc khach gui lai thanh don nay: an khoi tai khoan. */
   replaced_by?: string | null;
   regens: string | null;
+  /** Bao cao vi pham (migration 0018): go khoi link chia se ('auto' du bao cao | 'team'), team xem va thay khong vi pham. */
+  removed_at?: number | null;
+  removed_by?: string | null;
+  report_cleared_at?: number | null;
   /** Video anh ky niem: trang thai JSON (src/worker/slideshow.ts), migration 0017. */
   slideshow?: string | null;
   slides_busy?: number | null;
@@ -1020,8 +1024,8 @@ export async function buyKaraoke(env: Env, id: string) {
 
 export const getByShareCode = (env: Env, code: string) =>
   env.DB.prepare(
-    // Chu bai dang cho xoa tai khoan: link chia se tam ngung
-    'SELECT o.* FROM orders o LEFT JOIN users u ON u.email = o.owner_email WHERE o.share_code = ? AND o.unlocked_at IS NOT NULL AND u.delete_at IS NULL',
+    // Chu bai dang cho xoa tai khoan, hoac bai bi go do bao cao vi pham: link chia se tam ngung
+    'SELECT o.* FROM orders o LEFT JOIN users u ON u.email = o.owner_email WHERE o.share_code = ? AND o.unlocked_at IS NOT NULL AND u.delete_at IS NULL AND o.removed_at IS NULL',
   )
     .bind(code)
     .first<Row>();

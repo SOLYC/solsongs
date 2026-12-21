@@ -374,7 +374,7 @@ export function AccountPage({user, ids, onUser, onOpen, onNew, onLogout, onHome,
                 {o.unlocked ? (
                   <>
                     <div className="badges">
-                      <span>Link chia sẻ</span>
+                      {o.shareRemoved ? <span style={{background: '#fde3d6', color: '#9a3b12'}}>Đã gỡ khỏi link chia sẻ</span> : <span>Link chia sẻ</span>}
                       {o.dlPaid && <span>Tải chất lượng cao</span>}
                       {o.acoustic && <span>Bản acoustic</span>}
                       {o.karaokePaid && <span>Karaoke</span>}
@@ -382,7 +382,7 @@ export function AccountPage({user, ids, onUser, onOpen, onNew, onLogout, onHome,
                     </div>
                     <div className="ft">
                       <button type="button" onClick={() => onOpen(o.id)}>Chi tiết</button>
-                      {o.shareCode && (
+                      {o.shareCode && !o.shareRemoved && (
                         <button type="button" onClick={() => void copy(o)}>
                           {copied === o.id ? 'Đã chép ✓' : 'Chép link'}
                         </button>

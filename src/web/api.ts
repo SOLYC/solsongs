@@ -479,3 +479,10 @@ export async function getKaraoke(id: string, take: string, retry = false): Promi
 export function mockSongs(): OrderView[] {
   return [...mockOrders.keys()].reverse().map(mockView);
 }
+
+/** Bao cao bai hat vi pham tu trang nguoi nhan (/s, /a). */
+export async function sendReport(r: {share: string; reason: string; note: string; email: string}, turnstile: string): Promise<void> {
+  if (MOCK) return new Promise(res => setTimeout(res, 500));
+  const res = await fetch('/api/reports', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Turnstile': turnstile}, body: JSON.stringify(r)});
+  if (!res.ok) throw new Error(await errorOf(res));
+}
