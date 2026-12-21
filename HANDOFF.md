@@ -220,6 +220,14 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - Bỏ so với v3.2: nút ▶ nghe mẫu giọng (v3.2 dùng synth trong trình duyệt). Màn chờ và kết quả giữ bản hiện có (2 bản Suno thật), không dùng bản phác thảo dựng trong trình duyệt của v3.2.
 - Đã chạy thật local 1 đơn (Acoustic, Nam ấm áp, Mi trưởng): ra 2 bản, $0.08. Chưa nghe đánh giá Suno có theo đúng tone yêu cầu không.
 
+## Music Director (2026-12-21)
+
+- `src/worker/director.ts`, prompt trong `prompts.ts` (`ANALYST_SYSTEM`, `DIRECTOR_SYSTEM`), theo skill `cam-suno-custom-director`. Model `anthropic/claude-sonnet-5.5` qua `lyricsText` (RunningHub lỗi tạm thời thì sang OpenAI).
+- Bước 1, trước lượt viết lời đầu: phân tích câu chuyện (người hát, người nhận, cảm xúc, chi tiết riêng, thông điệp) → `brief.analysis`, đưa vào lời nhắn cho nhạc sĩ AI. Chạy một lần (`brief.analysisTried`).
+- Bước 2, khi lời đạt (cả lời khách dán trong studio): AI chọn dòng nhạc con, nhạc cụ, nhịp, giọng, phối khí từng đoạn, exclude. Code ghép: thể loại khách chọn luôn đứng đầu, giữ mô tả giọng và exclude theo luật cũ, BPM trong ±8% (studio giữ đúng BPM và key), lọc tên nghệ sĩ và ký tự lạ. Phối khí gắn vào nhãn đoạn: `[Verse 1: spare felt piano]`. Kết quả lưu `brief.direction`; lượt tạo lại dùng lại. Bản acoustic giữ style acoustic cũ.
+- AI lỗi ở bước nào thì bỏ bước đó, dùng bảng style cũ (`direct()`). Tắt hẳn: var `MUSIC_DIRECTOR=off`.
+- Thử 2026-12-21: cột E trong trang nghe `/bao-cao/suno-ab-…`; mỗi bước AI khoảng 6–7 giây.
+
 ## Gửi lại bài lỗi (2026-12-19)
 
 - "Sửa thông tin" trên màn bài lỗi rồi gửi lại vẫn tạo đơn mới, nhưng web gửi kèm header `X-Replaces: <id đơn lỗi>`. Máy chủ ghi `replaced_by` cho đơn lỗi (chỉ đơn `failed` của chính tài khoản đó).
