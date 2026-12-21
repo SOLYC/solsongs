@@ -127,7 +127,8 @@ function Studio() {
   // Server tat bat buoc dang nhap (REQUIRE_LOGIN=0): khong hien cong, khach nhap ma truy cap khi tao bai
   const [requireLogin, setRequireLogin] = useState(true);
   // PoC (REQUIRE_LOGIN=0): tao bai can ca email da xac minh lan ma truy cap
-  const needPass = !MOCK && !requireLogin;
+  // Bo ma truy cap (2026-12-21): tao bai chi can email da xac minh + chong bot
+  const needPass = false;
   // Tro chuyen (v3.2): cua so noi tren moi man ben trong khi da dang nhap
   const [chatOpen, setChatOpen] = useState(() => location.hash === '#chat');
   const [share, setShare] = useState<ShareSong | null>(null);
@@ -261,7 +262,7 @@ function Studio() {
           setPaymentMessage(`Thanh toán không thành công (${result.status}) · ${result.amountVnd.toLocaleString('vi-VN')}đ · Mã giao dịch: ${result.txnRef}. Bạn có thể thử lại.`);
         }
       } catch {
-        if (active) setPaymentMessage('Đăng nhập lại mã truy cập đơn hàng để kiểm tra trạng thái thanh toán.');
+        if (active) setPaymentMessage('Đăng nhập lại để kiểm tra trạng thái thanh toán.');
       }
     };
     void check();

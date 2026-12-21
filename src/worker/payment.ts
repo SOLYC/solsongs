@@ -47,8 +47,7 @@ export function paymentConfig(env: Record<string, unknown>) {
       return base.protocol === 'https:' && u.protocol === 'https:' && u.origin === base.origin;
     } catch { return false; }
   };
-  const hasBuyerPasscode = typeof env.POC_PASSCODE === 'string' && env.POC_PASSCODE.length > 0;
-  const ready = enabled && provider === 'vnpay' && envConsistent && safePaymentHost && hasBuyerPasscode &&
+  const ready = enabled && provider === 'vnpay' && envConsistent && safePaymentHost &&
     !!tmnCode && !!hashSecret && safeAppUrl(returnUrl) && safeAppUrl(ipnUrl);
   return {
     environment: appEnv as PaymentEnvironment,

@@ -575,12 +575,6 @@ export function OwnStudio({initial, user, ids, onUser, onSwitch, needPass = fals
                   <label className="lbl" htmlFor="os_email">Email</label>
                   <EmailVerify id="os_email" email={st.email} onEmail={v => up({email: v})} user={user} nameHint="" ids={ids} onVerified={onUser} onSwitch={onSwitch} />
                   {user && <Turnstile ref={human} action="create-song" />}
-                  {needPass && (
-                    <>
-                      <label className="lbl" htmlFor="os_pass">Mã truy cập</label>
-                      <input id="os_pass" value={pass} onChange={e => setPass(e.target.value)} autoComplete="off" />
-                    </>
-                  )}
                   <p className="note">Xác minh email để nghe thử miễn phí — bài hát được lưu vào tài khoản của bạn, ưng rồi mới mở khoá · 3 lần tạo nhạc.</p>
                   {(upError || submitError) && <p className="note" style={{color: 'var(--bad)'}}>{upError ?? submitError}</p>}
                 </section>

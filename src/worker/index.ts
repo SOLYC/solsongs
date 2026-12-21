@@ -33,7 +33,6 @@ const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 const MAX_COVER_BYTES = 6 * 1024 * 1024;
 const COVER_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
-const passOk = (env: Env, header: string | undefined) => !env.POC_PASSCODE || header?.trim() === env.POC_PASSCODE;
 const DENIED = 'Hãy đăng nhập để tiếp tục.';
 /** REQUIRE_LOGIN = '0': tam tat bat buoc dang nhap (cho sep test), tao bai bang ma truy cap PoC nhu truoc. */
 const loginRequired = (env: Env) => env.REQUIRE_LOGIN !== '0';
@@ -405,9 +404,7 @@ async function orderLines(env: Env, orderId: string, take: string) {
 /** "Giong cua toi": luu mau giong khach (body la file am thanh). Cung cong vao nhu tao bai. */
 app.post('/api/voice-sample', async c => {
   const u = await me(c);
-  if (!u && (loginRequired(c.env) || !c.env.POC_PASSCODE || !passOk(c.env, c.req.header('X-Passcode')))) {
-    return c.json({error: loginRequired(c.env) ? DENIED : 'Mã truy cập chưa đúng.'}, 401);
-  }
+  if (!u) return c.json({error: 'Hãy xác minh email trước khi thu giọng.'}, 401);
   if (!svcConfigured(c.env)) return c.json({error: 'Tính năng giọng của bạn đang tạm đóng.'}, 503);
   const type = (c.req.header('Content-Type') ?? '').split(';')[0].trim().toLowerCase();
   if (!type.startsWith('audio/') && type !== 'video/webm' && type !== 'video/mp4') return c.json({error: 'Tệp không phải âm thanh.'}, 415);
@@ -424,10 +421,6 @@ app.post('/api/orders', async c => {
   // Luon phai xac minh email (= dang nhap) truoc khi tao bai: chong spam, email chi gui toi dia chi da xac minh, bai gan vao tai khoan
   if (!u) return c.json({error: 'Hãy xác minh email trước khi tạo bài.'}, 401);
   if (u.deleteAt) return c.json({error: PENDING_DELETE}, 403);
-  // Tat dang nhap bat buoc (PoC): them ma truy cap cua nguoi van hanh
-  if (!loginRequired(c.env) && (!c.env.POC_PASSCODE || !passOk(c.env, c.req.header('X-Passcode')))) {
-    return c.json({error: 'Mã truy cập chưa đúng.'}, 401);
-  }
   // Chong bot tao bai hang loat (moi bai ton tien that)
   if (!(await turnstileOk(c.env, c.req.header(TURNSTILE_HEADER), c.req.header('CF-Connecting-IP')))) return c.json({error: TURNSTILE_FAIL}, 403);
   if (u && DAILY_ORDER_LIMIT > 0 && (await ordersToday(c.env, u.email)) >= DAILY_ORDER_LIMIT) {
