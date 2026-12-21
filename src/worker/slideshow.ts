@@ -10,7 +10,7 @@ import {buildAss, planSegments, RATIO_SIZE, SLIDE_FPS, SLIDE_MAX, SLIDE_MIN, SLI
 import type {Answers} from '../shared/catalog';
 import {sendGmailSmtp} from './gmailSmtp';
 import {canSync, syncResult} from './lyricSync';
-import {getRow, lyricsOf, sentTake, type Brief, type Env, type OrderRow} from './pipeline';
+import {appOrigin, getRow, lyricsOf, sentTake, type Brief, type Env, type OrderRow} from './pipeline';
 import {kickSync, songTiming} from './timing';
 
 const PART = 16 * 1024 * 1024;
@@ -414,7 +414,7 @@ async function emailReady(env: Env, row: OrderRow, s: SlideState, ratio: SlideRa
   const fresh = readState((await getRow(env, row.id)) ?? row);
   fresh.emailed = [...(fresh.emailed ?? []), v.version];
   await saveState(env, row.id, fresh);
-  const origin = (env.PUBLIC_APP_URL || 'https://v1.solsong.ai').replace(/\/+$/, '');
+  const origin = appOrigin(env);
   const title = row.title ?? 'Bài hát của bạn';
   const url = `${origin}/?order=${row.id}`;
   const esc = (x: string) => x.replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[ch]!);
