@@ -213,6 +213,8 @@ export type OrderView = {
   karaokeFree: boolean;
   /** Da mua video anh ky niem (slideshow). */
   slideshowPaid?: boolean;
+  /** Link chia se da bi go do bao cao vi pham (chi chu bai thay). */
+  shareRemoved?: boolean;
   /** Ma trang nghe /s/<code>, co sau khi mo khoa. */
   shareCode: string | null;
   sender: string;

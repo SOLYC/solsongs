@@ -8,6 +8,7 @@ import {loadImage, paint} from './lyricVideo';
 import {Icon, IconBtn, mediaSession, PlayBtn, RepeatBtn, Seek, shareLink} from './PlayerControls';
 import {LegalStrip} from './Solyc';
 import {WaveMark} from './StudioShell';
+import {ReportLink} from './ReportSheet';
 import './studio.css';
 
 /** Hoi lai moc loi moi 15 giay, toi da 20 phut. */
@@ -142,6 +143,19 @@ export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
     }
   };
 
+  if (error === 'REMOVED') {
+    return (
+      <div className="studio sp-page">
+        <div className="rp-gone">
+          <div style={{fontSize: 42}}>🔇</div>
+          <h2>Bài hát này không còn khả dụng</h2>
+          <p>Bài đã bị gỡ vì không phù hợp với chính sách nội dung của Solsong.</p>
+          <button className="btn primary" onClick={onCreate}>Tạo bài hát tặng người bạn thương →</button>
+        </div>
+        <LegalStrip />
+      </div>
+    );
+  }
   if (error) {
     return (
       <div className="studio sp-page">
@@ -239,6 +253,7 @@ export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
         <div className="sp-foot">
           <p>Được tạo trên <b>Solsong</b> — Sound you can see.</p>
           <button className="btn primary" onClick={onCreate}>Tạo bài hát tặng người bạn thương →</button>
+          {song && <ReportLink songs={[{share: song.code, title: song.title}]} />}
         </div>
       </div>
       <LegalStrip />

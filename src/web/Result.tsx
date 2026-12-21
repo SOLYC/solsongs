@@ -296,6 +296,9 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onBuySlidesho
           <div className="res-head">
             <span className="badge">{isPaid ? '✓ Bản đầy đủ đã mở khoá' : `🎁 Bản nghe thử miễn phí · ${PREVIEW_SEC} giây`}</span>
             <h1 className="q">Bài hát của bạn đã sẵn sàng.</h1>
+            {order.shareRemoved && (
+              <p className="err" role="alert">Link chia sẻ của bài này đã bị gỡ sau khi nhận báo cáo từ người nghe. Bài vẫn nằm trong tài khoản của bạn; nếu bạn cho rằng đây là nhầm lẫn, hãy gửi <a href="/khieu-nai">khiếu nại</a>.</p>
+            )}
             <p className="sub">{isPaid
                 ? roundCount > 1
                   ? `Bạn có ${order.takes.length} bản từ ${roundCount} lượt tạo. Chọn bản ưng nhất để gửi.`

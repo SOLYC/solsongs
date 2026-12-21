@@ -1,4 +1,5 @@
 import type {ChatThread} from '../shared/chat';
+import {actionPage, applyAction, cleanReport, createReport, ReportError, sendReportMail, verifyAction} from './reports';
 import {cutPreview, PREVIEW_FROM} from './mp3Preview';
 import {Hono, type Context} from 'hono';
 import {deleteCookie, getCookie, setCookie} from 'hono/cookie';
@@ -70,7 +71,7 @@ async function ownerView(env: Env, row: OrderRow) {
     coverUrl: await signedMediaUrl(env, row, view.acoustic.take.coverUrl),
     downloadUrl: products.includes('song') && products.includes('download') && products.includes('acoustic') ? await signedMediaUrl(env, row, `/api/media/download/${row.id}/acoustic`, `download/${row.id}/acoustic`) : null,
   }} : view.acoustic;
-  return {...view, takes, acoustic, slideshowPaid: products.includes('slideshow')};
+  return {...view, takes, acoustic, slideshowPaid: products.includes('slideshow'), shareRemoved: !!row.removed_at};
 }
 async function verifyMediaSig(row: OrderRow, key: string, expires: number, sig: string): Promise<boolean> {
   if (!Number.isSafeInteger(expires) || expires < Date.now() || expires > Date.now() + MEDIA_URL_TTL_MS + 60_000 || !/^[0-9a-f]{64}$/i.test(sig)) return false;
@@ -1035,7 +1036,11 @@ app.get('/api/orders/:id/email', async c => {
 // Trang nghe cong khai cho nguoi nhan
 app.get('/api/s/:code', async c => {
   const row = await getByShareCode(c.env, c.req.param('code'));
-  if (!row) return c.json({error: 'Không tìm thấy bài hát.'}, 404);
+  if (!row) {
+    // Bai bi go do bao cao vi pham: trang nghe hien man "khong con kha dung"
+    const gone = await c.env.DB.prepare('SELECT 1 FROM orders WHERE share_code = ? AND removed_at IS NOT NULL').bind(c.req.param('code')).first();
+    return gone ? c.json({error: 'REMOVED'}, 410) : c.json({error: 'Không tìm thấy bài hát.'}, 404);
+  }
   const key = `audio/${row.id}/${sentTake(row)}`;
   const expires = Date.now() + MEDIA_URL_TTL_MS;
   const sig = await mediaSignature(row.owner_token, key, expires);
@@ -1045,6 +1050,29 @@ app.get('/api/s/:code', async c => {
   return c.json({...shareView(row), audioUrl: `/api/media/audio/${row.id}/${sentTake(row)}?expires=${expires}&sig=${sig}&share=${encodeURIComponent(row.share_code!)}`,
     slideshowUrl, slideshowRatio: ratio});
 });
+
+// ── Bao cao bai hat vi pham (trang /s va /a) ──
+app.post('/api/reports', async c => {
+  if (!(await turnstileOk(c.env, c.req.header(TURNSTILE_HEADER), c.req.header('CF-Connecting-IP')))) return c.json({error: TURNSTILE_FAIL}, 403);
+  try {
+    const saved = await createReport(c.env, cleanReport(await c.req.json().catch(() => null)), c.req.header('CF-Connecting-IP') ?? null);
+    if (saved) c.executionCtx.waitUntil(sendReportMail(c.env, saved).catch(() => {}));
+    return c.json({ok: true});
+  } catch (e) {
+    if (e instanceof ReportError) return c.json({error: e.message}, e.status);
+    return c.json({error: 'Chưa gửi được báo cáo, bạn thử lại sau ít phút nhé.'}, 500);
+  }
+});
+/** Link Go bai / Khong vi pham trong email cho team: GET hien trang xac nhan, POST moi lam. */
+const reportAct = async (c: Ctx, run: boolean) => {
+  const q = new URL(c.req.url).search.slice(1);
+  const v = await verifyAction(c.env, c.req.query('o') ?? '', c.req.query('a') ?? '', Number(c.req.query('e')), c.req.query('s') ?? '');
+  if (!v) return c.html('<!doctype html><meta charset="utf-8"><p style="font-family:Arial">Link không hợp lệ hoặc đã hết hạn.</p>', 403);
+  if (run) await applyAction(c.env, v.row, v.act);
+  return c.html(actionPage(run ? (await getRow(c.env, v.row.id))! : v.row, v.act, run, q), 200, {'X-Robots-Tag': 'noindex', 'Cache-Control': 'no-store'});
+};
+app.get('/api/reports/act', c => reportAct(c, false));
+app.post('/api/reports/act', c => reportAct(c, true));
 
 // ── Video anh ky niem (slideshow, mua them) ──
 const slideSigner = (row: OrderRow) => async (path: string, key: string) => {

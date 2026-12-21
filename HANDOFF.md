@@ -213,6 +213,14 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - Bỏ so với v3.2: nút ▶ nghe mẫu giọng (v3.2 dùng synth trong trình duyệt). Màn chờ và kết quả giữ bản hiện có (2 bản Suno thật), không dùng bản phác thảo dựng trong trình duyệt của v3.2.
 - Đã chạy thật local 1 đơn (Acoustic, Nam ấm áp, Mi trưởng): ra 2 bản, $0.08. Chưa nghe đánh giá Suno có theo đúng tone yêu cầu không.
 
+## Báo cáo bài hát vi phạm (mockup `mockups/bao-cao-vi-pham.html`, 2026-12-21)
+
+- Trang nghe `/s/…` và album `/a/…` có dòng "⚑ Báo cáo bài hát này" (`src/web/ReportSheet.tsx`). Lý do trong `src/shared/reports.ts`. Không cần đăng nhập; có Turnstile, mỗi IP tối đa 5 báo cáo/ngày, mỗi người chỉ tính một lần mỗi bài (IP lưu dạng băm).
+- Server `src/worker/reports.ts`, migration `0018_song_reports.sql` (bảng `song_reports`; `orders.removed_at`, `removed_by`, `report_cleared_at`). `POST /api/reports`.
+- Đủ `AUTO_HIDE_REPORTERS` (3) người khác nhau thì tự gỡ tạm khỏi link chia sẻ (`removed_by='auto'`). Đặt 0 để tắt.
+- Email về `CLAIMS_EMAIL` (mặc định support@solsong.ai) kèm nút Nghe bài / Gỡ bài / Không vi phạm: link ký bằng owner token của đơn, hạn 30 ngày; GET chỉ hiện trang xác nhận, POST mới làm (máy quét link trong email không tự gỡ bài).
+- Gỡ bài: `getByShareCode` và album bỏ bài đó (link, nhạc, mốc lời), `/api/s/:code` trả 410 `REMOVED` để trang hiện "Bài hát này không còn khả dụng". Chủ bài thấy nhãn "Đã gỡ khỏi link chia sẻ" (tài khoản, trang kết quả) và nhận email kèm lý do (khi team gỡ). Không xoá dữ liệu. "Không vi phạm" mở lại link và chỉ tính báo cáo mới từ lúc đó.
+
 ## Music Director (2026-12-21)
 
 - `src/worker/director.ts`, prompt trong `prompts.ts` (`ANALYST_SYSTEM`, `DIRECTOR_SYSTEM`), theo skill `cam-suno-custom-director`. Model `anthropic/claude-sonnet-5.5` qua `lyricsText` (RunningHub lỗi tạm thời thì sang OpenAI).
