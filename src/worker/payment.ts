@@ -1,6 +1,6 @@
 import {PRICES} from '../shared/catalog';
 
-export type ProductId = 'song' | 'download' | 'acoustic' | 'karaoke' | 'slideshow';
+export type ProductId = 'song' | 'download' | 'acoustic' | 'karaoke' | 'slideshow' | 'sing';
 export type PaymentProduct = {id: ProductId; title: string; unitAmount: number; quantity: 1};
 export type PaymentSelection = {chosen: number; products: ProductId[]};
 export type VnpayConfig = {
@@ -13,10 +13,10 @@ export type VnpayConfig = {
 export type PaymentEnvironment = 'local' | 'test';
 
 const PRODUCT_TITLE: Record<ProductId, string> = {
-  song: 'Mở khoá bài hát', download: 'Gói tải xuống', acoustic: 'Bản acoustic', karaoke: 'Karaoke', slideshow: 'Video ảnh kỷ niệm',
+  song: 'Mở khoá bài hát', download: 'Gói tải xuống', acoustic: 'Bản acoustic', karaoke: 'Karaoke', slideshow: 'Video ảnh kỷ niệm', sing: 'Video bạn hát',
 };
 const PRICE: Record<ProductId, number> = {
-  song: PRICES.song, download: PRICES.download, acoustic: PRICES.acoustic, karaoke: PRICES.karaoke, slideshow: PRICES.slideshow,
+  song: PRICES.song, download: PRICES.download, acoustic: PRICES.acoustic, karaoke: PRICES.karaoke, slideshow: PRICES.slideshow, sing: PRICES.sing,
 };
 const HASH_FIELDS = new Set(['vnp_SecureHash', 'vnp_SecureHashType']);
 const HEX = /^[0-9a-f]{128}$/i;

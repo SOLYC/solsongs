@@ -8,7 +8,7 @@ import type {Env} from '../pipeline';
 import {logVnpay} from '../vnpayGuard';
 import {AdminError, audit, auditStmt, body, type Ctx, dayId, has, HIDDEN, multiLine, need, oneLine, refuse, type Staff, staffNames} from './guard';
 
-export const PRODUCT_LABEL: Record<string, string> = {song: 'Cơ bản', download: 'Tải chất lượng cao', acoustic: 'Acoustic', karaoke: 'Karaoke', slideshow: 'Video ảnh'};
+export const PRODUCT_LABEL: Record<string, string> = {song: 'Cơ bản', download: 'Tải chất lượng cao', acoustic: 'Acoustic', karaoke: 'Karaoke', slideshow: 'Video ảnh', sing: 'Video bạn hát'};
 const HOUR = 3600_000;
 /** Da gui yeu cau hoan trong 6 gio ke tu khi nhan san pham hoac phat sinh loi; xu ly trong 72 gio tu luc duyet (chinh sach hoan tien). */
 const WINDOW_MS = 6 * HOUR;
@@ -36,12 +36,12 @@ type Raw = {
   payment_id: string; order_id: string; txn_ref: string; amount_vnd: number; status: string; created_at: number; expires_at: number; paid_at: number | null;
   items: string | null; missing: string | null; dup: number; claim: number; refunded: number; opened: number; sim: number;
 };
-const MISSING_ITEMS = `(SELECT group_concat(i.product_id) FROM payment_items i LEFT JOIN entitlements e ON e.order_id = p.order_id AND e.product_id = i.product_id WHERE i.payment_id = p.payment_id AND e.order_id IS NULL)`;
+const MISSING_ITEMS = `(SELECT group_concat(i.product_id) FROM payment_items_all i LEFT JOIN entitlements_all e ON e.order_id = p.order_id AND e.product_id = i.product_id WHERE i.payment_id = p.payment_id AND e.order_id IS NULL)`;
 const COLS = `p.payment_id, p.order_id, p.txn_ref, p.amount_vnd, p.status, p.created_at, p.expires_at, p.paid_at,
   COALESCE(p.provider_transaction_no LIKE '${SIM_PREFIX}%', 0) AS sim,
-  (SELECT group_concat(product_id) FROM payment_items i WHERE i.payment_id = p.payment_id) AS items,
+  (SELECT group_concat(product_id) FROM payment_items_all i WHERE i.payment_id = p.payment_id) AS items,
   CASE WHEN p.status IN ('PAID','PARTIALLY_REFUNDED') THEN ${MISSING_ITEMS} END AS missing,
-  EXISTS (SELECT 1 FROM payment_items i JOIN entitlements e ON e.order_id = p.order_id AND e.product_id = i.product_id AND e.payment_id != p.payment_id WHERE i.payment_id = p.payment_id) AS dup,
+  EXISTS (SELECT 1 FROM payment_items_all i JOIN entitlements_all e ON e.order_id = p.order_id AND e.product_id = i.product_id AND e.payment_id != p.payment_id WHERE i.payment_id = p.payment_id) AS dup,
   EXISTS (SELECT 1 FROM claims k WHERE k.order_id = p.order_id AND k.status != 'closed' AND k.kind = 'service') AS claim,
   (SELECT COALESCE(SUM(amount_vnd), 0) FROM refund_requests r WHERE r.payment_id = p.payment_id AND r.status = 'done') AS refunded,
   (SELECT COALESCE(SUM(amount_vnd), 0) FROM refund_requests r WHERE r.payment_id = p.payment_id AND r.status IN ${OPEN}) AS opened`;

@@ -2,7 +2,7 @@ import {useState} from 'react';
 import type {Me, OrderDetail, OrderListRow} from '../../shared/admin';
 import {ago, api, B, can, Card, Empty, Err, go, KV, Loading, useAction, useLoad, vnd, when} from './ui';
 
-const PRODUCTS = [['song', 'Cơ bản'], ['download', 'Tải chất lượng cao'], ['acoustic', 'Acoustic'], ['karaoke', 'Karaoke'], ['slideshow', 'Video ảnh']];
+const PRODUCTS = [['song', 'Cơ bản'], ['download', 'Tải chất lượng cao'], ['acoustic', 'Acoustic'], ['karaoke', 'Karaoke'], ['slideshow', 'Video ảnh'], ['sing', 'Video bạn hát']];
 const PAY = [['PAID', 'Đã thu'], ['PENDING', 'Chờ cổng'], ['FAILED', 'Thất bại'], ['REVIEW_REQUIRED', 'Cần đối soát'], ['REFUND_PENDING', 'Đang hoàn'], ['REFUNDED', 'Đã hoàn']];
 
 export function Orders({me, query}: {me: Me; query: URLSearchParams}) {

@@ -13,7 +13,7 @@ import {canSync, syncResult} from './lyricSync';
 import {appOrigin, getRow, lyricsOf, sentTake, type Brief, type Env, type OrderRow} from './pipeline';
 import {kickSync, songTiming} from './timing';
 
-const PART = 16 * 1024 * 1024;
+export const PART = 16 * 1024 * 1024;
 /** Cho do moc loi toi da (sau do dung moc uoc luong). */
 const TIMING_WAIT_MS = 8 * 60_000;
 /** Ca lan dung (tu luc bam toi luc chep xong) qua thoi gian nay thi bao loi. */
@@ -371,7 +371,11 @@ export function sharedRatio(row: OrderRow): SlideRatio | null {
 export async function videoResponse(env: Env, row: OrderRow, ratio: SlideRatio, range: string | undefined, download: boolean) {
   const f = readState(row).videos[ratio]?.file;
   if (!f) return null;
-  const name = `${(row.title ?? 'Solsong').replace(/[\\/:*?"<>|]+/g, ' ').trim()} - video ${ratio === '9:16' ? 'doc' : 'ngang'}.mp4`;
+  return partsResponse(env, i => partKey(row.id, f.jobId, i), f, `${(row.title ?? 'Solsong').replace(/[\\/:*?"<>|]+/g, ' ').trim()} - video ${ratio === '9:16' ? 'doc' : 'ngang'}.mp4`, range, download);
+}
+
+/** Tra 1 file MP4 luu thanh cac phan PART byte trong KV. */
+export async function partsResponse(env: Env, key: (i: number) => string, f: {size: number; parts: number}, name: string, range: string | undefined, download: boolean) {
   const ascii = name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^\x20-\x7e]/g, '');
   const headers: Record<string, string> = {
     'Content-Type': 'video/mp4',
@@ -386,7 +390,7 @@ export async function videoResponse(env: Env, row: OrderRow, ratio: SlideRatio, 
     if (start >= f.size || start > end) return new Response(null, {status: 416, headers: {'Content-Range': `bytes */${f.size}`}});
     const i = Math.floor(start / PART);
     end = Math.min(end, (i + 1) * PART - 1);
-    const part = await env.BLOBS.get(partKey(row.id, f.jobId, i), 'arrayBuffer');
+    const part = await env.BLOBS.get(key(i), 'arrayBuffer');
     if (!part) return null;
     const body = part.slice(start - i * PART, end - i * PART + 1);
     return new Response(body, {status: 206, headers: {...headers, 'Content-Range': `bytes ${start}-${end}/${f.size}`, 'Content-Length': String(end - start + 1)}});
@@ -395,7 +399,7 @@ export async function videoResponse(env: Env, row: OrderRow, ratio: SlideRatio, 
   const stream = new ReadableStream<Uint8Array>({
     async pull(ctl) {
       if (i >= f.parts) return ctl.close();
-      const part = await env.BLOBS.get(partKey(row.id, f.jobId, i++), 'arrayBuffer');
+      const part = await env.BLOBS.get(key(i++), 'arrayBuffer');
       if (!part) return ctl.error(new Error('thiếu phần video'));
       ctl.enqueue(new Uint8Array(part));
     },
@@ -414,18 +418,29 @@ async function emailReady(env: Env, row: OrderRow, s: SlideState, ratio: SlideRa
   const fresh = readState((await getRow(env, row.id)) ?? row);
   fresh.emailed = [...(fresh.emailed ?? []), v.version];
   await saveState(env, row.id, fresh);
-  const origin = appOrigin(env);
   const title = row.title ?? 'Bài hát của bạn';
-  const url = `${origin}/?order=${row.id}`;
+  await sendVideoReady(env, row, {
+    kicker: 'VIDEO ẢNH KỶ NIỆM', name: 'Video ảnh kỷ niệm', subject: `🎬 Video ảnh cho "${title}" đã xong`,
+    body: `${v.cfg.photos.length} ảnh của bạn đã chạy theo bài hát, lời hiện đúng lúc hát. Mở trang bài hát để xem, tải MP4 và gửi cho người thân.`,
+  });
+}
+
+/** Email bao 1 video cua bai da xong (video anh, video ban hat). Thieu SMTP hoac don khong co email thi bo qua. */
+export async function sendVideoReady(env: Env, row: OrderRow, m: {kicker: string; name: string; subject: string; body: string}) {
+  const user = env.SMTP_GMAIL_USER?.trim();
+  const password = env.SMTP_GMAIL_APP_PASSWORD;
+  if (!row.owner_email || !user || !password) return;
+  const title = row.title ?? 'Bài hát của bạn';
+  const url = `${appOrigin(env)}/?order=${row.id}`;
   const esc = (x: string) => x.replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[ch]!);
   const html = `<!doctype html><html lang="vi"><head><meta charset="utf-8"></head><body style="margin:0;background:#f3ede3;font-family:Arial,Helvetica,sans-serif">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:28px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#fbf6ee;border-radius:20px">
-<tr><td style="padding:28px 28px 8px;font:700 12px Arial;letter-spacing:2px;color:#d4682a">VIDEO ẢNH KỶ NIỆM</td></tr>
+<tr><td style="padding:28px 28px 8px;font:700 12px Arial;letter-spacing:2px;color:#d4682a">${m.kicker}</td></tr>
 <tr><td style="padding:0 28px;font:700 24px 'Times New Roman',serif;color:#1d2a44">Video cho “${esc(title)}” đã xong 🎬</td></tr>
-<tr><td style="padding:12px 28px 4px;font:15px/1.6 Arial;color:#33405a">${v.cfg.photos.length} ảnh của bạn đã chạy theo bài hát, lời hiện đúng lúc hát. Mở trang bài hát để xem, tải MP4 và gửi cho người thân.</td></tr>
+<tr><td style="padding:12px 28px 4px;font:15px/1.6 Arial;color:#33405a">${esc(m.body)}</td></tr>
 <tr><td style="padding:18px 28px 28px"><a href="${url}" style="display:inline-block;background:#d4682a;color:#ffffff;text-decoration:none;font:700 15px Arial;padding:13px 24px;border-radius:999px">Xem video</a></td></tr>
 </table></td></tr></table></body></html>`;
-  const text = `Video ảnh kỷ niệm cho "${title}" đã xong.\nXem và tải video: ${url}\n\nSolsong`;
-  await sendGmailSmtp({user, password, recipient: row.owner_email, fromName: 'Solsong', subject: `🎬 Video ảnh cho "${title}" đã xong`, text, html});
+  const text = `${m.name} cho "${title}" đã xong.\nXem và tải video: ${url}\n\nSolsong`;
+  await sendGmailSmtp({user, password, recipient: row.owner_email, fromName: 'Solsong', subject: m.subject, text, html});
 }

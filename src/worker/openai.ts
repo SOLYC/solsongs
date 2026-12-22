@@ -29,7 +29,7 @@ export async function transcribeWords(apiKey: string, audio: ArrayBuffer, mime: 
  */
 export async function chatOpenAI(
   apiKey: string,
-  o: {model: string; system: string; user: string; maxTokens?: number},
+  o: {model: string; system: string; user: string; maxTokens?: number; imageUrl?: string},
 ): Promise<{text: string; usage: LlmUsage}> {
   const r = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
@@ -40,7 +40,7 @@ export async function chatOpenAI(
       reasoning_effort: 'low',
       messages: [
         {role: 'system', content: o.system},
-        {role: 'user', content: o.user},
+        {role: 'user', content: o.imageUrl ? [{type: 'text', text: o.user}, {type: 'image_url', image_url: {url: o.imageUrl}}] : o.user},
       ],
     }),
   });
