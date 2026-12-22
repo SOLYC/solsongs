@@ -27,14 +27,14 @@ function saveOwnerToken(id: string, token: string) {
 export function ownerTokenOf(id: string): string { return ownerTokens()[id] ?? ''; }
 
 /** "Giong cua toi": tai mau giong khach len, tra id. */
-export async function uploadVoiceSample(blob: Blob, passcode: string): Promise<string> {
+export async function uploadVoiceSample(blob: Blob): Promise<string> {
   if (MOCK) {
     mockSamples.set('mocksample' + mockSamples.size.toString().padStart(14, '0'), blob);
     return [...mockSamples.keys()].pop()!;
   }
   const r = await fetch('/api/voice-sample', {
     method: 'POST',
-    headers: {'Content-Type': blob.type || 'audio/webm', 'X-Passcode': passcode},
+    headers: {'Content-Type': blob.type || 'audio/webm'},
     body: blob,
   });
   if (!r.ok) throw new Error(((await r.json().catch(() => null)) as {error?: string} | null)?.error ?? `Lỗi ${r.status}`);
@@ -43,26 +43,16 @@ export async function uploadVoiceSample(blob: Blob, passcode: string): Promise<s
 const mockSamples = new Map<string, Blob>();
 
 /** `replaces` = id don loi khach dang gui lai: may chu an don do khoi tai khoan. */
-export async function createOrder(answers: Answers, passcode: string, turnstile = '', replaces = ''): Promise<OwnedOrder> {
+export async function createOrder(answers: Answers, turnstile = '', replaces = ''): Promise<OwnedOrder> {
   if (MOCK) {
     const id = Math.random().toString(36).slice(2, 10);
     mockOrders.set(id, {answers, start: Date.now()});
     return {id, ownerToken: 'mock-owner'};
   }
   const r = await fetch('/api/orders', {
-    method: 'POST', headers: {'Content-Type': 'application/json', 'X-Passcode': passcode, 'X-Turnstile': turnstile, ...(replaces ? {'X-Replaces': replaces} : {})}, body: JSON.stringify(answers),
+    method: 'POST', headers: {'Content-Type': 'application/json', 'X-Turnstile': turnstile, ...(replaces ? {'X-Replaces': replaces} : {})}, body: JSON.stringify(answers),
   });
   if (!r.ok) throw new Error(((await r.json().catch(() => null)) as {error?: string} | null)?.error ?? `Lỗi ${r.status}`);
-  const created = await r.json() as OwnedOrder;
-  saveOwnerToken(created.id, created.ownerToken);
-  return created;
-}
-
-export async function createTestFixtureOrder(passcode: string): Promise<OwnedOrder> {
-  const r = await fetch('/api/test/fixture-order', {
-    method: 'POST', headers: {'X-Passcode': passcode},
-  });
-  if (!r.ok) throw new Error(await errorOf(r));
   const created = await r.json() as OwnedOrder;
   saveOwnerToken(created.id, created.ownerToken);
   return created;
@@ -90,7 +80,7 @@ export async function getOrder(id: string): Promise<OrderView> {
 }
 
 /** Dat thu ban acoustic (sau khi da thanh toan). Tra ve don moi nhat. */
-export async function requestAcoustic(id: string, passcode: string): Promise<OrderView> {
+export async function requestAcoustic(id: string): Promise<OrderView> {
   if (MOCK) {
     mockAcoustic.set(id, Date.now());
     return mockView(id);
@@ -119,7 +109,7 @@ export type PaymentAttemptView = {
 };
 
 /** Create a provider payment attempt; the server computes all amounts. */
-export async function createPayment(id: string, chosen: number, products: ('song' | 'download' | 'acoustic' | 'karaoke')[], passcode: string, bankCode?: 'VNPAYQR', forceNew = false) {
+export async function createPayment(id: string, chosen: number, products: ('song' | 'download' | 'acoustic' | 'karaoke')[], bankCode?: 'VNPAYQR', forceNew = false) {
   const keyName = `solsongs_payment_key_${id}_${chosen}_${[...products].sort().join('_')}_${bankCode ?? 'card'}`;
   let key = '';
   if (!forceNew) {
@@ -163,7 +153,7 @@ export async function getPaymentReadiness() {
 }
 
 /** Payment is never simulated in the live API path. */
-export async function unlockOrder(_id: string, _o: {chosen: number; download: boolean; acoustic: boolean; karaoke: boolean}, _passcode: string): Promise<OrderView> {
+export async function unlockOrder(_id: string, _o: {chosen: number; download: boolean; acoustic: boolean; karaoke: boolean}): Promise<OrderView> {
   if (MOCK) {
     const id = _id;
     const o = _o;
@@ -178,7 +168,7 @@ export async function unlockOrder(_id: string, _o: {chosen: number; download: bo
 const mockPick = new Map<string, string>();
 
 /** Doi ban gui di (link chia se, album) sau khi da mo khoa: '0', '1' hoac 'acoustic'. */
-export async function pickTake(id: string, take: string, passcode: string): Promise<OrderView> {
+export async function pickTake(id: string, take: string): Promise<OrderView> {
   if (MOCK) {
     mockPick.set(id, take);
     return mockView(id);
@@ -194,7 +184,7 @@ const mockRegens = new Map<string, {mode: RegenMode; at: number}[]>();
 const MOCK_REGEN_MS = 7000;
 
 /** Tao lai sau khi thanh toan: giu loi doi giai dieu ('music') hoac viet loi moi ('lyrics'). Tra ve don moi nhat. */
-export async function startRegen(id: string, mode: RegenMode, passcode: string): Promise<OrderView> {
+export async function startRegen(id: string, mode: RegenMode): Promise<OrderView> {
   if (MOCK) {
     const list = mockRegens.get(id) ?? [];
     if (list.length >= 2) throw new Error('Đã dùng hết lượt tạo lại.');
@@ -203,7 +193,7 @@ export async function startRegen(id: string, mode: RegenMode, passcode: string):
   }
   const r = await fetch(`/api/orders/${id}/regen`, {
     method: 'POST',
-    headers: {'Content-Type': 'application/json', 'X-Passcode': passcode, 'X-Order-Token': ownerTokenOf(id)},
+    headers: {'Content-Type': 'application/json', 'X-Order-Token': ownerTokenOf(id)},
     body: JSON.stringify({mode}),
   });
   if (!r.ok) throw new Error(await errorOf(r));
@@ -211,7 +201,7 @@ export async function startRegen(id: string, mode: RegenMode, passcode: string):
 }
 
 /** Mua goi tai ve sau khi da mo khoa. */
-export async function buyDownload(id: string, passcode: string): Promise<OrderView> {
+export async function buyDownload(id: string): Promise<OrderView> {
   if (MOCK) {
     const u = mockUnlock.get(id) ?? {chosen: 0, dlPaid: false, karaokePaid: false};
     mockUnlock.set(id, {...u, dlPaid: true});
@@ -221,7 +211,7 @@ export async function buyDownload(id: string, passcode: string): Promise<OrderVi
 }
 
 /** Mua karaoke sau khi da mo khoa. */
-export async function buyKaraoke(id: string, passcode: string): Promise<OrderView> {
+export async function buyKaraoke(id: string): Promise<OrderView> {
   if (MOCK) {
     const u = mockUnlock.get(id) ?? {chosen: 0, dlPaid: false, karaokePaid: false};
     mockUnlock.set(id, {...u, karaokePaid: true});
@@ -258,9 +248,9 @@ const albumBody = (input: AlbumInput, cover: Blob | null) => {
   return fd;
 };
 
-export async function createAlbum(input: AlbumInput, cover: Blob | null, passcode: string): Promise<{code: string; token: string}> {
+export async function createAlbum(input: AlbumInput, cover: Blob | null): Promise<{code: string; token: string}> {
   if (MOCK) return {code: 'demo123', token: 'mock'};
-  const r = await fetch('/api/albums', {method: 'POST', headers: {'X-Passcode': passcode}, body: albumBody(input, cover)});
+  const r = await fetch('/api/albums', {method: 'POST', body: albumBody(input, cover)});
   if (!r.ok) throw new Error(await errorOf(r));
   return r.json();
 }

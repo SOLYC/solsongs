@@ -183,7 +183,7 @@ function fromAnswers(a: Answers | undefined, email: string): St {
   };
 }
 
-export function OwnStudio({initial, user, ids, onUser, onSwitch, needPass = false, passcode: initialPass = '', onSubmit, isSubmitting, submitError, onEntry, onHome, onAlbum}: {
+export function OwnStudio({initial, user, ids, onUser, onSwitch, onSubmit, isSubmitting, submitError, onEntry, onHome, onAlbum}: {
   /** Don cu (thu lai / sua): mo lai voi lua chon cu. */
   initial?: Answers;
   /** Tai khoan dang nhap; buoc 4 bat xac minh email (= dang nhap) truoc khi tao bai */
@@ -192,10 +192,7 @@ export function OwnStudio({initial, user, ids, onUser, onSwitch, needPass = fals
   onUser: (u: User) => void;
   /** Dang xuat, o lai trang de xac minh email khac */
   onSwitch: () => void;
-  /** Chua dang nhap va server tat bat buoc dang nhap: hoi ma truy cap PoC o buoc 4. */
-  needPass?: boolean;
-  passcode?: string;
-  onSubmit: (a: Answers, passcode: string, turnstile: string) => void;
+  onSubmit: (a: Answers, turnstile: string) => void;
   isSubmitting: boolean;
   submitError: string | null;
   /** Quay ve man loi vao. */
@@ -207,7 +204,6 @@ export function OwnStudio({initial, user, ids, onUser, onSwitch, needPass = fals
   const [step, setStep] = useState(1);
   const [fileMsg, setFileMsg] = useState<string | null>(null);
   const [isOver, setIsOver] = useState(false);
-  const [pass, setPass] = useState(initialPass);
   const [isUploading, setIsUploading] = useState(false);
   const [upError, setUpError] = useState<string | null>(null);
   const up = (p: Partial<St>) => setSt(s => ({...s, ...p}));
@@ -228,7 +224,7 @@ export function OwnStudio({initial, user, ids, onUser, onSwitch, needPass = fals
   const tonic = voice && key ? tonicFor(voice, key.pc) : 0;
 
   const valid = (n: number) =>
-    n === 1 ? !!st.title.trim() && !ly.error : n === 2 ? !!st.style : n === 3 ? (st.voiceMode === 'mine' ? !!st.mine && st.consent : !!st.voice) : n === 4 ? !!user && (!needPass || !!pass.trim()) : true;
+    n === 1 ? !!st.title.trim() && !ly.error : n === 2 ? !!st.style : n === 3 ? (st.voiceMode === 'mine' ? !!st.mine && st.consent : !!st.voice) : n === 4 ? !!user : true;
   const summary = (n: number) =>
     [
       ly.lines ? `${ly.lines} câu · ${ly.sections.length} đoạn` : '',
@@ -282,11 +278,11 @@ export function OwnStudio({initial, user, ids, onUser, onSwitch, needPass = fals
     const m = st.voiceMode === 'mine' ? st.mine : null;
     let mine: Studio['mine'];
     if (m) {
-      // Mau giong tai len luc gui (cung ma truy cap), don cu thi dung lai mau da co
+      // Mau giong tai len luc gui (can dang nhap), don cu thi dung lai mau da co
       setUpError(null);
       setIsUploading(true);
       try {
-        const sample = m.sample ?? (await uploadVoiceSample(m.blob!, pass.trim()));
+        const sample = m.sample ?? (await uploadVoiceSample(m.blob!));
         up({mine: {...m, sample}});
         mine = {sample, lo: m.lo, hi: m.hi, gender: m.gender, type: m.type};
       } catch (e) {
@@ -311,7 +307,7 @@ export function OwnStudio({initial, user, ids, onUser, onSwitch, needPass = fals
       ownRights: true,
       email: user?.email ?? st.email.trim(),
       studio,
-    }, pass.trim(), token);
+    }, token);
   };
 
   const next = () => {

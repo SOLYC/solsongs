@@ -24,11 +24,13 @@ npm run build
 npx wrangler deploy -c wrangler.v2.test.jsonc
 ```
 
-Secret cần có trên worker test (chỉ nạp 1 lần, nếu chưa có): `VNPAY_HASH_SECRET`, `POC_PASSCODE`. Trên Windows nạp bằng Node để không dính `\r\n` (xem `VNPAY_IMPLEMENTATION_PLAYBOOK.md`, mục lỗi số 1).
+Secret cần có trên worker test (chỉ nạp 1 lần, nếu chưa có): `VNPAY_HASH_SECRET`. Trên Windows nạp bằng Node để không dính `\r\n` (xem `VNPAY_IMPLEMENTATION_PLAYBOOK.md`, mục lỗi số 1).
 
 `PAYMENT_ENABLED` trong `wrangler.v2.test.jsonc` đã bật `"true"`.
 
 Kiểm tra: mở `https://songreel-v2-test.quan-dv.workers.dev/api/payments/readiness` → phải thấy `"enabled": true`.
+
+> Từ 2026-12-22 trang `?uat=1` (tạo đơn hàng mẫu) đã gỡ khỏi code. Bản đang chạy trên worker test vẫn còn trang này cho tới khi deploy lại; sau đó dùng một đơn thật đã tạo xong để thử thanh toán.
 
 ## 2. Mục 1A — TxnRef giao dịch THÀNH CÔNG + ảnh Return URL
 

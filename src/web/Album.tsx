@@ -240,10 +240,9 @@ function trackState(t: AlbumTrack) {
   return {ok: true, label: 'Đã mở tải về', need: null};
 }
 
-export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
+export function AlbumStudio({orderIds, onHome, onSong, onNewSong}: {
   /** Cac bai da tao tren trinh duyet nay, moi nhat truoc. */
   orderIds: string[];
-  passcode: string;
   onHome: () => void;
   onSong: () => void;
   onNewSong: () => void;
@@ -341,7 +340,7 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
             setStatus('Đăng nhập để lưu album và lấy link.');
             return;
           }
-          const s = await createAlbum(input, coverFile, passcode);
+          const s = await createAlbum(input, coverFile);
           setSaved(s);
           try {
             localStorage.setItem(ALBUM_KEY, JSON.stringify(s));
@@ -406,7 +405,7 @@ export function AlbumStudio({orderIds, passcode, onHome, onSong, onNewSong}: {
     if (st.need === 'dl') {
       setBusy(true);
       try {
-        const o = await buyDownload(T.orderId, passcode);
+        const o = await buyDownload(T.orderId);
         setOrders(list => list.map(x => (x.id === o.id ? o : x)));
         setStatus(`✓ Đã mở khoá tải về cho “${T.title}” (${vnd(PRICES.download)}, giả lập). Bấm ⬇ Video để tải.`);
       } catch (e) {
