@@ -1,0 +1,73 @@
+// API /api/admin/*. Moi route sau buoc dang nhap deu qua phien nhan vien; tung API tu kiem quyen bang need().
+import {Hono} from 'hono';
+import {permsOf, type Me} from '../../shared/admin';
+import type {Env} from '../pipeline';
+import {logoutStaff, requestStaffCode, sessionStaff, verifyStaffCode, verifyStaffTotp} from './auth';
+import {assignClaim, claimAction, claimDetail, claimFile, listClaims, takeClaim} from './claims';
+import {AdminError, type Staff} from './guard';
+import {homeView} from './home';
+import {assignOrder, listOrders, orderDetail, resendEmail} from './orders';
+import {confirmRefund, createRefund, decideRefund, editRefund, payView, queryDr, sendRefund} from './payments';
+import {auditLog, createApproval, decideApproval, listApprovals, listStaff, privacyQueue, songReports, staffAction} from './staff';
+
+export const admin = new Hono<{Bindings: Env; Variables: {staff: Staff}}>();
+
+admin.onError((e, c) => {
+  if (e instanceof AdminError) return c.json({error: e.message}, e.status);
+  console.error('admin_api_failed', c.req.path, e instanceof Error ? e.message : String(e));
+  return c.json({error: 'Có lỗi ở máy chủ, chưa làm được. Thử lại sau ít phút.'}, 500);
+});
+admin.use('*', async (c, next) => {
+  // solsong.ai va v1.solsong.ai cung "site" nen SameSite khong du: header rieng buoc trinh duyet hoi truoc (preflight), va se bi chan
+  if (c.req.method !== 'GET' && c.req.header('X-Admin') !== '1') return c.json({error: 'Yêu cầu không hợp lệ.'}, 403);
+  await next();
+  c.header('Cache-Control', 'private, no-store');
+});
+
+admin.post('/login/code', requestStaffCode);
+admin.post('/login/verify', verifyStaffCode);
+admin.post('/login/totp', verifyStaffTotp);
+admin.post('/logout', logoutStaff);
+
+admin.use('*', async (c, next) => {
+  const s = await sessionStaff(c);
+  if (!s) return c.json({error: 'Phiên đã hết hạn, hãy đăng nhập lại.', login: true}, 401);
+  c.set('staff', s);
+  await next();
+});
+
+admin.get('/me', c => {
+  const s = c.get('staff');
+  return c.json({id: s.id, name: s.name, email: s.email, role: s.role, perms: permsOf(s.role), delegations: s.delegations, env: new URL(c.env.APP_BASE_URL ?? 'http://local').hostname, sandbox: c.env.VNPAY_ENV !== 'production'} satisfies Me);
+});
+admin.get('/home', homeView);
+
+admin.get('/orders', listOrders);
+admin.get('/orders/:id', orderDetail);
+admin.post('/orders/:id/assign', assignOrder);
+admin.post('/orders/:id/resend', resendEmail);
+
+admin.get('/pay', payView);
+admin.post('/pay/:ref/query', queryDr);
+admin.post('/refunds', createRefund);
+admin.put('/refunds/:id', editRefund);
+admin.post('/refunds/:id/decide', decideRefund);
+admin.post('/refunds/:id/send', sendRefund);
+admin.post('/refunds/:id/confirm', confirmRefund);
+
+admin.get('/claims', listClaims);
+admin.get('/claims/:id', claimDetail);
+admin.get('/claims/:id/files/:n', claimFile);
+admin.post('/claims/:id/take', takeClaim);
+admin.post('/claims/:id/assign', assignClaim);
+admin.post('/claims/:id/act', claimAction);
+
+admin.get('/reports', songReports);
+admin.get('/privacy', privacyQueue);
+
+admin.get('/staff', listStaff);
+admin.post('/staff/:id', staffAction);
+admin.get('/approvals', listApprovals);
+admin.post('/approvals', createApproval);
+admin.post('/approvals/:id/decide', decideApproval);
+admin.get('/audit', auditLog);

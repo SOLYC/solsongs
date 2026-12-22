@@ -21,9 +21,10 @@ import {songReadyEmail} from './email';
 import {storyTimeline} from './mvStory';
 import {sharePage} from './sharePreview';
 import {hasSample, SAMPLE_MAX_BYTES, saveSample, svcConfigured} from './myVoice';
-import {amountOf, createVnpayUrl, formatVnpayDate, generateVnpayQr, normalizeSelection, paymentConfig, paymentIdFromOrderInfo, paymentOrderInfo, paymentRef, providerPaid, queryVnpayTransaction, refundVnpayTransaction, verifyVnpay, type ProductId} from './payment';
+import {amountOf, createVnpayUrl, generateVnpayQr, normalizeSelection, paymentConfig, paymentIdFromOrderInfo, paymentOrderInfo, paymentRef, providerPaid, verifyVnpay, type ProductId} from './payment';
 import {ipnIpAllowed, logVnpay} from './vnpayGuard';
 import {createAttempt, findPayment, hasEntitlement, ownedProducts, paymentItemsByAttempt, paymentStatus, settlePayment} from './paymentRepository';
+import {admin} from './admin';
 import {taggedMp3} from './download';
 import {TURNSTILE_FAIL, TURNSTILE_HEADER, turnstileOk} from './turnstile';
 import {CLAIM_FILE_TTL_MS, ClaimError, checkFiles, cleanClaim, createClaim, sendClaimMails} from './claims';
@@ -805,111 +806,8 @@ app.get('/api/payments/vnpay/ipn', async c => {
   return fail('00', 'Confirm Success');
 });
 
-// Admin-only VNPAY QueryDr (reconciliation) & Refund endpoints, strictly gated by POC_PASSCODE + audit logged.
-app.post('/api/admin/payments/querydr', async c => {
-  const pass = c.env.POC_PASSCODE;
-  if (!pass || c.req.header('X-Passcode')?.trim() !== pass) return c.json({error: 'ADMIN_UNAUTHORIZED'}, 403);
-  const readiness = paymentConfig(c.env as unknown as Record<string, unknown>);
-  if (!readiness.config || !readiness.queryUrl) return c.json({error: 'PAYMENT_NOT_CONFIGURED'}, 503);
-  const body = await c.req.json().catch(() => null) as {txnRef?: unknown; orderInfo?: unknown} | null;
-  const txnRef = typeof body?.txnRef === 'string' ? body.txnRef.trim() : '';
-  if (!txnRef) return c.json({error: 'Thiếu mã giao dịch txnRef.'}, 400);
-  const attempt = await findPayment(c.env.DB, txnRef);
-  if (!attempt) return c.json({error: 'Không tìm thấy giao dịch.'}, 404);
-  const row = await c.env.DB.prepare('SELECT created_at FROM payment_attempts WHERE payment_id = ?').bind(attempt.payment_id).first<{created_at: number}>();
-  const transactionDate = formatVnpayDate(new Date(row?.created_at ?? Date.now()));
-  const ipAddress = c.req.header('CF-Connecting-IP') ?? '127.0.0.1';
-  const orderInfo = typeof body?.orderInfo === 'string' && body.orderInfo.trim() ? body.orderInfo.trim().slice(0, 255) : `QueryDr ${txnRef}`;
-  const result = await queryVnpayTransaction(readiness.config, readiness.queryUrl, {
-    txnRef, transactionDate, ipAddress, orderInfo, transactionNo: attempt.provider_transaction_no ?? undefined,
-  });
-  await logVnpay(c.env.DB, {direction: 'out', endpoint: 'querydr', txnRef, request: JSON.stringify({txnRef, transactionDate, orderInfo, requestId: result.requestId}),
-    httpStatus: result.httpStatus, response: JSON.stringify(result.body)});
-  const now = Date.now();
-  const rspCode = String(result.body.vnp_ResponseCode ?? '');
-  const txnStatus = String(result.body.vnp_TransactionStatus ?? '');
-  let reconciled = false;
-  if (result.signatureValid && rspCode === '00' && txnStatus === '00' && attempt.status !== 'PAID') {
-    const txnNo = String(result.body.vnp_TransactionNo ?? '0');
-    const amount = Number(result.body.vnp_Amount);
-    if (Number.isSafeInteger(amount) && amount === attempt.amount_vnd * 100) {
-      reconciled = await settlePayment(c.env.DB, attempt, {
-        eventId: `querydr:${txnRef}:${txnNo}:${rspCode}:${txnStatus}`,
-        responseCode: rspCode, transactionStatus: txnStatus, transactionNo: txnNo, amount: attempt.amount_vnd, now,
-      });
-    }
-  }
-  await c.env.DB.prepare('INSERT INTO payment_audit_logs(audit_id, actor, action, payment_id, created_at, safe_metadata) VALUES (?, ?, ?, ?, ?, ?)')
-    .bind(crypto.randomUUID(), 'admin', 'QUERYDR', attempt.payment_id, now, JSON.stringify({
-      requestId: result.requestId, httpStatus: result.httpStatus, signatureValid: result.signatureValid,
-      vnp_ResponseCode: rspCode, vnp_TransactionStatus: txnStatus, reconciled,
-    })).run();
-  const latest = await findPayment(c.env.DB, txnRef);
-  return c.json({
-    ok: result.httpStatus === 200 && rspCode === '00',
-    signatureValid: result.signatureValid,
-    reconciled,
-    attemptStatus: latest?.status ?? attempt.status,
-    provider: {
-      vnp_ResponseCode: rspCode,
-      vnp_Message: result.body.vnp_Message ?? null,
-      vnp_TransactionStatus: txnStatus || null,
-      vnp_TransactionNo: result.body.vnp_TransactionNo ?? null,
-      vnp_Amount: result.body.vnp_Amount ?? null,
-      vnp_BankCode: result.body.vnp_BankCode ?? null,
-      vnp_PayDate: result.body.vnp_PayDate ?? null,
-    },
-  });
-});
-
-app.post('/api/admin/payments/refund', async c => {
-  const pass = c.env.POC_PASSCODE;
-  if (!pass || c.req.header('X-Passcode')?.trim() !== pass) return c.json({error: 'ADMIN_UNAUTHORIZED'}, 403);
-  const readiness = paymentConfig(c.env as unknown as Record<string, unknown>);
-  if (!readiness.config || !readiness.queryUrl) return c.json({error: 'PAYMENT_NOT_CONFIGURED'}, 503);
-  const body = await c.req.json().catch(() => null) as {txnRef?: unknown; amountVnd?: unknown; transactionType?: unknown; createBy?: unknown; reason?: unknown} | null;
-  const txnRef = typeof body?.txnRef === 'string' ? body.txnRef.trim() : '';
-  if (!txnRef) return c.json({error: 'Thiếu mã giao dịch txnRef.'}, 400);
-  const attempt = await findPayment(c.env.DB, txnRef);
-  if (!attempt) return c.json({error: 'Không tìm thấy giao dịch.'}, 404);
-  if (attempt.status !== 'PAID') return c.json({error: 'Chỉ hỗ trợ hoàn tiền cho giao dịch đã thanh toán (PAID).'}, 409);
-  const transactionType = body?.transactionType === '03' ? '03' : '02';
-  const amountVnd = body?.amountVnd === undefined ? attempt.amount_vnd : Number(body.amountVnd);
-  if (!Number.isSafeInteger(amountVnd) || amountVnd <= 0 || amountVnd > attempt.amount_vnd) return c.json({error: 'Số tiền hoàn không hợp lệ.'}, 400);
-  if (transactionType === '02' && amountVnd !== attempt.amount_vnd) return c.json({error: 'Hoàn toàn phần (02) phải bằng đúng số tiền giao dịch.'}, 400);
-  const createBy = typeof body?.createBy === 'string' && body.createBy.trim() ? body.createBy.trim().slice(0, 100) : 'admin';
-  const orderInfo = typeof body?.reason === 'string' && body.reason.trim() ? body.reason.trim().slice(0, 255) : `Refund ${txnRef}`;
-  const row = await c.env.DB.prepare('SELECT created_at FROM payment_attempts WHERE payment_id = ?').bind(attempt.payment_id).first<{created_at: number}>();
-  const transactionDate = formatVnpayDate(new Date(row?.created_at ?? Date.now()));
-  const ipAddress = c.req.header('CF-Connecting-IP') ?? '127.0.0.1';
-  const result = await refundVnpayTransaction(readiness.config, readiness.queryUrl, {
-    txnRef, amountVnd, transactionType, transactionDate, createBy, ipAddress, orderInfo, transactionNo: attempt.provider_transaction_no ?? undefined,
-  });
-  await logVnpay(c.env.DB, {direction: 'out', endpoint: 'refund', txnRef, request: JSON.stringify({txnRef, amountVnd, transactionType, transactionDate, createBy, orderInfo, requestId: result.requestId}),
-    httpStatus: result.httpStatus, response: JSON.stringify(result.body)});
-  const now = Date.now();
-  const rspCode = String(result.body.vnp_ResponseCode ?? '');
-  const nextStatus = result.signatureValid && rspCode === '00' ? (transactionType === '02' ? 'REFUNDED' : 'PARTIALLY_REFUNDED') : attempt.status;
-  if (nextStatus !== attempt.status) {
-    await c.env.DB.prepare('UPDATE payment_attempts SET status = ? WHERE payment_id = ? AND status = ?').bind(nextStatus, attempt.payment_id, 'PAID').run();
-  }
-  await c.env.DB.prepare('INSERT INTO payment_audit_logs(audit_id, actor, action, payment_id, created_at, safe_metadata) VALUES (?, ?, ?, ?, ?, ?)')
-    .bind(crypto.randomUUID(), createBy, 'REFUND', attempt.payment_id, now, JSON.stringify({
-      requestId: result.requestId, httpStatus: result.httpStatus, signatureValid: result.signatureValid,
-      transactionType, amountVnd, vnp_ResponseCode: rspCode, nextStatus,
-    })).run();
-  return c.json({
-    ok: result.httpStatus === 200 && result.signatureValid && rspCode === '00',
-    signatureValid: result.signatureValid,
-    attemptStatus: nextStatus,
-    provider: {
-      vnp_ResponseCode: rspCode,
-      vnp_Message: result.body.vnp_Message ?? null,
-      vnp_TransactionStatus: result.body.vnp_TransactionStatus ?? null,
-      vnp_TransactionNo: result.body.vnp_TransactionNo ?? null,
-    },
-  });
-});
+// Tra soat (QueryDr) va hoan tien: src/worker/admin/payments.ts, can dang nhap nhan vien va nguoi thu hai duyet.
+app.route('/api/admin', admin);
 
 // Legacy simulated add-on purchase is disabled.
 app.post('/api/orders/:id/download', c => c.json({error: 'PAYMENT_DISABLED'}, 503));

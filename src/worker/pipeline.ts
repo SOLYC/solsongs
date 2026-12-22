@@ -38,6 +38,8 @@ export type Env = {
   CLAIMS_EMAIL?: string;
   /** 'off' thi tat Music Director (phan tich cau chuyen + dao dien am nhac), dung bang style cu. */
   MUSIC_DIRECTOR?: string;
+  /** Khoa ma hoa TOTP cua nhan vien (/admin). Thieu thi khong dang nhap admin duoc. */
+  ADMIN_SECRET?: string;
   /** Workers AI (Whisper nghe giong tach de do moc loi). */
   AI?: Ai;
   /** Payment and Admin configuration. All payment routes fail closed unless explicitly enabled. */
@@ -140,6 +142,8 @@ type Row = {
   /** Video anh ky niem: trang thai JSON (src/worker/slideshow.ts), migration 0017. */
   slideshow?: string | null;
   slides_busy?: number | null;
+  /** Luc bai xong lan dau (migration 0019). Don cu: NULL. */
+  ready_at?: number | null;
 };
 
 /** Trang thai ban acoustic luu trong cot orders.acoustic. */
@@ -563,7 +567,7 @@ async function stepProducer(env: Env, row: Row) {
   // "Giong cua toi": doi giong truoc khi bao xong (thieu cau hinh thi giao ban ca si AI)
   const mine = (JSON.parse(row.answers) as Answers).studio?.mine;
   const next: Stage = mine && svcConfigured(env) ? 'voice' : 'ready';
-  await save(env, row.id, {stage: next, takes: JSON.stringify(takes), cost_usd: row.cost_usd + costOf(res), ...(next === 'voice' ? {submitted_at: Date.now()} : {})});
+  await save(env, row.id, {stage: next, takes: JSON.stringify(takes), cost_usd: row.cost_usd + costOf(res), ...(next === 'voice' ? {submitted_at: Date.now()} : {ready_at: Date.now()})});
   if (next === 'ready') await deliverReadyEmail(env, row.id);
 }
 
@@ -572,7 +576,7 @@ async function stepVoice(env: Env, row: Row) {
   const takes: Take[] = row.takes ? JSON.parse(row.takes) : [];
   const finish = async (doneIdx: number[], cost: number) => {
     const out = takes.map((t, i) => (doneIdx.includes(i) ? {...t, singerUrl: `/api/media/audio/${row.id}/${i}s`} : t));
-    await save(env, row.id, {stage: 'ready', takes: JSON.stringify(out), cost_usd: row.cost_usd + cost});
+    await save(env, row.id, {stage: 'ready', ready_at: Date.now(), takes: JSON.stringify(out), cost_usd: row.cost_usd + cost});
     await deliverReadyEmail(env, row.id);
   };
   let job = await getVoiceJob(env, row.id);
