@@ -4,7 +4,7 @@ import {permsOf, type Me} from '../../shared/admin';
 import type {Env} from '../pipeline';
 import {logoutStaff, requestStaffCode, sessionStaff, verifyStaffCode, verifyStaffTotp} from './auth';
 import {assignClaim, claimAction, claimDetail, claimFile, listClaims, takeClaim} from './claims';
-import {AdminError, type Staff} from './guard';
+import {AdminError, type Staff, staffSmtp} from './guard';
 import {homeView} from './home';
 import {assignOrder, listOrders, orderDetail, resendEmail} from './orders';
 import {confirmRefund, createRefund, decideRefund, editRefund, payView, queryDr, sendRefund} from './payments';
@@ -18,6 +18,11 @@ admin.onError((e, c) => {
   return c.json({error: 'Có lỗi ở máy chủ, chưa làm được. Thử lại sau ít phút.'}, 500);
 });
 admin.use('*', async (c, next) => {
+  // Dong khi thieu cau hinh: ngoai may dev (APP_ENV=local), thieu ADMIN_SECRET manh hoac hop thu gui ma thi khong mo bat ky API admin nao
+  if (c.env.APP_ENV !== 'local' && (!c.env.ADMIN_SECRET || c.env.ADMIN_SECRET.length < 32 || !staffSmtp(c.env))) {
+    console.error('admin_closed_misconfigured', c.env.APP_ENV);
+    return c.json({error: 'Trang quản trị chưa được cấu hình đủ nên đang đóng.'}, 503);
+  }
   // solsong.ai va v1.solsong.ai cung "site" nen SameSite khong du: header rieng buoc trinh duyet hoi truoc (preflight), va se bi chan
   if (c.req.method !== 'GET' && c.req.header('X-Admin') !== '1') return c.json({error: 'Yêu cầu không hợp lệ.'}, 403);
   await next();
