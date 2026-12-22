@@ -12,6 +12,7 @@ const CODE_MS = 10 * 60_000;
 const RESEND_MS = 30_000;
 const MAX_TRIES = 5;
 const MAX_SENDS = 10;
+const MAX_SESSIONS = 2;
 const BAD_CODE = 'Mã chưa đúng hoặc đã hết hạn.';
 
 type StaffRow = {id: string; email: string; name: string; role: string; status: string; totp_secret: string | null; totp_step: number};
@@ -118,6 +119,8 @@ async function openSession(c: Ctx, s: StaffRow, action: string) {
   await c.env.DB.batch([
     c.env.DB.prepare('INSERT INTO staff_sessions (token_hash, staff_id, created_at, expires_at) VALUES (?, ?, ?, ?)').bind(await sha256(token), s.id, now, now + SESSION_MS),
     c.env.DB.prepare('DELETE FROM staff_sessions WHERE expires_at < ?').bind(now),
+    // Moi nguoi toi da MAX_SESSIONS phien: dang nhap moi day phien cu nhat ra
+    c.env.DB.prepare('DELETE FROM staff_sessions WHERE staff_id = ? AND token_hash NOT IN (SELECT token_hash FROM staff_sessions WHERE staff_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?)').bind(s.id, s.id, MAX_SESSIONS),
     c.env.DB.prepare('UPDATE staff_login SET ticket_hash = NULL, pending_secret = NULL WHERE email = ?').bind(s.email),
     auditStmt(c.env, s, {perm: 'LOGIN', action}),
   ]);

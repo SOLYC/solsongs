@@ -149,6 +149,14 @@ ok(!(await db.prepare('SELECT totp_secret AS s FROM staff WHERE email = ?').bind
   await expect(post(null, '/login/verify', {email: 'dh@staff.test', code: a.json.devCode}), 400, 'Khoá sau 5 lần sai');
 }
 const DH = await login('dh@staff.test', 'DH');
+{ // toi da 2 phien moi nguoi: dang nhap lan 3 day phien cu nhat ra
+  const extra = [await login('dh@staff.test', 'DH'), await login('dh@staff.test', 'DH')];
+  const n = (await db.prepare("SELECT COUNT(*) AS n FROM staff_sessions s JOIN staff t ON t.id = s.staff_id WHERE t.email = 'dh@staff.test'").first()).n;
+  ok(n === 2, 'Mỗi nhân viên tối đa 2 phiên', n);
+  ok((await get(DH, '/me')).status === 401, 'Phiên cũ nhất bị đẩy ra khi mở phiên thứ 3');
+  ok((await get(extra[1], '/me')).status === 200, 'Phiên mới nhất vẫn dùng được');
+  Object.assign(DH, extra[1]);
+}
 { // v1 va ban chinh: khong bao gio hien ma, luon can ma ung dung; thieu cau hinh thi dong (503)
   const site = async (env, run) => {
     const m = new Miniflare(convertV4MiniflareOptions({...options, port: 0, bindings: {...options.bindings, ...env}}));
