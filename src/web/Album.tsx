@@ -1,7 +1,6 @@
 // Album theo ref/solsongs-v1.8.html: ten album, danh tang, dong phu, anh bia polaroid, kieu sang/dem,
 // danh sach bai, phong nghe (video lyric 9:16 ve tren canvas), xuat video lyric, link album /a/<code>.
 // AlbumPublic la trang nguoi nhan mo tu link album: chi xem va nghe.
-import {ReportLink} from './ReportSheet';
 import {useAccount} from './account';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import type {AlbumInput, AlbumTheme, LyricTiming} from '../shared/album';
@@ -889,7 +888,6 @@ export function AlbumPublic({code, onCreate}: {code: string; onCreate: () => voi
         <div className="sp-foot">
           <p>Được tạo trên <b>Solsong</b> — Sound you can see.</p>
           <button className="btn primary" onClick={onCreate}>Tạo bài hát tặng người bạn thương →</button>
-          <ReportLink songs={tracks.filter(t => t.shareCode).map(t => ({share: t.shareCode!, title: t.title}))} />
         </div>
       </AlbumPlayer>
       <LegalStrip />

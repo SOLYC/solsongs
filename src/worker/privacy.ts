@@ -364,7 +364,7 @@ export async function cancelDelete(env: Env, user: User, meta: ReqMeta) {
 }
 
 /** Cac tien to KV gan voi mot don (file nhac, anh, video, moc loi...). */
-const ORDER_PREFIXES = ['audio', 'cover', 'preview', 'download', 'beat', 'beatpart', 'timing', 'sync', 'voicejob', 'slide', 'slidemp4'];
+const ORDER_PREFIXES = ['audio', 'cover', 'preview', 'download', 'beat', 'beatpart', 'timing', 'sync', 'voicejob'];
 
 async function deletePrefix(env: Env, prefix: string) {
   let cursor: string | undefined;
@@ -417,7 +417,6 @@ export async function hardDelete(env: Env, email: string, reason: 'request' | 'i
   const claims = (await db.prepare('SELECT id FROM claims WHERE email = ? OR user_email = ?').bind(email, email).all<{id: string}>()).results;
   for (const c of claims) await deletePrefix(env, `claim/${c.id}/`);
   await db.batch([
-    db.prepare('UPDATE claim_events SET body = NULL WHERE claim_id IN (SELECT id FROM claims WHERE email = ? OR user_email = ?)').bind(email, email),
     db.prepare("UPDATE claims SET name = '(đã xoá)', email = '', phone = NULL, user_email = NULL, ip = NULL, user_agent = NULL, files = NULL WHERE email = ? OR user_email = ?").bind(email, email),
     db.prepare('DELETE FROM hearts WHERE email = ?').bind(email),
     db.prepare('DELETE FROM hearts WHERE message_id IN (SELECT id FROM messages WHERE sender = ?)').bind(email),

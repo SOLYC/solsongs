@@ -6,8 +6,8 @@
     "dev": "vite",
     "dev:worker": "wrangler dev",
     "build": "vite build",
-    "deploy": "vite build && wrangler deploy",
-    "deploy:staging": "vite build && wrangler deploy --env staging",
+    "deploy": "node tools/check_branch.mjs main && vite build && wrangler deploy",
+    "deploy:staging": "node tools/check_branch.mjs v1 && vite build && wrangler deploy --env staging",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

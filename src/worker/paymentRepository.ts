@@ -21,10 +21,10 @@ export async function hasEntitlement(db: D1, orderId: string, product: string): 
   return !!row;
 }
 
-export async function ownedProducts(db: D1, orderId: string): Promise<('song' | 'download' | 'acoustic' | 'karaoke' | 'slideshow')[]> {
-  const {results} = await db.prepare('SELECT product_id FROM entitlements WHERE order_id = ?').bind(orderId).all<{product_id: 'song' | 'download' | 'acoustic' | 'karaoke' | 'slideshow'}>();
+export async function ownedProducts(db: D1, orderId: string): Promise<('song' | 'download' | 'acoustic' | 'karaoke')[]> {
+  const {results} = await db.prepare('SELECT product_id FROM entitlements WHERE order_id = ?').bind(orderId).all<{product_id: 'song' | 'download' | 'acoustic' | 'karaoke'}>();
   const row = await db.prepare('SELECT unlocked_at, dl_paid, acoustic, karaoke_paid FROM orders WHERE id = ?').bind(orderId).first<{unlocked_at: number | null; dl_paid: number; acoustic: string | null; karaoke_paid: number}>();
-  const legacy: ('song' | 'download' | 'acoustic' | 'karaoke' | 'slideshow')[] = [];
+  const legacy: ('song' | 'download' | 'acoustic' | 'karaoke')[] = [];
   if (row?.unlocked_at) legacy.push('song');
   if (row?.dl_paid) legacy.push('download');
   if (row?.karaoke_paid) legacy.push('karaoke');
@@ -36,7 +36,7 @@ export async function ownedProducts(db: D1, orderId: string): Promise<('song' | 
 export async function createAttempt(db: D1, args: {
   paymentId: string; orderId: string; environment: string; tmnCode: string; txnRef: string;
   idempotencyKey: string; amount: number; chosen: number; now: number; expiresAt: number;
-  items: {id: 'song' | 'download' | 'acoustic' | 'karaoke' | 'slideshow'; title: string; amount: number}[];
+  items: {id: 'song' | 'download' | 'acoustic' | 'karaoke'; title: string; amount: number}[];
 }) {
   const statements = [
     db.prepare(`INSERT INTO payment_attempts
@@ -54,7 +54,7 @@ export async function createAttempt(db: D1, args: {
 
 export async function itemsForPayment(db: D1, paymentId: string) {
   const {results} = await db.prepare('SELECT product_id, title_snapshot, unit_amount_vnd, quantity FROM payment_items WHERE payment_id = ?').bind(paymentId).all<{
-    product_id: 'song' | 'download' | 'acoustic' | 'karaoke' | 'slideshow'; title_snapshot: string; unit_amount_vnd: number; quantity: number;
+    product_id: 'song' | 'download' | 'acoustic' | 'karaoke'; title_snapshot: string; unit_amount_vnd: number; quantity: number;
   }>();
   return results;
 }

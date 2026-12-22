@@ -1,5 +1,4 @@
 import type {ChatThread} from '../shared/chat';
-import {actionPage, applyAction, cleanReport, createReport, ReportError, sendReportMail, verifyAction} from './reports';
 import {cutPreview, PREVIEW_FROM} from './mp3Preview';
 import {Hono, type Context} from 'hono';
 import {deleteCookie, getCookie, setCookie} from 'hono/cookie';
@@ -21,17 +20,14 @@ import {songReadyEmail} from './email';
 import {storyTimeline} from './mvStory';
 import {sharePage} from './sharePreview';
 import {hasSample, SAMPLE_MAX_BYTES, saveSample, svcConfigured} from './myVoice';
-import {amountOf, createVnpayUrl, generateVnpayQr, normalizeSelection, paymentConfig, paymentIdFromOrderInfo, paymentOrderInfo, paymentRef, providerPaid, verifyVnpay, type ProductId} from './payment';
+import {amountOf, createVnpayUrl, formatVnpayDate, generateVnpayQr, normalizeSelection, paymentConfig, paymentIdFromOrderInfo, paymentOrderInfo, paymentRef, providerPaid, queryVnpayTransaction, refundVnpayTransaction, verifyVnpay, type ProductId} from './payment';
 import {ipnIpAllowed, logVnpay} from './vnpayGuard';
 import {createAttempt, findPayment, hasEntitlement, ownedProducts, paymentItemsByAttempt, paymentStatus, settlePayment} from './paymentRepository';
-import {admin} from './admin';
 import {taggedMp3} from './download';
 import {TURNSTILE_FAIL, TURNSTILE_HEADER, turnstileOk} from './turnstile';
 import {CLAIM_FILE_TTL_MS, ClaimError, checkFiles, cleanClaim, createClaim, sendClaimMails} from './claims';
 import {cancelDelete, changeEmail, createExport, exportResponse, type Purpose, privacyView, requestDelete, sendActionCode, setPhone, sweepPrivacy} from './privacy';
 import {recordTerms} from './auth';
-import {addPhoto, advanceSlides, photoResponse, sharedRatio, SlideError, slidesView, startRender, sweepSlides, updateCfg, videoResponse} from './slideshow';
-import type {SlideRatio} from '../shared/slideshow';
 
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 const MAX_COVER_BYTES = 6 * 1024 * 1024;
@@ -71,7 +67,7 @@ async function ownerView(env: Env, row: OrderRow) {
     coverUrl: await signedMediaUrl(env, row, view.acoustic.take.coverUrl),
     downloadUrl: products.includes('song') && products.includes('download') && products.includes('acoustic') ? await signedMediaUrl(env, row, `/api/media/download/${row.id}/acoustic`, `download/${row.id}/acoustic`) : null,
   }} : view.acoustic;
-  return {...view, takes, acoustic, slideshowPaid: products.includes('slideshow'), shareRemoved: !!row.removed_at};
+  return {...view, takes, acoustic};
 }
 async function verifyMediaSig(row: OrderRow, key: string, expires: number, sig: string): Promise<boolean> {
   if (!Number.isSafeInteger(expires) || expires < Date.now() || expires > Date.now() + MEDIA_URL_TTL_MS + 60_000 || !/^[0-9a-f]{64}$/i.test(sig)) return false;
@@ -586,16 +582,12 @@ app.post('/api/orders/:id/unlock', c => c.json({error: 'PAYMENT_DISABLED'}, 503)
 
 app.get('/api/payments/readiness', c => {
   const readiness = paymentConfig(c.env as unknown as Record<string, unknown>);
-  // Tra APP_ENV that (khong phai moi truong ghi so): web dua vao day de hien man ?uat, ma /api/test/fixture-order khong mo o staging.
-  return c.json({
-    status: readiness.simulated ? 'SIMULATED' : readiness.status, enabled: readiness.enabled || readiness.simulated, provider: readiness.provider,
-    environment: c.env.APP_ENV ?? 'local', simulated: readiness.simulated,
-  });
+  return c.json({status: readiness.status, enabled: readiness.enabled, provider: readiness.provider, environment: readiness.environment});
 });
 
 app.post('/api/payments/vnpay/create', async c => {
   const readiness = paymentConfig(c.env as unknown as Record<string, unknown>);
-  if (!readiness.simulated && (!readiness.enabled || !readiness.config)) return c.json({error: readiness.status === 'DISABLED' ? 'PAYMENT_DISABLED' : 'PAYMENT_NOT_CONFIGURED'}, 503);
+  if (!readiness.enabled || !readiness.config) return c.json({error: readiness.status === 'DISABLED' ? 'PAYMENT_DISABLED' : 'PAYMENT_NOT_CONFIGURED'}, 503);
   const body = await c.req.json().catch(() => null) as {orderId?: unknown; chosen?: unknown; products?: unknown; bankCode?: unknown} | null;
   if (!body || typeof body.orderId !== 'string' || typeof body.chosen !== 'number' || !Array.isArray(body.products)) return c.json({error: 'Yêu cầu thanh toán không hợp lệ.'}, 400);
   const order = await getRow(c.env, body.orderId);
@@ -615,7 +607,7 @@ app.post('/api/payments/vnpay/create', async c => {
   const txnRef = paymentRef();
   const expiryMinutes = Math.min(60, Math.max(5, Number(c.env.VNPAY_PAYMENT_EXPIRY_MINUTES ?? 15) || 15));
   const attempt = await createAttempt(c.env.DB, {
-    paymentId, orderId: order.id, environment: readiness.environment, tmnCode: readiness.tmnCode,
+    paymentId, orderId: order.id, environment: readiness.environment, tmnCode: readiness.config.tmnCode,
     txnRef, idempotencyKey, amount, chosen: body.chosen, now, expiresAt: now + expiryMinutes * 60_000,
     items: items.map(i => ({id: i.id, title: i.title, amount: i.unitAmount})),
   });
@@ -623,22 +615,8 @@ app.post('/api/payments/vnpay/create', async c => {
   const snapItems = await paymentItemsByAttempt(c.env.DB, attempt.payment_id);
   if (attempt.amount_vnd !== amount || attempt.chosen !== body.chosen || snapItems.length !== items.length || snapItems.some(i => !items.some(x => x.id === i.product_id && x.unitAmount === i.unit_amount_vnd))) return c.json({error: 'Idempotency-Key đã được dùng cho lựa chọn khác.'}, 409);
   if (!['CREATED', 'PENDING'].includes(attempt.status) || attempt.expires_at <= now) return c.json({error: 'Giao dịch không còn hiệu lực, hãy tạo lần thử mới.'}, 409);
-  if (readiness.simulated) {
-    // Ban thu v1: chot ngay bang dung luong cua giao dich that, ma giao dich GIALAP... de phan biet trong so.
-    const paid = await settlePayment(c.env.DB, attempt, {
-      eventId: `simulated:${attempt.txn_ref}`, responseCode: '00', transactionStatus: '00', transactionNo: `GIALAP${attempt.txn_ref}`,
-      amount: attempt.amount_vnd, now,
-    });
-    if (!paid) return c.json({error: 'Không chốt được giao dịch giả lập.'}, 409);
-    return c.json({
-      paymentId: attempt.payment_id, orderId: order.id, txnRef: attempt.txn_ref, status: 'PAID', amountVnd: attempt.amount_vnd, expiresAt: attempt.expires_at,
-      paymentUrl: `/?${new URLSearchParams({paymentId: attempt.payment_id, orderId: order.id})}`,
-    });
-  }
-  const config = readiness.config;
-  if (!config) return c.json({error: 'PAYMENT_NOT_CONFIGURED'}, 503);
   const ipAddress = c.req.header('CF-Connecting-IP') ?? '127.0.0.1';
-  const url = await createVnpayUrl(config, {
+  const url = await createVnpayUrl(readiness.config, {
     paymentRef: attempt.txn_ref, amountVnd: attempt.amount_vnd, orderInfo: paymentOrderInfo(attempt.payment_id),
     ipAddress, bankCode: body.bankCode === 'VNPAYQR' ? 'VNPAYQR' : undefined, now: new Date(now), expiresInMinutes: expiryMinutes,
   });
@@ -646,7 +624,7 @@ app.post('/api/payments/vnpay/create', async c => {
   let qrMode: 'merchant_hosted' | 'redirect_fallback' | undefined;
   let qrFallbackReason: string | undefined;
   if (body.bankCode === 'VNPAYQR') {
-    const qr = await generateVnpayQr(config, {
+    const qr = await generateVnpayQr(readiness.config, {
       paymentRef: attempt.txn_ref, amountVnd: attempt.amount_vnd, orderInfo: paymentOrderInfo(attempt.payment_id),
       ipAddress, now: new Date(now), expiresInMinutes: expiryMinutes,
     });
@@ -675,7 +653,7 @@ app.get('/api/payments/status/:paymentId', async c => {
   return c.json({paymentId: status.payment_id, orderId: status.order_id, txnRef: status.txn_ref, amountVnd: status.amount_vnd, currency: status.currency, status: status.status, createdAt: status.created_at, expiresAt: status.expires_at, paidAt: status.paid_at, responseCode: status.response_code, entitlements: await ownedProducts(c.env.DB, order.id)});
 });
 
-const PRODUCT_ORDER = ['song', 'download', 'acoustic', 'karaoke', 'slideshow'];
+const PRODUCT_ORDER = ['song', 'download', 'acoustic', 'karaoke'];
 /** Mo ta ma phan hoi VNPAY (vnp_ResponseCode) cho man hinh ket qua. */
 const VNPAY_RESPONSE_TEXT: Record<string, string> = {
   '00': 'Giao dịch thành công',
@@ -824,8 +802,111 @@ app.get('/api/payments/vnpay/ipn', async c => {
   return fail('00', 'Confirm Success');
 });
 
-// Tra soat (QueryDr) va hoan tien: src/worker/admin/payments.ts, can dang nhap nhan vien va nguoi thu hai duyet.
-app.route('/api/admin', admin);
+// Admin-only VNPAY QueryDr (reconciliation) & Refund endpoints, strictly gated by POC_PASSCODE + audit logged.
+app.post('/api/admin/payments/querydr', async c => {
+  const pass = c.env.POC_PASSCODE;
+  if (!pass || c.req.header('X-Passcode')?.trim() !== pass) return c.json({error: 'ADMIN_UNAUTHORIZED'}, 403);
+  const readiness = paymentConfig(c.env as unknown as Record<string, unknown>);
+  if (!readiness.config || !readiness.queryUrl) return c.json({error: 'PAYMENT_NOT_CONFIGURED'}, 503);
+  const body = await c.req.json().catch(() => null) as {txnRef?: unknown; orderInfo?: unknown} | null;
+  const txnRef = typeof body?.txnRef === 'string' ? body.txnRef.trim() : '';
+  if (!txnRef) return c.json({error: 'Thiếu mã giao dịch txnRef.'}, 400);
+  const attempt = await findPayment(c.env.DB, txnRef);
+  if (!attempt) return c.json({error: 'Không tìm thấy giao dịch.'}, 404);
+  const row = await c.env.DB.prepare('SELECT created_at FROM payment_attempts WHERE payment_id = ?').bind(attempt.payment_id).first<{created_at: number}>();
+  const transactionDate = formatVnpayDate(new Date(row?.created_at ?? Date.now()));
+  const ipAddress = c.req.header('CF-Connecting-IP') ?? '127.0.0.1';
+  const orderInfo = typeof body?.orderInfo === 'string' && body.orderInfo.trim() ? body.orderInfo.trim().slice(0, 255) : `QueryDr ${txnRef}`;
+  const result = await queryVnpayTransaction(readiness.config, readiness.queryUrl, {
+    txnRef, transactionDate, ipAddress, orderInfo, transactionNo: attempt.provider_transaction_no ?? undefined,
+  });
+  await logVnpay(c.env.DB, {direction: 'out', endpoint: 'querydr', txnRef, request: JSON.stringify({txnRef, transactionDate, orderInfo, requestId: result.requestId}),
+    httpStatus: result.httpStatus, response: JSON.stringify(result.body)});
+  const now = Date.now();
+  const rspCode = String(result.body.vnp_ResponseCode ?? '');
+  const txnStatus = String(result.body.vnp_TransactionStatus ?? '');
+  let reconciled = false;
+  if (result.signatureValid && rspCode === '00' && txnStatus === '00' && attempt.status !== 'PAID') {
+    const txnNo = String(result.body.vnp_TransactionNo ?? '0');
+    const amount = Number(result.body.vnp_Amount);
+    if (Number.isSafeInteger(amount) && amount === attempt.amount_vnd * 100) {
+      reconciled = await settlePayment(c.env.DB, attempt, {
+        eventId: `querydr:${txnRef}:${txnNo}:${rspCode}:${txnStatus}`,
+        responseCode: rspCode, transactionStatus: txnStatus, transactionNo: txnNo, amount: attempt.amount_vnd, now,
+      });
+    }
+  }
+  await c.env.DB.prepare('INSERT INTO payment_audit_logs(audit_id, actor, action, payment_id, created_at, safe_metadata) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(crypto.randomUUID(), 'admin', 'QUERYDR', attempt.payment_id, now, JSON.stringify({
+      requestId: result.requestId, httpStatus: result.httpStatus, signatureValid: result.signatureValid,
+      vnp_ResponseCode: rspCode, vnp_TransactionStatus: txnStatus, reconciled,
+    })).run();
+  const latest = await findPayment(c.env.DB, txnRef);
+  return c.json({
+    ok: result.httpStatus === 200 && rspCode === '00',
+    signatureValid: result.signatureValid,
+    reconciled,
+    attemptStatus: latest?.status ?? attempt.status,
+    provider: {
+      vnp_ResponseCode: rspCode,
+      vnp_Message: result.body.vnp_Message ?? null,
+      vnp_TransactionStatus: txnStatus || null,
+      vnp_TransactionNo: result.body.vnp_TransactionNo ?? null,
+      vnp_Amount: result.body.vnp_Amount ?? null,
+      vnp_BankCode: result.body.vnp_BankCode ?? null,
+      vnp_PayDate: result.body.vnp_PayDate ?? null,
+    },
+  });
+});
+
+app.post('/api/admin/payments/refund', async c => {
+  const pass = c.env.POC_PASSCODE;
+  if (!pass || c.req.header('X-Passcode')?.trim() !== pass) return c.json({error: 'ADMIN_UNAUTHORIZED'}, 403);
+  const readiness = paymentConfig(c.env as unknown as Record<string, unknown>);
+  if (!readiness.config || !readiness.queryUrl) return c.json({error: 'PAYMENT_NOT_CONFIGURED'}, 503);
+  const body = await c.req.json().catch(() => null) as {txnRef?: unknown; amountVnd?: unknown; transactionType?: unknown; createBy?: unknown; reason?: unknown} | null;
+  const txnRef = typeof body?.txnRef === 'string' ? body.txnRef.trim() : '';
+  if (!txnRef) return c.json({error: 'Thiếu mã giao dịch txnRef.'}, 400);
+  const attempt = await findPayment(c.env.DB, txnRef);
+  if (!attempt) return c.json({error: 'Không tìm thấy giao dịch.'}, 404);
+  if (attempt.status !== 'PAID') return c.json({error: 'Chỉ hỗ trợ hoàn tiền cho giao dịch đã thanh toán (PAID).'}, 409);
+  const transactionType = body?.transactionType === '03' ? '03' : '02';
+  const amountVnd = body?.amountVnd === undefined ? attempt.amount_vnd : Number(body.amountVnd);
+  if (!Number.isSafeInteger(amountVnd) || amountVnd <= 0 || amountVnd > attempt.amount_vnd) return c.json({error: 'Số tiền hoàn không hợp lệ.'}, 400);
+  if (transactionType === '02' && amountVnd !== attempt.amount_vnd) return c.json({error: 'Hoàn toàn phần (02) phải bằng đúng số tiền giao dịch.'}, 400);
+  const createBy = typeof body?.createBy === 'string' && body.createBy.trim() ? body.createBy.trim().slice(0, 100) : 'admin';
+  const orderInfo = typeof body?.reason === 'string' && body.reason.trim() ? body.reason.trim().slice(0, 255) : `Refund ${txnRef}`;
+  const row = await c.env.DB.prepare('SELECT created_at FROM payment_attempts WHERE payment_id = ?').bind(attempt.payment_id).first<{created_at: number}>();
+  const transactionDate = formatVnpayDate(new Date(row?.created_at ?? Date.now()));
+  const ipAddress = c.req.header('CF-Connecting-IP') ?? '127.0.0.1';
+  const result = await refundVnpayTransaction(readiness.config, readiness.queryUrl, {
+    txnRef, amountVnd, transactionType, transactionDate, createBy, ipAddress, orderInfo, transactionNo: attempt.provider_transaction_no ?? undefined,
+  });
+  await logVnpay(c.env.DB, {direction: 'out', endpoint: 'refund', txnRef, request: JSON.stringify({txnRef, amountVnd, transactionType, transactionDate, createBy, orderInfo, requestId: result.requestId}),
+    httpStatus: result.httpStatus, response: JSON.stringify(result.body)});
+  const now = Date.now();
+  const rspCode = String(result.body.vnp_ResponseCode ?? '');
+  const nextStatus = result.signatureValid && rspCode === '00' ? (transactionType === '02' ? 'REFUNDED' : 'PARTIALLY_REFUNDED') : attempt.status;
+  if (nextStatus !== attempt.status) {
+    await c.env.DB.prepare('UPDATE payment_attempts SET status = ? WHERE payment_id = ? AND status = ?').bind(nextStatus, attempt.payment_id, 'PAID').run();
+  }
+  await c.env.DB.prepare('INSERT INTO payment_audit_logs(audit_id, actor, action, payment_id, created_at, safe_metadata) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(crypto.randomUUID(), createBy, 'REFUND', attempt.payment_id, now, JSON.stringify({
+      requestId: result.requestId, httpStatus: result.httpStatus, signatureValid: result.signatureValid,
+      transactionType, amountVnd, vnp_ResponseCode: rspCode, nextStatus,
+    })).run();
+  return c.json({
+    ok: result.httpStatus === 200 && result.signatureValid && rspCode === '00',
+    signatureValid: result.signatureValid,
+    attemptStatus: nextStatus,
+    provider: {
+      vnp_ResponseCode: rspCode,
+      vnp_Message: result.body.vnp_Message ?? null,
+      vnp_TransactionStatus: result.body.vnp_TransactionStatus ?? null,
+      vnp_TransactionNo: result.body.vnp_TransactionNo ?? null,
+    },
+  });
+});
 
 // Legacy simulated add-on purchase is disabled.
 app.post('/api/orders/:id/download', c => c.json({error: 'PAYMENT_DISABLED'}, 503));
@@ -945,127 +1026,11 @@ app.get('/api/orders/:id/email', async c => {
 // Trang nghe cong khai cho nguoi nhan
 app.get('/api/s/:code', async c => {
   const row = await getByShareCode(c.env, c.req.param('code'));
-  if (!row) {
-    // Bai bi go do bao cao vi pham: trang nghe hien man "khong con kha dung"
-    const gone = await c.env.DB.prepare('SELECT 1 FROM orders WHERE share_code = ? AND removed_at IS NOT NULL').bind(c.req.param('code')).first();
-    return gone ? c.json({error: 'REMOVED'}, 410) : c.json({error: 'Không tìm thấy bài hát.'}, 404);
-  }
+  if (!row) return c.json({error: 'Không tìm thấy bài hát.'}, 404);
   const key = `audio/${row.id}/${sentTake(row)}`;
   const expires = Date.now() + MEDIA_URL_TTL_MS;
   const sig = await mediaSignature(row.owner_token, key, expires);
-  // Video anh ky niem: chu bai da mua va bat "Hien tren trang nguoi nhan"
-  const ratio = (await hasEntitlement(c.env.DB, row.id, 'slideshow')) ? sharedRatio(row) : null;
-  const slideshowUrl = ratio ? `/api/slides/${row.id}/video/${ratio.replace(':', 'x')}?share=${encodeURIComponent(row.share_code!)}` : null;
-  return c.json({...shareView(row), audioUrl: `/api/media/audio/${row.id}/${sentTake(row)}?expires=${expires}&sig=${sig}&share=${encodeURIComponent(row.share_code!)}`,
-    slideshowUrl, slideshowRatio: ratio});
-});
-
-// ── Bao cao bai hat vi pham (trang /s va /a) ──
-app.post('/api/reports', async c => {
-  if (!(await turnstileOk(c.env, c.req.header(TURNSTILE_HEADER), c.req.header('CF-Connecting-IP')))) return c.json({error: TURNSTILE_FAIL}, 403);
-  try {
-    const saved = await createReport(c.env, cleanReport(await c.req.json().catch(() => null)), c.req.header('CF-Connecting-IP') ?? null);
-    if (saved) c.executionCtx.waitUntil(sendReportMail(c.env, saved).catch(() => {}));
-    return c.json({ok: true});
-  } catch (e) {
-    if (e instanceof ReportError) return c.json({error: e.message}, e.status);
-    return c.json({error: 'Chưa gửi được báo cáo, bạn thử lại sau ít phút nhé.'}, 500);
-  }
-});
-/** Link Go bai / Khong vi pham trong email cho team: GET hien trang xac nhan, POST moi lam. */
-const reportAct = async (c: Ctx, run: boolean) => {
-  const q = new URL(c.req.url).search.slice(1);
-  const v = await verifyAction(c.env, c.req.query('o') ?? '', c.req.query('a') ?? '', Number(c.req.query('e')), c.req.query('s') ?? '');
-  if (!v) return c.html('<!doctype html><meta charset="utf-8"><p style="font-family:Arial">Link không hợp lệ hoặc đã hết hạn.</p>', 403);
-  if (run) await applyAction(c.env, v.row, v.act);
-  return c.html(actionPage(run ? (await getRow(c.env, v.row.id))! : v.row, v.act, run, q), 200, {'X-Robots-Tag': 'noindex', 'Cache-Control': 'no-store'});
-};
-app.get('/api/reports/act', c => reportAct(c, false));
-app.post('/api/reports/act', c => reportAct(c, true));
-
-// ── Video anh ky niem (slideshow, mua them) ──
-const slideSigner = (row: OrderRow) => async (path: string, key: string) => {
-  const expires = Date.now() + MEDIA_URL_TTL_MS;
-  return `${path}?expires=${expires}&sig=${await mediaSignature(row.owner_token, key, expires)}`;
-};
-const ratioParam = (x: string): SlideRatio | null => (x === '9x16' ? '9:16' : x === '16x9' ? '16:9' : null);
-const slideFail = (c: Ctx, e: unknown) =>
-  e instanceof SlideError ? c.json({error: e.message}, e.status) : c.json({error: 'Có lỗi, bạn thử lại sau ít phút nhé.'}, 500);
-/** Chu don da mua video anh. Tra row hoac loi. */
-async function slideOwner(c: Ctx): Promise<OrderRow | Response> {
-  const row = await getRow(c.env, c.req.param('id')!);
-  if (!row || !isOwner(c.req.header('X-Order-Token'), row.owner_email ? (await me(c))?.email : null, row)) return c.json({error: 'Không có quyền dùng đơn này.'}, 403);
-  if (!row.unlocked_at || !(await hasEntitlement(c.env.DB, row.id, 'slideshow'))) return c.json({error: 'Mua video ảnh kỷ niệm để dùng tính năng này.'}, 403);
-  return row;
-}
-
-app.get('/api/orders/:id/slides', async c => {
-  const row = await slideOwner(c);
-  if (row instanceof Response) return row;
-  // Dang dung thi day them 1 buoc (sau khi tra loi) de khong phai cho cron
-  c.executionCtx.waitUntil(advanceSlides(c.env, row.id).catch(() => {}));
-  return c.json(await slidesView(row, slideSigner(row)));
-});
-
-app.post('/api/orders/:id/slides/photos', async c => {
-  const row = await slideOwner(c);
-  if (row instanceof Response) return row;
-  const type = (c.req.header('Content-Type') ?? '').split(';')[0].trim();
-  const len = Number(c.req.header('Content-Length') ?? 0);
-  if (len > 4 * 1024 * 1024) return c.json({error: 'Ảnh quá lớn.'}, 413);
-  try {
-    await addPhoto(c.env, row, await c.req.arrayBuffer(), type, Number(c.req.query('w')), Number(c.req.query('h')));
-    return c.json(await slidesView((await getRow(c.env, row.id))!, slideSigner(row)));
-  } catch (e) {
-    return slideFail(c, e);
-  }
-});
-
-app.put('/api/orders/:id/slides', async c => {
-  const row = await slideOwner(c);
-  if (row instanceof Response) return row;
-  try {
-    await updateCfg(c.env, row, (await c.req.json().catch(() => ({}))) as Record<string, unknown>);
-    return c.json(await slidesView((await getRow(c.env, row.id))!, slideSigner(row)));
-  } catch (e) {
-    return slideFail(c, e);
-  }
-});
-
-app.post('/api/orders/:id/slides/render', async c => {
-  const row = await slideOwner(c);
-  if (row instanceof Response) return row;
-  const b = (await c.req.json().catch(() => ({}))) as {ratio?: string; dur?: number; from?: string};
-  const ratio = b.ratio === '9:16' || b.ratio === '16:9' ? b.ratio : null;
-  const from = b.from === '9:16' || b.from === '16:9' ? b.from : undefined;
-  if (!ratio) return c.json({error: 'Khung hình không hợp lệ.'}, 400);
-  try {
-    await startRender(c.env, row, ratio, Number(b.dur), from);
-    c.executionCtx.waitUntil(advanceSlides(c.env, row.id).catch(() => {}));
-    return c.json(await slidesView((await getRow(c.env, row.id))!, slideSigner(row)));
-  } catch (e) {
-    return slideFail(c, e);
-  }
-});
-
-app.get('/api/slides/:id/photo/:pid', async c => {
-  const {id, pid} = c.req.param();
-  const row = await getRow(c.env, id);
-  if (!row || !await verifyMediaSig(row, `slide/${id}/${pid}`, Number(c.req.query('expires')), c.req.query('sig') ?? '')) return c.json({error: 'MEDIA_ACCESS_DENIED'}, 403);
-  return (await photoResponse(c.env, id, pid)) ?? c.notFound();
-});
-
-/** MP4: chu bai (link co chu ky) hoac nguoi nhan qua link chia se (khi chu bai bat hien tren trang nghe). `dl=1` tai ve. */
-app.get('/api/slides/:id/video/:ratio', async c => {
-  const {id} = c.req.param();
-  const ratio = ratioParam(c.req.param('ratio'));
-  const row = await getRow(c.env, id);
-  if (!row || !ratio || !(await hasEntitlement(c.env.DB, id, 'slideshow'))) return c.json({error: 'MEDIA_ACCESS_DENIED'}, 403);
-  const share = c.req.query('share');
-  const shareRow = share ? await getByShareCode(c.env, share) : null;
-  const shareOk = !!shareRow && shareRow.id === id && sharedRatio(shareRow) === ratio;
-  if (!shareOk && !await verifyMediaSig(row, `slidemp4/${id}/${ratio}`, Number(c.req.query('expires')), c.req.query('sig') ?? '')) return c.json({error: 'MEDIA_ACCESS_DENIED'}, 403);
-  return (await videoResponse(c.env, row, ratio, c.req.header('Range'), c.req.query('dl') === '1')) ?? c.notFound();
+  return c.json({...shareView(row), audioUrl: `/api/media/audio/${row.id}/${sentTake(row)}?expires=${expires}&sig=${sig}&share=${encodeURIComponent(row.share_code!)}`});
 });
 
 // ── Album ──
@@ -1327,38 +1292,6 @@ app.get('/api/media/:kind/:id/:n', async c => {
 
 app.all('/api/*', c => c.json({error: 'Không có API này.'}, 404));
 
-/**
- * Trang bao cao noi bo (vd nghe thu so sanh style nhac): file nam trong KV `report/<slug>/...`, khong nam trong repo.
- * Slug dai, ngau nhien, la "chia khoa": ai co link moi xem duoc. Khong cho may tim kiem lap chi muc.
- * Tai len: `wrangler kv key put --binding BLOBS --remote report/<slug>/<file> --path <file> --metadata '{"contentType":"..."}'`.
- */
-const REPORT_TYPES: Record<string, string> = {html: 'text/html; charset=utf-8', mp3: 'audio/mpeg', css: 'text/css', js: 'text/javascript', json: 'application/json', png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp'};
-app.get('/bao-cao/:slug/*', async c => {
-  const slug = c.req.param('slug');
-  // Link khong co dau / cuoi: chuyen ve thu muc de duong dan tuong doi (audio/...) dung
-  if (c.req.path === `/bao-cao/${slug}`) return c.redirect(`/bao-cao/${slug}/`, 301);
-  const rest = decodeURIComponent(c.req.path.slice(`/bao-cao/${slug}/`.length)) || 'index.html';
-  if (!/^[a-z0-9-]{16,64}$/.test(slug) || !/^[\w.-]+(\/[\w.-]+)*$/.test(rest) || rest.includes('..')) return c.notFound();
-  const {value, metadata} = await c.env.BLOBS.getWithMetadata<{contentType?: string}>(`report/${slug}/${rest}`, 'arrayBuffer');
-  if (!value) return c.notFound();
-  const size = value.byteLength;
-  const headers: Record<string, string> = {
-    'Content-Type': metadata?.contentType ?? REPORT_TYPES[rest.split('.').pop() ?? ''] ?? 'application/octet-stream',
-    'Cache-Control': 'private, max-age=300',
-    'X-Robots-Tag': 'noindex, nofollow',
-    'Accept-Ranges': 'bytes',
-  };
-  // Tua nhac can Range
-  const range = c.req.header('Range')?.match(/bytes=(\d*)-(\d*)/);
-  if (range) {
-    const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
-    const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
-    if (start >= size || start > end) return new Response(null, {status: 416, headers: {'Content-Range': `bytes */${size}`}});
-    return new Response(value.slice(start, end + 1), {status: 206, headers: {...headers, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': String(end - start + 1)}});
-  }
-  return new Response(value, {headers: {...headers, 'Content-Length': String(size)}});
-});
-
 // Share links: index.html with og: tags (cover, title) so Zalo/Messenger show a preview
 app.get('/:kind{s|a}/:code{[A-Za-z0-9]{4,16}}', c => sharePage(c.env, c.req.raw, c.req.param('kind') as 's' | 'a', c.req.param('code')));
 app.get('/:kind{s|a}/:code{[A-Za-z0-9]{4,16}}/', c => sharePage(c.env, c.req.raw, c.req.param('kind') as 's' | 'a', c.req.param('code')));
@@ -1368,6 +1301,6 @@ export default {
   fetch: app.fetch,
   scheduled: (e: ScheduledController, env: Env, ctx: ExecutionContext) => {
     const tenth = new Date(e.scheduledTime).getUTCMinutes() % 10 === 0;
-    ctx.waitUntil(Promise.all([sweep(env), sweepMv(env), sweepSync(env, (id, take) => orderLines(env, id, take)), sweepBeat(env), sweepSlides(env), tenth ? sweepPrivacy(env) : null]));
+    ctx.waitUntil(Promise.all([sweep(env), sweepMv(env), sweepSync(env, (id, take) => orderLines(env, id, take)), sweepBeat(env), tenth ? sweepPrivacy(env) : null]));
   },
 } satisfies ExportedHandler<Env>;

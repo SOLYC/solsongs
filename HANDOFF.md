@@ -2,23 +2,20 @@
 
 Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI viết lời tiếng Việt → Suno hát 2 bản → nghe thử 40s → thanh toán (giả lập) mở bản đầy đủ → tuỳ chọn dựng MV.
 
-## Hai bản: chính thức và thử (từ 2026-12-21)
+## Hai bản: chính thức và thử (chia lại 2026-12-22)
 
 | | Chính thức | Bản thử |
 |---|---|---|
-| Tên miền | **solsong.ai** | **v1.solsong.ai** (và `songreel-staging.quan-dv.workers.dev`) |
-| Worker | `songreel-poc` | `songreel-staging` (`--env staging` trong `wrangler.jsonc`) |
-| D1 / KV | `songreel` / `0be48f4b…`: dữ liệu khách thật | `songreel-staging` / `cca1bd0f…`: dữ liệu thử |
-| Code | nhánh **`release`**: chỉ tính năng đã duyệt | nhánh **`main`** |
-| Deploy | `git checkout release && npm run deploy` | `npm run deploy:staging` |
+| Tên miền | **solsong.ai** | **v1.solsong.ai** |
+| Nhánh | **`main`** | **`v1`** |
+| Worker | `songreel-poc` | `songreel-staging` (`env.staging` trong `wrangler.jsonc` của nhánh `v1`) |
+| Deploy | `npm run deploy` | `npm run deploy:staging` |
 
-- Quy trình: PR merge vào `main` → `npm run deploy:staging` → team thử trên v1 → duyệt xong mới đưa vào `release` (merge hoặc cherry-pick) rồi deploy chính thức. Tính năng chưa duyệt không deploy lên solsong.ai.
-- Luôn kèm `CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709`. Migration: chạy trên DB của bản sắp deploy (`wrangler d1 migrations apply songreel-staging --remote --env staging` hoặc `songreel --remote`).
-- Link trong email, link tải, link chia sẻ lấy theo `APP_BASE_URL` của từng bản (`appOrigin()` trong `pipeline.ts`), không ghi cứng tên miền.
-- Bản thử thiếu secret `SMTP_GMAIL_USER`, `SMTP_GMAIL_APP_PASSWORD` (gửi mã email) và `VNPAY_HASH_SECRET` (thanh toán sandbox): ai có giá trị thì `wrangler secret put <TÊN> --env staging`. Các secret khác lấy từ `.dev.vars`.
-- **Thanh toán trên v1 là giả lập** (`PAYMENT_MOCK_ENABLED=true`, 2026-12-22): bấm thanh toán là mở khoá, không qua VNPAY, không cần `VNPAY_HASH_SECRET`; sổ ghi mã giao dịch `GIALAP…`. Chỉ có tác dụng khi `APP_ENV=staging`, nên solsong.ai không bị ảnh hưởng. Bản acoustic và tạo lại vẫn tốn tiền Suno thật. Bỏ cờ này thì v1 quay về cổng sandbox như dòng dưới.
-- VNPAY trên bản thử: `APP_ENV=staging` cùng `VNPAY_ENV=test` được `paymentConfig` coi là môi trường `test` (ghi `payment_attempts.environment = 'test'`, không cần migration). `VNPAY_ENV` khác `test`, `APP_ENV` lạ (kể cả `production`) hoặc URL cổng không phải sandbox vẫn báo `CONFIG_REQUIRED`. Màn `?uat` và `/api/test/fixture-order` vẫn chỉ mở ở `local`/`test`. Kiểm tra: `node tools/payment_env_test.mjs` (Miniflare, secret giả, chặn mọi request ra ngoài). Chưa thử với cổng sandbox thật trên v1: cần deploy và đặt `VNPAY_HASH_SECRET`; IPN của mã `SOLYCTT1` chỉ trỏ về một worker nên v1 chốt đơn qua Return URL.
-- 2026-12-21: solsong.ai về bản 19/12 (PR #57) cộng sửa chữ 20/12 và sửa link (version `9c10d53c`). Video ảnh kỷ niệm (#58), trang báo cáo (#59), Music Director (#60) chỉ có ở v1. Worker `songreel-v2` (bản 04/12) không còn gắn tên miền.
+- Tính năng mới: tách nhánh từ `v1`, PR vào `v1`, deploy v1 để thử. Duyệt xong mới đưa sang `main` (merge cả `v1`, hoặc cherry-pick riêng tính năng đó) rồi deploy solsong.ai.
+- Sửa gấp cho bản chính thức: PR thẳng vào `main`, xong merge `main` ngược lại vào `v1`.
+- `tools/check_branch.mjs` chặn deploy khi code không khớp `origin/main` (solsong.ai) hoặc `origin/v1` (v1).
+- Nhánh `release` không dùng nữa. PR #58–#61 và #63–#66 chỉ có trên `v1`.
+- Luôn kèm `CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709`.
 
 - **Trang chủ:** `src/web/Home.tsx` + `home.css`, lấy theo `ref/solsongs-v1.6.1.html` (logo sóng âm, lưới dịp tặng 3D ở `homeOccArt.ts`, giai điệu mẫu ở `homeBed.ts`). `?start=1` vào thẳng bảng hỏi.
 - **Deploy gần nhất:** 2026-12-04, version `5b2d9ca5` lên **account tổ chức SOLYC** (nhánh `hide-tech-info`: phần âm nhạc theo v1.8, đã ẩn thông tin kỹ thuật khỏi giao diện khách). Migration `0005` đã chạy trên D1 remote. Secret `RUNNINGHUB_API_KEY`, `POC_PASSCODE` lấy từ `.dev.vars`; **chưa có `OPENAI_API_KEY`** nên mốc lời là ước lượng.
@@ -215,57 +212,11 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - Bỏ so với v3.2: nút ▶ nghe mẫu giọng (v3.2 dùng synth trong trình duyệt). Màn chờ và kết quả giữ bản hiện có (2 bản Suno thật), không dùng bản phác thảo dựng trong trình duyệt của v3.2.
 - Đã chạy thật local 1 đơn (Acoustic, Nam ấm áp, Mi trưởng): ra 2 bản, $0.08. Chưa nghe đánh giá Suno có theo đúng tone yêu cầu không.
 
-## Quản trị `/admin` (thiết kế `ref/2-Solsong-Admin-v2.1`, mockup `mockups/admin.html`, làm 2026-12-22, chưa deploy)
-
-- **Cấu trúc:** web `admin.html` + `src/web/admin/` (bundle riêng, CSS dưới `.admin`), API `src/worker/admin/` gắn ở `/api/admin`, vai trò và ma trận quyền ở `src/shared/admin.ts`, migration `0019_admin.sql`. `public/_headers` đặt CSP, chặn iframe và noindex cho `/admin`. Chạy dev thì mở `/admin.html`.
-- **Đăng nhập:** tài khoản nhân viên (bảng `staff`) tách khỏi khách. Mã email 6 số, rồi mã TOTP bắt buộc (lần đầu quét QR). Phiên 8 giờ, cookie `__Host-ss_admin`. Khoá TOTP mã hoá bằng `ADMIN_SECRET`: đổi secret này thì mọi người phải đặt lại mã ứng dụng.
-- **Quyền:** mỗi API tự gọi `need()`; vai trò và trạng thái đọc lại từ D1 mỗi request nên khoá hoặc thu hồi có hiệu lực ngay. Quyền `U` cần ủy quyền còn hạn. Mọi lượt ghi, lượt mở chi tiết và lượt bị từ chối vào `staff_audit` (trigger chặn sửa, xoá).
-- **Không trả ra API:** câu chuyện, lời, tên bài, prompt, owner token. Email khách che bớt. Nội dung khiếu nại và ảnh chỉ mở cho người phụ trách.
-- **Hai người:** người lập đề nghị hoàn không tự duyệt, người duyệt không tự gửi lệnh; sửa đề nghị thì phải duyệt lại. Nhân sự: QT lập, DH có ủy quyền A03 duyệt. Gỡ bài: RT lập, RT khác có C09 duyệt (nút trong email báo cáo vẫn chạy như cũ).
-- **Hoàn VNPAY:** lệnh gửi đúng một lần. Cổng không trả lời rõ thì thành "chưa rõ", không gửi lại; TC xác nhận kèm bằng chứng mới thành "đã hoàn". Hai API cũ `/api/admin/payments/querydr` và `/refund` (khoá bằng `POC_PASSCODE`) đã bỏ.
-- **Đưa lên một bản (chỉ khi được duyệt):** chạy migration `0019` **trước** khi deploy (gửi khiếu nại mới ghi cột `team`); `wrangler secret put ADMIN_SECRET` (ngẫu nhiên, ít nhất 32 ký tự); cần có secret SMTP để gửi mã; tạo QT và DH đầu tiên bằng `tools/admin_bootstrap.mjs`.
-- **Kiểm tra:** `node tools/admin_test.mjs` (Miniflare, dữ liệu giả, VNPAY giả, chặn mọi request ra ngoài). Thêm `--serve` để giữ server ở :8787 và xem giao diện.
-- **Chưa làm:** bù lượt, sự cố, sự kiện chuyển đổi, chi phí OpenAI/Modal/Cloudflare, kết kỳ, báo cáo AI, xuất tệp, chọn kỳ tuỳ ý. Khối chưa có nguồn ghi "Chưa có nguồn". Lịch giờ làm việc chưa chốt nên hạn khiếu nại tính giờ đồng hồ.
-- **Chưa kiểm chứng:** gửi email thật (mã, lời mời, trả lời khách), hoàn tiền với VNPAY sandbox thật. Trên v1, thanh toán, tra soát và hoàn còn chờ secret `VNPAY_HASH_SECRET` (xem mục Hai bản).
-
-## Báo cáo bài hát vi phạm (mockup `mockups/bao-cao-vi-pham.html`, 2026-12-21)
-
-- Trang nghe `/s/…` và album `/a/…` có dòng "⚑ Báo cáo bài hát này" (`src/web/ReportSheet.tsx`). Lý do trong `src/shared/reports.ts`. Không cần đăng nhập; có Turnstile, mỗi IP tối đa 5 báo cáo/ngày, mỗi người chỉ tính một lần mỗi bài (IP lưu dạng băm).
-- Server `src/worker/reports.ts`, migration `0018_song_reports.sql` (bảng `song_reports`; `orders.removed_at`, `removed_by`, `report_cleared_at`). `POST /api/reports`.
-- Đủ `AUTO_HIDE_REPORTERS` (3) người khác nhau thì tự gỡ tạm khỏi link chia sẻ (`removed_by='auto'`). Đặt 0 để tắt.
-- Email về `CLAIMS_EMAIL` (mặc định support@solsong.ai) kèm nút Nghe bài / Gỡ bài / Không vi phạm: link ký bằng owner token của đơn, hạn 30 ngày; GET chỉ hiện trang xác nhận, POST mới làm (máy quét link trong email không tự gỡ bài).
-- Gỡ bài: `getByShareCode` và album bỏ bài đó (link, nhạc, mốc lời), `/api/s/:code` trả 410 `REMOVED` để trang hiện "Bài hát này không còn khả dụng". Chủ bài thấy nhãn "Đã gỡ khỏi link chia sẻ" (tài khoản, trang kết quả) và nhận email kèm lý do (khi team gỡ). Không xoá dữ liệu. "Không vi phạm" mở lại link và chỉ tính báo cáo mới từ lúc đó.
-
-## Music Director (2026-12-21)
-
-- `src/worker/director.ts`, prompt trong `prompts.ts` (`ANALYST_SYSTEM`, `DIRECTOR_SYSTEM`), theo skill `cam-suno-custom-director`. Model `anthropic/claude-sonnet-5.5` qua `lyricsText` (RunningHub lỗi tạm thời thì sang OpenAI).
-- Bước 1, trước lượt viết lời đầu: phân tích câu chuyện (người hát, người nhận, cảm xúc, chi tiết riêng, thông điệp) → `brief.analysis`, đưa vào lời nhắn cho nhạc sĩ AI. Chạy một lần (`brief.analysisTried`).
-- Bước 2, khi lời đạt (cả lời khách dán trong studio): AI chọn dòng nhạc con, nhạc cụ, nhịp, giọng, phối khí từng đoạn, exclude. Code ghép: thể loại khách chọn luôn đứng đầu, giữ mô tả giọng và exclude theo luật cũ, BPM trong ±8% (studio giữ đúng BPM và key), lọc tên nghệ sĩ và ký tự lạ. Phối khí gắn vào nhãn đoạn: `[Verse 1: spare felt piano]`. Kết quả lưu `brief.direction`; lượt tạo lại dùng lại. Bản acoustic giữ style acoustic cũ.
-- AI lỗi ở bước nào thì bỏ bước đó, dùng bảng style cũ (`direct()`). Tắt hẳn: var `MUSIC_DIRECTOR=off`.
-- Thử 2026-12-21: cột E trong trang nghe `/bao-cao/suno-ab-…`; mỗi bước AI khoảng 6–7 giây.
-
-## Trang báo cáo nội bộ `/bao-cao/<slug>/` (2026-12-21)
-
-- Worker đọc file từ KV `report/<slug>/...` (HTML, mp3...), có Range để tua nhạc, gắn `X-Robots-Tag: noindex`. File không nằm trong repo; slug dài ngẫu nhiên là chìa khoá, ai có link mới xem được.
-- Tải lên: `wrangler kv bulk put <file.json> --binding BLOBS --remote` (mỗi mục `{key, value (base64), base64: true, metadata: {contentType}}`).
-- Đang có: so sánh style Suno (3 thể loại × 4 cấu hình), slug `suno-ab-…` (link gửi riêng, không ghi ở đây).
-
 ## Gửi lại bài lỗi (2026-12-19)
 
 - "Sửa thông tin" trên màn bài lỗi rồi gửi lại vẫn tạo đơn mới, nhưng web gửi kèm header `X-Replaces: <id đơn lỗi>`. Máy chủ ghi `replaced_by` cho đơn lỗi (chỉ đơn `failed` của chính tài khoản đó).
 - Đơn có `replaced_by` không hiện trong tài khoản (`/api/me/songs`) và không tính vào giới hạn bài mỗi ngày. Dữ liệu vẫn giữ trong D1 để tra lỗi.
 - Migration `0016_order_replaced.sql` ẩn luôn các đơn lỗi cũ đã có bài gửi lại sau đó (cùng tài khoản, cùng người nhận, dịp, kiểu lời).
-
-## Video ảnh kỷ niệm (slideshow, mockup `mockups/slideshow.html`, đề xuất `docs/research/slideshow.md`, làm 2026-12-19)
-
-- Mua thêm 99.000đ (`PRICES.slideshow`, sản phẩm `slideshow` trong VNPAY): ô chọn ở khung thanh toán hoặc dòng khoá trong thẻ "Đã mở khoá" (`paySlideshow` trong `App.tsx`, như karaoke). Migration `0017_slideshow.sql` thêm `slideshow` vào CHECK của `payment_items`/`entitlements` (dựng lại 2 bảng) và cột `orders.slideshow` (JSON trạng thái), `orders.slides_busy` (khoá).
-- Khách tải 5–30 ảnh (chỉ ảnh, không nhận video). Trình duyệt thu về cạnh dài 1920 px JPEG (`slidesApi.ts` `preparePhoto`), lưu KV `slide/<order>/<pid>`. Chọn thứ tự (kéo thả hoặc nút), điểm chính mỗi ảnh, kiểu Dịu dàng / Sôi động / Polaroid, khung 9:16 hoặc 16:9, bật/tắt lời. Xem trước trên canvas (`slidePaint.ts`) dùng chung công thức với bản dựng (`src/shared/slideshow.ts`, bản Python ở `tools/modal/slides_render.py`; sửa một bên phải sửa bên kia).
-- Mỗi bài 3 lần tạo video (`SLIDE_RENDERS`), tính theo bộ ảnh (`version`): làm thêm khung khác cho cùng bộ ảnh (`from`) không tính lượt, thử lại sau lỗi không tính lượt.
-- Dựng trên Modal app `solsongs-slides` (`tools/modal/slides_app.py`, Pillow vẽ khung + ffmpeg libx264/AAC, lời karaoke bằng phụ đề ASS `\kf`). Worker đẩy file lên volume (`PUT /job/<id>/file/<name>`), gọi `render`, hỏi kết quả, kéo MP4 về KV theo phần 16 MB `slidemp4/<order>/<job>/<i>`, xoá job trên Modal. Các bước ở `src/worker/slideshow.ts` (`timing → uploading → rendering → saving → ready|failed`), đẩy tiếp khi khách mở trang (`GET /api/orders/:id/slides`) và cron (`sweepSlides`). Bước `timing` chờ đo mốc lời tối đa 8 phút. Xong thì gửi email 1 lần.
-- MP4 phát qua `GET /api/slides/:id/video/<9x16|16x9>` (chữ ký 30 phút cho chủ đơn, hoặc `?share=<mã chia sẻ>`), hỗ trợ Range, `&dl=1` để tải. Trang người nhận (`Listen.tsx`) thay khung chữ chạy bằng video (tắt tiếng, chạy theo nhạc) và có nút tải MP4 khi chủ đơn bật "Hiện trên trang người nhận".
-- Xoá dữ liệu cá nhân xoá luôn `slide/` và `slidemp4/` (`privacy.ts`).
-- **Đã deploy 2026-12-19** (từ nhánh `claude/feat-photo-slideshow-a26326`, PR #58 chưa merge): Modal app `solsongs-slides` (`https://nduydung--solsongs-slides-api.us-east.modal.run`, var `SLIDES_URL` trong `wrangler.jsonc`, token `SVC_TOKEN`), migration `0017` đã chạy remote, worker `songreel-poc` version `dc6aadb9`. Phải merge PR #58 trước lần deploy sau từ `main`, không thì mất tính năng. Deploy lại app dựng: `modal deploy tools/modal/slides_app.py`.
-- Đã thử: `?mock=1` hết luồng (mua → tải ảnh → xem trước → dựng → bản ngang → trang người nhận). Local thật 2026-12-19 với `modal serve` (bản dev): đơn mẫu, 6 ảnh, nhạc 192 s, Polaroid 9:16 → dựng ~2 phút 20 giây từ lúc bấm, MP4 8,9 MB, Range 206 đúng, tải về có tên file, link chia sẻ sai bị 403. Chưa thử: Safari/iPhone (HEIC, video), ảnh 30 tấm, đơn thật có đo mốc lời, email báo xong, `modal deploy`.
 
 ## "Giọng của tôi" (thiết kế `ref/solsongs-v3.4-v3.html` bước 3 studio, mockup `mockups/giong-cua-toi.html`, làm 2026-12-10)
 
@@ -328,8 +279,7 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 npm install
 npm run dev            # Vite :5180, proxy /api -> wrangler dev :8787
 npm run dev:worker     # wrangler dev (doc .dev.vars)
-CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm run deploy:staging   # v1.solsong.ai, tu main
-git checkout release && CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm run deploy   # solsong.ai, chi ban da duyet
+CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm run deploy
 ```
 
 ## Công cụ (`tools/`)
