@@ -6,7 +6,7 @@ import {cleanName, isEmail, normEmail} from '../auth';
 import {sendGmailSmtp} from '../gmailSmtp';
 import {appOrigin, getRow, type Env} from '../pipeline';
 import {applyAction} from '../reports';
-import {AdminError, audit, body, type Ctx, has, HIDDEN, maskEmail, multiLine, need, oneLine, refuse, smtp, staffNames, type Staff, uid} from './guard';
+import {AdminError, audit, body, type Ctx, has, HIDDEN, maskEmail, multiLine, need, oneLine, refuse, staffNames, type Staff, staffSmtp, uid} from './guard';
 
 const DAY = 86400_000;
 type Payload = {name?: string; role?: Role; perm?: Perm; limitVnd?: number | null; expiresAt?: number};
@@ -157,7 +157,7 @@ export async function decideApproval(c: Ctx) {
     }
     await audit(c, {perm, action: `${yes ? 'Duyệt' : 'Từ chối'}: ${APPROVAL_LABEL[r.kind]}${p.role ? ` ${p.role}` : ''}${p.perm ? ` · ${PERMS[p.perm].label}` : ''}`, target: r.target});
     await c.env.DB.batch([...effects, done]);
-    const cred = smtp(c.env);
+    const cred = staffSmtp(c.env);
     if (yes && r.kind === 'invite' && cred) {
       c.executionCtx.waitUntil(sendGmailSmtp({
         ...cred, recipient: r.target, fromName: 'Solsong Admin', subject: 'Bạn được mời vào Solsong Admin',

@@ -3,7 +3,7 @@ import {deleteCookie, getCookie, setCookie} from 'hono/cookie';
 import {isEmail, normEmail, randomCode, randomToken, sha256} from '../auth';
 import {sendGmailSmtp} from '../gmailSmtp';
 import type {Env} from '../pipeline';
-import {AdminError, auditStmt, body, type Ctx, loadStaff, smtp, type Staff} from './guard';
+import {AdminError, auditStmt, body, type Ctx, loadStaff, type Staff, staffSmtp} from './guard';
 import {checkTotp, newSecret, open, seal} from './totp';
 
 const COOKIE = '__Host-ss_admin';
@@ -35,7 +35,7 @@ export async function requestStaffCode(c: Ctx) {
   const email = normEmail((await body(c)).email);
   if (!isEmail(email)) throw new AdminError('Email chưa đúng định dạng.');
   const dev = isDev(c);
-  const cred = smtp(c.env);
+  const cred = staffSmtp(c.env);
   if (!dev && !cred) throw new AdminError('Chưa cấu hình gửi email nên chưa đăng nhập được.', 503);
   const s = await staffByEmail(c.env, email);
   if (!s) return c.json({ok: true});

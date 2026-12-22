@@ -87,3 +87,6 @@ export const smtp = (env: Env) => {
   const password = env.SMTP_GMAIL_APP_PASSWORD;
   return user && password && env.DEV_LOGIN_CODES !== '1' ? {user, password} : null;
 };
+
+/** Hop thu gui ma va loi moi cho nhan vien. Ban thu v1 giu DEV_LOGIN_CODES=1 cho khach nhung nhan vien van phai nhan ma qua email that. */
+export const staffSmtp = (env: Env) => smtp(env.APP_ENV === 'staging' ? {...env, DEV_LOGIN_CODES: undefined} : env);
