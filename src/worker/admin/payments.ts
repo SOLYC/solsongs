@@ -24,6 +24,8 @@ export function periodStart(days: number, now = Date.now()): number {
 }
 export const periodDays = (v: string | undefined) => (v === '1' ? 1 : v === '30' ? 30 : 7);
 
+/** Ban thu v1 chot thanh toan gia lap voi ma giao dich GIALAP...: khong co o VNPAY nen khong tra soat, khong hoan. */
+const SIM_PREFIX = 'GIALAP';
 const PAY_BADGE: Record<string, Badge> = {
   CREATED: {tone: 'warn', text: 'Mới tạo'}, PENDING: {tone: 'warn', text: 'Chờ cổng'}, PAID: {tone: 'ok', text: 'Đã thu'},
   FAILED: {tone: 'none', text: 'Thất bại'}, CANCELLED: {tone: 'none', text: 'Huỷ'}, EXPIRED: {tone: 'none', text: 'Hết hạn'},
@@ -32,10 +34,11 @@ const PAY_BADGE: Record<string, Badge> = {
 };
 type Raw = {
   payment_id: string; order_id: string; txn_ref: string; amount_vnd: number; status: string; created_at: number; expires_at: number; paid_at: number | null;
-  items: string | null; missing: string | null; dup: number; claim: number; refunded: number; opened: number;
+  items: string | null; missing: string | null; dup: number; claim: number; refunded: number; opened: number; sim: number;
 };
 const MISSING_ITEMS = `(SELECT group_concat(i.product_id) FROM payment_items i LEFT JOIN entitlements e ON e.order_id = p.order_id AND e.product_id = i.product_id WHERE i.payment_id = p.payment_id AND e.order_id IS NULL)`;
 const COLS = `p.payment_id, p.order_id, p.txn_ref, p.amount_vnd, p.status, p.created_at, p.expires_at, p.paid_at,
+  COALESCE(p.provider_transaction_no LIKE '${SIM_PREFIX}%', 0) AS sim,
   (SELECT group_concat(product_id) FROM payment_items i WHERE i.payment_id = p.payment_id) AS items,
   CASE WHEN p.status IN ('PAID','PARTIALLY_REFUNDED') THEN ${MISSING_ITEMS} END AS missing,
   EXISTS (SELECT 1 FROM payment_items i JOIN entitlements e ON e.order_id = p.order_id AND e.product_id = i.product_id AND e.payment_id != p.payment_id WHERE i.payment_id = p.payment_id) AS dup,
@@ -50,6 +53,8 @@ const FILTER: Record<PayFilter, string> = {
   pending: "p.status IN ('CREATED','PENDING') AND p.expires_at > ?1",
   failed: "(p.status IN ('FAILED','CANCELLED','EXPIRED') OR (p.status IN ('CREATED','PENDING') AND p.expires_at <= ?1))",
 };
+export const isSimulated = (transactionNo: string | null | undefined) => !!transactionNo?.startsWith(SIM_PREFIX);
+const SIM_REFUSE = 'Giao dịch giả lập của bản thử, không có ở VNPAY nên không tra soát hay hoàn được.';
 const labels = (s: string | null) => (s ? s.split(',').map(x => PRODUCT_LABEL[x] ?? x) : []);
 function toRow(r: Raw): PaymentRow {
   const waiting = r.status === 'CREATED' || r.status === 'PENDING';
@@ -59,9 +64,9 @@ function toRow(r: Raw): PaymentRow {
   return {
     ref: r.txn_ref, orderId: r.order_id, createdAt: r.created_at, paidAt: r.paid_at, amount: r.amount_vnd,
     status: expired ? PAY_BADGE.EXPIRED : (PAY_BADGE[r.status] ?? {tone: 'none', text: r.status}), items: labels(r.items), missing,
-    issue: r.status === 'REVIEW_REQUIRED' ? (r.dup ? 'Nghi trả trùng: gói này đã trả ở lượt khác' : 'Tiền về sau khi lượt đã đóng')
+    issue: r.sim ? 'Giao dịch giả lập (bản thử)' : r.status === 'REVIEW_REQUIRED' ? (r.dup ? 'Nghi trả trùng: gói này đã trả ở lượt khác' : 'Tiền về sau khi lượt đã đóng')
       : missing.length ? 'Đã thu, chưa cấp quyền' : r.claim && !r.paid_at ? 'Khách khiếu nại, cổng chưa xác nhận' : null,
-    refundable: refundableNow && r.paid_at ? Math.max(0, r.amount_vnd - r.refunded - r.opened) : 0,
+    refundable: !r.sim && refundableNow && r.paid_at ? Math.max(0, r.amount_vnd - r.refunded - r.opened) : 0,
   };
 }
 export async function paymentRows(env: Env, where: string, args: unknown[]): Promise<PaymentRow[]> {
@@ -113,6 +118,7 @@ export async function queryDr(c: Ctx) {
   await need(c, 'F03', 'Tra soát VNPAY', ref);
   const attempt = await findPayment(c.env.DB, ref);
   if (!attempt) return refuse(c, 'F03', 'Tra soát VNPAY', ref, 'Không có giao dịch', HIDDEN, 404);
+  if (isSimulated(attempt.provider_transaction_no)) throw new AdminError(SIM_REFUSE, 409);
   const {config, queryUrl} = gateway(c.env);
   const s = c.get('staff');
   await audit(c, {perm: 'F03', action: 'Tra soát VNPAY', target: ref});
@@ -267,6 +273,7 @@ export async function sendRefund(c: Ctx) {
   const {config, queryUrl} = gateway(c.env);
   const attempt = await findPayment(c.env.DB, r.txn_ref);
   if (!attempt || !['PAID', 'REVIEW_REQUIRED', 'PARTIALLY_REFUNDED'].includes(attempt.status)) throw new AdminError('Trạng thái khoản thu đã đổi, không gửi lệnh được.', 409);
+  if (isSimulated(attempt.provider_transaction_no)) throw new AdminError(SIM_REFUSE, 409);
   const now = Date.now();
   // Giu cho truoc khi goi cong: hai nguoi bam cung luc chi mot lenh duoc gui
   const lock = await c.env.DB.prepare("UPDATE refund_requests SET status = 'sending', sent_by = ?, sent_at = ?, prev_status = ? WHERE id = ? AND status = 'approved' AND version = ? AND decided_by != ?")

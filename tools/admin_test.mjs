@@ -77,6 +77,7 @@ await ins('users', {email: 'khachhang@example.com', name: 'BIMAT_HOTEN', created
 await order('aaaa00000001', {unlocked_at: now - 18 * 3600_000, chosen: 0, acoustic: '{"status":"failed","error":"BIMAT_ERR"}'}); await pay('SSA1', 'aaaa00000001', ['song', 'acoustic'], 'PAID');
 await order('aaaa00000002', {unlocked_at: now - 9e6, chosen: 1}); await pay('SSA2', 'aaaa00000002', ['song', 'download'], 'PAID', {}, ['song']);
 await order('aaaa00000003', {unlocked_at: now - 9e6, chosen: 1}); await pay('SSA3', 'aaaa00000003', ['song'], 'PAID');
+await order('aaaa0000gial', {unlocked_at: now - 9e6, chosen: 0}); await pay('SSGIAL', 'aaaa0000gial', ['song'], 'PAID', {provider_transaction_no: 'GIALAPSSGIAL'});
 await order('aaaa00000004'); await pay('SSA4', 'aaaa00000004', ['song'], 'PENDING');
 await order('aaaa00000005', {stage: 'failed', error: 'Suno 429 BIMAT_ERR'});
 await order('aaaa00000006', {unlocked_at: now - 9e6, chosen: 0}); await pay('SSA6A', 'aaaa00000006', ['song'], 'PAID'); await pay('SSA6B', 'aaaa00000006', ['song'], 'REVIEW_REQUIRED', {}, []);
@@ -269,6 +270,14 @@ ok(tcView.versions.length === 0 && tcView.make === null, 'TC chỉ thấy phần
 // ── 5. Tra soat ──
 gateway = '91';
 ok(/không có giao dịch/.test((await post(TC1, '/pay/SSA4/query')).json.text), 'QueryDr mã 91');
+{ // giao dich gia lap cua ban thu: danh dau ro, khong tra soat, khong hoan
+  const calls = gatewayCalls.length;
+  await expect(post(TC1, '/pay/SSGIAL/query'), 409, 'Không tra soát giao dịch giả lập');
+  await expect(post(TC1, '/refunds', {ref: 'SSGIAL', amount: 149000, reason: 'thử hoàn giả lập', customerAt: now, basisAt: now}), 409, 'Không lập hoàn cho giao dịch giả lập');
+  ok(gatewayCalls.length === calls, 'Giao dịch giả lập không gọi cổng VNPAY');
+  const row = (await get(TC1, '/pay?f=paid')).json.rows?.find(r => r.ref === 'SSGIAL');
+  ok(!row || (row.issue === 'Giao dịch giả lập (bản thử)' && row.refundable === 0), 'Bảng thanh toán ghi rõ giao dịch giả lập', row);
+}
 gateway = 'timeout';
 ok((await post(TC1, '/pay/SSA4/query')).json.settled === false, 'QueryDr lỗi mạng không ghi thu');
 gateway = '00';
