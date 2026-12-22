@@ -20,10 +20,9 @@ export type Env = {
   BLOBS: KVNamespace;
   ASSETS: Fetcher;
   RUNNINGHUB_API_KEY: string;
-  POC_PASSCODE?: string;
   /** Chay local: '1' thi tra ma dang nhap trong API thay vi gui email. Khong bao gio dat tren production. */
   DEV_LOGIN_CODES?: string;
-  /** '0' thi khong bat dang nhap: tao bai bang ma truy cap PoC (X-Passcode). Mac dinh bat. */
+  /** '0' thi khong bat dang nhap: tao bai van can email da xac minh. Mac dinh bat. */
   REQUIRE_LOGIN?: string;
   /** Cloudflare Turnstile: site key (var, gui cho trinh duyet) va secret (kiem token o may chu). */
   TURNSTILE_SITE_KEY?: string;
