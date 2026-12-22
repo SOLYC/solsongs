@@ -56,6 +56,8 @@
         "SVC_URL": "https://nduydung--solsongs-svc-api.us-east.modal.run",
         "SLIDES_URL": "https://nduydung--solsongs-slides-api.us-east.modal.run",
         "APP_ENV": "staging",
+        // Thanh toan gia lap: bam la mo khoa, khong qua VNPAY. Bo dong nay de dung cong sandbox (can VNPAY_HASH_SECRET).
+        "PAYMENT_MOCK_ENABLED": "true",
         "APP_BASE_URL": "https://v1.solsong.ai",
         "PAYMENT_PROVIDER": "vnpay",
         "PAYMENT_ENABLED": "true",

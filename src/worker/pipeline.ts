@@ -47,6 +47,7 @@ export type Env = {
   APP_BASE_URL?: string;
   PAYMENT_PROVIDER?: string;
   PAYMENT_ENABLED?: string;
+  /** 'true': thanh toan gia lap, chi co tac dung khi APP_ENV=staging. */
   PAYMENT_MOCK_ENABLED?: string;
   VNPAY_ENV?: string;
   VNPAY_TMN_CODE?: string;

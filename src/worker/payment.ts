@@ -52,6 +52,8 @@ export function paymentConfig(env: Record<string, unknown>) {
   };
   const ready = enabled && provider === 'vnpay' && envConsistent && safePaymentHost &&
     !!tmnCode && !!hashSecret && safeAppUrl(returnUrl) && safeAppUrl(ipnUrl);
+  // Thanh toan gia lap: bam la mo khoa, khong qua cong. Chi ban thu v1 (APP_ENV=staging); solsong.ai (APP_ENV=test) bat co cung khong chay.
+  const simulated = enabled && mockEnabled && provider === 'vnpay' && appEnv === 'staging' && vnpayEnv === 'test';
   return {
     environment: environment as PaymentEnvironment,
     provider,
@@ -59,7 +61,8 @@ export function paymentConfig(env: Record<string, unknown>) {
     status: !enabled ? 'DISABLED' : ready ? 'READY' : 'CONFIG_REQUIRED',
     config: ready ? {tmnCode, hashSecret, paymentUrl, returnUrl, ipnUrl} satisfies VnpayConfig : null,
     queryUrl: vnpayEnv === 'test' ? TEST_QUERY_URL : '',
-    mockEnabled,
+    simulated,
+    tmnCode,
   };
 }
 

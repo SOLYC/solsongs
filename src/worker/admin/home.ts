@@ -205,7 +205,8 @@ export async function homeView(c: Ctx) {
   if (burst.n >= 3 && ['QV', 'VH', 'CS', 'DH'].includes(s.role)) alerts.push({tone: 'p2', tag: 'P2', text: `${burst.n} đơn tạo bài bị lỗi trong 1 giờ qua.`});
   if (['TC', 'QV', 'DH'].includes(s.role)) {
     const pay = paymentConfig(env as unknown as Record<string, unknown>);
-    if (!pay.config) alerts.push({tone: 'p2', tag: 'VNPAY', text: 'Cổng thanh toán chưa bật được trên bản này: khách chưa trả tiền được, không tra soát và hoàn được.'});
+    if (pay.simulated) alerts.push({tone: 'stale', tag: 'Môi trường', text: 'Thanh toán giả lập: khách bấm là mở khoá, không có tiền thật.'});
+    else if (!pay.config) alerts.push({tone: 'p2', tag: 'VNPAY', text: 'Cổng thanh toán chưa bật được trên bản này: khách chưa trả tiền được, không tra soát và hoàn được.'});
     else if (env.VNPAY_ENV !== 'production') alerts.push({tone: 'stale', tag: 'Môi trường', text: 'VNPAY đang chạy sandbox: mọi số tiền là tiền thử.'});
   }
   part.tasks.sort((a, b) => ({bad: 0, warn: 1, info: 2, ok: 3, none: 4})[a.tone] - ({bad: 0, warn: 1, info: 2, ok: 3, none: 4})[b.tone] || (a.at ?? 0) - (b.at ?? 0));
