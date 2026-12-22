@@ -16,7 +16,7 @@ let gateway = '00'; // ma cong gia tra ve; 'timeout' = khong tra loi hop le
 const gatewayCalls = [];
 const outside = [];
 
-const mf = new Miniflare(convertV4MiniflareOptions({
+const options = {
   modules: true, script: readFileSync(`${OUT}/index.js`, 'utf8'),
   compatibilityDate: '2026-11-01', port: process.argv.includes('--serve') ? 8787 : 0, d1Databases: {DB: 'admin-test'}, kvNamespaces: ['BLOBS'],
   bindings: {
@@ -38,7 +38,8 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     b.vnp_SecureHash = createHmac('sha512', SECRET).update(keys.map(k => b[k] ?? '').join('|')).digest('hex');
     return MfResponse.json(b);
   },
-}));
+};
+const mf = new Miniflare(convertV4MiniflareOptions(options));
 const db = await mf.getD1Database('DB');
 /** Tach cau lenh, giu nguyen than trigger BEGIN...END. */
 const statements = sql => `${sql.replace(/--.*$/gm, '')};`.match(/\s*CREATE TRIGGER[\s\S]*?END;|[^;]+;/g)?.map(s => s.trim()).filter(s => !/^;*$/.test(s)) ?? [];
@@ -135,6 +136,39 @@ ok(!(await db.prepare('SELECT totp_secret AS s FROM staff WHERE email = ?').bind
   await expect(post(null, '/login/verify', {email: 'dh@staff.test', code: a.json.devCode}), 400, 'Khoá sau 5 lần sai');
 }
 const DH = await login('dh@staff.test', 'DH');
+{ // ban thu v1: ma hien tren man hinh, khong hoi ma ung dung. Ban chinh va v1 co SMTP thi khong
+  const site = async (env, run) => {
+    const m = new Miniflare(convertV4MiniflareOptions({...options, port: 0, bindings: {...options.bindings, ...env}}));
+    const d = await m.getD1Database('DB');
+    for (const f of readdirSync('migrations').sort()) for (const s of statements(readFileSync(`migrations/${f}`, 'utf8'))) await d.prepare(s).run();
+    for (const s of statements(bootstrapSql({qt: 'qt@staff.test|A', dh: 'dh@staff.test|B'}))) await d.prepare(s).run();
+    const send = async (path, body, cookie = '') => {
+      const r = await m.dispatchFetch(`https://v1.test/api/admin${path}`, {method: body ? 'POST' : 'GET', headers: {'X-Admin': '1', 'Content-Type': 'application/json', Cookie: cookie}, body: body && JSON.stringify(body)});
+      return {status: r.status, json: await r.json(), cookie: r.headers.get('set-cookie')?.split(';')[0]};
+    };
+    await run(send, d);
+    await m.dispose();
+  };
+  await site({APP_ENV: 'staging'}, async (send, d) => {
+    const email = 'dh@staff.test';
+    const a = await send('/login/code', {email});
+    ok(/^\d{6}$/.test(a.json.devCode) && a.json.noApp === true, 'v1: mã hiện trên màn hình');
+    ok(!(await send('/login/code', {email: 'la@example.com'})).json.devCode, 'v1: email lạ không có mã');
+    const bad = await send('/login/verify', {email, code: a.json.devCode === '111111' ? '222222' : '111111'});
+    ok(bad.status === 400 && !bad.cookie, 'v1: sai mã không vào được');
+    const two = await Promise.all([1, 2].map(() => send('/login/verify', {email, code: a.json.devCode})));
+    ok(two.filter(r => r.status === 200 && r.cookie).length === 1, 'v1: một mã chỉ mở một phiên', two.map(r => r.status));
+    ok((await send('/me', null, two.find(r => r.cookie).cookie)).status === 200, 'v1: vào được không cần mã ứng dụng');
+    await send('/login/code', {email: 'qt@staff.test'});
+    await d.prepare("UPDATE staff SET status = 'locked' WHERE email = 'qt@staff.test'").run();
+    await d.prepare('UPDATE staff_login SET sent_at = 0').run();
+    ok(!(await send('/login/code', {email: 'qt@staff.test'})).json.devCode, 'v1: tài khoản bị khoá không có mã');
+  });
+  await site({APP_ENV: 'test'}, async send => {
+    const a = await send('/login/code', {email: 'dh@staff.test'});
+    ok(a.status === 503 && !a.json.devCode, 'Bản chính không bao giờ hiện mã', a.json);
+  });
+}
 
 // ── 2. Moi nhan vien, hai nguoi ──
 const S = {QT, DH};

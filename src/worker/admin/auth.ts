@@ -26,9 +26,11 @@ function adminKey(env: Env): string {
   if (!env.ADMIN_SECRET || env.ADMIN_SECRET.length < 32) throw new AdminError('Trang quản trị chưa được cấu hình (thiếu ADMIN_SECRET).', 503);
   return env.ADMIN_SECRET;
 }
-/** Hien ma email ngay tren man hinh: may dev, hoac ban thu v1 khi chua co hop thu gui ma. Ban chinh (APP_ENV khac) khong bao gio. Ma TOTP van bat buoc. */
+/** Hien ma email ngay tren man hinh: may dev, hoac ban thu v1 khi chua co hop thu gui ma. Ban chinh (APP_ENV khac) khong bao gio. */
 export const showsCode = (env: Env, hostname: string) =>
   env.DEV_LOGIN_CODES === '1' && (['localhost', '127.0.0.1'].includes(hostname) || (env.APP_ENV === 'staging' && !staffSmtp(env)));
+/** Ban thu v1 dang hien ma tren man hinh thi bo luon buoc ma ung dung. May dev van di du ba buoc. */
+const skipsTotp = (c: Ctx) => c.env.APP_ENV === 'staging' && showsCode(c.env, new URL(c.req.url).hostname);
 
 /** Email la nhan vien hay khong deu tra loi nhu nhau. */
 export async function requestStaffCode(c: Ctx) {
@@ -52,7 +54,7 @@ export async function requestStaffCode(c: Ctx) {
      ON CONFLICT(email) DO UPDATE SET code_hash = excluded.code_hash, sent_at = excluded.sent_at, expires_at = excluded.expires_at, tries = 0,
        sends_today = excluded.sends_today, day = excluded.day, ticket_hash = NULL, ticket_expires_at = NULL, totp_tries = 0, pending_secret = NULL`,
   ).bind(email, await sha256(`staff:${email}:${code}`), now, now + CODE_MS, sends, day).run();
-  if (dev) return c.json({ok: true, devCode: code});
+  if (dev) return c.json({ok: true, devCode: code, noApp: skipsTotp(c)});
   c.executionCtx.waitUntil(
     sendGmailSmtp({
       ...cred!, recipient: email, fromName: 'Solsong Admin', subject: `Mã đăng nhập Solsong Admin: ${code}`,
@@ -74,6 +76,14 @@ export async function verifyStaffCode(c: Ctx) {
   if (slot.meta.changes !== 1 || (await sha256(`staff:${email}:${code}`)) !== row.code_hash) {
     await auditStmt(c.env, s, {perm: 'LOGIN', action: 'Nhập mã email', ok: false, reason: 'Sai mã'}).run();
     throw new AdminError(BAD_CODE);
+  }
+  if (skipsTotp(c)) {
+    // Ma chi dung mot lan, ke ca khi gui hai request cung luc
+    const used = await c.env.DB.prepare("UPDATE staff_login SET code_hash = '' WHERE email = ? AND code_hash = ?").bind(email, row.code_hash).run();
+    if (used.meta.changes !== 1) throw new AdminError(BAD_CODE);
+    const up = await c.env.DB.prepare("UPDATE staff SET status = 'active', last_login_at = ? WHERE id = ? AND status != 'locked'").bind(Date.now(), s.id).run();
+    if (up.meta.changes !== 1) throw new AdminError(BAD_CODE);
+    return openSession(c, s, 'Đăng nhập (bản thử, không cần mã ứng dụng)');
   }
   const ticket = randomToken();
   const secret = s.totp_secret ? null : newSecret();
@@ -106,12 +116,17 @@ export async function verifyStaffTotp(c: Ctx) {
   // Ghi co dieu kien: cung mot ma gui hai lan chi mo duoc mot phien
   const used = await c.env.DB.prepare("UPDATE staff SET totp_secret = ?, totp_step = ?, status = 'active', last_login_at = ? WHERE id = ? AND totp_step < ? AND status != 'locked'").bind(sealed, step, now, s.id, step).run();
   if (used.meta.changes !== 1) throw new AdminError('Mã ứng dụng vừa được dùng, chờ mã mới.');
+  return openSession(c, s, s.totp_secret ? 'Đăng nhập' : 'Kích hoạt mã ứng dụng và đăng nhập');
+}
+
+async function openSession(c: Ctx, s: StaffRow, action: string) {
+  const now = Date.now();
   const token = randomToken();
   await c.env.DB.batch([
     c.env.DB.prepare('INSERT INTO staff_sessions (token_hash, staff_id, created_at, expires_at) VALUES (?, ?, ?, ?)').bind(await sha256(token), s.id, now, now + SESSION_MS),
     c.env.DB.prepare('DELETE FROM staff_sessions WHERE expires_at < ?').bind(now),
-    c.env.DB.prepare('UPDATE staff_login SET ticket_hash = NULL, pending_secret = NULL WHERE email = ?').bind(email),
-    auditStmt(c.env, s, {perm: 'LOGIN', action: s.totp_secret ? 'Đăng nhập' : 'Kích hoạt mã ứng dụng và đăng nhập'}),
+    c.env.DB.prepare('UPDATE staff_login SET ticket_hash = NULL, pending_secret = NULL WHERE email = ?').bind(s.email),
+    auditStmt(c.env, s, {perm: 'LOGIN', action}),
   ]);
   setCookie(c, COOKIE, token, {path: '/', httpOnly: true, secure: true, sameSite: 'Strict', maxAge: SESSION_MS / 1000});
   return c.json({ok: true});
