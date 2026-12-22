@@ -586,7 +586,8 @@ app.post('/api/orders/:id/unlock', c => c.json({error: 'PAYMENT_DISABLED'}, 503)
 
 app.get('/api/payments/readiness', c => {
   const readiness = paymentConfig(c.env as unknown as Record<string, unknown>);
-  return c.json({status: readiness.status, enabled: readiness.enabled, provider: readiness.provider, environment: readiness.environment});
+  // Tra APP_ENV that (khong phai moi truong ghi so): web dua vao day de hien man ?uat, ma /api/test/fixture-order khong mo o staging.
+  return c.json({status: readiness.status, enabled: readiness.enabled, provider: readiness.provider, environment: c.env.APP_ENV ?? 'local'});
 });
 
 app.post('/api/payments/vnpay/create', async c => {

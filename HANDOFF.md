@@ -16,6 +16,7 @@ Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI vi�
 - Luôn kèm `CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709`. Migration: chạy trên DB của bản sắp deploy (`wrangler d1 migrations apply songreel-staging --remote --env staging` hoặc `songreel --remote`).
 - Link trong email, link tải, link chia sẻ lấy theo `APP_BASE_URL` của từng bản (`appOrigin()` trong `pipeline.ts`), không ghi cứng tên miền.
 - Bản thử thiếu secret `SMTP_GMAIL_USER`, `SMTP_GMAIL_APP_PASSWORD` (gửi mã email) và `VNPAY_HASH_SECRET` (thanh toán sandbox): ai có giá trị thì `wrangler secret put <TÊN> --env staging`. Các secret khác lấy từ `.dev.vars`.
+- VNPAY trên bản thử: `APP_ENV=staging` cùng `VNPAY_ENV=test` được `paymentConfig` coi là môi trường `test` (ghi `payment_attempts.environment = 'test'`, không cần migration). `VNPAY_ENV` khác `test`, `APP_ENV` lạ (kể cả `production`) hoặc URL cổng không phải sandbox vẫn báo `CONFIG_REQUIRED`. Màn `?uat` và `/api/test/fixture-order` vẫn chỉ mở ở `local`/`test`. Kiểm tra: `node tools/payment_env_test.mjs` (Miniflare, secret giả, chặn mọi request ra ngoài). Chưa thử với cổng sandbox thật trên v1: cần deploy và đặt `VNPAY_HASH_SECRET`; IPN của mã `SOLYCTT1` chỉ trỏ về một worker nên v1 chốt đơn qua Return URL.
 - 2026-12-21: solsong.ai về bản 19/12 (PR #57) cộng sửa chữ 20/12 và sửa link (version `9c10d53c`). Video ảnh kỷ niệm (#58), trang báo cáo (#59), Music Director (#60) chỉ có ở v1. Worker `songreel-v2` (bản 04/12) không còn gắn tên miền.
 
 - **Trang chủ:** `src/web/Home.tsx` + `home.css`, lấy theo `ref/solsongs-v1.6.1.html` (logo sóng âm, lưới dịp tặng 3D ở `homeOccArt.ts`, giai điệu mẫu ở `homeBed.ts`). `?start=1` vào thẳng bảng hỏi.
@@ -224,7 +225,7 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - **Đưa lên một bản (chỉ khi được duyệt):** chạy migration `0019` **trước** khi deploy (gửi khiếu nại mới ghi cột `team`); `wrangler secret put ADMIN_SECRET` (ngẫu nhiên, ít nhất 32 ký tự); cần có secret SMTP để gửi mã; tạo QT và DH đầu tiên bằng `tools/admin_bootstrap.mjs`.
 - **Kiểm tra:** `node tools/admin_test.mjs` (Miniflare, dữ liệu giả, VNPAY giả, chặn mọi request ra ngoài). Thêm `--serve` để giữ server ở :8787 và xem giao diện.
 - **Chưa làm:** bù lượt, sự cố, sự kiện chuyển đổi, chi phí OpenAI/Modal/Cloudflare, kết kỳ, báo cáo AI, xuất tệp, chọn kỳ tuỳ ý. Khối chưa có nguồn ghi "Chưa có nguồn". Lịch giờ làm việc chưa chốt nên hạn khiếu nại tính giờ đồng hồ.
-- **Chưa kiểm chứng:** gửi email thật (mã, lời mời, trả lời khách), hoàn tiền với VNPAY sandbox thật. `paymentConfig` chỉ nhận `APP_ENV` là `local` hoặc `test`, còn v1 đặt `staging`, nên thanh toán, tra soát và hoàn chưa chạy được trên v1.
+- **Chưa kiểm chứng:** gửi email thật (mã, lời mời, trả lời khách), hoàn tiền với VNPAY sandbox thật. Trên v1, thanh toán, tra soát và hoàn còn chờ secret `VNPAY_HASH_SECRET` (xem mục Hai bản).
 
 ## Báo cáo bài hát vi phạm (mockup `mockups/bao-cao-vi-pham.html`, 2026-12-21)
 

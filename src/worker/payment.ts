@@ -37,7 +37,10 @@ export function paymentConfig(env: Record<string, unknown>) {
   const returnUrl = String(env.VNPAY_RETURN_URL ?? '');
   const ipnUrl = String(env.VNPAY_IPN_URL ?? '');
   const baseUrl = String(env.APP_BASE_URL ?? '');
-  const envConsistent = (appEnv === 'local' || appEnv === 'test') && vnpayEnv === 'test';
+  // Ban thu v1 (APP_ENV=staging) dung cong sandbox, ghi so nhu 'test' (CHECK cua payment_attempts chi nhan local/test).
+  // Chi khi VNPAY_ENV=test; moi to hop khac van CONFIG_REQUIRED.
+  const environment = appEnv === 'staging' && vnpayEnv === 'test' ? 'test' : appEnv;
+  const envConsistent = (environment === 'local' || environment === 'test') && vnpayEnv === 'test';
   let safePaymentHost = false;
   try { safePaymentHost = new URL(paymentUrl).origin === new URL(TEST_PAYMENT_URL).origin; } catch { /* configuration is incomplete */ }
   const safeAppUrl = (value: string) => {
@@ -50,7 +53,7 @@ export function paymentConfig(env: Record<string, unknown>) {
   const ready = enabled && provider === 'vnpay' && envConsistent && safePaymentHost &&
     !!tmnCode && !!hashSecret && safeAppUrl(returnUrl) && safeAppUrl(ipnUrl);
   return {
-    environment: appEnv as PaymentEnvironment,
+    environment: environment as PaymentEnvironment,
     provider,
     enabled: ready,
     status: !enabled ? 'DISABLED' : ready ? 'READY' : 'CONFIG_REQUIRED',
