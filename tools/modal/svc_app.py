@@ -4,7 +4,8 @@ Deploy:  modal deploy tools/modal/svc_app.py
 Secret:  modal secret create solsongs-svc SVC_TOKEN=<chuỗi ngẫu nhiên>   (worker gửi `Authorization: Bearer <SVC_TOKEN>`)
 
 API (web, FastAPI):
-  POST /submit   JSON {zipUrl | (vocalsUrl + beatUrl), refUrl, semitone?=0, steps?=30, cfg?=0.7, returnVocals?=true}
+  POST /submit   JSON {zipUrl | (vocalsUrl + beatUrl), refUrl, semitone?=0, steps?=30, cfg?=0.7, returnVocals?=true,
+                       mixer?=1}   mixer 2 = svc_mix.py (stereo, vang, bù dải cao); 1 = cách trộn cũ
                  -> {"callId": "..."}
   GET  /result/{callId}
                  -> 202 {"status": "running"}
@@ -41,6 +42,7 @@ image = (
         f'git clone https://github.com/Plachtaa/seed-vc /seedvc && cd /seedvc && git checkout {SEEDVC_COMMIT}',
     )
     .run_function(_warm_models, gpu=GPU)
+    .add_local_file(str(Path(__file__).parent / 'svc_mix.py'), '/root/svc_mix.py')
 )
 
 app = modal.App(APP_NAME, image=image)
@@ -94,7 +96,7 @@ class SVC:
 
     @modal.method()
     def convert(self, req: dict) -> dict:
-        import os, time, types, base64, tempfile, zipfile, glob
+        import os, sys, time, types, base64, tempfile, zipfile, glob
         t0 = time.time()
         work = tempfile.mkdtemp()
         vocals, beat, ref = f'{work}/vocals.wav', f'{work}/beat.wav', f'{work}/ref.wav'
@@ -135,16 +137,22 @@ class SVC:
         t_vc = time.time()
 
         mix = f'{work}/mix.mp3'
-        _ffmpeg('-i', conv, '-i', beat, '-filter_complex',
-                '[0:a]aresample=44100[v];[1:a]aresample=44100[b];[v][b]amix=inputs=2:normalize=0,loudnorm=I=-14:TP=-1[m]',
-                '-map', '[m]', '-b:a', '192k', mix)
+        info = {}
+        if int(req.get('mixer', 1)) == 2:
+            sys.path.insert(0, '/root')
+            from svc_mix import mix as mix2
+            info = mix2(conv, vocals, beat, mix)
+        else:
+            _ffmpeg('-i', conv, '-i', beat, '-filter_complex',
+                    '[0:a]aresample=44100[v];[1:a]aresample=44100[b];[v][b]amix=inputs=2:normalize=0,loudnorm=I=-14:TP=-1[m]',
+                    '-map', '[m]', '-b:a', '192k', mix)
         out = {'mix': base64.b64encode(open(mix, 'rb').read()).decode(), 'vocals': None}
         if req.get('returnVocals', True):
             vmp3 = f'{work}/vocals.mp3'
             _ffmpeg('-i', conv, '-b:a', '128k', vmp3)
             out['vocals'] = base64.b64encode(open(vmp3, 'rb').read()).decode()
         out['stats'] = {'downloadS': round(t_in - t0, 1), 'convertS': round(t_vc - t_in, 1),
-                        'mixS': round(time.time() - t_vc, 1), 'totalS': round(time.time() - t0, 1)}
+                        'mixS': round(time.time() - t_vc, 1), 'totalS': round(time.time() - t0, 1), **info}
         return out
 
 

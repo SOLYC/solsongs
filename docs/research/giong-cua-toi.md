@@ -197,7 +197,7 @@ Ghi chú về mức kiểm chứng:
   - `zipUrl`: URL zip của `mureka-ai/stem-song`; worker đã có (`freshStemZip`). Endpoint tự lấy `vocals.wav` + `instrumental.wav` trong zip.
   - Hoặc `vocalsUrl` + `beatUrl`: URL https bất kỳ (mp3/wav).
   - `refUrl`: URL https của mẫu giọng khách. Nhận mọi định dạng ffmpeg đọc được (webm/m4a/mp3/wav), chỉ dùng 25 s đầu.
-  - Tuỳ chọn: `semitone` (mặc định 0; dịch tông khi giọng Suno khác quãng giọng khách), `steps` (30), `cfg` (0.7), `returnVocals` (true).
+  - Tuỳ chọn: `semitone` (mặc định 0; dịch tông khi giọng Suno khác quãng giọng khách), `steps` (30), `cfg` (0.7), `returnVocals` (true), `mixer` (1 = cách trộn cũ, 2 = `svc_mix.py`).
   - Trả `{"callId": "fc-..."}`.
 - `GET /result/{callId}`:
   - 202 `{"status":"running"}` khi chưa xong.
