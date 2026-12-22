@@ -29,6 +29,12 @@ export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   // Video anh ky niem (chu bai bat hien tren trang nghe): phat khong tieng, bam theo nhac
   const video = useRef<HTMLVideoElement>(null);
+  // "Video ban hat" va video anh cung co thi nguoi nhan doi qua lai duoc
+  const [tab, setTab] = useState<'sing' | 'photos'>('sing');
+  const sing = song?.sing && (tab === 'sing' || !song.slideshowUrl) ? song.sing : null;
+  /** Dang phat ngoai doan co hinh hat: hien khung chu chay thay cho hinh dung. */
+  const outside = !!sing && (t > 0 || isPlaying) && (t < sing.start || t >= sing.end - 0.1);
+  const videoUrl = sing?.url ?? song?.slideshowUrl ?? null;
 
   useEffect(() => {
     getShare(code)
@@ -100,10 +106,12 @@ export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
     const v = video.current;
     const a = audio.current;
     if (!v || !a) return;
-    if (Math.abs(v.currentTime - a.currentTime) > 0.25) v.currentTime = a.currentTime;
-    if (isPlaying && v.paused) void v.play().catch(() => {});
+    const at = Math.max(0, a.currentTime - (sing?.start ?? 0));
+    if (!outside && Math.abs(v.currentTime - at) > 0.25) v.currentTime = at;
+    if (outside && !v.paused) return v.pause();
+    if (isPlaying && !outside && v.paused) void v.play().catch(() => {});
     if (!isPlaying && !v.paused) v.pause();
-  }, [isPlaying, t]);
+  }, [isPlaying, t, videoUrl, outside]);
 
   const toggle = () => {
     const a = audio.current;
@@ -184,12 +192,19 @@ export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
           <span className="pl-logo"><WaveMark width={22} height={17} className="pl-mark" />Solsong</span>
           <span>MỘT BÀI HÁT DÀNH TẶNG</span>
         </div>
+        {song?.sing && song.slideshowUrl && (
+          <div className="sg-tabs">
+            <span className="ss-seg">
+              <button className={tab === 'sing' ? 'on' : undefined} aria-pressed={tab === 'sing'} onClick={() => setTab('sing')}>Video hát</button>
+              <button className={tab === 'photos' ? 'on' : undefined} aria-pressed={tab === 'photos'} onClick={() => setTab('photos')}>Ảnh kỷ niệm</button>
+            </span>
+          </div>
+        )}
         <div className="pl-art" onClick={toggle}>
-          {song?.slideshowUrl ? (
-            <video ref={video} className={song.slideshowRatio === '16:9' ? 'land' : undefined} src={song.slideshowUrl} muted playsInline preload="auto" aria-label="Video ảnh kỷ niệm" />
-          ) : (
-            <canvas ref={canvas} width={540} height={960} aria-label="Video lời bài hát" />
+          {videoUrl && (
+            <video key={videoUrl} ref={video} className={`${sing || song?.slideshowRatio === '16:9' ? 'land' : ''}${outside ? ' off' : ''}`} src={videoUrl} muted playsInline preload="auto" aria-label={sing ? 'Video hát, tạo bằng AI' : 'Video ảnh kỷ niệm'} />
           )}
+          {(!videoUrl || sing) && <canvas ref={canvas} className={videoUrl && !outside ? 'off' : undefined} width={540} height={960} aria-label="Video lời bài hát" />}
         </div>
         <div className="pl-meta">
           <div>
@@ -218,9 +233,9 @@ export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
             <span className="pl-ico" aria-hidden="true" />
           )}
         </div>
-        {song?.slideshowUrl && (
+        {videoUrl && (
           <div className="pl-vdl">
-            <a className="btn primary sm" href={`${song.slideshowUrl}${song.slideshowUrl.includes('?') ? '&' : '?'}dl=1`} download>⬇ Tải video · MP4</a>
+            <a className="btn primary sm" href={`${videoUrl}${videoUrl.includes('?') ? '&' : '?'}dl=1`} download>⬇ Tải video · MP4</a>
           </div>
         )}
         {song?.dedication && <blockquote className="pl-ded">“{song.dedication}”</blockquote>}

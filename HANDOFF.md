@@ -281,6 +281,19 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - **Đã deploy 2026-12-19** (từ nhánh `claude/feat-photo-slideshow-a26326`, PR #58 chưa merge): Modal app `solsongs-slides` (`https://nduydung--solsongs-slides-api.us-east.modal.run`, var `SLIDES_URL` trong `wrangler.jsonc`, token `SVC_TOKEN`), migration `0017` đã chạy remote, worker `songreel-poc` version `dc6aadb9`. Phải merge PR #58 trước lần deploy sau từ `main`, không thì mất tính năng. Deploy lại app dựng: `modal deploy tools/modal/slides_app.py`.
 - Đã thử: `?mock=1` hết luồng (mua → tải ảnh → xem trước → dựng → bản ngang → trang người nhận). Local thật 2026-12-19 với `modal serve` (bản dev): đơn mẫu, 6 ảnh, nhạc 192 s, Polaroid 9:16 → dựng ~2 phút 20 giây từ lúc bấm, MP4 8,9 MB, Range 206 đúng, tải về có tên file, link chia sẻ sai bị 403. Chưa thử: Safari/iPhone (HEIC, video), ảnh 30 tấm, đơn thật có đo mốc lời, email báo xong, `modal deploy`.
 
+
+## Video bạn hát (lipsync, mockup `mockups/video-ban-hat.html`, làm 2026-12-22, chỉ trên v1)
+
+- Mua thêm 499.000đ (`PRICES.sing`, sản phẩm `sing`). Khách tải 1 ảnh chân dung → AI soát ảnh → vẽ tờ nhân vật (Seedream, tối đa 3 lần) → chọn 1 trong 11 phòng thu (`public/studio/`, chọn sẵn theo dịp tặng) và đoạn hát (tối đa 2 phút) → quay 3 góc máy → ghép với nhạc gốc. Quay lại 1 góc: 1 lần.
+- Model quay: `alibaba/happywan-standard/reference-to-video` trên RunningHub (`submitHappyWan`), 720p 16:9, tham chiếu tờ nhân vật + phòng thu + đoạn nhạc. Chưa có trong registry của kit, tham số theo tài liệu API 545792530. Prompt ở `src/worker/singerPrompts.ts`: **bí mật, chỉ import trong worker**.
+- Trạng thái: JSON ở `orders.sing_video`, khoá `sing_busy` (`src/worker/singVideo.ts`): `timing → prep → shoot → join → save → ready|failed`, chạy từ `GET /api/orders/:id/sing` và cron `sweepSing`. Mọi thao tác ghi có điều kiện (`swap`) nên bấm đúp không quay 2 lần; `gen` tăng khi khách xoá để bỏ việc đang chạy. Mỗi góc tự thử lại tối đa 3 lần, cả đơn tối đa 9 lần gửi; lỗi rồi bấm thử lại thì giữ các góc đã xong.
+- Chọn đoạn và chỗ đổi góc: `src/shared/singVideo.ts` (`planRange`, `planCuts`), cắt ở khoảng nghỉ giữa hai câu.
+- Modal app riêng `solsongs-lipsync` (`tools/modal/lipsync_app.py`, var `LIPSYNC_URL`, token `SVC_TOKEN`): cắt nhạc, ghép thẳng 3 góc ở 24 hình/giây, tiếng chỉ lấy từ bài gốc, in chữ "Tạo bằng AI · Solsong" vào hình.
+- Migration `0021_sing_video.sql` chỉ THÊM: 2 cột, bảng `payment_items_ext` / `entitlements_ext` và view `payment_items_all` / `entitlements_all`. Sản phẩm mới ghi vào bảng `_ext` (hai bảng cũ có CHECK liệt kê sản phẩm); **code đọc sổ thanh toán và quyền phải dùng view `_all`**.
+- Video mặc định không hiện cho người nhận; chủ bài bật thì trang `/s/` phát hình đúng đoạn, ngoài đoạn đó hiện khung chữ chạy.
+- Kiểm tra: `node tools/sing_test.mjs` (trọn luồng, dịch vụ giả, ~10 giây). Giao diện: `?mock=1&order=demo`, trang người nhận `/s/demo1234?mock=1&sing=1&video=1`.
+- **Đã thử thật 2026-12-22** (gương mặt AI, bài 121 giây, đoạn 40 giây): 3 góc 23 + 8 + 9 giây hết $5.20, tức **$0.13 mỗi giây**; chờ 15 / 3 / 6 phút. Video đủ 2 phút ước $15.6, quay lại góc dài nhất thêm khoảng $5. Cắt và ghép qua Modal đã deploy: 39,96 giây hình trên 40 giây tiếng. Soát ảnh gọi thẳng OpenAI (`gpt-6.2-sol`, ~3 giây), lỗi mới qua proxy LLM của RunningHub (lúc thử proxy trả 502/504). Chưa thử: một lượt trọn vẹn qua web với đơn thật, đoạn 40 giây một góc, ảnh chụp thật, Safari/iPhone.
+
 ## "Giọng của tôi" (thiết kế `ref/solsongs-v3.4-v3.html` bước 3 studio, mockup `mockups/giong-cua-toi.html`, làm 2026-12-10)
 
 - Nghiên cứu và số đo: `docs/research/giong-cua-toi.md`. Hướng làm: Suno hát như cũ, rồi đổi âm sắc sang giọng khách bằng Seed-VC (singing voice conversion) chạy trên Modal.

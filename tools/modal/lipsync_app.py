@@ -1,0 +1,195 @@
+"""SolSongs "Video bạn hát": cắt nhạc thành 3 đoạn và ghép 3 góc máy với nhạc gốc (CPU, ffmpeg).
+
+App riêng, không đụng `solsongs-slides` của video ảnh.
+Deploy:  modal deploy tools/modal/lipsync_app.py
+Secret:  dùng chung `solsongs-svc` (SVC_TOKEN); worker gửi `Authorization: Bearer <SVC_TOKEN>`.
+
+  PUT    /job/{job}/file/{name}    body = bytes, tối đa 30 MB (song.mp3, c0.0, c0.1, c1.0…: clip chia phần)
+  POST   /job/{job}/cut            {"points": [s, a, b, e]} -> a0.wav, a1.wav, a2.wav (mỗi đoạn dài tròn giây)
+  GET    /job/{job}/file/{name}    lấy a0.wav…
+  POST   /job/{job}/join           {"points": [...], "dur": độ dài bài} -> {"callId"}
+  GET    /job/{job}/result?call=   202 running | 500 failed | 200 {"size", "parts"}
+  GET    /job/{job}/out/{i}        phần i (16 MB) của out.mp4
+  DELETE /job/{job}
+"""
+import modal
+
+PART = 16 * 1024 * 1024
+MAX_FILE = 30 * 1024 * 1024
+FPS = 24  # model trả 24 hình/giây
+VOL = '/vol'
+
+image = (
+    modal.Image.debian_slim(python_version='3.11')
+    .apt_install('ffmpeg', 'curl')
+    .pip_install('fastapi[standard]')
+    .run_commands("mkdir -p /fonts && curl -fsSL -o /fonts/f.ttf https://github.com/google/fonts/raw/main/ofl/bevietnampro/BeVietnamPro-Bold.ttf")
+)
+app = modal.App('solsongs-lipsync', image=image)
+vol = modal.Volume.from_name('solsongs-lipsync', create_if_missing=True)
+
+
+def _dir(job: str) -> str:
+    import re
+    if not re.fullmatch(r'[a-z0-9]{8,64}', job):
+        raise ValueError('job không hợp lệ')
+    return f'{VOL}/jobs/{job}'
+
+
+def _run(args):
+    import subprocess
+    p = subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', *args], capture_output=True, text=True)
+    if p.returncode:
+        raise RuntimeError(p.stderr[-400:])
+
+
+def cut_song(d, points):
+    """3 đoạn liền nhau. Mỗi đoạn lấy thêm cho tròn giây (model chỉ nhận số giây nguyên), hết bài thì đệm im lặng."""
+    import math
+    secs = []
+    for i in range(3):
+        n = max(2, math.ceil(points[i + 1] - points[i] - 0.01))
+        _run(['-i', f'{d}/song.mp3', '-af', f'atrim=start={points[i]:.3f},asetpts=PTS-STARTPTS,apad,atrim=duration={n}',
+              '-ar', '44100', '-ac', '2', '-c:a', 'pcm_s16le', f'{d}/a{i}.wav'])
+        secs.append(n)
+    return secs
+
+
+def join_clips(d, points, dur, font='/fonts/f.ttf'):
+    """Cắt thẳng giữa 3 góc, tiếng chỉ lấy từ bài gốc. Số khung tính theo mốc gốc để không cộng dồn sai số."""
+    import glob
+    s, e = points[0], points[3]
+    marks = [round((p - s) * FPS) for p in points]
+    inputs, chains = [], []
+    for i in range(3):
+        with open(f'{d}/c{i}.mp4', 'wb') as out:
+            for k in range(len(glob.glob(f'{d}/c{i}.[0-9]*'))):
+                with open(f'{d}/c{i}.{k}', 'rb') as f:
+                    out.write(f.read())
+        inputs += ['-i', f'{d}/c{i}.mp4']
+        chains.append(f'[{i}:v]setpts=PTS-STARTPTS,fps={FPS},scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,setsar=1,'
+                      f'tpad=stop_mode=clone:stop_duration=2,trim=end_frame={marks[i + 1] - marks[i]},setpts=PTS-STARTPTS[v{i}]')
+    n = marks[3] / FPS
+    af = [f'atrim=start={s:.3f}:duration={n:.3f}', 'asetpts=PTS-STARTPTS', 'apad', f'atrim=duration={n:.3f}']
+    # Lấy giữa bài thì vào và ra êm; đoạn chạm đầu hoặc cuối bài giữ nguyên
+    if s > 0.05:
+        af.append('afade=t=in:d=0.3')
+    if e < dur - 0.3:
+        af.append(f'afade=t=out:st={n - 1.2:.3f}:d=1.2')
+    label = f"drawtext=fontfile={font}:text='Tạo bằng AI · Solsong':fontsize=18:fontcolor=white@0.85:x=20:y=18:box=1:boxcolor=black@0.4:boxborderw=7"
+    graph = ';'.join(chains) + f';[v0][v1][v2]concat=n=3:v=1:a=0,{label},format=yuv420p[v];[3:a]{",".join(af)}[a]'
+    _run([*inputs, '-i', f'{d}/song.mp3', '-filter_complex', graph, '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'medium', '-crf', '19',
+          '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', '-metadata', 'comment=AI-generated video, Solsong', f'{d}/out.mp4'])
+
+
+@app.function(cpu=4.0, memory=4096, timeout=900, max_containers=4, volumes={VOL: vol})
+def join(job: str, points: list, dur: float) -> dict:
+    import os
+    vol.reload()
+    d = _dir(job)
+    join_clips(d, points, dur)
+    vol.commit()
+    size = os.path.getsize(f'{d}/out.mp4')
+    return {'size': size, 'parts': (size + PART - 1) // PART}
+
+
+@app.function(cpu=2.0, volumes={VOL: vol}, secrets=[modal.Secret.from_name('solsongs-svc')], max_containers=4)
+@modal.asgi_app()
+def api():
+    import hmac
+    import os
+    import re
+    import shutil
+    import time
+    from fastapi import Depends, FastAPI, Header, HTTPException, Request
+    from fastapi.responses import JSONResponse, Response
+
+    def check(authorization: str | None = Header(None)):
+        if not authorization or not hmac.compare_digest(authorization.encode(), f"Bearer {os.environ['SVC_TOKEN']}".encode()):
+            raise HTTPException(401, 'unauthorized')
+
+    web = FastAPI(dependencies=[Depends(check)], docs_url=None, openapi_url=None)
+
+    def job_dir(job):
+        try:
+            return _dir(job)
+        except ValueError:
+            raise HTTPException(400, 'job không hợp lệ')
+
+    def points_of(body):
+        p = body.get('points')
+        if not isinstance(p, list) or len(p) != 4 or not all(isinstance(x, (int, float)) for x in p) or p[0] < 0 or any(not 1 <= b - a <= 45 for a, b in zip(p, p[1:])):
+            raise HTTPException(400, 'mốc cắt không hợp lệ')
+        return [float(x) for x in p]
+
+    def path_of(job, name):
+        if not re.fullmatch(r'song\.mp3|a[0-2]\.wav|c[0-2]\.\d', name):
+            raise HTTPException(400, 'tên file không hợp lệ')
+        return f'{job_dir(job)}/{name}'
+
+    @web.put('/job/{job}/file/{name}')
+    async def put_file(job: str, name: str, request: Request):
+        p = path_of(job, name)
+        body = await request.body()
+        if len(body) > MAX_FILE:
+            raise HTTPException(413, 'file quá lớn')
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, 'wb') as f:
+            f.write(body)
+        vol.commit()
+        return {'ok': True}
+
+    @web.get('/job/{job}/file/{name}')
+    def get_file(job: str, name: str):
+        p = path_of(job, name)
+        vol.reload()
+        if not os.path.isfile(p):
+            raise HTTPException(404, 'chưa có file')
+        with open(p, 'rb') as f:
+            return Response(f.read(), media_type='application/octet-stream')
+
+    @web.post('/job/{job}/cut')
+    def cut(job: str, body: dict):
+        d, p = job_dir(job), points_of(body)
+        vol.reload()
+        # Dọn job bỏ dở quá 2 ngày
+        for name in os.listdir(f'{VOL}/jobs'):
+            old = f'{VOL}/jobs/{name}'
+            if time.time() - os.path.getmtime(old) > 2 * 86400:
+                shutil.rmtree(old, ignore_errors=True)
+        secs = cut_song(d, p)
+        vol.commit()
+        return {'secs': secs}
+
+    @web.post('/job/{job}/join')
+    def start(job: str, body: dict):
+        job_dir(job)
+        return {'callId': join.spawn(job, points_of(body), float(body.get('dur') or 0)).object_id}
+
+    @web.get('/job/{job}/result')
+    def result(job: str, call: str):
+        job_dir(job)
+        try:
+            return {'status': 'done', **modal.FunctionCall.from_id(call).get(timeout=0)}
+        except TimeoutError:
+            return JSONResponse({'status': 'running'}, status_code=202)
+        except Exception as e:
+            return JSONResponse({'status': 'failed', 'error': str(e)[:500]}, status_code=500)
+
+    @web.get('/job/{job}/out/{i}')
+    def part(job: str, i: int):
+        p = f'{job_dir(job)}/out.mp4'
+        vol.reload()
+        if i < 0 or not os.path.isfile(p):
+            raise HTTPException(404, 'chưa có file')
+        with open(p, 'rb') as f:
+            f.seek(i * PART)
+            return Response(f.read(PART), media_type='application/octet-stream')
+
+    @web.delete('/job/{job}')
+    def remove(job: str):
+        shutil.rmtree(job_dir(job), ignore_errors=True)
+        vol.commit()
+        return {'ok': True}
+
+    return web

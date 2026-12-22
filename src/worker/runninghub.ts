@@ -190,6 +190,26 @@ export function submitSeedance25(
   });
 }
 
+/**
+ * alibaba/happywan-standard/reference-to-video (tai lieu API RunningHub 545792530, chua co trong registry cua kit):
+ * anh tham chieu (Image 1, 2... theo thu tu) + 1 doan tieng 2-45 giay (Audio 1) -> video khop mieng.
+ */
+export function submitHappyWan(apiKey: string, o: {prompt: string; images: string[]; audio: string; seconds: number}): Promise<string> {
+  return submit(apiKey, 'alibaba/happywan-standard/reference-to-video', {
+    prompt: o.prompt,
+    imageUrls: o.images,
+    audioUrls: [o.audio],
+    referenceTaskType: 'reference',
+    resolution: '720p',
+    aspectRatio: '16:9',
+    duration: String(o.seconds),
+    audio: true,
+    returnLastFrame: false,
+    outputFormat: 'mp4',
+    watermark: false,
+  });
+}
+
 // ── LLM proxy ───────────────────────────────────────────────────────────────
 export type LlmUsage = {input: number; output: number};
 
@@ -207,7 +227,7 @@ export class LlmError extends Error {
  */
 export async function chatText(
   apiKey: string,
-  o: {model: string; system: string; user: string; maxTokens?: number},
+  o: {model: string; system: string; user: string; maxTokens?: number; imageUrl?: string},
 ): Promise<{text: string; usage: LlmUsage}> {
   const r = await fetch(`${LLM_BASE}/chat/completions`, {
     method: 'POST',
@@ -221,7 +241,7 @@ export async function chatText(
       stream_options: {include_usage: true},
       messages: [
         {role: 'system', content: o.system},
-        {role: 'user', content: o.user},
+        {role: 'user', content: o.imageUrl ? [{type: 'text', text: o.user}, {type: 'image_url', image_url: {url: o.imageUrl}}] : o.user},
       ],
     }),
   });

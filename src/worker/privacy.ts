@@ -290,7 +290,7 @@ async function* exportEntries(env: Env, email: string, u: Record<string, unknown
     ? (
         await db
           .prepare(
-            `SELECT p.payment_id, p.order_id, p.amount_vnd, p.status, p.created_at, p.paid_at, (SELECT group_concat(title_snapshot, ' + ') FROM payment_items i WHERE i.payment_id = p.payment_id) AS items
+            `SELECT p.payment_id, p.order_id, p.amount_vnd, p.status, p.created_at, p.paid_at, (SELECT group_concat(title_snapshot, ' + ') FROM payment_items_all i WHERE i.payment_id = p.payment_id) AS items
              FROM payment_attempts p WHERE p.order_id IN (${ids.map(() => '?').join(',')}) ORDER BY p.created_at`,
           )
           .bind(...ids)
@@ -364,7 +364,7 @@ export async function cancelDelete(env: Env, user: User, meta: ReqMeta) {
 }
 
 /** Cac tien to KV gan voi mot don (file nhac, anh, video, moc loi...). */
-const ORDER_PREFIXES = ['audio', 'cover', 'preview', 'download', 'beat', 'beatpart', 'timing', 'sync', 'voicejob', 'slide', 'slidemp4'];
+const ORDER_PREFIXES = ['audio', 'cover', 'preview', 'download', 'beat', 'beatpart', 'timing', 'sync', 'voicejob', 'slide', 'slidemp4', 'singphoto', 'singsheet', 'singclip', 'singmp4'];
 
 async function deletePrefix(env: Env, prefix: string) {
   let cursor: string | undefined;
@@ -407,7 +407,7 @@ export async function hardDelete(env: Env, email: string, reason: 'request' | 'i
     await db
       .prepare(
         `UPDATE orders SET stage = 'deleted', owner_email = NULL, owner_token = NULL, share_code = NULL, answers = '{}', brief = '{}', lyrics = NULL, critic = NULL, feedback = NULL,
-         title = NULL, tags = NULL, takes = NULL, acoustic = NULL, pick = NULL, regens = NULL, error = NULL, rh_task_id = NULL, email_error = NULL, updated_at = ? WHERE id IN (${marks})`,
+         title = NULL, tags = NULL, takes = NULL, acoustic = NULL, pick = NULL, regens = NULL, sing_video = NULL, error = NULL, rh_task_id = NULL, email_error = NULL, updated_at = ? WHERE id IN (${marks})`,
       )
       .bind(Date.now(), ...ids)
       .run();

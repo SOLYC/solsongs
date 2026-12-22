@@ -1,0 +1,224 @@
+// Kiem tra "Video ban hat" tron luong trong Miniflare: mua, anh, nhan vat, quay, ghep, chia se, xoa.
+// RunningHub va Modal la ban gia (outboundService), khong goi ra ngoai, khong ton tien.
+//   node tools/sing_test.mjs
+import {execSync} from 'node:child_process';
+import {readdirSync, readFileSync} from 'node:fs';
+import {convertV4MiniflareOptions, Miniflare, Response as R} from 'miniflare';
+
+const OUT = '.wrangler/sing-test';
+execSync(`npx wrangler deploy --dry-run --outdir ${OUT}`, {stdio: 'pipe'});
+let pass = 0;
+const bad = [];
+const ok = (name, cond, extra = '') => (cond ? pass++ : bad.push(`${name} ${extra}`));
+
+// ── Dich vu gia ──
+const PART = 16 * 1024 * 1024;
+let MP4 = PART + 1000; // lon hon 1 phan de thu Range; cac kich ban sau dung file nho cho nhanh
+let face = {faces: 1, real: true, mouth: true, large: true, clear: true};
+let camFails = 0; // so lan quay hong sap toi
+let hold = false; // giu cac task video o RUNNING
+let n = 0;
+const tasks = new Map();
+const submits = [];
+const joins = [];
+const outside = [];
+async function outboundService(req) {
+  const u = new URL(req.url);
+  if (u.host === 'www.runninghub.ai') {
+    if (u.pathname.endsWith('/chat/completions')) return new R(`data: ${JSON.stringify({choices: [{delta: {content: '```json\n' + JSON.stringify(face) + '\n```'}, finish_reason: 'stop'}]})}\n\ndata: [DONE]\n\n`);
+    if (u.pathname.endsWith('/media/upload/binary')) return R.json({code: 0, data: {download_url: `https://files.test/up${++n}`}});
+    const b = await req.json();
+    if (u.pathname.endsWith('/query')) {
+      const t = tasks.get(b.taskId);
+      if (t.kind === 'video' && hold) return R.json({taskId: b.taskId, status: 'RUNNING'});
+      if (t.fail) return R.json({taskId: b.taskId, status: 'FAILED', errorMessage: 'BIMAT_LOI'});
+      return R.json({taskId: b.taskId, status: 'SUCCESS', results: [{url: `https://files.test/${b.taskId}.${t.kind === 'video' ? 'mp4' : 'jpg'}`, outputType: t.kind === 'video' ? 'mp4' : 'jpg'}], usage: {thirdPartyConsumeMoney: '1'}});
+    }
+    const kind = u.pathname.includes('happywan') ? 'video' : 'image';
+    const id = `t${++n}`;
+    tasks.set(id, {kind, fail: kind === 'video' && camFails > 0});
+    if (kind === 'video') {
+      submits.push(b);
+      if (camFails) camFails--;
+    }
+    return R.json({taskId: id});
+  }
+  if (u.host === 'files.test') return new R(new Uint8Array(5000));
+  if (u.host === 'lipsync.test') {
+    if (req.headers.get('Authorization') !== 'Bearer svc') return new R('no', {status: 401});
+    if (req.method === 'PUT' || req.method === 'DELETE') return R.json({ok: true});
+    if (u.pathname.endsWith('/cut')) {
+      const {points: p} = await req.json();
+      return R.json({secs: [0, 1, 2].map(i => Math.ceil(p[i + 1] - p[i]))});
+    }
+    if (u.pathname.endsWith('/join')) {
+      joins.push(await req.json());
+      return R.json({callId: 'c1'});
+    }
+    if (u.pathname.endsWith('/result')) return R.json({status: 'done', size: MP4, parts: Math.ceil(MP4 / PART)});
+    if (u.pathname.includes('/out/')) return new R(new Uint8Array(u.pathname.endsWith('/0') ? Math.min(MP4, PART) : 1000));
+    return new R(new Uint8Array(2000));
+  }
+  outside.push(req.url);
+  return new R('blocked', {status: 599});
+}
+
+const mf = new Miniflare(convertV4MiniflareOptions({
+  modules: true, script: readFileSync(`${OUT}/index.js`, 'utf8'), compatibilityDate: '2026-11-01', port: 0, d1Databases: {DB: 'sing-test'}, kvNamespaces: ['BLOBS'],
+  serviceBindings: {ASSETS: () => new R(new Uint8Array(3000))},
+  bindings: {
+    APP_ENV: 'staging', APP_BASE_URL: 'https://v1.test', PAYMENT_PROVIDER: 'vnpay', PAYMENT_ENABLED: 'true', PAYMENT_MOCK_ENABLED: 'true', VNPAY_ENV: 'test', VNPAY_TMN_CODE: 'FAKE',
+    RUNNINGHUB_API_KEY: 'k', LIPSYNC_URL: 'https://lipsync.test', SVC_TOKEN: 'svc',
+  },
+  outboundService,
+}));
+const db = await mf.getD1Database('DB');
+const kv = await mf.getKVNamespace('BLOBS');
+const statements = sql => `${sql.replace(/--.*$/gm, '')};`.match(/\s*CREATE TRIGGER[\s\S]*?END;|[^;]+;/g)?.map(s => s.trim()).filter(s => !/^;*$/.test(s)) ?? [];
+for (const f of readdirSync('migrations').sort()) for (const s of statements(readFileSync(`migrations/${f}`, 'utf8'))) await db.prepare(s).run();
+
+const LINES = Array.from({length: 40}, (_, i) => ({section: 'a', text: 'x', start: 12 + i * 4, end: 15 + i * 4, words: []}));
+const t0 = Date.now();
+const add = async id => {
+  const o = {id, created_at: Date.now(), updated_at: Date.now(), stage: 'ready', writer: 'sol', answers: JSON.stringify({occ: 'tet'}), brief: JSON.stringify({name: 'Lan', sender: 'Mai', dedication: ''}),
+    lyrics: '{"title":"T","sections":[]}', title: 'Bài Tết', takes: '[{"audioUrl":"/a","coverUrl":null},{"audioUrl":"/b","coverUrl":null}]', owner_token: `tok${id}`, email_status: 'skipped'};
+  await db.prepare(`INSERT INTO orders (${Object.keys(o).join(',')}) VALUES (${Object.keys(o).map(() => '?').join(',')})`).bind(...Object.values(o)).run();
+  await kv.put(`audio/${id}/0`, new Uint8Array(1000));
+  await kv.put(`timing/${id}/0`, JSON.stringify({measured: true, lines: LINES}));
+};
+const api = async (id, method, path, body, headers = {}) => {
+  const r = await mf.dispatchFetch(`https://v1.test/api/orders/${id}/${path}`, {method, headers: {'X-Order-Token': `tok${id}`, ...(body && !(body instanceof Uint8Array) ? {'Content-Type': 'application/json'} : {}), ...headers}, body: body instanceof Uint8Array ? body : body && JSON.stringify(body)});
+  const text = await r.text();
+  ok('khong lo loi noi bo / prompt / khoa KV noi bo', !/BIMAT|IDENTITY|Audio 1/.test(text), text.slice(0, 200));
+  return {status: r.status, ...JSON.parse(text)};
+};
+const get = u => mf.dispatchFetch(`https://v1.test${u}`);
+const buy = (id, products) => mf.dispatchFetch('https://v1.test/api/payments/vnpay/create', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Order-Token': `tok${id}`, 'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify({orderId: id, chosen: 0, products})});
+const until = async (id, cond, max = 60) => {
+  let v;
+  for (let i = 0; i < max; i++) {
+    v = await api(id, 'GET', 'sing');
+    if (cond(v)) return v;
+    await new Promise(r => setTimeout(r, 60));
+  }
+  return v;
+};
+const photo = id => api(id, 'POST', 'sing/photo', new Uint8Array(9000), {'Content-Type': 'image/jpeg'});
+const toSheet = async id => {
+  await photo(id);
+  await api(id, 'POST', 'sing/draw', {consent: true, adult: true});
+  return until(id, v => v.sheet?.status === 'ready');
+};
+
+// ── Mua ──
+await add('ord00001');
+ok('chua mua thi chan', (await api('ord00001', 'GET', 'sing')).status === 403);
+let r = await buy('ord00001', ['song', 'slideshow', 'sing']);
+ok('mua gia lap', r.status === 200 && (await r.json()).amountVnd === 149000 + 99000 + 499000);
+ok('so tien va quyen', (await db.prepare('SELECT count(*) n FROM payment_items_all').first()).n === 3 && (await db.prepare('SELECT count(*) n FROM entitlements_all').first()).n === 3);
+ok('san pham moi nam o bang ext', (await db.prepare('SELECT product_id p FROM entitlements_ext').all()).results.map(x => x.p).join() === 'sing');
+ok('mua lai bi chan', (await buy('ord00001', ['sing'])).status === 400);
+ok('nguoi la bi chan', (await api('ord00001', 'GET', 'sing', undefined, {'X-Order-Token': 'sai'})).status === 403);
+
+// ── Anh ──
+face = {...face, faces: 2};
+let v = await photo('ord00001');
+ok('2 khuon mat', v.status === 422 && v.error.includes('2 khuôn mặt'));
+face = {...face, faces: 1, mouth: false};
+ok('che mieng', (await photo('ord00001')).status === 422);
+face = {...face, mouth: true};
+ok('sai dinh dang', (await api('ord00001', 'POST', 'sing/photo', new Uint8Array(10), {'Content-Type': 'text/html'})).status === 400);
+ok('chua co anh thi khong ve', (await api('ord00001', 'POST', 'sing/draw', {consent: true, adult: true})).status === 400);
+v = await photo('ord00001');
+ok('anh dung', v.status === 200 && !!v.photoUrl && v.studio === 'tet', JSON.stringify(v));
+ok('anh can chu ky', (await get(v.photoUrl)).status === 200 && (await get(v.photoUrl.split('?')[0])).status === 403);
+ok('thieu dong y', (await api('ord00001', 'POST', 'sing/draw', {consent: true})).status === 400);
+
+// ── Nhan vat ──
+v = await api('ord00001', 'POST', 'sing/draw', {consent: true, adult: true});
+ok('dang ve', v.sheet?.status === 'drawing' && v.drawsLeft === 2);
+ok('chua ve xong thi khong quay', (await api('ord00001', 'POST', 'sing/shoot', {start: 10, dur: 180})).status === 409);
+v = await until('ord00001', x => x.sheet?.status === 'ready');
+ok('ve xong', v.sheet.status === 'ready' && (await get(v.sheet.url)).status === 200);
+ok('doi phong', (await api('ord00001', 'PUT', 'sing', {studio: 'ky_niem'})).studio === 'ky_niem');
+ok('phong la bi bo qua', (await api('ord00001', 'PUT', 'sing', {studio: '../x'})).studio === 'ky_niem');
+ok('chua co video thi khong bat chia se', (await api('ord00001', 'PUT', 'sing', {onShare: true})).onShare === false);
+
+// ── Quay: bam dup, 1 goc hong 1 lan roi tu quay lai ──
+camFails = 1;
+const two = await Promise.all([0, 0].map(() => api('ord00001', 'POST', 'sing/shoot', {start: 10.5, dur: 180})));
+ok('bam dup chi 1 lan duoc nhan', two.map(x => x.status).sort().join() === '200,409', two.map(x => x.status).join());
+v = await until('ord00001', x => x.shoot?.stage === 'ready');
+ok('quay xong', v.shoot?.stage === 'ready' && !!v.video, JSON.stringify(v.shoot));
+ok('dung 4 lan gui (3 goc + 1 quay lai)', submits.length === 4, String(submits.length));
+ok('tham so quay', submits.every(b => b.resolution === '720p' && b.aspectRatio === '16:9' && Number(b.duration) <= 44 && b.imageUrls.length === 2 && b.audioUrls.length === 1));
+const p = joins[0].points;
+ok('doan <= 2 phut, 3 goc noi tiep', p.length === 4 && p[3] - p[0] <= 120 && p.every((x, i) => !i || (x > p[i - 1] && x - p[i - 1] <= 44)), p.join());
+ok('doi goc o khoang nghi', [p[1], p[2]].every(c => LINES.every(l => c <= l.start || c >= l.end)), p.join());
+const range = await mf.dispatchFetch(`https://v1.test${v.video.url}`, {headers: {Range: `bytes=${PART - 10}-${PART + 10}`}});
+ok('Range 206', range.status === 206);
+ok('tai du file', (await (await get(v.video.downloadUrl)).arrayBuffer()).byteLength === MP4);
+ok('xong roi khong ve/quay moi', (await api('ord00001', 'POST', 'sing/shoot', {start: 0, dur: 180})).status === 409 && (await photo('ord00001')).status === 409);
+
+// ── Chia se ──
+const code = (await db.prepare("SELECT share_code c FROM orders WHERE id = 'ord00001'").first()).c;
+let s = await (await get(`/api/s/${code}`)).json();
+ok('mac dinh khong hien', s.sing === null && (await get(`/api/sing/ord00001/video?share=${code}`)).status === 403);
+await api('ord00001', 'PUT', 'sing', {onShare: true});
+s = await (await get(`/api/s/${code}`)).json();
+ok('bat thi hien', s.sing?.start === p[0] && (await get(s.sing.url)).status === 200);
+ok('anh khong lo qua link chia se', (await get(`/api/sing/ord00001/photo?share=${code}`)).status === 403 && (await get(`/api/sing/ord00001/sheet?share=${code}`)).status === 403);
+
+// ── Quay lai 1 goc ──
+v = await api('ord00001', 'POST', 'sing/reshoot', {cam: 1});
+ok('quay lai giu video cu', v.status === 200 && !!v.video && v.reshootsLeft === 0);
+v = await until('ord00001', x => x.shoot?.stage === 'ready');
+ok('chi quay 1 goc', submits.length === 5 && joins.length === 2);
+ok('het luot quay lai', (await api('ord00001', 'POST', 'sing/reshoot', {cam: 0})).status === 409);
+ok('xoa file mp4 cu', (await kv.list({prefix: 'singmp4/ord00001/'})).keys.length === 2);
+
+// ── Hong han roi thu lai: giu goc da xong ──
+MP4 = 4000;
+await add('ord00002');
+await buy('ord00002', ['song', 'sing']);
+await toSheet('ord00002');
+submits.length = 0;
+camFails = 3;
+await api('ord00002', 'POST', 'sing/shoot', {start: 10.5, dur: 100});
+v = await until('ord00002', x => ['failed', 'ready'].includes(x.shoot?.stage));
+if (v.shoot.stage === 'failed') v = (await api('ord00002', 'POST', 'sing/shoot', {start: 10.5, dur: 100}), await until('ord00002', x => x.shoot?.stage === 'ready'));
+ok('loi roi van quay xong', v.shoot?.stage === 'ready', JSON.stringify(v.shoot));
+ok('khong quay thua', submits.length === 6, String(submits.length));
+
+// ── Khach xoa giua luc quay ──
+await add('ord00003');
+await buy('ord00003', ['song', 'sing']);
+await toSheet('ord00003');
+hold = true;
+await api('ord00003', 'POST', 'sing/shoot', {start: 10.5, dur: 100});
+await until('ord00003', x => x.shoot?.cams.every(c => c === 'run'));
+v = await api('ord00003', 'DELETE', 'sing');
+hold = false;
+ok('xoa khi dang quay', v.deleted && !v.photoUrl && !v.shoot && !v.video);
+await new Promise(r2 => setTimeout(r2, 300));
+v = await api('ord00003', 'GET', 'sing');
+const left = (await Promise.all(['singphoto', 'singsheet', 'singclip', 'singmp4'].map(x => kv.list({prefix: `${x}/ord00003/`})))).flatMap(x => x.keys);
+ok('khong con file, khong song lai', v.deleted && !v.shoot && !left.length, JSON.stringify([v, left]));
+
+// ── Cron day tiep khi khach dong tab ──
+await add('ord00004');
+await buy('ord00004', ['song', 'sing']);
+await toSheet('ord00004');
+await api('ord00004', 'POST', 'sing/shoot', {start: 0, dur: 60});
+const w = await mf.getWorker();
+for (let i = 0; i < 12; i++) {
+  await w.scheduled({cron: '* * * * *'});
+  await new Promise(r2 => setTimeout(r2, 150));
+}
+ok('cron tu lam xong', JSON.parse((await db.prepare("SELECT sing_video s FROM orders WHERE id = 'ord00004'").first()).s).shoot.stage === 'ready');
+ok('khong goi ra ngoai', !outside.length, outside.join());
+
+console.log(`${pass} dat, ${bad.length} loi, ${Math.round((Date.now() - t0) / 1000)} giay`);
+for (const b of bad) console.log(' -', b);
+await Promise.race([mf.dispose(), new Promise(r2 => setTimeout(r2, 3000))]);
+process.exit(bad.length ? 1 : 0);

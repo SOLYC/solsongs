@@ -72,6 +72,8 @@ export type Env = {
   SVC_TOKEN?: string;
   /** Video anh ky niem: endpoint dung video tren Modal (tools/modal/slides_app.py), dung chung SVC_TOKEN. */
   SLIDES_URL?: string;
+  /** "Video ban hat": cat nhac va ghep goc may tren Modal (tools/modal/lipsync_app.py), dung chung SVC_TOKEN. */
+  LIPSYNC_URL?: string;
 };
 
 export type Brief = {
@@ -147,6 +149,9 @@ type Row = {
   /** Video anh ky niem: trang thai JSON (src/worker/slideshow.ts), migration 0017. */
   slideshow?: string | null;
   slides_busy?: number | null;
+  /** "Video ban hat": trang thai JSON (src/worker/singVideo.ts), migration 0021. */
+  sing_video?: string | null;
+  sing_busy?: number | null;
   /** Luc bai xong lan dau (migration 0019). Don cu: NULL. */
   ready_at?: number | null;
 };
@@ -688,7 +693,7 @@ export async function retryReadyEmail(env: Env, id: string) {
 export async function startAcoustic(env: Env, id: string): Promise<void> {
   const row = await getRow(env, id);
   if (!row || row.stage !== 'ready' || !row.lyrics) throw new Error('Bài hát chưa xong.');
-  const entitled = await env.DB.prepare('SELECT 1 AS yes FROM entitlements WHERE order_id = ? AND product_id = ? LIMIT 1').bind(id, 'acoustic').first<{yes: number}>();
+  const entitled = await env.DB.prepare('SELECT 1 AS yes FROM entitlements_all WHERE order_id = ? AND product_id = ? LIMIT 1').bind(id, 'acoustic').first<{yes: number}>();
   if (!entitled) throw new Error('Bản acoustic chưa được mua.');
   if (row.acoustic && (JSON.parse(row.acoustic) as Acoustic).status !== 'failed') return;
   const a: Answers = JSON.parse(row.answers);

@@ -25,6 +25,8 @@ export type ShareView = {
   /** Video anh ky niem chu bai cho hien (phat thay khung chu chay, tai duoc MP4). */
   slideshowUrl?: string | null;
   slideshowRatio?: '9:16' | '16:9' | null;
+  /** "Video ban hat" chu bai cho hien: hinh ung voi doan start..end (giay) cua bai. */
+  sing?: {url: string; start: number; end: number} | null;
 };
 
 export type AlbumTheme = 'light' | 'dark';

@@ -10,9 +10,9 @@ import {PRODUCT_LABEL, paymentRows} from './payments';
 /** Khoan thu con hieu luc (chua hoan het). */
 export const LIVE = "('PAID','PARTIALLY_REFUNDED')";
 const HAS_PAID = `EXISTS (SELECT 1 FROM payment_attempts p WHERE p.order_id = o.id AND p.status IN ${LIVE})`;
-const MISSING = `EXISTS (SELECT 1 FROM payment_attempts p JOIN payment_items i ON i.payment_id = p.payment_id
-  LEFT JOIN entitlements e ON e.order_id = p.order_id AND e.product_id = i.product_id WHERE p.order_id = o.id AND p.status IN ${LIVE} AND e.order_id IS NULL)`;
-const ACOUSTIC_OPEN = `(EXISTS (SELECT 1 FROM entitlements e WHERE e.order_id = o.id AND e.product_id = 'acoustic') AND COALESCE(json_extract(o.acoustic, '$.status'), '') != 'ready')`;
+const MISSING = `EXISTS (SELECT 1 FROM payment_attempts p JOIN payment_items_all i ON i.payment_id = p.payment_id
+  LEFT JOIN entitlements_all e ON e.order_id = p.order_id AND e.product_id = i.product_id WHERE p.order_id = o.id AND p.status IN ${LIVE} AND e.order_id IS NULL)`;
+const ACOUSTIC_OPEN = `(EXISTS (SELECT 1 FROM entitlements_all e WHERE e.order_id = o.id AND e.product_id = 'acoustic') AND COALESCE(json_extract(o.acoustic, '$.status'), '') != 'ready')`;
 /** Da thu tien nhung chua giao du: thieu quyen, bai chua xong, hoac ban acoustic chua co. Luot khach chua dung khong tinh la loi giao. */
 export const UNDELIVERED = `(o.stage != 'deleted' AND ${HAS_PAID} AND (o.stage != 'ready' OR ${MISSING} OR ${ACOUSTIC_OPEN}))`;
 export const MAKING = "o.stage IN ('lyrics','producer','voice')";
@@ -56,8 +56,8 @@ type Raw = {
 const COLS = `o.id, o.created_at, o.stage, o.error, o.owner_email, o.unlocked_at, json_extract(o.acoustic, '$.status') AS ac,
   (SELECT MIN(p.paid_at) FROM payment_attempts p WHERE p.order_id = o.id AND p.status IN ${LIVE}) AS paid_at,
   (SELECT group_concat(p.status) FROM payment_attempts p WHERE p.order_id = o.id) AS pays,
-  (SELECT group_concat(e.product_id) FROM entitlements e WHERE e.order_id = o.id) AS ents,
-  (SELECT group_concat(DISTINCT i.product_id) FROM payment_attempts p JOIN payment_items i ON i.payment_id = p.payment_id WHERE p.order_id = o.id AND p.paid_at IS NOT NULL) AS bought,
+  (SELECT group_concat(e.product_id) FROM entitlements_all e WHERE e.order_id = o.id) AS ents,
+  (SELECT group_concat(DISTINCT i.product_id) FROM payment_attempts p JOIN payment_items_all i ON i.payment_id = p.payment_id WHERE p.order_id = o.id AND p.paid_at IS NOT NULL) AS bought,
   ${UNDELIVERED} AS undelivered, ${MISSING} AS missing,
   (SELECT s.name FROM order_assignments a JOIN staff s ON s.id = a.staff_id WHERE a.order_id = o.id) AS assignee`;
 
@@ -104,7 +104,7 @@ export async function listOrders(c: Ctx) {
   const product = c.req.query('p') ?? '';
   const pay = c.req.query('pay') ?? '';
   const more = [
-    ...(Object.hasOwn(PRODUCT_LABEL, product) ? [{sql: ' AND EXISTS (SELECT 1 FROM payment_attempts p JOIN payment_items i ON i.payment_id = p.payment_id WHERE p.order_id = o.id AND p.paid_at IS NOT NULL AND i.product_id = ?)', v: product}] : []),
+    ...(Object.hasOwn(PRODUCT_LABEL, product) ? [{sql: ' AND EXISTS (SELECT 1 FROM payment_attempts p JOIN payment_items_all i ON i.payment_id = p.payment_id WHERE p.order_id = o.id AND p.paid_at IS NOT NULL AND i.product_id = ?)', v: product}] : []),
     ...(/^[A-Z_]{4,20}$/.test(pay) ? [{sql: ' AND EXISTS (SELECT 1 FROM payment_attempts p WHERE p.order_id = o.id AND p.status = ?)', v: pay}] : []),
   ];
   const cond = `${scope.sql} AND ${where}${more.map(m => m.sql).join('')}`;
@@ -147,7 +147,7 @@ async function buildDetail(c: Ctx, raw: Raw): Promise<OrderDetail> {
   const row = (await getRow(env, raw.id))!;
   const [pays, ents, claims, trail, terms, asg, mailTo] = await Promise.all([
     paymentRows(env, 'p.order_id = ?', [raw.id]),
-    env.DB.prepare('SELECT product_id, granted_at FROM entitlements WHERE order_id = ?').bind(raw.id).all<{product_id: string; granted_at: number}>(),
+    env.DB.prepare('SELECT product_id, granted_at FROM entitlements_all WHERE order_id = ?').bind(raw.id).all<{product_id: string; granted_at: number}>(),
     env.DB.prepare('SELECT id, issue, status, waiting_on, assignee FROM claims WHERE order_id = ? ORDER BY created_at DESC LIMIT 20').bind(raw.id).all<{id: string; issue: string; status: string; waiting_on: string | null; assignee: string | null}>(),
     env.DB.prepare("SELECT at, staff_name, role, action FROM staff_audit WHERE target = ? AND result = 'allow' AND perm IN ('O03','O09') ORDER BY at DESC LIMIT 30").bind(raw.id).all<{at: number; staff_name: string; role: string; action: string}>(),
     row.owner_email ? env.DB.prepare('SELECT terms_version FROM users WHERE email = ?').bind(row.owner_email).first<{terms_version: string | null}>() : null,

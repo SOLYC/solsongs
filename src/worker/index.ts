@@ -32,6 +32,8 @@ import {cancelDelete, changeEmail, createExport, exportResponse, type Purpose, p
 import {recordTerms} from './auth';
 import {addPhoto, advanceSlides, photoResponse, sharedRatio, SlideError, slidesView, startRender, sweepSlides, updateCfg, videoResponse} from './slideshow';
 import type {SlideRatio} from '../shared/slideshow';
+import {advanceSing, deleteSing, drawSheet, reshoot, setPhoto, sharedSing, SingError, singMedia, singMediaKey, singView, startShoot, sweepSing, updateSing} from './singVideo';
+import {SING_PHOTO_BYTES} from '../shared/singVideo';
 
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 const MAX_COVER_BYTES = 6 * 1024 * 1024;
@@ -71,7 +73,7 @@ async function ownerView(env: Env, row: OrderRow) {
     coverUrl: await signedMediaUrl(env, row, view.acoustic.take.coverUrl),
     downloadUrl: products.includes('song') && products.includes('download') && products.includes('acoustic') ? await signedMediaUrl(env, row, `/api/media/download/${row.id}/acoustic`, `download/${row.id}/acoustic`) : null,
   }} : view.acoustic;
-  return {...view, takes, acoustic, slideshowPaid: products.includes('slideshow'), shareRemoved: !!row.removed_at};
+  return {...view, takes, acoustic, slideshowPaid: products.includes('slideshow'), singPaid: products.includes('sing'), shareRemoved: !!row.removed_at};
 }
 async function verifyMediaSig(row: OrderRow, key: string, expires: number, sig: string): Promise<boolean> {
   if (!Number.isSafeInteger(expires) || expires < Date.now() || expires > Date.now() + MEDIA_URL_TTL_MS + 60_000 || !/^[0-9a-f]{64}$/i.test(sig)) return false;
@@ -675,7 +677,7 @@ app.get('/api/payments/status/:paymentId', async c => {
   return c.json({paymentId: status.payment_id, orderId: status.order_id, txnRef: status.txn_ref, amountVnd: status.amount_vnd, currency: status.currency, status: status.status, createdAt: status.created_at, expiresAt: status.expires_at, paidAt: status.paid_at, responseCode: status.response_code, entitlements: await ownedProducts(c.env.DB, order.id)});
 });
 
-const PRODUCT_ORDER = ['song', 'download', 'acoustic', 'karaoke', 'slideshow'];
+const PRODUCT_ORDER = ['song', 'download', 'acoustic', 'karaoke', 'slideshow', 'sing'];
 /** Mo ta ma phan hoi VNPAY (vnp_ResponseCode) cho man hinh ket qua. */
 const VNPAY_RESPONSE_TEXT: Record<string, string> = {
   '00': 'Giao dịch thành công',
@@ -956,8 +958,9 @@ app.get('/api/s/:code', async c => {
   // Video anh ky niem: chu bai da mua va bat "Hien tren trang nguoi nhan"
   const ratio = (await hasEntitlement(c.env.DB, row.id, 'slideshow')) ? sharedRatio(row) : null;
   const slideshowUrl = ratio ? `/api/slides/${row.id}/video/${ratio.replace(':', 'x')}?share=${encodeURIComponent(row.share_code!)}` : null;
+  const sing = (await hasEntitlement(c.env.DB, row.id, 'sing')) ? sharedSing(row) : null;
   return c.json({...shareView(row), audioUrl: `/api/media/audio/${row.id}/${sentTake(row)}?expires=${expires}&sig=${sig}&share=${encodeURIComponent(row.share_code!)}`,
-    slideshowUrl, slideshowRatio: ratio});
+    slideshowUrl, slideshowRatio: ratio, sing: sing && {...sing, url: `/api/sing/${row.id}/video?share=${encodeURIComponent(row.share_code!)}`}});
 });
 
 // ── Bao cao bai hat vi pham (trang /s va /a) ──
@@ -1066,6 +1069,45 @@ app.get('/api/slides/:id/video/:ratio', async c => {
   const shareOk = !!shareRow && shareRow.id === id && sharedRatio(shareRow) === ratio;
   if (!shareOk && !await verifyMediaSig(row, `slidemp4/${id}/${ratio}`, Number(c.req.query('expires')), c.req.query('sig') ?? '')) return c.json({error: 'MEDIA_ACCESS_DENIED'}, 403);
   return (await videoResponse(c.env, row, ratio, c.req.header('Range'), c.req.query('dl') === '1')) ?? c.notFound();
+});
+
+// ── "Video ban hat" (mua them) ──
+/** Chay 1 thao tac cua chu don da mua, day viec them 1 buoc roi tra trang thai moi. */
+async function singRun(c: Ctx, act?: (row: OrderRow) => Promise<unknown>) {
+  const row = await getRow(c.env, c.req.param('id')!);
+  if (!row || !isOwner(c.req.header('X-Order-Token'), row.owner_email ? (await me(c))?.email : null, row)) return c.json({error: 'Không có quyền dùng đơn này.'}, 403);
+  if (!row.unlocked_at || !(await hasEntitlement(c.env.DB, row.id, 'sing'))) return c.json({error: 'Mua Video bạn hát để dùng tính năng này.'}, 403);
+  try {
+    await act?.(row);
+  } catch (e) {
+    return e instanceof SingError ? c.json({error: e.message}, e.status) : c.json({error: 'Có lỗi, bạn thử lại sau ít phút nhé.'}, 500);
+  }
+  c.executionCtx.waitUntil(advanceSing(c.env, row.id).catch(() => {}));
+  return c.json(await singView((await getRow(c.env, row.id))!, slideSigner(row)));
+}
+const singBody = async (c: Ctx) => (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+app.get('/api/orders/:id/sing', c => singRun(c));
+app.put('/api/orders/:id/sing', c => singRun(c, async row => updateSing(c.env, row, await singBody(c))));
+app.delete('/api/orders/:id/sing', c => singRun(c, row => deleteSing(c.env, row)));
+app.post('/api/orders/:id/sing/photo', c => singRun(c, async row => {
+  if (Number(c.req.header('Content-Length') ?? 0) > SING_PHOTO_BYTES) throw new SingError('Ảnh quá lớn.', 413);
+  await setPhoto(c.env, row, await c.req.arrayBuffer(), (c.req.header('Content-Type') ?? '').split(';')[0].trim());
+}));
+app.post('/api/orders/:id/sing/draw', c => singRun(c, async row => drawSheet(c.env, row, await singBody(c))));
+app.post('/api/orders/:id/sing/shoot', c => singRun(c, async row => startShoot(c.env, row, await singBody(c))));
+app.post('/api/orders/:id/sing/reshoot', c => singRun(c, async row => reshoot(c.env, row, Number((await singBody(c)).cam))));
+
+/** Anh, nhan vat: chi chu bai (link co chu ky). Video: them nguoi nhan qua link chia se khi chu bai bat hien. */
+app.get('/api/sing/:id/:kind{photo|sheet|video}', async c => {
+  const {id, kind} = c.req.param();
+  const row = await getRow(c.env, id);
+  const key = row && singMediaKey(row, kind);
+  if (!row || !key || !(await hasEntitlement(c.env.DB, id, 'sing'))) return c.json({error: 'MEDIA_ACCESS_DENIED'}, 403);
+  const share = kind === 'video' ? c.req.query('share') : undefined;
+  const shareRow = share ? await getByShareCode(c.env, share) : null;
+  const shareOk = !!shareRow && shareRow.id === id && !!sharedSing(shareRow);
+  if (!shareOk && !await verifyMediaSig(row, key, Number(c.req.query('expires')), c.req.query('sig') ?? '')) return c.json({error: 'MEDIA_ACCESS_DENIED'}, 403);
+  return (await singMedia(c.env, row, kind, key, c.req.header('Range'), c.req.query('dl') === '1')) ?? c.notFound();
 });
 
 // ── Album ──
@@ -1368,6 +1410,6 @@ export default {
   fetch: app.fetch,
   scheduled: (e: ScheduledController, env: Env, ctx: ExecutionContext) => {
     const tenth = new Date(e.scheduledTime).getUTCMinutes() % 10 === 0;
-    ctx.waitUntil(Promise.all([sweep(env), sweepMv(env), sweepSync(env, (id, take) => orderLines(env, id, take)), sweepBeat(env), sweepSlides(env), tenth ? sweepPrivacy(env) : null]));
+    ctx.waitUntil(Promise.all([sweep(env), sweepMv(env), sweepSync(env, (id, take) => orderLines(env, id, take)), sweepBeat(env), sweepSlides(env), sweepSing(env), tenth ? sweepPrivacy(env) : null]));
   },
 } satisfies ExportedHandler<Env>;
