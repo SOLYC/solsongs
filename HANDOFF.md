@@ -2,18 +2,22 @@
 
 Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI viết lời tiếng Việt → Suno hát 2 bản → nghe thử 40s → thanh toán (giả lập) mở bản đầy đủ → tuỳ chọn dựng MV.
 
-## Hai bản: chính thức và thử (từ 2026-12-21)
+## Hai bản: chính thức và thử (chia lại 2026-12-22)
 
 | | Chính thức | Bản thử |
 |---|---|---|
-| Tên miền | **solsong.ai** | **v1.solsong.ai** (và `songreel-staging.quan-dv.workers.dev`) |
-| Worker | `songreel-poc` | `songreel-staging` (`--env staging` trong `wrangler.jsonc`) |
-| D1 / KV | `songreel` / `0be48f4b…`: dữ liệu khách thật | `songreel-staging` / `cca1bd0f…`: dữ liệu thử |
-| Code | nhánh **`release`**: chỉ tính năng đã duyệt | nhánh **`main`** |
-| Deploy | `git checkout release && npm run deploy` | `npm run deploy:staging` |
+| Tên miền | **solsong.ai** | **v1.solsong.ai** |
+| Nhánh | **`main`** | **`v1`** |
+| Worker | `songreel-poc` | `songreel-staging` (`env.staging` trong `wrangler.jsonc` của nhánh `v1`) |
+| Deploy | `npm run deploy` | `npm run deploy:staging` |
 
-- Quy trình: PR merge vào `main` → `npm run deploy:staging` → team thử trên v1 → duyệt xong mới đưa vào `release` (merge hoặc cherry-pick) rồi deploy chính thức. Tính năng chưa duyệt không deploy lên solsong.ai.
-- Luôn kèm `CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709`. Migration: chạy trên DB của bản sắp deploy (`wrangler d1 migrations apply songreel-staging --remote --env staging` hoặc `songreel --remote`).
+- Tính năng mới: tách nhánh từ `v1`, PR vào `v1`, deploy v1 để thử. Duyệt xong mới đưa sang `main` (merge cả `v1`, hoặc cherry-pick riêng tính năng đó) rồi deploy solsong.ai.
+- Sửa gấp cho bản chính thức: PR thẳng vào `main`, xong merge `main` ngược lại vào `v1`.
+- `tools/check_branch.mjs` chặn deploy khi code không khớp `origin/main` (solsong.ai) hoặc `origin/v1` (v1).
+- Nhánh `release` không dùng nữa. PR #58–#61 và #63–#66 chỉ có trên `v1`.
+- Luôn kèm `CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709`.
+- D1/KV: solsong.ai dùng `songreel` / `0be48f4b…` (dữ liệu khách thật), v1 đang dùng `songreel-staging` / `cca1bd0f…`.
+- Migration: chạy trên DB của bản sắp deploy (`wrangler d1 migrations apply songreel-staging --remote --env staging` hoặc `songreel --remote`).
 - Link trong email, link tải, link chia sẻ lấy theo `APP_BASE_URL` của từng bản (`appOrigin()` trong `pipeline.ts`), không ghi cứng tên miền.
 - Bản thử thiếu secret `SMTP_GMAIL_USER`, `SMTP_GMAIL_APP_PASSWORD` (gửi mã email) và `VNPAY_HASH_SECRET` (thanh toán sandbox): ai có giá trị thì `wrangler secret put <TÊN> --env staging`. Các secret khác lấy từ `.dev.vars`.
 - **Thanh toán trên v1 là giả lập** (`PAYMENT_MOCK_ENABLED=true`, 2026-12-22): bấm thanh toán là mở khoá, không qua VNPAY, không cần `VNPAY_HASH_SECRET`; sổ ghi mã giao dịch `GIALAP…`. Chỉ có tác dụng khi `APP_ENV=staging`, nên solsong.ai không bị ảnh hưởng. Bản acoustic và tạo lại vẫn tốn tiền Suno thật. Bỏ cờ này thì v1 quay về cổng sandbox như dòng dưới.
@@ -328,8 +332,8 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 npm install
 npm run dev            # Vite :5180, proxy /api -> wrangler dev :8787
 npm run dev:worker     # wrangler dev (doc .dev.vars)
-CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm run deploy:staging   # v1.solsong.ai, tu main
-git checkout release && CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm run deploy   # solsong.ai, chi ban da duyet
+CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm run deploy:staging   # v1.solsong.ai, tu nhanh v1
+git checkout main && CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm run deploy   # solsong.ai, chi ban da duyet
 ```
 
 ## Công cụ (`tools/`)
