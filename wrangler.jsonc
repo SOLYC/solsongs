@@ -48,7 +48,7 @@
   "env": {
     "staging": {
       "name": "songreel-staging",
-      "workers_dev": true,
+      "workers_dev": false, "preview_urls": false, // chi vao qua v1.solsong.ai de Cloudflare Access chan /admin*
       "routes": [{"pattern": "v1.solsong.ai", "custom_domain": true}],
       "vars": {
         "REQUIRE_LOGIN": "0",
