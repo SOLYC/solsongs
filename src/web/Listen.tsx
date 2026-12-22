@@ -8,7 +8,6 @@ import {loadImage, paint} from './lyricVideo';
 import {Icon, IconBtn, mediaSession, PlayBtn, RepeatBtn, Seek, shareLink} from './PlayerControls';
 import {LegalStrip} from './Solyc';
 import {WaveMark} from './StudioShell';
-import {ReportLink} from './ReportSheet';
 import './studio.css';
 
 /** Hoi lai moc loi moi 15 giay, toi da 20 phut. */
@@ -27,8 +26,6 @@ export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
   const [note, setNote] = useState('');
   const audio = useRef<HTMLAudioElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  // Video anh ky niem (chu bai bat hien tren trang nghe): phat khong tieng, bam theo nhac
-  const video = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
     getShare(code)
@@ -95,16 +92,6 @@ export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
     if (!isPlaying) draw();
   }, [t]);
 
-  // Video anh: theo vi tri nhac (lech qua 0,25 giay thi tua lai), dung/chay cung nhac
-  useEffect(() => {
-    const v = video.current;
-    const a = audio.current;
-    if (!v || !a) return;
-    if (Math.abs(v.currentTime - a.currentTime) > 0.25) v.currentTime = a.currentTime;
-    if (isPlaying && v.paused) void v.play().catch(() => {});
-    if (!isPlaying && !v.paused) v.pause();
-  }, [isPlaying, t]);
-
   const toggle = () => {
     const a = audio.current;
     if (!a) return;
@@ -143,19 +130,6 @@ export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
     }
   };
 
-  if (error === 'REMOVED') {
-    return (
-      <div className="studio sp-page">
-        <div className="rp-gone">
-          <div style={{fontSize: 42}}>🔇</div>
-          <h2>Bài hát này không còn khả dụng</h2>
-          <p>Bài đã bị gỡ vì không phù hợp với chính sách nội dung của Solsong.</p>
-          <button className="btn primary" onClick={onCreate}>Tạo bài hát tặng người bạn thương →</button>
-        </div>
-        <LegalStrip />
-      </div>
-    );
-  }
   if (error) {
     return (
       <div className="studio sp-page">
@@ -185,11 +159,7 @@ export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
           <span>MỘT BÀI HÁT DÀNH TẶNG</span>
         </div>
         <div className="pl-art" onClick={toggle}>
-          {song?.slideshowUrl ? (
-            <video ref={video} className={song.slideshowRatio === '16:9' ? 'land' : undefined} src={song.slideshowUrl} muted playsInline preload="auto" aria-label="Video ảnh kỷ niệm" />
-          ) : (
-            <canvas ref={canvas} width={540} height={960} aria-label="Video lời bài hát" />
-          )}
+          <canvas ref={canvas} width={540} height={960} aria-label="Video lời bài hát" />
         </div>
         <div className="pl-meta">
           <div>
@@ -218,11 +188,6 @@ export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
             <span className="pl-ico" aria-hidden="true" />
           )}
         </div>
-        {song?.slideshowUrl && (
-          <div className="pl-vdl">
-            <a className="btn primary sm" href={`${song.slideshowUrl}${song.slideshowUrl.includes('?') ? '&' : '?'}dl=1`} download>⬇ Tải video · MP4</a>
-          </div>
-        )}
         {song?.dedication && <blockquote className="pl-ded">“{song.dedication}”</blockquote>}
         {song && (
           <audio
@@ -253,7 +218,6 @@ export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
         <div className="sp-foot">
           <p>Được tạo trên <b>Solsong</b> — Sound you can see.</p>
           <button className="btn primary" onClick={onCreate}>Tạo bài hát tặng người bạn thương →</button>
-          {song && <ReportLink songs={[{share: song.code, title: song.title}]} />}
         </div>
       </div>
       <LegalStrip />

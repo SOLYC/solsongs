@@ -6,7 +6,6 @@ import {MAX_REGENS, PRICES, takeLyrics, type OrderView, type RegenMode, type Tak
 import {useAccount} from './account';
 import {MOCK, type PaymentAttemptView} from './api';
 import {KaraokeBox} from './KaraokeBox';
-import {SlideshowBox} from './Slideshow';
 import {StudioShell} from './StudioShell';
 import {saveBlob, toWav} from './wav';
 
@@ -14,7 +13,7 @@ const PREVIEW_SEC = 40;
 const FADE_SEC = 2;
 
 /** Nhung gi khach chon khi thanh toan. */
-export type Purchase = {chosen: number; download: boolean; acoustic: boolean; karaoke: boolean; slideshow?: boolean; bankCode?: 'VNPAYQR'; forceNew?: boolean};
+export type Purchase = {chosen: number; download: boolean; acoustic: boolean; karaoke: boolean; bankCode?: 'VNPAYQR'; forceNew?: boolean};
 
 export const shareUrlOf = (code: string) => `${location.origin}/s/${code}${MOCK ? '?mock=1' : ''}`;
 const fileName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, ' ').trim();
@@ -25,22 +24,18 @@ const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 
 /** Diem bat dau nghe thu. Chua co moc dieu khuc tu Suno nen lay khoang 1/4 bai. */
 
-export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onBuySlideshow, onPick, onRegen, payError, paymentEnabled, paymentSimulated, paymentMessage, onNew, onHome, onAlbum}: {
+export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onPick, onRegen, payError, paymentEnabled, paymentMessage, onNew, onHome, onAlbum}: {
   order: OrderView;
   onPay: (p: Purchase) => Promise<PaymentAttemptView | void>;
   onBuyDownload: (bankCode?: 'VNPAYQR') => Promise<void>;
   /** Mua karaoke sau khi da mo khoa. */
   onBuyKaraoke: (bankCode?: 'VNPAYQR') => Promise<void>;
-  /** Mua video anh ky niem sau khi da mo khoa. */
-  onBuySlideshow: (bankCode?: 'VNPAYQR') => Promise<void>;
   /** Doi ban gui di (link chia se, album) sau khi mo khoa. */
   onPick: (take: string) => void;
   /** Tao lai 2 ban moi (chi sau khi mo khoa). */
   onRegen: (mode: RegenMode) => Promise<void>;
   payError: string | null;
   paymentEnabled: boolean;
-  /** Ban thu v1: bam la mo khoa, khong qua cong VNPAY. */
-  paymentSimulated: boolean;
   paymentMessage: string | null;
   onNew: () => void;
   onHome: () => void;
@@ -68,7 +63,6 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onBuySlidesho
   const [wantDownload, setWantDownload] = useState(false);
   const [wantAcoustic, setWantAcoustic] = useState(false);
   const [wantKaraoke, setWantKaraoke] = useState(false);
-  const [wantSlideshow, setWantSlideshow] = useState(false);
   const [bankCode, setBankCode] = useState<'card' | 'VNPAYQR'>('VNPAYQR');
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [qrAttempt, setQrAttempt] = useState<PaymentAttemptView | null>(null);
@@ -207,13 +201,13 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onBuySlidesho
   };
 
   const total =
-    PRICES.song + (wantDownload ? PRICES.download : 0) + (wantAcoustic ? PRICES.acoustic : 0) + (wantKaraoke ? PRICES.karaoke : 0) + (wantSlideshow ? PRICES.slideshow : 0);
+    PRICES.song + (wantDownload ? PRICES.download : 0) + (wantAcoustic ? PRICES.acoustic : 0) + (wantKaraoke ? PRICES.karaoke : 0);
   const payAfterLogin = useRef<'pay' | 'force' | null>(null);
   useEffect(() => {
     if (!user || !payAfterLogin.current) return;
     const forceNew = payAfterLogin.current === 'force';
     payAfterLogin.current = null;
-    if (!paymentSimulated) setCheckoutOpen(true);
+    setCheckoutOpen(true);
     void pay(forceNew);
   }, [user]);
   const pay = async (forceNew = false) => {
@@ -227,17 +221,13 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onBuySlidesho
     }
     setIsPaying(true);
     try {
-      const res = await onPay({chosen: Math.min(takeIdx, order.takes.length - 1), download: wantDownload, acoustic: wantAcoustic, karaoke: wantKaraoke, slideshow: wantSlideshow, ...(bankCode === 'VNPAYQR' ? {bankCode} : {}), forceNew});
+      const res = await onPay({chosen: Math.min(takeIdx, order.takes.length - 1), download: wantDownload, acoustic: wantAcoustic, karaoke: wantKaraoke, ...(bankCode === 'VNPAYQR' ? {bankCode} : {}), forceNew});
       if (res?.qrContent) setQrAttempt(res);
     } finally {
       setIsPaying(false);
     }
   };
   const openCheckout = () => {
-    if (!MOCK && paymentSimulated) {
-      void pay(false);
-      return;
-    }
     setCheckoutOpen(true);
     if (!MOCK && paymentEnabled && bankCode === 'VNPAYQR') {
       void pay(false);
@@ -302,9 +292,6 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onBuySlidesho
           <div className="res-head">
             <span className="badge">{isPaid ? '✓ Bản đầy đủ đã mở khoá' : `🎁 Bản nghe thử miễn phí · ${PREVIEW_SEC} giây`}</span>
             <h1 className="q">Bài hát của bạn đã sẵn sàng.</h1>
-            {order.shareRemoved && (
-              <p className="err" role="alert">Link chia sẻ của bài này đã bị gỡ sau khi nhận báo cáo từ người nghe. Bài vẫn nằm trong tài khoản của bạn; nếu bạn cho rằng đây là nhầm lẫn, hãy gửi <a href="/khieu-nai">khiếu nại</a>.</p>
-            )}
             <p className="sub">{isPaid
                 ? roundCount > 1
                   ? `Bạn có ${order.takes.length} bản từ ${roundCount} lượt tạo. Chọn bản ưng nhất để gửi.`
@@ -582,7 +569,6 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onBuySlidesho
                     </div>
                   </div>
                 )}
-                <SlideshowBox order={order} onBuy={() => onBuySlideshow(bankCode === 'VNPAYQR' ? bankCode : undefined)} />
                 {acoustic?.status === 'running' && <p className="note">Bản acoustic đang thu, xong sẽ hiện trong trình phát.</p>}
                 {acoustic?.status === 'failed' && <p className="err" role="alert">Chưa thu được bản acoustic: {acoustic.error ?? 'lỗi không rõ'}</p>}
                 {payError && <p className="err" role="alert">{payError}</p>}
@@ -621,14 +607,6 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onBuySlidesho
                     <span>Video hát theo có chữ chạy, beat không lời, file lời có mốc (LRC/SRT)</span>
                   </span>
                 </label>
-                <label className="upsell">
-                  <input type="checkbox" checked={wantSlideshow} onChange={e => setWantSlideshow(e.target.checked)} />
-                  <span>
-                    <b>Thêm video ảnh kỷ niệm +{vnd(PRICES.slideshow)}</b>
-                    <br />
-                    <span>Tải tới 30 ảnh của hai người, Solsong dựng thành video chạy theo bài hát, lời hiện đúng lúc hát. Gửi Zalo, TikTok, Facebook.</span>
-                  </span>
-                </label>
                 <fieldset className="payment-methods">
                   <legend>Phương thức thanh toán</legend>
                   <label>
@@ -641,12 +619,11 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onBuySlidesho
                   </label>
                 </fieldset>
                 <button className="btn primary big wide" disabled={isPaying || (!MOCK && !paymentEnabled)} onClick={openCheckout}>
-                  {isPaying ? (paymentSimulated ? 'Đang mở khoá…' : 'Đang chuyển đến VNPAY…') : MOCK || paymentSimulated ? `Thanh toán ${vnd(total)} (giả lập)` : bankCode === 'VNPAYQR' ? `Thanh toán VNPAY-QR · ${vnd(total)}` : `Tiếp tục thanh toán ${vnd(total)}`}
+                  {isPaying ? 'Đang chuyển đến VNPAY…' : MOCK ? `Thanh toán ${vnd(total)} (giả lập)` : bankCode === 'VNPAYQR' ? `Thanh toán VNPAY-QR · ${vnd(total)}` : `Tiếp tục thanh toán ${vnd(total)}`}
                 </button>
                 {!MOCK && !paymentEnabled && <p className="note" role="status">Thanh toán VNPAY TEST chưa sẵn sàng. Vui lòng thử lại sau khi cấu hình hoàn tất.</p>}
-                {!MOCK && paymentSimulated && <p className="note" role="status">Bản thử: bấm là mở khoá, không trừ tiền.</p>}
                 {paymentMessage && <p className="note" role="status">{paymentMessage}</p>}
-                <p className="note">{MOCK ? 'Chế độ mock: lựa chọn bên dưới chỉ dùng để xem giao diện, không gửi giao dịch.' : paymentSimulated ? 'Lựa chọn phương thức chỉ để xem giao diện, không chuyển sang VNPAY.' : 'Số tiền và thời hạn thanh toán sẽ hiển thị trên trang VNPAY. Sản phẩm chỉ mở khoá sau khi máy chủ xác nhận giao dịch.'}</p>
+                <p className="note">{MOCK ? 'Chế độ mock: lựa chọn bên dưới chỉ dùng để xem giao diện, không gửi giao dịch.' : 'Số tiền và thời hạn thanh toán sẽ hiển thị trên trang VNPAY. Sản phẩm chỉ mở khoá sau khi máy chủ xác nhận giao dịch.'}</p>
                 <p className="note" style={{margin: '8px 0 0', fontSize: 12.5, textAlign: 'center'}}>
                   {user ? `Bài hát sẽ được lưu vào tài khoản ${user.email}.` : 'Bạn sẽ đăng nhập bằng email ở bước này để bài hát được lưu vào tài khoản.'}
                 </p>

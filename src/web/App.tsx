@@ -3,7 +3,7 @@ import {EMPTY_ANSWERS, type Answers, type OrderView, type RegenMode} from '../sh
 import {isMvTier, type MvTier} from '../shared/mv';
 import {parseOwnLyrics} from '../shared/ownLyrics';
 import {AlbumPublic, AlbumStudio} from './Album';
-import {buyDownload, buyKaraoke, buySlideshow, createOrder, createPayment, createTestFixtureOrder, getOrder, getPaymentReadiness, getPaymentStatus, MOCK, OrderAccessError, pickTake, startRegen, unlockOrder, type PaymentAttemptView} from './api';
+import {buyDownload, buyKaraoke, createOrder, createPayment, createTestFixtureOrder, getOrder, getPaymentReadiness, getPaymentStatus, MOCK, OrderAccessError, pickTake, startRegen, unlockOrder, type PaymentAttemptView} from './api';
 import {Home, type StartPrefill} from './Home';
 import {Listen} from './Listen';
 import {MvStudio} from './MvStudio';
@@ -165,7 +165,6 @@ function Studio() {
   };
   const [payError, setPayError] = useState<string | null>(null);
   const [paymentEnabled, setPaymentEnabled] = useState(false);
-  const [paymentSimulated, setPaymentSimulated] = useState(false);
   const [paymentEnv, setPaymentEnv] = useState<string>('');
   const [isUat, setIsUat] = useState(() => new URLSearchParams(location.search).has('uat'));
   const [uatBusy, setUatBusy] = useState(false);
@@ -231,7 +230,7 @@ function Studio() {
   useEffect(() => {
     if (MOCK) { setPaymentEnabled(false); return; }
     let active = true;
-    void getPaymentReadiness().then(r => { if (active) { setPaymentEnabled(r.enabled); setPaymentSimulated(!!r.simulated); setPaymentEnv(r.environment ?? ''); } }).catch(() => { if (active) setPaymentEnabled(false); });
+    void getPaymentReadiness().then(r => { if (active) { setPaymentEnabled(r.enabled); setPaymentEnv(r.environment ?? ''); } }).catch(() => { if (active) setPaymentEnabled(false); });
     return () => { active = false; };
   }, []);
 
@@ -309,11 +308,10 @@ function Studio() {
         return;
       }
       if (!paymentEnabled) throw new Error('Thanh toán VNPAY TEST hiện chưa được kích hoạt.');
-      const products: ('song' | 'download' | 'acoustic' | 'karaoke' | 'slideshow')[] = ['song'];
+      const products: ('song' | 'download' | 'acoustic' | 'karaoke')[] = ['song'];
       if (p.download) products.push('download');
       if (p.acoustic) products.push('acoustic');
       if (p.karaoke) products.push('karaoke');
-      if (p.slideshow) products.push('slideshow');
       const attempt = await createPayment(order.id, p.chosen, products, passcode, p.bankCode, p.forceNew);
       sessionStorage.setItem(PAYMENT_KEY, JSON.stringify({paymentId: attempt.paymentId, orderId: attempt.orderId}));
       setPaymentResult({paymentId: attempt.paymentId, orderId: attempt.orderId});
@@ -351,23 +349,6 @@ function Studio() {
       }
       if (!paymentEnabled) throw new Error('Thanh toán VNPAY TEST hiện chưa được kích hoạt.');
       const attempt = await createPayment(order.id, order.chosen ?? 0, ['karaoke'], passcode, bankCode);
-      sessionStorage.setItem(PAYMENT_KEY, JSON.stringify({paymentId: attempt.paymentId, orderId: attempt.orderId}));
-      location.assign(attempt.paymentUrl);
-    } catch (e) {
-      setPayError(e instanceof Error ? e.message : String(e));
-    }
-  };
-
-  const paySlideshow = async (bankCode?: 'VNPAYQR') => {
-    if (!order) return;
-    setPayError(null);
-    try {
-      if (MOCK) {
-        setOrder(await buySlideshow(order.id));
-        return;
-      }
-      if (!paymentEnabled) throw new Error('Thanh toán VNPAY TEST hiện chưa được kích hoạt.');
-      const attempt = await createPayment(order.id, order.chosen ?? 0, ['slideshow'], passcode, bankCode);
       sessionStorage.setItem(PAYMENT_KEY, JSON.stringify({paymentId: attempt.paymentId, orderId: attempt.orderId}));
       location.assign(attempt.paymentUrl);
     } catch (e) {
@@ -777,12 +758,10 @@ function Studio() {
           onPay={pay}
           onBuyDownload={payDownload}
           onBuyKaraoke={payKaraoke}
-          onBuySlideshow={paySlideshow}
           onPick={take => void pick(take)}
           onRegen={regen}
           payError={payError}
           paymentEnabled={paymentEnabled}
-          paymentSimulated={paymentSimulated}
           paymentMessage={paymentMessage}
           onNew={() => reset()}
           onHome={goHome}

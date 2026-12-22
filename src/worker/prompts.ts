@@ -50,86 +50,9 @@ export function lyricistUser(b: Brief, feedback?: string, prev?: LyricSection[])
     (b.qualities ? `Tính cách người nhận: ${b.qualities}\n` : '') +
     (b.dedication ? `Lời nhắn cuối bài (đưa vào Outro): ${b.dedication}\n` : '') +
     `Kỷ niệm:\n- ${b.memories.join('\n- ')}`;
-  const x = b.analysis;
-  if (x) {
-    p +=
-      `\n\nPhân tích câu chuyện (chỉ để định hướng, dữ kiện vẫn lấy từ lời kể):\n` +
-      `- Người hát: ${x.narrator}\n- Người nhận: ${x.recipient}\n- Cảm xúc chủ đạo: ${x.emotion}\n` +
-      `- Chi tiết riêng nên dùng: ${x.details.join('; ')}\n- Thông điệp: ${x.message}`;
-  }
   if (feedback && prev) p += `\n\nLời bản trước:\n${JSON.stringify(prev)}\nGóp ý cần sửa: ${feedback}`;
   else if (feedback) p += `\n\nLần trước bị lỗi: ${feedback}. Chỉ trả về đúng một object JSON hợp lệ.`;
   return p;
-}
-
-// ── Music Director: phan tich cau chuyen (truoc khi viet loi) va dao dien am nhac (sau khi chot loi).
-// Theo skill cam-suno-custom-director (ref/CAM_CREATIVE_AI_MV_PIPELINE_V1_1). Code kiem va ghep ket qua (director.ts).
-export const ANALYST_SYSTEM = `Bạn đọc lời kể của khách đặt một bài hát tặng người thân và rút ra bản phân tích ngắn cho nhạc sĩ viết lời.
-Chỉ dùng điều khách đã kể. Không bịa người, nơi chốn, sự kiện mới. Không chép số điện thoại, email, địa chỉ.
-- narrator: ai đang hát, đứng ở vị trí nào với người nhận, đang ở hoàn cảnh nào (1 câu).
-- recipient: người nhận là người thế nào qua lời kể (1 câu).
-- emotion: cảm xúc chủ đạo của cả bài và cảm xúc ở cuối bài khác đầu bài ra sao (1 câu, ví dụ "biết ơn lặng lẽ, cuối bài vỡ oà thành lời hứa").
-- details: 3–6 chi tiết riêng, cụ thể, hát được (vật, âm thanh, hành động, câu nói, thời điểm), lấy đúng từ lời kể.
-- message: điều người hát muốn người nhận hiểu sau khi nghe (1 câu).
-Viết tiếng Việt, ngắn gọn. Chỉ trả JSON: {"narrator":str,"recipient":str,"emotion":str,"details":[str],"message":str}`;
-
-export function analystUser(b: Brief): string {
-  return (
-    `Người nhận: ${b.name} (người hát gọi là "${b.you}", xưng "${b.me}")\nDịp: ${b.occLabel}\n` +
-    (b.sender ? `Người gửi: ${b.sender}\n` : '') +
-    (b.qualities ? `Tính cách người nhận: ${b.qualities}\n` : '') +
-    (b.dedication ? `Lời nhắn: ${b.dedication}\n` : '') +
-    `Kỷ niệm:\n- ${b.memories.join('\n- ')}`
-  );
-}
-
-export const DIRECTOR_SYSTEM = `You are the music director for Solsong, a service that turns a customer's story into an original Vietnamese gift song generated with Suno (custom mode). The lyrics are already final. You design how the song should sound so that each song feels made for this story, not a generic template.
-
-Work from the customer's selections. They are fixed:
-- Stay inside the chosen genre. Pick ONE specific subgenre or regional flavour of it that suits this story (for example within pop: city pop, dance-pop, piano pop, acoustic pop, synth-pop), and commit to its signature sound.
-- Keep the chosen mood, era, lead instrument and voice. Use the given BPM range.
-
-Be concrete and genre-authentic. Name real instruments and playing techniques, the drum groove and rhythm feel, the bass, the production era and mix aesthetic, and the emotional build. Avoid empty words such as "heartfelt", "emotional", "beautiful", "modern production" unless tied to something audible.
-Never name artists, bands, real songs or albums. Never quote or add lyrics. English only.
-
-Return:
-- style: 25–60 words, comma-separated descriptors in this priority: subgenre and groove, rhythm section and bass, lead and supporting instruments, era and mix aesthetic, emotional contour and build. Do not mention the voice here.
-- vocal: 8–20 words on the singer: timbre, register, delivery, phrasing, and for a duet which voice leads which part. Respect the given voice.
-- arrangement: for each section type a short production cue (3–10 words) describing instrumentation and energy, building contrast across the song: a sparse or intimate verse, a lift into the pre-chorus, the fullest moment in the chorus, a change of colour in the bridge, the biggest final chorus, a gentle or callback outro. Keys: intro, verse, prechorus, chorus, bridge, finalChorus, outro.
-- exclude: up to 5 styles, instruments or textures that would pull this song away from its genre and mood. Never exclude the chosen genre, the chosen instrument or the chosen voice.
-- bpm: one integer inside the given range.
-
-Only return JSON: {"style":str,"vocal":str,"arrangement":{"intro":str,"verse":str,"prechorus":str,"chorus":str,"bridge":str,"finalChorus":str,"outro":str},"exclude":[str],"bpm":int}`;
-
-export type DirectorInput = {
-  genre: string;
-  reference: string;
-  mood?: string;
-  era?: string;
-  instrument?: string;
-  voice: string;
-  bpmRange: [number, number];
-  key?: string;
-  occasion?: string;
-  emotion?: string;
-  message?: string;
-  lyrics: LyricSection[];
-};
-
-export function directorUser(d: DirectorInput): string {
-  return (
-    `Genre: ${d.genre} (house reference sound: ${d.reference})\n` +
-    (d.mood ? `Mood: ${d.mood}\n` : '') +
-    (d.era ? `Era: ${d.era}\n` : '') +
-    (d.instrument ? `Lead instrument: ${d.instrument}\n` : '') +
-    `Voice: ${d.voice}\nBPM range: ${d.bpmRange[0]}-${d.bpmRange[1]}\n` +
-    (d.key ? `Key (fixed, chosen by the customer): ${d.key}\n` : '') +
-    (d.occasion ? `Occasion: ${d.occasion}\n` : '') +
-    (d.emotion ? `Emotional arc of the story: ${d.emotion}\n` : '') +
-    (d.message ? `What the song should leave the listener with: ${d.message}\n` : '') +
-    `\nFinal lyrics (Vietnamese, for mood and structure only):\n` +
-    d.lyrics.map(s => `[${s.name}]\n${s.lines.join('\n')}`).join('\n\n')
-  );
 }
 
 // ── MV: kich ban + chia SQ + asset toi thieu, theo CAM V1.1 (cam-mv-scriptwriter, cam-sq-breakdown,

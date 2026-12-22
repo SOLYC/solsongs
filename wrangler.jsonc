@@ -7,7 +7,6 @@
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
   // "0": tam tat bat buoc dang nhap de cac sep test, tao bai bang ma truy cap PoC (POC_PASSCODE). Doi "1" de bat lai.
-  // SLIDES_URL: dung video anh ky niem (Modal, tools/modal/slides_app.py), cung token SVC_TOKEN
   // SVC_URL: endpoint doi giong "Giong cua toi" (Modal, tools/modal/svc_app.py); token la secret SVC_TOKEN
   // TURNSTILE_SITE_KEY: widget "solsong" (Cloudflare Turnstile, account SOLYC); secret la TURNSTILE_SECRET. Chua co secret thi khong kiem.
   // VNPAY: TAM dung SANDBOX (SOLYCTT1) tren ban chinh thuc, khong thu tien that. Doi sang ma production khi VNPAY cap.
@@ -15,7 +14,6 @@
     "REQUIRE_LOGIN": "0",
     "TURNSTILE_SITE_KEY": "0x4AAAAAAG1WysrUu0NiZp76",
     "SVC_URL": "https://nduydung--solsongs-svc-api.us-east.modal.run",
-    "SLIDES_URL": "https://nduydung--solsongs-slides-api.us-east.modal.run",
     "APP_ENV": "test",
     "APP_BASE_URL": "https://solsong.ai",
     "PAYMENT_PROVIDER": "vnpay",
@@ -30,7 +28,7 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/s/*", "/a/*", "/bao-cao/*"]
+    "run_worker_first": ["/api/*", "/s/*", "/a/*"]
   },
   "d1_databases": [
     {"binding": "DB", "database_name": "songreel", "database_id": "1acf107e-f890-44da-8b7a-851f84b9e2e7"}
@@ -42,39 +40,5 @@
   "ai": {"binding": "AI"},
   // Day cac don dang do khi khach da dong tab
   "triggers": {"crons": ["* * * * *"]},
-  "observability": {"enabled": true},
-  // Ban thu v1.solsong.ai: worker, D1, KV rieng. Tinh nang moi deploy len day truoc (npm run deploy:staging),
-  // duyet xong moi deploy ban chinh thuc solsong.ai (npm run deploy). Secret dat rieng: wrangler secret put X --env staging.
-  "env": {
-    "staging": {
-      "name": "songreel-staging",
-      "workers_dev": true,
-      "routes": [{"pattern": "v1.solsong.ai", "custom_domain": true}],
-      "vars": {
-        "REQUIRE_LOGIN": "0",
-        "TURNSTILE_SITE_KEY": "0x4AAAAAAG1WysrUu0NiZp76",
-        "SVC_URL": "https://nduydung--solsongs-svc-api.us-east.modal.run",
-        "SLIDES_URL": "https://nduydung--solsongs-slides-api.us-east.modal.run",
-        "APP_ENV": "staging",
-        // Thanh toan gia lap: bam la mo khoa, khong qua VNPAY. Bo dong nay de dung cong sandbox (can VNPAY_HASH_SECRET).
-        "PAYMENT_MOCK_ENABLED": "true",
-        "APP_BASE_URL": "https://v1.solsong.ai",
-        "PAYMENT_PROVIDER": "vnpay",
-        "PAYMENT_ENABLED": "true",
-        "VNPAY_ENV": "test",
-        "VNPAY_TMN_CODE": "SOLYCTT1",
-        "VNPAY_PAYMENT_URL": "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html",
-        "VNPAY_RETURN_URL": "https://v1.solsong.ai/api/payments/vnpay/return",
-        "VNPAY_IPN_URL": "https://v1.solsong.ai/api/payments/vnpay/ipn"
-      },
-      "d1_databases": [
-        {"binding": "DB", "database_name": "songreel-staging", "database_id": "ff4032d1-76b2-40a6-b40d-95282ad1517f"}
-      ],
-      "kv_namespaces": [
-        {"binding": "BLOBS", "id": "cca1bd0f9f55486cb5da5a354f01be97"}
-      ],
-      "ai": {"binding": "AI"},
-      "triggers": {"crons": ["* * * * *"]}
-    }
-  }
+  "observability": {"enabled": true}
 }

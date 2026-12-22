@@ -108,8 +108,8 @@ export async function createClaim(env: Env, input: ClaimInput, files: FileIn[], 
   }
   const fileMeta = files.map(f => ({name: f.name.slice(0, 120), type: f.type, size: f.data.byteLength}));
   await env.DB.prepare(
-    `INSERT INTO claims (id, created_at, kind, issue, name, email, phone, user_email, order_ref, order_id, description, links, work, role, files, file_token, consent_at, ip, user_agent, team)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO claims (id, created_at, kind, issue, name, email, phone, user_email, order_ref, order_id, description, links, work, role, files, file_token, consent_at, ip, user_agent)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       id,
@@ -131,7 +131,6 @@ export async function createClaim(env: Env, input: ClaimInput, files: FileIn[], 
       now,
       meta.ip,
       meta.ua?.slice(0, 300) ?? null,
-      input.kind === 'copyright' ? 'RT' : 'CS', // hang cho trong /admin
     )
     .run();
   return {id, orderId, fileToken, fileMeta, createdAt: now};

@@ -66,7 +66,7 @@ export async function albumView(env: Env, code: string): Promise<AlbumView | nul
   const row = await env.DB.prepare('SELECT * FROM albums WHERE code = ?').bind(code).first<AlbumRow>();
   if (!row) return null;
   const ids: string[] = JSON.parse(row.order_ids);
-  const rows = (await Promise.all(ids.map(id => getRow(env, id)))).filter((o): o is OrderRow => !!o && !!o.unlocked_at && (o.stage as string) !== 'deleted' && !o.removed_at);
+  const rows = (await Promise.all(ids.map(id => getRow(env, id)))).filter((o): o is OrderRow => !!o && !!o.unlocked_at && (o.stage as string) !== 'deleted');
   // Bo bai cua tai khoan dang cho xoa (link chia se tam ngung)
   const owners = [...new Set(rows.map(o => o.owner_email).filter((e): e is string => !!e))];
   const paused = owners.length

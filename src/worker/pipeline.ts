@@ -12,7 +12,6 @@ import {LYRICIST_SYSTEM, lyricistUser, NEW_VERSION_FEEDBACK} from './prompts';
 import {songReadyEmail} from './email';
 import {sendGmailSmtp} from './gmailSmtp';
 import {isTransientLlm, lyricsText} from './llm';
-import {analyzeStory, directMusic, directorOff, tagLyrics, type DirectInput, type Direction, type StoryAnalysis} from './director';
 import {costOf, isFailure, isSuccess, keepRaw, outputsOf, queryTask, submitSunoCustom} from './runninghub';
 import {getVoiceJob, startVoiceJob, stepVoiceJob, svcConfigured} from './myVoice';
 
@@ -36,10 +35,6 @@ export type Env = {
   SMTP_GMAIL_APP_PASSWORD?: string;
   /** Hop thu nhan khieu nai (mac dinh hello@solyc.net). */
   CLAIMS_EMAIL?: string;
-  /** 'off' thi tat Music Director (phan tich cau chuyen + dao dien am nhac), dung bang style cu. */
-  MUSIC_DIRECTOR?: string;
-  /** Khoa ma hoa TOTP cua nhan vien (/admin). Thieu thi khong dang nhap admin duoc. */
-  ADMIN_SECRET?: string;
   /** Workers AI (Whisper nghe giong tach de do moc loi). */
   AI?: Ai;
   /** Payment and Admin configuration. All payment routes fail closed unless explicitly enabled. */
@@ -47,7 +42,6 @@ export type Env = {
   APP_BASE_URL?: string;
   PAYMENT_PROVIDER?: string;
   PAYMENT_ENABLED?: string;
-  /** 'true': thanh toan gia lap, chi co tac dung khi APP_ENV=staging. */
   PAYMENT_MOCK_ENABLED?: string;
   VNPAY_ENV?: string;
   VNPAY_TMN_CODE?: string;
@@ -68,8 +62,6 @@ export type Env = {
   /** "Giong cua toi": endpoint doi giong Seed-VC tren Modal (tools/modal/svc_app.py) va token. Thieu thi bo qua buoc doi giong. */
   SVC_URL?: string;
   SVC_TOKEN?: string;
-  /** Video anh ky niem: endpoint dung video tren Modal (tools/modal/slides_app.py), dung chung SVC_TOKEN. */
-  SLIDES_URL?: string;
 };
 
 export type Brief = {
@@ -84,11 +76,6 @@ export type Brief = {
   /** Tinh cach nguoi nhan (chuong 5), tach rieng khoi ky niem theo CAM. Don cu khong co truong nay. */
   qualities?: string;
   voice: 'male' | 'female' | 'duet';
-  /** Music Director: phan tich cau chuyen truoc khi viet loi (analysisTried = da thu, ke ca khi loi). */
-  analysis?: StoryAnalysis;
-  analysisTried?: boolean;
-  /** Music Director: style/exclude/phoi khi da ghep luc gui Suno; luot tao lai dung lai. */
-  direction?: Direction;
 };
 
 /** 'voice': "Giong cua toi", dang doi giong 2 ban Suno sang giong khach (myVoice.ts). */
@@ -136,15 +123,6 @@ type Row = {
   /** Don loi da duoc khach gui lai thanh don nay: an khoi tai khoan. */
   replaced_by?: string | null;
   regens: string | null;
-  /** Bao cao vi pham (migration 0018): go khoi link chia se ('auto' du bao cao | 'team'), team xem va thay khong vi pham. */
-  removed_at?: number | null;
-  removed_by?: string | null;
-  report_cleared_at?: number | null;
-  /** Video anh ky niem: trang thai JSON (src/worker/slideshow.ts), migration 0017. */
-  slideshow?: string | null;
-  slides_busy?: number | null;
-  /** Luc bai xong lan dau (migration 0019). Don cu: NULL. */
-  ready_at?: number | null;
 };
 
 /** Trang thai ban acoustic luu trong cot orders.acoustic. */
@@ -346,46 +324,31 @@ function excludeStyles(a: Answers, voice: Brief['voice'], isAcoustic = false) {
   return out.join(', ');
 }
 
-/** Dau vao cho Music Director tu lua chon cua khach (bang hoi hoac studio) va loi da chot. */
-export function directorInput(a: Answers, brief: Brief, sections: LyricSection[]): DirectInput {
-  const base = {lyrics: sections, baseNegative: excludeStyles(a, brief.voice), emotion: brief.analysis?.emotion, message: brief.analysis?.message};
-  if (a.studio) {
-    const s = a.studio;
-    const ref = STUDIO_STYLE_TAGS[s.style];
-    const voice = STUDIO_VOICE_TAGS[s.voice];
-    return {
-      ...base, genre: STUDIO_STYLES[s.style][0], reference: ref, anchor: ref.split(',')[0], mood: STUDIO_MOOD_TAGS[s.mood],
-      instrument: STUDIO_INST_TAGS[s.inst], voice, voiceTags: voice, bpmRange: [s.bpm, s.bpm], fixedBpm: s.bpm, key: `${NOTE[s.key]} ${s.mode}`,
-    };
-  }
-  const [label, bpm, style] = GENRES[a.genre];
-  const tempo = Math.round(bpm * TEMPOS[a.tempo][1]);
-  return {
-    ...base, genre: label, reference: style, anchor: style.split(',')[0], mood: MOODS[a.mood][1], era: DECADES[a.decade][1],
-    instrument: INSTRUMENTS[a.inst][1] || undefined, voice: VOCAL_STYLE[brief.voice], voiceTags: VOCAL_STYLE[brief.voice],
-    bpmRange: [Math.round(tempo * 0.92), Math.round(tempo * 1.08)], occasion: brief.occLabel,
-  };
-}
+const TAG: Record<LyricSection['kind'], string> = {
+  intro: 'Intro', verse: 'Verse', prechorus: 'Pre-Chorus', chorus: 'Chorus', bridge: 'Bridge', outro: 'Outro',
+};
 
-/**
- * Style, exclude va loi gui Suno cho ban chinh. Music Director lam (tru khi tat); AI loi thi dung bang style cu.
- * `direction` co gia tri thi luu vao brief de luot tao lai dung lai.
- */
-async function musicFor(env: Env, a: Answers, brief: Brief, sections: LyricSection[]) {
-  const d = direct(a, brief.voice);
-  const r = directorOff(env) ? null : await directMusic(env, directorInput(a, brief, sections));
-  if (!r) return {tags: d.tags, negative: excludeStyles(a, brief.voice), vocalGender: d.vocalGender, lyrics: tagLyrics(sections), direction: undefined, tokens: 0};
-  return {tags: r.direction.tags, negative: r.direction.negative, vocalGender: d.vocalGender, lyrics: tagLyrics(sections, r.direction.arrangement), direction: r.direction, tokens: r.tokens};
+function tagLyrics(sections: LyricSection[]) {
+  let verse = 0;
+  let pre = 0;
+  const choruses = sections.filter(s => s.kind === 'chorus').length;
+  const pres = sections.filter(s => s.kind === 'prechorus').length;
+  let chorus = 0;
+  return sections
+    .map(s => {
+      let tag = s.kind === 'verse' ? `Verse ${++verse}` : TAG[s.kind];
+      if (s.kind === 'prechorus' && pres > 1) tag = `Pre-Chorus ${++pre}`;
+      // Bai du 10 phan: dieu khuc cuoi la Final Chorus
+      if (s.kind === 'chorus' && ++chorus === choruses && choruses >= 3) tag = 'Final Chorus';
+      return `[${tag}]\n${s.lines.join('\n')}`;
+    })
+    .concat('[End]') // Suno dung sau Outro thay vi hat them mot dieu khuc
+    .join('\n\n');
 }
 
 /** Ten mien cua ban dang chay (solsong.ai hoac ban thu v1) cho link trong email, link tai, link chia se. */
 export const appOrigin = (env: Pick<Env, 'PUBLIC_APP_URL' | 'APP_BASE_URL'>) =>
   (env.PUBLIC_APP_URL || env.APP_BASE_URL || 'https://solsong.ai').replace(/\/+$/, '');
-
-/** Ghi brief (them phan tich / dao dien) ma khong nha khoa busy_until. */
-const saveBrief = (env: Env, id: string, brief: Brief) =>
-  env.DB.prepare('UPDATE orders SET brief = ? WHERE id = ?').bind(JSON.stringify(brief), id).run();
-
 
 // ── State ───────────────────────────────────────────────────────────────────
 export async function createOrder(env: Env, a: Answers, owner: string | null = null): Promise<{id: string; ownerToken: string}> {
@@ -452,18 +415,17 @@ async function stepLyrics(env: Env, row: Row) {
     const sections = parseOwnLyrics(a.ownLyrics ?? '');
     if (!sections.length) throw new Error('Không đọc được lời bài hát.');
     const title = ownTitle(a.ownTitle ?? '', sections) || `Bài hát cho ${brief.name}`;
-    const m = await musicFor(env, a, brief, sections);
+    const d = direct(a, brief.voice);
     const taskId = await submitSunoCustom(env.RUNNINGHUB_API_KEY, {
       title,
-      lyrics: m.lyrics,
-      tags: m.tags,
-      negativeTags: m.negative,
-      vocalGender: m.vocalGender,
+      lyrics: tagLyrics(sections),
+      tags: d.tags,
+      negativeTags: excludeStyles(a, brief.voice),
+      vocalGender: d.vocalGender,
       durationSec: songSeconds(a, sections),
     });
     await save(env, row.id, {
-      stage: 'producer', round, lyrics: JSON.stringify({title, sections}), critic: null, title, tags: m.tags,
-      brief: JSON.stringify({...brief, direction: m.direction}), llm_tokens: row.llm_tokens + m.tokens,
+      stage: 'producer', round, lyrics: JSON.stringify({title, sections}), critic: null, title, tags: d.tags,
       feedback: null, rh_task_id: taskId, submitted_at: Date.now(),
     });
     return;
@@ -471,16 +433,6 @@ async function stepLyrics(env: Env, row: Row) {
 
   let parsed: {title: string; sections: LyricSection[]};
   let tokens = row.llm_tokens;
-  // Music Director buoc 1: phan tich cau chuyen mot lan, truoc luot viet dau. Loi thi viet nhu cu.
-  if (!brief.analysisTried && !directorOff(env)) {
-    const r = await analyzeStory(env, brief);
-    brief.analysisTried = true;
-    if (r) {
-      brief.analysis = r.analysis;
-      tokens += r.tokens;
-    }
-    await saveBrief(env, row.id, brief);
-  }
   try {
     const out = await lyricsText(env, {
       model: WRITERS[row.writer].model,
@@ -515,20 +467,19 @@ async function stepLyrics(env: Env, row: Row) {
     return;
   }
 
-  // Loi dat (hoac het luot sua): Music Director buoc 2 chon phong cach, phoi khi roi gui Suno
-  const m = await musicFor(env, a, brief, parsed.sections);
+  // Loi dat (hoac het luot sua): chon phong cach va gui Suno
+  const d = direct(a, brief.voice);
   const title = parsed.title || `Bài hát cho ${brief.name}`;
   const taskId = await submitSunoCustom(env.RUNNINGHUB_API_KEY, {
     title,
-    lyrics: m.lyrics,
-    tags: m.tags,
-    negativeTags: m.negative,
-    vocalGender: m.vocalGender,
+    lyrics: tagLyrics(parsed.sections),
+    tags: d.tags,
+    negativeTags: excludeStyles(a, brief.voice),
+    vocalGender: d.vocalGender,
     durationSec: songSeconds(a, parsed.sections),
   });
   await save(env, row.id, {
-    stage: 'producer', round, lyrics: lyricsJson, critic: criticJson, title, tags: m.tags, llm_tokens: tokens + m.tokens,
-    brief: JSON.stringify({...brief, direction: m.direction}),
+    stage: 'producer', round, lyrics: lyricsJson, critic: criticJson, title, tags: d.tags, llm_tokens: tokens,
     feedback: null, rh_task_id: taskId, submitted_at: Date.now(),
   });
 }
@@ -568,7 +519,7 @@ async function stepProducer(env: Env, row: Row) {
   // "Giong cua toi": doi giong truoc khi bao xong (thieu cau hinh thi giao ban ca si AI)
   const mine = (JSON.parse(row.answers) as Answers).studio?.mine;
   const next: Stage = mine && svcConfigured(env) ? 'voice' : 'ready';
-  await save(env, row.id, {stage: next, takes: JSON.stringify(takes), cost_usd: row.cost_usd + costOf(res), ...(next === 'voice' ? {submitted_at: Date.now()} : {ready_at: Date.now()})});
+  await save(env, row.id, {stage: next, takes: JSON.stringify(takes), cost_usd: row.cost_usd + costOf(res), ...(next === 'voice' ? {submitted_at: Date.now()} : {})});
   if (next === 'ready') await deliverReadyEmail(env, row.id);
 }
 
@@ -577,7 +528,7 @@ async function stepVoice(env: Env, row: Row) {
   const takes: Take[] = row.takes ? JSON.parse(row.takes) : [];
   const finish = async (doneIdx: number[], cost: number) => {
     const out = takes.map((t, i) => (doneIdx.includes(i) ? {...t, singerUrl: `/api/media/audio/${row.id}/${i}s`} : t));
-    await save(env, row.id, {stage: 'ready', ready_at: Date.now(), takes: JSON.stringify(out), cost_usd: row.cost_usd + cost});
+    await save(env, row.id, {stage: 'ready', takes: JSON.stringify(out), cost_usd: row.cost_usd + cost});
     await deliverReadyEmail(env, row.id);
   };
   let job = await getVoiceJob(env, row.id);
@@ -800,13 +751,11 @@ function submitRegen(env: Env, row: Row, sections: LyricSection[]) {
   const a: Answers = JSON.parse(row.answers);
   const brief: Brief = JSON.parse(row.brief);
   const d = direct(a, brief.voice);
-  // Ban chinh co dao dien thi giu cung style, exclude va phoi khi
-  const dir = brief.direction;
   return submitSunoCustom(env.RUNNINGHUB_API_KEY, {
     title: row.title ?? `Bài hát cho ${brief.name}`,
-    lyrics: tagLyrics(sections, dir?.arrangement),
-    tags: dir?.tags ?? d.tags,
-    negativeTags: dir?.negative ?? excludeStyles(a, brief.voice),
+    lyrics: tagLyrics(sections),
+    tags: d.tags,
+    negativeTags: excludeStyles(a, brief.voice),
     vocalGender: d.vocalGender,
     durationSec: songSeconds(a, sections),
   });
@@ -1029,8 +978,8 @@ export async function buyKaraoke(env: Env, id: string) {
 
 export const getByShareCode = (env: Env, code: string) =>
   env.DB.prepare(
-    // Chu bai dang cho xoa tai khoan, hoac bai bi go do bao cao vi pham: link chia se tam ngung
-    'SELECT o.* FROM orders o LEFT JOIN users u ON u.email = o.owner_email WHERE o.share_code = ? AND o.unlocked_at IS NOT NULL AND u.delete_at IS NULL AND o.removed_at IS NULL',
+    // Chu bai dang cho xoa tai khoan: link chia se tam ngung
+    'SELECT o.* FROM orders o LEFT JOIN users u ON u.email = o.owner_email WHERE o.share_code = ? AND o.unlocked_at IS NOT NULL AND u.delete_at IS NULL',
   )
     .bind(code)
     .first<Row>();

@@ -22,9 +22,6 @@ export type ShareView = {
   orderId: string;
   /** Nguoi gui da mua goi tai ve: trang nghe hien nut tai bai. */
   dlPaid: boolean;
-  /** Video anh ky niem chu bai cho hien (phat thay khung chu chay, tai duoc MP4). */
-  slideshowUrl?: string | null;
-  slideshowRatio?: '9:16' | '16:9' | null;
 };
 
 export type AlbumTheme = 'light' | 'dark';
