@@ -71,7 +71,7 @@ export const VOCAL_STYLE: Record<string, string> = {
   female: 'warm female vocals', male: 'warm male vocals', duet: 'male and female duet',
 };
 
-/** [cach goi nguoi nhan, cach xung cua nguoi hat] */
+/** [cach goi nguoi nhan, cach xung cua nguoi hat]. Chi con dung cho don cu; don moi khach tu chon (shared/address.ts). */
 export const PRON: Record<string, [string, string]> = {
   me: ['mẹ', 'con'], bo: ['bố', 'con'], vo: ['em', 'anh'], chong: ['anh', 'em'],
   nguoi_yeu_nu: ['em', 'anh'], nguoi_yeu_nam: ['anh', 'em'], con_gai: ['con', 'mẹ'],
@@ -103,6 +103,11 @@ export const writerOptions: Option[] = Object.entries(WRITERS).map(([value, w]) 
 export type Answers = {
   writer: WriterKey;
   rel: string;
+  /** Cau tra loi lam ro quan he, vd ['Em trai', 'Anh'] (shared/address.ts). Don cu khong co. */
+  relPath?: string[];
+  /** Goi nguoi nhan la / nguoi hat xung la. Don cu khong co: dung PRON. */
+  you?: string;
+  me?: string;
   name: string;
   occ: string;
   genre: string;
