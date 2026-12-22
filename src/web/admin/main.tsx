@@ -1,6 +1,6 @@
 import {StrictMode, useCallback, useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {type Me, type Perm, ROLES} from '../../shared/admin';
+import {type Me, type Perm, type Role, ROLES} from '../../shared/admin';
 import './admin.css';
 import {Claim, Claims} from './Claims';
 import {Home} from './Home';
@@ -57,7 +57,14 @@ function Shell({me, onLogout}: {me: Me; onLogout: () => void}) {
       <aside className="side">
         <Logo />
         <nav className="nav">{nav.map(n => <a key={n.key} href={`#${n.key}`} className={n.key === cur?.key ? 'on' : ''} aria-current={n.key === cur?.key ? 'page' : undefined}>{n.label}</a>)}</nav>
-        <div className="me"><b>{me.name}</b><span>{ROLES[me.role].label} · {ROLES[me.role].dept}</span><br /><button onClick={onLogout}>Đăng xuất</button></div>
+        <div className="me"><b>{me.name}</b><span>{ROLES[me.role].label} · {ROLES[me.role].dept}</span>
+          {me.canSwitchRole && (
+            <label className="tryrole">Bản thử: đổi vai trò
+              <select value={me.role} onChange={e => void api('/me/role', {role: e.target.value as Role}).then(() => { location.hash = '#home'; location.reload(); })}>
+                {(Object.keys(ROLES) as Role[]).map(k => <option key={k} value={k}>{k} · {ROLES[k].label}</option>)}
+              </select>
+            </label>
+          )}<br /><button onClick={onLogout}>Đăng xuất</button></div>
       </aside>
       <div className="main">
         <header className="top">

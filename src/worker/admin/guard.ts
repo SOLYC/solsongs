@@ -1,9 +1,9 @@
 // Kiem quyen phia may chu va nhat ky cho moi API /api/admin/*. Khong xac dinh duoc quyen thi tu choi.
 import type {Context} from 'hono';
-import {type Delegation, isRole, type Perm, type Role, type Scope, scopeOf} from '../../shared/admin';
+import {type Delegation, delegable, isRole, type Perm, type Role, type Scope, scopeOf} from '../../shared/admin';
 import type {Env} from '../pipeline';
 
-export type Staff = {id: string; email: string; name: string; role: Role; delegations: Delegation[]};
+export type Staff = {id: string; email: string; name: string; role: Role; delegations: Delegation[]; tester?: boolean};
 export type Ctx = Context<{Bindings: Env; Variables: {staff: Staff; accessEmail: string | null}}>;
 /** Email dang nhap phai la email Cloudflare Access da xac thuc (accessEmail = null chi o may dev). */
 export function sameIdentity(c: Ctx, email: string): void {
@@ -34,10 +34,17 @@ export function dayId(prefix: string, now = Date.now()) {
   return `${prefix}-${d.slice(2, 4)}${d.slice(5, 7)}${d.slice(8, 10)}-${[...crypto.getRandomValues(new Uint8Array(4))].map(x => abc[x % abc.length]).join('')}`;
 }
 
+/** Chi ban thu v1 (APP_ENV dung bang 'staging') moi cho tester doi vai tro. Ban chinh va may dev: khong. */
+export const testRolesOn = (env: Env) => env.APP_ENV === 'staging';
+
 export async function loadStaff(env: Env, id: string): Promise<Staff | null> {
-  const r = await env.DB.prepare("SELECT id, email, name, role FROM staff WHERE id = ? AND status = 'active'").bind(id).first<{id: string; email: string; name: string; role: string}>();
+  const r = await env.DB.prepare("SELECT id, email, name, role, tester FROM staff WHERE id = ? AND status = 'active'").bind(id).first<{id: string; email: string; name: string; role: string; tester: number}>();
   if (!r || !isRole(r.role)) return null;
-  return {id: r.id, email: r.email, name: r.name, role: r.role, delegations: await activeDelegations(env, id)};
+  const tester = testRolesOn(env) && r.tester === 1;
+  let delegations = await activeDelegations(env, id);
+  // Tester tren v1: co san uy quyen cua vai tro dang thu, de thu duoc luong duyet. Luat hai nguoi van so theo staff id.
+  if (tester) delegations = [...delegations, ...delegable(r.role).filter(p => !delegations.some(d => d.perm === p)).map(p => ({id: `test-${p}`, perm: p, limitVnd: null, expiresAt: Date.now() + 3600_000}))];
+  return {id: r.id, email: r.email, name: r.name, role: r.role, delegations, tester};
 }
 
 export async function activeDelegations(env: Env, staffId: string): Promise<Delegation[]> {

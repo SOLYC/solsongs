@@ -19,6 +19,8 @@ html,body{margin:0}
 .admin .nav a .n.r{background:var(--bad)}
 .admin .side .me{margin-top:auto;border-top:1px solid #2a3352;padding:12px 8px 0;font-size:12.5px}
 .admin .side .me b{color:#fff;display:block}
+.admin .side .me .tryrole{display:block;margin-top:8px;color:#ffd27a;font-size:11.5px}
+.admin .side .me .tryrole select{display:block;width:100%;margin-top:4px;font:inherit;font-size:12px;background:#1b2238;color:#fff;border:1px solid #3a4466;border-radius:6px;padding:3px 6px}
 .admin .side .me button{margin-top:8px;font:inherit;font-size:12px;background:none;border:1px solid #3a4466;color:#c9cfe0;border-radius:6px;padding:3px 9px;cursor:pointer}
 
 .admin .main{min-width:0;display:flex;flex-direction:column}

@@ -1,11 +1,11 @@
 // API /api/admin/*. Moi route sau buoc dang nhap deu qua phien nhan vien; tung API tu kiem quyen bang need().
 import {Hono} from 'hono';
-import {permsOf, type Me} from '../../shared/admin';
+import {isRole, permsOf, ROLES, type Me} from '../../shared/admin';
 import type {Env} from '../pipeline';
 import {logoutStaff, requestStaffCode, sessionStaff, verifyStaffCode, verifyStaffTotp} from './auth';
 import {assignClaim, claimAction, claimDetail, claimFile, listClaims, takeClaim} from './claims';
 import {accessEmail, accessRequired} from './access';
-import {AdminError, auditStmt, type Staff, staffSmtp} from './guard';
+import {AdminError, audit, auditStmt, body, type Staff, staffSmtp, testRolesOn} from './guard';
 import {homeView} from './home';
 import {assignOrder, listOrders, orderDetail, resendEmail} from './orders';
 import {confirmRefund, createRefund, decideRefund, editRefund, payView, queryDr, sendRefund} from './payments';
@@ -58,7 +58,17 @@ admin.use('*', async (c, next) => {
 
 admin.get('/me', c => {
   const s = c.get('staff');
-  return c.json({id: s.id, name: s.name, email: s.email, role: s.role, perms: permsOf(s.role), delegations: s.delegations, env: new URL(c.env.APP_BASE_URL ?? 'http://local').hostname, sandbox: c.env.VNPAY_ENV !== 'production'} satisfies Me);
+  return c.json({id: s.id, name: s.name, email: s.email, role: s.role, perms: permsOf(s.role), delegations: s.delegations, env: new URL(c.env.APP_BASE_URL ?? 'http://local').hostname, sandbox: c.env.VNPAY_ENV !== 'production', canSwitchRole: !!s.tester} satisfies Me);
+});
+// Ban thu v1: tester doi vai tro de thu tung ban lam viec. Ban chinh: 404.
+admin.post('/me/role', async c => {
+  const s = c.get('staff');
+  if (!testRolesOn(c.env) || !s.tester) return c.json({error: 'Không tìm thấy.'}, 404);
+  const role = (await body(c)).role;
+  if (!isRole(role)) throw new AdminError('Vai trò không hợp lệ.');
+  await audit(c, {perm: 'TEST', action: `Đổi vai trò thử: ${s.role} → ${role} (${ROLES[role].label})`, target: s.id});
+  await c.env.DB.prepare("UPDATE staff SET role = ? WHERE id = ? AND tester = 1 AND status = 'active'").bind(role, s.id).run();
+  return c.json({ok: true});
 });
 admin.get('/home', homeView);
 
