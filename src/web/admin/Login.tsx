@@ -61,7 +61,7 @@ export function Login({onDone}: {onDone: () => void}) {
           <>
             <label htmlFor="otp">{step === 2 ? 'Mã 6 số đã gửi tới email' : 'Mã 6 số trên ứng dụng xác thực'}</label>
             <input key={step} id="otp" className="otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="••••••" required value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} autoFocus />
-            {step === 2 && dev && <div className="secret">Máy dev: {dev}</div>}
+            {step === 2 && dev && <div className="secret">Mã demo: {dev}</div>}
           </>
         )}
         {error && <div style={{marginTop: 12}}><Err text={error} /></div>}

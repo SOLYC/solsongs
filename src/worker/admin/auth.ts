@@ -26,15 +26,16 @@ function adminKey(env: Env): string {
   if (!env.ADMIN_SECRET || env.ADMIN_SECRET.length < 32) throw new AdminError('Trang quản trị chưa được cấu hình (thiếu ADMIN_SECRET).', 503);
   return env.ADMIN_SECRET;
 }
-/** Tra ma ngay trong API chi khi chay tren may dev. */
-const isDev = (c: Ctx) => c.env.DEV_LOGIN_CODES === '1' && ['localhost', '127.0.0.1'].includes(new URL(c.req.url).hostname);
+/** Hien ma email ngay tren man hinh: may dev, hoac ban thu v1 khi chua co hop thu gui ma. Ban chinh (APP_ENV khac) khong bao gio. Ma TOTP van bat buoc. */
+export const showsCode = (env: Env, hostname: string) =>
+  env.DEV_LOGIN_CODES === '1' && (['localhost', '127.0.0.1'].includes(hostname) || (env.APP_ENV === 'staging' && !staffSmtp(env)));
 
 /** Email la nhan vien hay khong deu tra loi nhu nhau. */
 export async function requestStaffCode(c: Ctx) {
   adminKey(c.env);
   const email = normEmail((await body(c)).email);
   if (!isEmail(email)) throw new AdminError('Email chưa đúng định dạng.');
-  const dev = isDev(c);
+  const dev = showsCode(c.env, new URL(c.req.url).hostname);
   const cred = staffSmtp(c.env);
   if (!dev && !cred) throw new AdminError('Chưa cấu hình gửi email nên chưa đăng nhập được.', 503);
   const s = await staffByEmail(c.env, email);
