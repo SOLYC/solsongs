@@ -2,7 +2,7 @@
 //   node tools/admin_test.mjs            chay kiem tra
 //   node tools/admin_test.mjs --serve    chay xong giu server o :8787 (them npm run dev, mo http://localhost:5180/admin.html)
 import {execSync} from 'node:child_process';
-import {createHmac} from 'node:crypto';
+import {createHash, createHmac, createSign, generateKeyPairSync} from 'node:crypto';
 import {readdirSync, readFileSync} from 'node:fs';
 import {convertV4MiniflareOptions, Miniflare, Response as MfResponse} from 'miniflare';
 import {bootstrapSql} from './admin_bootstrap.mjs';
@@ -15,6 +15,18 @@ const now = Date.now();
 let gateway = '00'; // ma cong gia tra ve; 'timeout' = khong tra loi hop le
 const gatewayCalls = [];
 const outside = [];
+// Cloudflare Access gia: khoa RSA cua team.test, JWKS phuc vu qua outboundService
+const ACCESS = {team: 'team.test', aud: 'aud-admin-test'};
+const {privateKey: accessKey, publicKey: accessPub} = generateKeyPairSync('rsa', {modulusLength: 2048});
+const accessJwks = {keys: [{...accessPub.export({format: 'jwk'}), kid: 'k1', alg: 'RS256', use: 'sig'}]};
+const b64u = o => Buffer.from(typeof o === 'string' ? o : JSON.stringify(o)).toString('base64url');
+function accessJwt(email, o = {}) {
+  const t = Math.floor(Date.now() / 1000);
+  const head = b64u({alg: 'RS256', kid: 'k1', typ: 'JWT'});
+  const body = b64u({aud: [ACCESS.aud], email, iss: `https://${ACCESS.team}`, iat: t, exp: t + 600, ...o});
+  const sig = createSign('RSA-SHA256').update(`${head}.${body}`).sign(accessKey).toString('base64url');
+  return `${head}.${body}.${sig}`;
+}
 
 const options = {
   modules: true, script: readFileSync(`${OUT}/index.js`, 'utf8'),
@@ -25,6 +37,7 @@ const options = {
     VNPAY_RETURN_URL: 'https://admin.test/r', VNPAY_IPN_URL: 'https://admin.test/i',
   },
   async outboundService(req) {
+    if (req.url === `https://${ACCESS.team}/cdn-cgi/access/certs`) return MfResponse.json(accessJwks);
     if (!req.url.startsWith('https://sandbox.vnpayment.vn/merchant_webapi/')) {
       outside.push(req.url);
       return new MfResponse('blocked', {status: 599});
@@ -142,8 +155,8 @@ const DH = await login('dh@staff.test', 'DH');
     const d = await m.getD1Database('DB');
     for (const f of readdirSync('migrations').sort()) for (const s of statements(readFileSync(`migrations/${f}`, 'utf8'))) await d.prepare(s).run();
     for (const s of statements(bootstrapSql({qt: 'qt@staff.test|A', dh: 'dh@staff.test|B'}))) await d.prepare(s).run();
-    const send = async (path, body, cookie = '', host = 'v1.test') => {
-      const r = await m.dispatchFetch(`https://${host}/api/admin${path}`, {method: body ? 'POST' : 'GET', headers: {'X-Admin': '1', 'Content-Type': 'application/json', Cookie: cookie}, body: body && JSON.stringify(body)});
+    const send = async (path, body, cookie = '', host = 'v1.test', jwt = '') => {
+      const r = await m.dispatchFetch(`https://${host}/api/admin${path}`, {method: body ? 'POST' : 'GET', headers: {'X-Admin': '1', 'Content-Type': 'application/json', Cookie: cookie, ...(jwt ? {'Cf-Access-Jwt-Assertion': jwt} : {})}, body: body && JSON.stringify(body)});
       return {status: r.status, json: await r.json(), cookie: r.headers.get('set-cookie')?.split(';')[0]};
     };
     await run(send, d);
@@ -155,6 +168,35 @@ const DH = await login('dh@staff.test', 'DH');
       ok(a.status === 503 && !a.json.devCode, `${appEnv}: thiếu SMTP thì đóng, không hiện mã`, a.json);
       const l = await send('/login/code', {email: 'dh@staff.test'}, '', 'localhost');
       ok(!l.json.devCode, `${appEnv}: kể cả gọi từ localhost cũng không hiện mã`, l.json);
+    });
+    const full = {APP_ENV: appEnv, SMTP_GMAIL_USER: 'mail@staff.test', SMTP_GMAIL_APP_PASSWORD: 'x', CF_ACCESS_TEAM_DOMAIN: ACCESS.team, CF_ACCESS_AUD: ACCESS.aud};
+    await site({...full, CF_ACCESS_AUD: ''}, async send => {
+      ok((await send('/me', null, '', 'v1.test', accessJwt('dh@staff.test'))).status === 503, `${appEnv}: thiếu CF_ACCESS_AUD thì đóng`);
+    });
+    await site(full, async send => {
+      const dh = 'dh@staff.test';
+      ok((await send('/login/code', {email: dh})).status === 403, `${appEnv}: không có JWT Access bị chặn`);
+      ok((await send('/login/code', {email: dh}, '', 'v1.test', 'a.b.c')).status === 403, `${appEnv}: JWT rác bị chặn`);
+      ok((await send('/login/code', {email: dh}, '', 'v1.test', accessJwt(dh, {aud: ['khac']}))).status === 403, `${appEnv}: JWT sai aud bị chặn`);
+      ok((await send('/login/code', {email: dh}, '', 'v1.test', accessJwt(dh, {exp: Math.floor(Date.now() / 1000) - 3600}))).status === 403, `${appEnv}: JWT hết hạn bị chặn`);
+      ok((await send('/login/code', {email: dh}, '', 'v1.test', accessJwt(dh, {iss: 'https://khac.test'}))).status === 403, `${appEnv}: JWT sai iss bị chặn`);
+      const forged = accessJwt(dh).split('.'); forged[1] = b64u({aud: [ACCESS.aud], email: 'qt@staff.test', iss: `https://${ACCESS.team}`, exp: Math.floor(Date.now() / 1000) + 600});
+      ok((await send('/login/code', {email: 'qt@staff.test'}, '', 'v1.test', forged.join('.'))).status === 403, `${appEnv}: sửa email trong JWT (sai chữ ký) bị chặn`);
+      ok((await send('/login/code', {email: 'qt@staff.test'}, '', 'v1.test', accessJwt(dh))).status === 403, `${appEnv}: xin mã cho email khác email Access bị chặn`);
+      const a = await send('/login/code', {email: dh}, '', 'v1.test', accessJwt(dh));
+      ok(a.status === 200 && !a.json.devCode, `${appEnv}: đúng JWT thì xin mã được, mã không hiện`, a.json);
+    });
+    await site(full, async (send, d) => {
+      const id = (await d.prepare("SELECT id FROM staff WHERE email = 'dh@staff.test'").first()).id;
+      await d.prepare("UPDATE staff SET status = 'active' WHERE id = ?").bind(id).run();
+      const tok = 'phien-thu-' + appEnv;
+      await d.prepare('INSERT INTO staff_sessions (token_hash, staff_id, created_at, expires_at) VALUES (?, ?, ?, ?)').bind(createHash('sha256').update(tok).digest('hex'), id, Date.now(), Date.now() + 3600_000).run();
+      const ck = `__Host-ss_admin=${tok}`;
+      ok((await send('/me', null, ck, 'v1.test', accessJwt('dh@staff.test'))).status === 200, `${appEnv}: phiên đúng người qua Access thì vào được`);
+      ok((await send('/me', null, ck, 'v1.test', accessJwt('qt@staff.test'))).status === 401, `${appEnv}: cookie của người khác qua Access của mình bị chặn`);
+      ok((await send('/me', null, ck)).status === 403, `${appEnv}: có cookie nhưng không qua Access bị chặn`);
+      const denied = await d.prepare("SELECT count(*) n FROM staff_audit WHERE perm = 'ACCESS' AND result = 'deny'").first();
+      ok(denied.n >= 2, `${appEnv}: lượt bị Access chặn được ghi nhật ký`, denied);
     });
     await site({APP_ENV: appEnv, ADMIN_SECRET: 'short'}, async send => {
       ok((await send('/me')).status === 503, `${appEnv}: ADMIN_SECRET ngắn thì mọi API admin trả 503`);

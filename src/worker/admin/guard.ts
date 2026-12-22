@@ -4,7 +4,12 @@ import {type Delegation, isRole, type Perm, type Role, type Scope, scopeOf} from
 import type {Env} from '../pipeline';
 
 export type Staff = {id: string; email: string; name: string; role: Role; delegations: Delegation[]};
-export type Ctx = Context<{Bindings: Env; Variables: {staff: Staff}}>;
+export type Ctx = Context<{Bindings: Env; Variables: {staff: Staff; accessEmail: string | null}}>;
+/** Email dang nhap phai la email Cloudflare Access da xac thuc (accessEmail = null chi o may dev). */
+export function sameIdentity(c: Ctx, email: string): void {
+  const a = c.get('accessEmail');
+  if (a !== null && a !== email) throw new AdminError('Email này khác email bạn đã xác minh ở cổng vào. Hãy dùng đúng email công việc.', 403);
+}
 
 export class AdminError extends Error {
   constructor(message: string, readonly status: 400 | 401 | 403 | 404 | 409 | 429 | 502 | 503 = 400) {

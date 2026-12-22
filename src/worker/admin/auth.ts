@@ -3,7 +3,7 @@ import {deleteCookie, getCookie, setCookie} from 'hono/cookie';
 import {isEmail, normEmail, randomCode, randomToken, sha256} from '../auth';
 import {sendGmailSmtp} from '../gmailSmtp';
 import type {Env} from '../pipeline';
-import {AdminError, auditStmt, body, type Ctx, loadStaff, type Staff, staffSmtp} from './guard';
+import {AdminError, auditStmt, body, type Ctx, loadStaff, sameIdentity, type Staff, staffSmtp} from './guard';
 import {checkTotp, newSecret, open, seal} from './totp';
 
 const COOKIE = '__Host-ss_admin';
@@ -35,6 +35,7 @@ export async function requestStaffCode(c: Ctx) {
   adminKey(c.env);
   const email = normEmail((await body(c)).email);
   if (!isEmail(email)) throw new AdminError('Email chưa đúng định dạng.');
+  sameIdentity(c, email);
   const dev = showsCode(c.env, new URL(c.req.url).hostname);
   const cred = staffSmtp(c.env);
   if (!dev && !cred) throw new AdminError('Chưa cấu hình gửi email nên chưa đăng nhập được.', 503);
@@ -66,6 +67,7 @@ export async function verifyStaffCode(c: Ctx) {
   const key = adminKey(c.env);
   const b = await body(c);
   const email = normEmail(b.email);
+  sameIdentity(c, email);
   const code = String(b.code ?? '').replace(/\D/g, '');
   const [s, row] = await Promise.all([staffByEmail(c.env, email), loginRow(c.env, email)]);
   if (!s || !row || !row.code_hash || Date.now() > row.expires_at) throw new AdminError(BAD_CODE);
@@ -90,6 +92,7 @@ export async function verifyStaffTotp(c: Ctx) {
   const key = adminKey(c.env);
   const b = await body(c);
   const email = normEmail(b.email);
+  sameIdentity(c, email);
   const code = String(b.code ?? '').replace(/\D/g, '');
   const hash = await sha256(String(b.ticket ?? ''));
   const [s, row] = await Promise.all([staffByEmail(c.env, email), loginRow(c.env, email)]);
