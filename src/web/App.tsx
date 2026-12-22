@@ -165,6 +165,7 @@ function Studio() {
   };
   const [payError, setPayError] = useState<string | null>(null);
   const [paymentEnabled, setPaymentEnabled] = useState(false);
+  const [paymentSimulated, setPaymentSimulated] = useState(false);
   const [paymentEnv, setPaymentEnv] = useState<string>('');
   const [isUat, setIsUat] = useState(() => new URLSearchParams(location.search).has('uat'));
   const [uatBusy, setUatBusy] = useState(false);
@@ -230,7 +231,7 @@ function Studio() {
   useEffect(() => {
     if (MOCK) { setPaymentEnabled(false); return; }
     let active = true;
-    void getPaymentReadiness().then(r => { if (active) { setPaymentEnabled(r.enabled); setPaymentEnv(r.environment ?? ''); } }).catch(() => { if (active) setPaymentEnabled(false); });
+    void getPaymentReadiness().then(r => { if (active) { setPaymentEnabled(r.enabled); setPaymentSimulated(!!r.simulated); setPaymentEnv(r.environment ?? ''); } }).catch(() => { if (active) setPaymentEnabled(false); });
     return () => { active = false; };
   }, []);
 
@@ -781,6 +782,7 @@ function Studio() {
           onRegen={regen}
           payError={payError}
           paymentEnabled={paymentEnabled}
+          paymentSimulated={paymentSimulated}
           paymentMessage={paymentMessage}
           onNew={() => reset()}
           onHome={goHome}

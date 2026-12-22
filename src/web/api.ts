@@ -158,8 +158,8 @@ export async function getPaymentStatus(paymentId: string, orderId: string) {
 
 export async function getPaymentReadiness() {
   const r = await fetch('/api/payments/readiness');
-  if (!r.ok) return {status: 'CONFIG_REQUIRED', enabled: false, provider: 'vnpay', environment: ''};
-  return r.json() as Promise<{status: string; enabled: boolean; provider: string; environment: string}>;
+  if (!r.ok) return {status: 'CONFIG_REQUIRED', enabled: false, provider: 'vnpay', environment: '', simulated: false};
+  return r.json() as Promise<{status: string; enabled: boolean; provider: string; environment: string; simulated: boolean}>;
 }
 
 /** Payment is never simulated in the live API path. */

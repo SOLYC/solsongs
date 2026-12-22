@@ -18,7 +18,16 @@ const bundled = await build({entryPoints: ['src/worker/payment.ts'], bundle: tru
 const {paymentConfig} = await import(`data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString('base64')}`);
 const staging = {...unstable_readConfig({config: 'wrangler.jsonc', env: 'staging'}).vars, VNPAY_HASH_SECRET: SECRET};
 const main = {...unstable_readConfig({config: 'wrangler.jsonc'}).vars, VNPAY_HASH_SECRET: SECRET};
-check('wrangler staging vars', [staging.APP_ENV, staging.VNPAY_ENV], ['staging', 'test']);
+check('wrangler staging vars', [staging.APP_ENV, staging.VNPAY_ENV, staging.PAYMENT_MOCK_ENABLED], ['staging', 'test', 'true']);
+check('main has no simulated flag', main.PAYMENT_MOCK_ENABLED, undefined);
+
+// Gia lap chi chay o staging
+for (const appEnv of ['local', 'test', 'staging', 'production', undefined]) for (const vnpayEnv of ['test', 'production']) {
+  check(`simulated APP_ENV=${appEnv} VNPAY_ENV=${vnpayEnv}`, paymentConfig({...staging, APP_ENV: appEnv, VNPAY_ENV: vnpayEnv}).simulated, appEnv === 'staging' && vnpayEnv === 'test');
+}
+check('main + flag', paymentConfig({...main, PAYMENT_MOCK_ENABLED: 'true'}).simulated, false);
+check('staging, payment off', paymentConfig({...staging, PAYMENT_ENABLED: 'false'}).simulated, false);
+check('staging, no flag', paymentConfig({...staging, PAYMENT_MOCK_ENABLED: undefined}).simulated, false);
 
 const LEDGER = {local: 'local', test: 'test', staging: 'test', [undefined]: 'local'}; // khong dat APP_ENV = local (nhu truoc)
 for (const appEnv of ['local', 'test', 'staging', 'production', 'STAGING', '', undefined]) {
@@ -42,12 +51,12 @@ for (const [name, o, status] of [
 const OUT = '.wrangler/payment-env-test';
 execSync(`npx wrangler deploy --dry-run --env staging --outdir ${OUT}`, {stdio: 'pipe'});
 const outside = [];
-const mf = new Miniflare(convertV4MiniflareOptions({
+const start = bindings => new Miniflare(convertV4MiniflareOptions({
   modules: true, script: readFileSync(`${OUT}/index.js`, 'utf8'), compatibilityDate: '2026-11-01',
-  d1Databases: {DB: 'payment-env-test'}, kvNamespaces: ['BLOBS'], bindings: {...staging, POC_PASSCODE: 'fake-pass'},
+  d1Databases: {DB: 'payment-env-test'}, kvNamespaces: ['BLOBS'], bindings,
   outboundService(req) { outside.push(req.url); return new MfResponse('blocked', {status: 599}); },
 }));
-try {
+async function prepare(mf) {
   const db = await mf.getD1Database('DB');
   for (const f of readdirSync('migrations').sort()) {
     const sql = `${readFileSync(`migrations/${f}`, 'utf8').replace(/--.*$/gm, '')};`;
@@ -55,9 +64,16 @@ try {
   }
   const now = Date.now();
   await db.prepare(`INSERT INTO orders(id, created_at, updated_at, stage, writer, answers, brief, takes, owner_token) VALUES ('o1', ?, ?, 'ready', 'sol', '{}', '{}', '[{},{}]', 'tok')`).bind(now, now).run();
+  return db;
+}
+const mf = start({...staging, PAYMENT_MOCK_ENABLED: 'false', POC_PASSCODE: 'fake-pass'});
+const {VNPAY_HASH_SECRET: _secret, ...noSecret} = staging;
+const sim = start(noSecret); // dung nhu v1: co gia lap, khong co secret VNPAY
+try {
+  const db = await prepare(mf);
   const call = (path, init = {}) => mf.dispatchFetch(`https://v1.solsong.ai${path}`, {redirect: 'manual', ...init});
 
-  check('readiness', await (await call('/api/payments/readiness')).json(), {status: 'READY', enabled: true, provider: 'vnpay', environment: 'staging'});
+  check('readiness', await (await call('/api/payments/readiness')).json(), {status: 'READY', enabled: true, provider: 'vnpay', environment: 'staging', simulated: false});
 
   const created = await call('/api/payments/vnpay/create', {
     method: 'POST', headers: {'Content-Type': 'application/json', 'X-Order-Token': 'tok', 'Idempotency-Key': 'payment-env-test-0001'},
@@ -84,8 +100,29 @@ try {
 
   const fixture = await call('/api/test/fixture-order', {method: 'POST', headers: {'X-Passcode': 'fake-pass'}});
   check('fixture route closed on staging', fixture.status, 404);
+
+  // ── 3. Thanh toan gia lap ──
+  const sdb = await prepare(sim);
+  const scall = (path, init = {}) => sim.dispatchFetch(`https://v1.solsong.ai${path}`, {redirect: 'manual', ...init});
+  const buy = (products, key, token = 'tok') => scall('/api/payments/vnpay/create', {
+    method: 'POST', headers: {'Content-Type': 'application/json', 'X-Order-Token': token, 'Idempotency-Key': key},
+    body: JSON.stringify({orderId: 'o1', chosen: 1, products, bankCode: 'VNPAYQR'}),
+  });
+  check('sim readiness', await (await scall('/api/payments/readiness')).json(), {status: 'SIMULATED', enabled: true, provider: 'vnpay', environment: 'staging', simulated: true});
+  check('sim, not the owner', (await buy(['song'], 'payment-env-test-0002', 'other')).status, 403);
+  check('sim, nothing granted', (await sdb.prepare('SELECT COUNT(*) AS n FROM entitlements').first()).n, 0);
+  const s1 = await buy(['song', 'karaoke'], 'payment-env-test-0003');
+  const s1b = await s1.json();
+  check('sim create', [s1.status, s1b.status, s1b.paymentUrl], [200, 'PAID', `/?paymentId=${s1b.paymentId}&orderId=o1`]);
+  const row = await sdb.prepare('SELECT unlocked_at, chosen, karaoke_paid, dl_paid FROM orders').first();
+  check('sim unlocked', [!!row.unlocked_at, row.chosen, row.karaoke_paid, row.dl_paid], [true, 1, 1, 0]);
+  const led = await sdb.prepare('SELECT status, environment, provider_transaction_no AS no FROM payment_attempts').first();
+  check('sim ledger', [led.status, led.environment, led.no], ['PAID', 'test', `GIALAP${s1b.txnRef}`]);
+  check('sim result page', (await (await scall(`/api/payments/result/${s1b.paymentId}`)).json()).status, 'PAID');
+  check('sim add-on', (await buy(['download'], 'payment-env-test-0004')).status, 200);
+  check('sim add-on granted', (await sdb.prepare('SELECT dl_paid FROM orders').first()).dl_paid, 1);
   check('no outside requests', outside, []);
 } finally {
-  await mf.dispose();
+  await Promise.all([mf.dispose(), sim.dispose()]);
 }
 console.log(`${passed} checks passed`);

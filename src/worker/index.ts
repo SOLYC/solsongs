@@ -587,12 +587,15 @@ app.post('/api/orders/:id/unlock', c => c.json({error: 'PAYMENT_DISABLED'}, 503)
 app.get('/api/payments/readiness', c => {
   const readiness = paymentConfig(c.env as unknown as Record<string, unknown>);
   // Tra APP_ENV that (khong phai moi truong ghi so): web dua vao day de hien man ?uat, ma /api/test/fixture-order khong mo o staging.
-  return c.json({status: readiness.status, enabled: readiness.enabled, provider: readiness.provider, environment: c.env.APP_ENV ?? 'local'});
+  return c.json({
+    status: readiness.simulated ? 'SIMULATED' : readiness.status, enabled: readiness.enabled || readiness.simulated, provider: readiness.provider,
+    environment: c.env.APP_ENV ?? 'local', simulated: readiness.simulated,
+  });
 });
 
 app.post('/api/payments/vnpay/create', async c => {
   const readiness = paymentConfig(c.env as unknown as Record<string, unknown>);
-  if (!readiness.enabled || !readiness.config) return c.json({error: readiness.status === 'DISABLED' ? 'PAYMENT_DISABLED' : 'PAYMENT_NOT_CONFIGURED'}, 503);
+  if (!readiness.simulated && (!readiness.enabled || !readiness.config)) return c.json({error: readiness.status === 'DISABLED' ? 'PAYMENT_DISABLED' : 'PAYMENT_NOT_CONFIGURED'}, 503);
   const body = await c.req.json().catch(() => null) as {orderId?: unknown; chosen?: unknown; products?: unknown; bankCode?: unknown} | null;
   if (!body || typeof body.orderId !== 'string' || typeof body.chosen !== 'number' || !Array.isArray(body.products)) return c.json({error: 'Yêu cầu thanh toán không hợp lệ.'}, 400);
   const order = await getRow(c.env, body.orderId);
@@ -612,7 +615,7 @@ app.post('/api/payments/vnpay/create', async c => {
   const txnRef = paymentRef();
   const expiryMinutes = Math.min(60, Math.max(5, Number(c.env.VNPAY_PAYMENT_EXPIRY_MINUTES ?? 15) || 15));
   const attempt = await createAttempt(c.env.DB, {
-    paymentId, orderId: order.id, environment: readiness.environment, tmnCode: readiness.config.tmnCode,
+    paymentId, orderId: order.id, environment: readiness.environment, tmnCode: readiness.tmnCode,
     txnRef, idempotencyKey, amount, chosen: body.chosen, now, expiresAt: now + expiryMinutes * 60_000,
     items: items.map(i => ({id: i.id, title: i.title, amount: i.unitAmount})),
   });
@@ -620,8 +623,22 @@ app.post('/api/payments/vnpay/create', async c => {
   const snapItems = await paymentItemsByAttempt(c.env.DB, attempt.payment_id);
   if (attempt.amount_vnd !== amount || attempt.chosen !== body.chosen || snapItems.length !== items.length || snapItems.some(i => !items.some(x => x.id === i.product_id && x.unitAmount === i.unit_amount_vnd))) return c.json({error: 'Idempotency-Key đã được dùng cho lựa chọn khác.'}, 409);
   if (!['CREATED', 'PENDING'].includes(attempt.status) || attempt.expires_at <= now) return c.json({error: 'Giao dịch không còn hiệu lực, hãy tạo lần thử mới.'}, 409);
+  if (readiness.simulated) {
+    // Ban thu v1: chot ngay bang dung luong cua giao dich that, ma giao dich GIALAP... de phan biet trong so.
+    const paid = await settlePayment(c.env.DB, attempt, {
+      eventId: `simulated:${attempt.txn_ref}`, responseCode: '00', transactionStatus: '00', transactionNo: `GIALAP${attempt.txn_ref}`,
+      amount: attempt.amount_vnd, now,
+    });
+    if (!paid) return c.json({error: 'Không chốt được giao dịch giả lập.'}, 409);
+    return c.json({
+      paymentId: attempt.payment_id, orderId: order.id, txnRef: attempt.txn_ref, status: 'PAID', amountVnd: attempt.amount_vnd, expiresAt: attempt.expires_at,
+      paymentUrl: `/?${new URLSearchParams({paymentId: attempt.payment_id, orderId: order.id})}`,
+    });
+  }
+  const config = readiness.config;
+  if (!config) return c.json({error: 'PAYMENT_NOT_CONFIGURED'}, 503);
   const ipAddress = c.req.header('CF-Connecting-IP') ?? '127.0.0.1';
-  const url = await createVnpayUrl(readiness.config, {
+  const url = await createVnpayUrl(config, {
     paymentRef: attempt.txn_ref, amountVnd: attempt.amount_vnd, orderInfo: paymentOrderInfo(attempt.payment_id),
     ipAddress, bankCode: body.bankCode === 'VNPAYQR' ? 'VNPAYQR' : undefined, now: new Date(now), expiresInMinutes: expiryMinutes,
   });
@@ -629,7 +646,7 @@ app.post('/api/payments/vnpay/create', async c => {
   let qrMode: 'merchant_hosted' | 'redirect_fallback' | undefined;
   let qrFallbackReason: string | undefined;
   if (body.bankCode === 'VNPAYQR') {
-    const qr = await generateVnpayQr(readiness.config, {
+    const qr = await generateVnpayQr(config, {
       paymentRef: attempt.txn_ref, amountVnd: attempt.amount_vnd, orderInfo: paymentOrderInfo(attempt.payment_id),
       ipAddress, now: new Date(now), expiresInMinutes: expiryMinutes,
     });

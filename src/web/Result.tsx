@@ -25,7 +25,7 @@ const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 
 /** Diem bat dau nghe thu. Chua co moc dieu khuc tu Suno nen lay khoang 1/4 bai. */
 
-export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onBuySlideshow, onPick, onRegen, payError, paymentEnabled, paymentMessage, onNew, onHome, onAlbum}: {
+export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onBuySlideshow, onPick, onRegen, payError, paymentEnabled, paymentSimulated, paymentMessage, onNew, onHome, onAlbum}: {
   order: OrderView;
   onPay: (p: Purchase) => Promise<PaymentAttemptView | void>;
   onBuyDownload: (bankCode?: 'VNPAYQR') => Promise<void>;
@@ -39,6 +39,8 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onBuySlidesho
   onRegen: (mode: RegenMode) => Promise<void>;
   payError: string | null;
   paymentEnabled: boolean;
+  /** Ban thu v1: bam la mo khoa, khong qua cong VNPAY. */
+  paymentSimulated: boolean;
   paymentMessage: string | null;
   onNew: () => void;
   onHome: () => void;
@@ -211,7 +213,7 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onBuySlidesho
     if (!user || !payAfterLogin.current) return;
     const forceNew = payAfterLogin.current === 'force';
     payAfterLogin.current = null;
-    setCheckoutOpen(true);
+    if (!paymentSimulated) setCheckoutOpen(true);
     void pay(forceNew);
   }, [user]);
   const pay = async (forceNew = false) => {
@@ -232,6 +234,10 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onBuySlidesho
     }
   };
   const openCheckout = () => {
+    if (!MOCK && paymentSimulated) {
+      void pay(false);
+      return;
+    }
     setCheckoutOpen(true);
     if (!MOCK && paymentEnabled && bankCode === 'VNPAYQR') {
       void pay(false);
@@ -635,11 +641,12 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onBuySlidesho
                   </label>
                 </fieldset>
                 <button className="btn primary big wide" disabled={isPaying || (!MOCK && !paymentEnabled)} onClick={openCheckout}>
-                  {isPaying ? 'Đang chuyển đến VNPAY…' : MOCK ? `Thanh toán ${vnd(total)} (giả lập)` : bankCode === 'VNPAYQR' ? `Thanh toán VNPAY-QR · ${vnd(total)}` : `Tiếp tục thanh toán ${vnd(total)}`}
+                  {isPaying ? (paymentSimulated ? 'Đang mở khoá…' : 'Đang chuyển đến VNPAY…') : MOCK || paymentSimulated ? `Thanh toán ${vnd(total)} (giả lập)` : bankCode === 'VNPAYQR' ? `Thanh toán VNPAY-QR · ${vnd(total)}` : `Tiếp tục thanh toán ${vnd(total)}`}
                 </button>
                 {!MOCK && !paymentEnabled && <p className="note" role="status">Thanh toán VNPAY TEST chưa sẵn sàng. Vui lòng thử lại sau khi cấu hình hoàn tất.</p>}
+                {!MOCK && paymentSimulated && <p className="note" role="status">Bản thử: bấm là mở khoá, không trừ tiền.</p>}
                 {paymentMessage && <p className="note" role="status">{paymentMessage}</p>}
-                <p className="note">{MOCK ? 'Chế độ mock: lựa chọn bên dưới chỉ dùng để xem giao diện, không gửi giao dịch.' : 'Số tiền và thời hạn thanh toán sẽ hiển thị trên trang VNPAY. Sản phẩm chỉ mở khoá sau khi máy chủ xác nhận giao dịch.'}</p>
+                <p className="note">{MOCK ? 'Chế độ mock: lựa chọn bên dưới chỉ dùng để xem giao diện, không gửi giao dịch.' : paymentSimulated ? 'Lựa chọn phương thức chỉ để xem giao diện, không chuyển sang VNPAY.' : 'Số tiền và thời hạn thanh toán sẽ hiển thị trên trang VNPAY. Sản phẩm chỉ mở khoá sau khi máy chủ xác nhận giao dịch.'}</p>
                 <p className="note" style={{margin: '8px 0 0', fontSize: 12.5, textAlign: 'center'}}>
                   {user ? `Bài hát sẽ được lưu vào tài khoản ${user.email}.` : 'Bạn sẽ đăng nhập bằng email ở bước này để bài hát được lưu vào tài khoản.'}
                 </p>
