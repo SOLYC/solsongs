@@ -4,7 +4,12 @@ import {type Delegation, isRole, type Perm, type Role, type Scope, scopeOf} from
 import type {Env} from '../pipeline';
 
 export type Staff = {id: string; email: string; name: string; role: Role; delegations: Delegation[]};
-export type Ctx = Context<{Bindings: Env; Variables: {staff: Staff}}>;
+export type Ctx = Context<{Bindings: Env; Variables: {staff: Staff; accessEmail: string | null}}>;
+/** Email dang nhap phai la email Cloudflare Access da xac thuc (accessEmail = null chi o may dev). */
+export function sameIdentity(c: Ctx, email: string): void {
+  const a = c.get('accessEmail');
+  if (a !== null && a !== email) throw new AdminError('Email này khác email bạn đã xác minh ở cổng vào. Hãy dùng đúng email công việc.', 403);
+}
 
 export class AdminError extends Error {
   constructor(message: string, readonly status: 400 | 401 | 403 | 404 | 409 | 429 | 502 | 503 = 400) {
@@ -88,5 +93,5 @@ export const smtp = (env: Env) => {
   return user && password && env.DEV_LOGIN_CODES !== '1' ? {user, password} : null;
 };
 
-/** Hop thu gui ma va loi moi cho nhan vien. Ban thu v1 giu DEV_LOGIN_CODES=1 cho khach nhung nhan vien van phai nhan ma qua email that. */
-export const staffSmtp = (env: Env) => smtp(env.APP_ENV === 'staging' ? {...env, DEV_LOGIN_CODES: undefined} : env);
+/** Hop thu gui ma va loi moi cho nhan vien: luon la email that, khong phu thuoc DEV_LOGIN_CODES cua khach. */
+export const staffSmtp = (env: Env) => smtp({...env, DEV_LOGIN_CODES: undefined});

@@ -3,7 +3,7 @@ import {deleteCookie, getCookie, setCookie} from 'hono/cookie';
 import {isEmail, normEmail, randomCode, randomToken, sha256} from '../auth';
 import {sendGmailSmtp} from '../gmailSmtp';
 import type {Env} from '../pipeline';
-import {AdminError, auditStmt, body, type Ctx, loadStaff, type Staff, staffSmtp} from './guard';
+import {AdminError, auditStmt, body, type Ctx, loadStaff, sameIdentity, type Staff, staffSmtp} from './guard';
 import {checkTotp, newSecret, open, seal} from './totp';
 
 const COOKIE = '__Host-ss_admin';
@@ -12,6 +12,7 @@ const CODE_MS = 10 * 60_000;
 const RESEND_MS = 30_000;
 const MAX_TRIES = 5;
 const MAX_SENDS = 10;
+const MAX_SESSIONS = 2;
 const BAD_CODE = 'Mã chưa đúng hoặc đã hết hạn.';
 
 type StaffRow = {id: string; email: string; name: string; role: string; status: string; totp_secret: string | null; totp_step: number};
@@ -26,17 +27,16 @@ function adminKey(env: Env): string {
   if (!env.ADMIN_SECRET || env.ADMIN_SECRET.length < 32) throw new AdminError('Trang quản trị chưa được cấu hình (thiếu ADMIN_SECRET).', 503);
   return env.ADMIN_SECRET;
 }
-/** Hien ma email ngay tren man hinh: may dev, hoac ban thu v1 khi chua co hop thu gui ma. Ban chinh (APP_ENV khac) khong bao gio. */
+/** Hien ma email tren man hinh: CHI may dev (APP_ENV=local, localhost, DEV_LOGIN_CODES=1). v1 va ban chinh khong bao gio. TOTP luon bat buoc. */
 export const showsCode = (env: Env, hostname: string) =>
-  env.DEV_LOGIN_CODES === '1' && (['localhost', '127.0.0.1'].includes(hostname) || (env.APP_ENV === 'staging' && !staffSmtp(env)));
-/** Ban thu v1 dang hien ma tren man hinh thi bo luon buoc ma ung dung. May dev van di du ba buoc. */
-const skipsTotp = (c: Ctx) => c.env.APP_ENV === 'staging' && showsCode(c.env, new URL(c.req.url).hostname);
+  env.APP_ENV === 'local' && env.DEV_LOGIN_CODES === '1' && ['localhost', '127.0.0.1'].includes(hostname);
 
 /** Email la nhan vien hay khong deu tra loi nhu nhau. */
 export async function requestStaffCode(c: Ctx) {
   adminKey(c.env);
   const email = normEmail((await body(c)).email);
   if (!isEmail(email)) throw new AdminError('Email chưa đúng định dạng.');
+  sameIdentity(c, email);
   const dev = showsCode(c.env, new URL(c.req.url).hostname);
   const cred = staffSmtp(c.env);
   if (!dev && !cred) throw new AdminError('Chưa cấu hình gửi email nên chưa đăng nhập được.', 503);
@@ -54,7 +54,7 @@ export async function requestStaffCode(c: Ctx) {
      ON CONFLICT(email) DO UPDATE SET code_hash = excluded.code_hash, sent_at = excluded.sent_at, expires_at = excluded.expires_at, tries = 0,
        sends_today = excluded.sends_today, day = excluded.day, ticket_hash = NULL, ticket_expires_at = NULL, totp_tries = 0, pending_secret = NULL`,
   ).bind(email, await sha256(`staff:${email}:${code}`), now, now + CODE_MS, sends, day).run();
-  if (dev) return c.json({ok: true, devCode: code, noApp: skipsTotp(c)});
+  if (dev) return c.json({ok: true, devCode: code});
   c.executionCtx.waitUntil(
     sendGmailSmtp({
       ...cred!, recipient: email, fromName: 'Solsong Admin', subject: `Mã đăng nhập Solsong Admin: ${code}`,
@@ -68,6 +68,7 @@ export async function verifyStaffCode(c: Ctx) {
   const key = adminKey(c.env);
   const b = await body(c);
   const email = normEmail(b.email);
+  sameIdentity(c, email);
   const code = String(b.code ?? '').replace(/\D/g, '');
   const [s, row] = await Promise.all([staffByEmail(c.env, email), loginRow(c.env, email)]);
   if (!s || !row || !row.code_hash || Date.now() > row.expires_at) throw new AdminError(BAD_CODE);
@@ -76,14 +77,6 @@ export async function verifyStaffCode(c: Ctx) {
   if (slot.meta.changes !== 1 || (await sha256(`staff:${email}:${code}`)) !== row.code_hash) {
     await auditStmt(c.env, s, {perm: 'LOGIN', action: 'Nhập mã email', ok: false, reason: 'Sai mã'}).run();
     throw new AdminError(BAD_CODE);
-  }
-  if (skipsTotp(c)) {
-    // Ma chi dung mot lan, ke ca khi gui hai request cung luc
-    const used = await c.env.DB.prepare("UPDATE staff_login SET code_hash = '' WHERE email = ? AND code_hash = ?").bind(email, row.code_hash).run();
-    if (used.meta.changes !== 1) throw new AdminError(BAD_CODE);
-    const up = await c.env.DB.prepare("UPDATE staff SET status = 'active', last_login_at = ? WHERE id = ? AND status != 'locked'").bind(Date.now(), s.id).run();
-    if (up.meta.changes !== 1) throw new AdminError(BAD_CODE);
-    return openSession(c, s, 'Đăng nhập (bản thử, không cần mã ứng dụng)');
   }
   const ticket = randomToken();
   const secret = s.totp_secret ? null : newSecret();
@@ -100,6 +93,7 @@ export async function verifyStaffTotp(c: Ctx) {
   const key = adminKey(c.env);
   const b = await body(c);
   const email = normEmail(b.email);
+  sameIdentity(c, email);
   const code = String(b.code ?? '').replace(/\D/g, '');
   const hash = await sha256(String(b.ticket ?? ''));
   const [s, row] = await Promise.all([staffByEmail(c.env, email), loginRow(c.env, email)]);
@@ -125,6 +119,8 @@ async function openSession(c: Ctx, s: StaffRow, action: string) {
   await c.env.DB.batch([
     c.env.DB.prepare('INSERT INTO staff_sessions (token_hash, staff_id, created_at, expires_at) VALUES (?, ?, ?, ?)').bind(await sha256(token), s.id, now, now + SESSION_MS),
     c.env.DB.prepare('DELETE FROM staff_sessions WHERE expires_at < ?').bind(now),
+    // Moi nguoi toi da MAX_SESSIONS phien: dang nhap moi day phien cu nhat ra
+    c.env.DB.prepare('DELETE FROM staff_sessions WHERE staff_id = ? AND token_hash NOT IN (SELECT token_hash FROM staff_sessions WHERE staff_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?)').bind(s.id, s.id, MAX_SESSIONS),
     c.env.DB.prepare('UPDATE staff_login SET ticket_hash = NULL, pending_secret = NULL WHERE email = ?').bind(s.email),
     auditStmt(c.env, s, {perm: 'LOGIN', action}),
   ]);

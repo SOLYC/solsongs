@@ -4,13 +4,14 @@ import {permsOf, type Me} from '../../shared/admin';
 import type {Env} from '../pipeline';
 import {logoutStaff, requestStaffCode, sessionStaff, verifyStaffCode, verifyStaffTotp} from './auth';
 import {assignClaim, claimAction, claimDetail, claimFile, listClaims, takeClaim} from './claims';
-import {AdminError, type Staff} from './guard';
+import {accessEmail, accessRequired} from './access';
+import {AdminError, auditStmt, type Staff, staffSmtp} from './guard';
 import {homeView} from './home';
 import {assignOrder, listOrders, orderDetail, resendEmail} from './orders';
 import {confirmRefund, createRefund, decideRefund, editRefund, payView, queryDr, sendRefund} from './payments';
 import {auditLog, createApproval, decideApproval, listApprovals, listStaff, privacyQueue, songReports, staffAction} from './staff';
 
-export const admin = new Hono<{Bindings: Env; Variables: {staff: Staff}}>();
+export const admin = new Hono<{Bindings: Env; Variables: {staff: Staff; accessEmail: string | null}}>();
 
 admin.onError((e, c) => {
   if (e instanceof AdminError) return c.json({error: e.message}, e.status);
@@ -18,6 +19,20 @@ admin.onError((e, c) => {
   return c.json({error: 'Có lỗi ở máy chủ, chưa làm được. Thử lại sau ít phút.'}, 500);
 });
 admin.use('*', async (c, next) => {
+  // Dong khi thieu cau hinh: ngoai may dev (APP_ENV=local), thieu ADMIN_SECRET manh hoac hop thu gui ma thi khong mo bat ky API admin nao
+  if (accessRequired(c.env) && (!c.env.ADMIN_SECRET || c.env.ADMIN_SECRET.length < 32 || !staffSmtp(c.env) || !c.env.CF_ACCESS_TEAM_DOMAIN || !c.env.CF_ACCESS_AUD)) {
+    console.error('admin_closed_misconfigured', c.env.APP_ENV);
+    return c.json({error: 'Trang quản trị chưa được cấu hình đủ nên đang đóng.'}, 503);
+  }
+  // Cloudflare Access: tu kiem JWT, khong tin header nao khac
+  if (accessRequired(c.env)) {
+    const who = await accessEmail(c.env, c.req.header('Cf-Access-Jwt-Assertion'));
+    if (!who) {
+      await auditStmt(c.env, null, {perm: 'ACCESS', action: `${c.req.method} ${c.req.path}`, ok: false, reason: 'Thiếu hoặc sai JWT Cloudflare Access'}).run().catch(() => {});
+      return c.json({error: 'Bạn cần đăng nhập qua cổng Cloudflare Access của Solsong trước.'}, 403);
+    }
+    c.set('accessEmail', who);
+  } else c.set('accessEmail', null);
   // solsong.ai va v1.solsong.ai cung "site" nen SameSite khong du: header rieng buoc trinh duyet hoi truoc (preflight), va se bi chan
   if (c.req.method !== 'GET' && c.req.header('X-Admin') !== '1') return c.json({error: 'Yêu cầu không hợp lệ.'}, 403);
   await next();
@@ -32,6 +47,11 @@ admin.post('/logout', logoutStaff);
 admin.use('*', async (c, next) => {
   const s = await sessionStaff(c);
   if (!s) return c.json({error: 'Phiên đã hết hạn, hãy đăng nhập lại.', login: true}, 401);
+  const who = c.get('accessEmail');
+  if (who !== null && who !== s.email.toLowerCase()) {
+    await auditStmt(c.env, s, {perm: 'ACCESS', action: `${c.req.method} ${c.req.path}`, ok: false, reason: 'Email Access khác nhân viên của phiên'}).run();
+    return c.json({error: 'Phiên này không thuộc tài khoản bạn đã xác minh. Hãy đăng nhập lại.', login: true}, 401);
+  }
   c.set('staff', s);
   await next();
 });
