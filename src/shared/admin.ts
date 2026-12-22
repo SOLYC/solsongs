@@ -50,7 +50,9 @@ export const delegable = (role: Role): Perm[] => (Object.keys(PERMS) as Perm[]).
 export const permsOf = (role: Role): Perm[] => (Object.keys(PERMS) as Perm[]).filter(p => scopeOf(role, p) && scopeOf(role, p) !== 'U');
 
 export type Delegation = {id: string; perm: Perm; limitVnd: number | null; expiresAt: number};
-export type Me = {id: string; name: string; email: string; role: Role; perms: Perm[]; delegations: Delegation[]; env: string; sandbox: boolean};
+export type Me = {id: string; name: string; email: string; role: Role; perms: Perm[]; delegations: Delegation[]; env: string; sandbox: boolean;
+  /** Ban thu v1: tai khoan tester tu doi vai tro de thu. */
+  canSwitchRole?: boolean};
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'none';
 export type Badge = {tone: Tone; text: string};

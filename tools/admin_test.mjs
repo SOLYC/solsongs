@@ -206,6 +206,22 @@ const DH = await login('dh@staff.test', 'DH');
       ok((await send('/me', null, ck)).status === 403, `${appEnv}: có cookie nhưng không qua Access bị chặn`);
       const denied = await d.prepare("SELECT count(*) n FROM staff_audit WHERE perm = 'ACCESS' AND result = 'deny'").first();
       ok(denied.n >= 2, `${appEnv}: lượt bị Access chặn được ghi nhật ký`, denied);
+      const jwt = accessJwt('dh@staff.test');
+      const sw = r => send('/me/role', {role: r}, ck, 'v1.test', jwt);
+      ok((await sw('TC')).status === 404, `${appEnv}: chưa đánh dấu tester thì không đổi vai trò được`);
+      await d.prepare('UPDATE staff SET tester = 1 WHERE id = ?').bind(id).run();
+      if (appEnv === 'staging') {
+        ok((await send('/me', null, ck, 'v1.test', jwt)).json.canSwitchRole === true, 'v1: tester thấy nút đổi vai trò');
+        ok((await sw('XX')).status === 400, 'v1: vai trò lạ bị từ chối');
+        ok((await sw('TC')).status === 200, 'v1: tester đổi sang TC');
+        const me = (await send('/me', null, ck, 'v1.test', jwt)).json;
+        ok(me.role === 'TC' && me.delegations.some(x => x.perm === 'F06') && me.delegations.some(x => x.perm === 'F07'), 'v1: tester ở vai TC có sẵn ủy quyền duyệt và gửi lệnh hoàn', me);
+        ok((await d.prepare("SELECT count(*) n FROM staff_audit WHERE perm = 'TEST'").first()).n === 1, 'v1: lần đổi vai trò được ghi nhật ký');
+        await sw('DH');
+      } else {
+        ok((await send('/me', null, ck, 'v1.test', jwt)).json.canSwitchRole === false, `${appEnv}: bản chính không có nút đổi vai trò dù cột tester = 1`);
+        ok((await sw('TC')).status === 404, `${appEnv}: bản chính không đổi vai trò được dù cột tester = 1`);
+      }
     });
     await site({APP_ENV: appEnv, ADMIN_SECRET: 'short'}, async send => {
       ok((await send('/me')).status === 503, `${appEnv}: ADMIN_SECRET ngắn thì mọi API admin trả 503`);
