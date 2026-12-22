@@ -232,6 +232,13 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - **Chưa làm:** bù lượt, sự cố, sự kiện chuyển đổi, chi phí OpenAI/Modal/Cloudflare, kết kỳ, báo cáo AI, xuất tệp, chọn kỳ tuỳ ý. Khối chưa có nguồn ghi "Chưa có nguồn". Lịch giờ làm việc chưa chốt nên hạn khiếu nại tính giờ đồng hồ.
 - **Chưa kiểm chứng:** gửi email thật (mã, lời mời, trả lời khách), hoàn tiền với VNPAY sandbox thật. Trên v1, thanh toán, tra soát và hoàn còn chờ secret `VNPAY_HASH_SECRET` (xem mục Hai bản).
 
+## Xưng hô theo quan hệ (mockup `mockups/xung-ho.html`, 2026-12-22)
+
+- Chương 1 của bảng hỏi: chọn quan hệ xong hiện khung hỏi phần chưa rõ (người ấy là anh/chị/em, người hát là bố/mẹ/cô/chú…), rồi chọn cặp xưng hô hoặc tự ghi. Bảng lựa chọn, kiểm tra dữ liệu dùng chung web và worker: `src/shared/address.ts`. Chọn quan hệ không còn tự nhảy sang chương 2.
+- `Answers` thêm `relPath`, `you`, `me`. Đơn cũ hoặc trang web cũ không có thì vẫn dùng bảng `PRON`. Không cần migration.
+- Worker (`src/worker/address.ts`): `relationText` ghi rõ quan hệ cho AI; `checkAddress` soát lời, sai cặp xưng hô thì vào lỗi của critic để AI viết lại (chỉ đơn có `you`). Giọng "Chọn giúp tôi" theo cách người hát xưng.
+- Kiểm tra: `npx tsx tools/address_test.ts` (không tốn tiền), thêm `--ai` để viết lời thật 4 quan hệ (chỉ LLM). 2026-12-22: cả 4 bài không lỗi xưng hô ngay lượt đầu, dù lời kể dùng "mình".
+
 ## Báo cáo bài hát vi phạm (mockup `mockups/bao-cao-vi-pham.html`, 2026-12-21)
 
 - Trang nghe `/s/…` và album `/a/…` có dòng "⚑ Báo cáo bài hát này" (`src/web/ReportSheet.tsx`). Lý do trong `src/shared/reports.ts`. Không cần đăng nhập; có Turnstile, mỗi IP tối đa 5 báo cáo/ngày, mỗi người chỉ tính một lần mỗi bài (IP lưu dạng băm).
