@@ -9,14 +9,16 @@ export function Login({onDone}: {onDone: () => void}) {
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [dev, setDev] = useState('');
+  const [noApp, setNoApp] = useState(false);
   const [ticket, setTicket] = useState('');
   const [enroll, setEnroll] = useState<Enroll>(null);
   const [qr, setQr] = useState('');
   const {busy, error, run, setError} = useAction();
 
   const send = async () => {
-    const r = await api<{devCode?: string}>('/login/code', {email});
+    const r = await api<{devCode?: string; noApp?: boolean}>('/login/code', {email});
     setDev(r.devCode ?? '');
+    setNoApp(!!r.noApp);
     setCode('');
     setStep(2);
   };
@@ -25,7 +27,8 @@ export function Login({onDone}: {onDone: () => void}) {
     void run(async () => {
       if (step === 1) return send();
       if (step === 2) {
-        const r = await api<{ticket: string; enroll: Enroll}>('/login/verify', {email, code});
+        const r = await api<{ok?: boolean; ticket: string; enroll: Enroll}>('/login/verify', {email, code});
+        if (r.ok) return onDone();
         setTicket(r.ticket);
         setEnroll(r.enroll);
         setQr(r.enroll ? await QRCode.toDataURL(r.enroll.uri, {margin: 1, width: 380}) : '');
@@ -47,7 +50,7 @@ export function Login({onDone}: {onDone: () => void}) {
         <Logo />
         <h1>Đăng nhập nhân viên</h1>
         <p>Chỉ dành cho tài khoản nhân viên được cấp. Tài khoản khách không vào được đây, kể cả cùng email.</p>
-        <div className="lsteps">{['1 · Email', '2 · Mã email', '3 · Mã ứng dụng'].map((l, i) => <span key={l} className={i < step ? 'on' : ''}>{l}</span>)}</div>
+        <div className="lsteps">{['1 · Email', '2 · Mã email', '3 · Mã ứng dụng'].slice(0, noApp ? 2 : 3).map((l, i) => <span key={l} className={i < step ? 'on' : ''}>{l}</span>)}</div>
         <label htmlFor="em">Email công việc</label>
         <input id="em" type="email" autoComplete="username" required value={email} disabled={step > 1} onChange={e => setEmail(e.target.value)} autoFocus />
         {step === 3 && enroll && (
