@@ -42,9 +42,20 @@ Vần và lời:
 Chỉ trả JSON, name đúng nhãn ở trên ("Intro","Verse 1","Pre-Chorus 1","Chorus","Verse 2","Pre-Chorus 2","Chorus","Bridge","Final Chorus","Outro"):
 {"title":str,"hook":str,"sections":[{"name":str,"kind":"intro|verse|prechorus|chorus|bridge|outro","lines":[str]}]}`;
 
+/** Khach da chon cap xung ho: giu nguyen ca bai, ke ca khi loi ke dung "mình". */
+function addressRule(b: Brief): string {
+  if (b.you === b.me) return `Xưng hô bắt buộc cả bài: người hát nói với chính mình, xưng "${b.me}". Không đổi sang cách xưng khác.`;
+  return (
+    `Xưng hô bắt buộc cả bài: người hát xưng "${b.me}", gọi người nhận là "${b.you}" hoặc tên riêng. Dùng cả hai chữ này trong lời, không đảo ngược và không đổi sang cặp khác. ` +
+    `Lời kể của khách có thể xưng "mình", "tôi": đó là người hát, vào bài phải đổi thành "${b.me}". Chỉ dùng "chúng mình", "hai đứa mình" khi nói về cả hai người. ` +
+    `Người khác trong câu chuyện gọi theo vai của họ với người hát; câu nói trích nguyên văn thì giữ cách xưng của người nói.`
+  );
+}
+
 export function lyricistUser(b: Brief, feedback?: string, prev?: LyricSection[]): string {
   let p =
     `Người nhận: ${b.name} (gọi là "${b.you}", người hát xưng "${b.me}")\n` +
+    (b.relation ? `Quan hệ: ${b.relation}\n${addressRule(b)}\n` : '') +
     `Dịp: ${b.occLabel}\nThể loại: ${b.genreLabel}\n` +
     (b.sender ? `Người gửi: ${b.sender}\n` : '') +
     (b.qualities ? `Tính cách người nhận: ${b.qualities}\n` : '') +
@@ -75,7 +86,9 @@ Viết tiếng Việt, ngắn gọn. Chỉ trả JSON: {"narrator":str,"recipien
 
 export function analystUser(b: Brief): string {
   return (
-    `Người nhận: ${b.name} (người hát gọi là "${b.you}", xưng "${b.me}")\nDịp: ${b.occLabel}\n` +
+    `Người nhận: ${b.name} (người hát gọi là "${b.you}", xưng "${b.me}")\n` +
+    (b.relation ? `Quan hệ: ${b.relation}\n` : '') +
+    `Dịp: ${b.occLabel}\n` +
     (b.sender ? `Người gửi: ${b.sender}\n` : '') +
     (b.qualities ? `Tính cách người nhận: ${b.qualities}\n` : '') +
     (b.dedication ? `Lời nhắn: ${b.dedication}\n` : '') +

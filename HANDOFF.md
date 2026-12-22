@@ -220,6 +220,13 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - Bỏ so với v3.2: nút ▶ nghe mẫu giọng (v3.2 dùng synth trong trình duyệt). Màn chờ và kết quả giữ bản hiện có (2 bản Suno thật), không dùng bản phác thảo dựng trong trình duyệt của v3.2.
 - Đã chạy thật local 1 đơn (Acoustic, Nam ấm áp, Mi trưởng): ra 2 bản, $0.08. Chưa nghe đánh giá Suno có theo đúng tone yêu cầu không.
 
+## Xưng hô theo quan hệ (mockup `mockups/xung-ho.html`, 2026-12-22)
+
+- Chương 1 của bảng hỏi: chọn quan hệ xong hiện khung hỏi phần chưa rõ (người ấy là anh/chị/em, người hát là bố/mẹ/cô/chú…), rồi chọn cặp xưng hô hoặc tự ghi. Bảng lựa chọn, kiểm tra dữ liệu dùng chung web và worker: `src/shared/address.ts`. Chọn quan hệ không còn tự nhảy sang chương 2.
+- `Answers` thêm `relPath`, `you`, `me`. Đơn cũ hoặc trang web cũ không có thì vẫn dùng bảng `PRON`. Không cần migration.
+- Worker (`src/worker/address.ts`): `relationText` ghi rõ quan hệ cho AI; `checkAddress` soát lời, sai cặp xưng hô thì vào lỗi của critic để AI viết lại (chỉ đơn có `you`). Giọng "Chọn giúp tôi" theo cách người hát xưng.
+- Kiểm tra: `npx tsx tools/address_test.ts` (không tốn tiền), thêm `--ai` để viết lời thật 4 quan hệ (chỉ LLM). 2026-12-22: cả 4 bài không lỗi xưng hô ngay lượt đầu, dù lời kể dùng "mình".
+
 ## Music Director (2026-12-21)
 
 - `src/worker/director.ts`, prompt trong `prompts.ts` (`ANALYST_SYSTEM`, `DIRECTOR_SYSTEM`), theo skill `cam-suno-custom-director`. Model `anthropic/claude-sonnet-5.5` qua `lyricsText` (RunningHub lỗi tạm thời thì sang OpenAI).

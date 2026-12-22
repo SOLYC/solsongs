@@ -5,6 +5,8 @@ import {
   type AcousticView, type RegenMode, type RegenView, type AgentKey, type Answers, type LyricSection, type OrderView, type Take, type WriterKey,
 } from '../shared/catalog';
 import {cutPreview, PREVIEW_FROM} from './mp3Preview';
+import {addressError, addressOf} from '../shared/address';
+import {checkAddress, isCouple, relationText, voiceOfSelf} from './address';
 import {critique, type Critique} from './critic';
 import {checkOwnLyrics, ownTitle, parseOwnLyrics} from '../shared/ownLyrics';
 import {NOTE, STUDIO_STYLES, STUDIO_VOICES, studioError, type Studio} from '../shared/studio';
@@ -70,6 +72,8 @@ export type Brief = {
   name: string;
   you: string;
   me: string;
+  /** Quan he viet ro cho AI. Don cu khong co. */
+  relation?: string;
   occLabel: string;
   genreLabel: string;
   sender: string;
@@ -162,6 +166,8 @@ export function validateAnswers(a: Partial<Answers>): string | null {
   if (a.studio !== undefined) return validateStudio(a);
   if (!a.writer || !(a.writer in WRITERS)) return 'Chọn model viết lời.';
   if (!a.rel || !(a.rel in PRON)) return 'Chọn người nhận.';
+  const addr = addressError(a);
+  if (addr) return addr;
   if (!a.name || a.name.trim().length < 2 || a.name.trim().length > 40) return 'Tên người nhận 2–40 ký tự.';
   if (!a.occ || !(a.occ in OCCASIONS)) return 'Chọn dịp tặng.';
   if (!a.genre || !(a.genre in GENRES)) return 'Chọn thể loại.';
@@ -204,7 +210,7 @@ export function makeBrief(a: Answers): Brief {
     .filter(x => x.length > 3);
   const qualities = a.qualities.trim();
   const own = isOwn(a) ? `${a.ownTitle ?? ''} ${a.ownLyrics ?? ''}` : '';
-  const text = `${a.name} ${memories.join(' ')} ${qualities} ${a.dedication} ${own}`.toLowerCase();
+  const text = `${a.name} ${a.you ?? ''} ${a.me ?? ''} ${memories.join(' ')} ${qualities} ${a.dedication} ${own}`.toLowerCase();
   if (BLOCK.some(r => r.test(text))) throw new Error('Nội dung chưa phù hợp chính sách nội dung.');
   if (a.studio) {
     return {
@@ -213,13 +219,14 @@ export function makeBrief(a: Answers): Brief {
       voice: STUDIO_VOICES[a.studio.voice].gender,
     };
   }
+  const [you, me] = addressOf(a);
   const voice =
-    a.voice === 'auto' ? (['vo', 'nguoi_yeu_nu', 'me', 'con_gai'].includes(a.rel) ? 'male' : 'female') : a.voice;
-  const [you, me] = PRON[a.rel] ?? PRON.khac;
+    a.voice === 'auto' ? (voiceOfSelf(me) ?? (['vo', 'nguoi_yeu_nu', 'me', 'con_gai'].includes(a.rel) ? 'male' : 'female')) : a.voice;
   return {
     name: a.name.trim(),
     you,
     me,
+    relation: relationText(a),
     occLabel: OCCASIONS[a.occ],
     genreLabel: GENRES[a.genre][0],
     sender: a.sender.trim(),
@@ -228,6 +235,17 @@ export function makeBrief(a: Answers): Brief {
     qualities,
     voice: voice as Brief['voice'],
   };
+}
+
+/** Cham loi: khung bai (critic) va xung ho dung cap khach chon. */
+function review(a: Answers, b: Brief, sections: LyricSection[]): Critique {
+  const c = critique(sections, b.name);
+  // Don cu dung cap mac dinh doan theo quan he: khong bat AI theo cap co the sai
+  if (!a.you) return c;
+  const wrong = checkAddress(sections, {
+    you: b.you, me: b.me, name: b.name, couple: isCouple(a.rel), facts: [...b.memories, b.qualities, b.dedication].join(' '),
+  });
+  return {...c, issues: [...wrong, ...c.issues], score: Math.max(0, c.score - 10 * wrong.length)};
 }
 
 // ── Lyricist ────────────────────────────────────────────────────────────────
@@ -489,7 +507,7 @@ async function stepLyrics(env: Env, row: Row) {
     return;
   }
 
-  const c: Critique = critique(parsed.sections, brief.name);
+  const c: Critique = review(a, brief, parsed.sections);
   const lyricsJson = JSON.stringify(parsed);
   const criticJson = JSON.stringify({score: c.score, issues: c.issues, notes: c.notes});
   if (c.issues.length && round < MAX_ROUNDS) {
@@ -808,7 +826,7 @@ async function writeNewLyrics(env: Env, row: Row): Promise<{parsed: {title: stri
     const out = await lyricsText(env, {model: WRITERS[row.writer].model, system: LYRICIST_SYSTEM, user: lyricistUser(brief, feedback, prev)});
     tokens += out.usage.input + out.usage.output;
     last = parseLyricsJson(out.text);
-    const c = critique(last.sections, brief.name);
+    const c = review(JSON.parse(row.answers), brief, last.sections);
     if (!c.issues.length) break;
     feedback = `${NEW_VERSION_FEEDBACK} ${[...c.issues, ...c.notes].join('; ')}`;
   }
