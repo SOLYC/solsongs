@@ -149,6 +149,7 @@ ok(!(await db.prepare('SELECT totp_secret AS s FROM staff WHERE email = ?').bind
   for (let i = 0; i < 5; i++) await post(null, '/login/verify', {email: 'dh@staff.test', code: bad});
   await expect(post(null, '/login/verify', {email: 'dh@staff.test', code: a.json.devCode}), 400, 'Khoá sau 5 lần sai');
 }
+await expect(post(null, '/login/start', {}), 200, 'Máy dev: không có Access thì dùng mã email').then(r => ok(r.json.email === null && !r.json.ticket, 'Máy dev: không cấp vé khi chưa có email'));
 const DH = await login('dh@staff.test', 'DH');
 { // toi da 2 phien moi nguoi: dang nhap lan 3 day phien cu nhat ra
   const extra = [await login('dh@staff.test', 'DH'), await login('dh@staff.test', 'DH')];
@@ -173,7 +174,7 @@ const DH = await login('dh@staff.test', 'DH');
   };
   for (const appEnv of ['staging', 'production']) {
     await site({APP_ENV: appEnv}, async send => {
-      const a = await send('/login/code', {email: 'dh@staff.test'});
+      const a = await send('/login/start', {});
       ok(a.status === 503 && !a.json.devCode, `${appEnv}: thiếu SMTP thì đóng, không hiện mã`, a.json);
       const l = await send('/login/code', {email: 'dh@staff.test'}, '', 'localhost');
       ok(!l.json.devCode, `${appEnv}: kể cả gọi từ localhost cũng không hiện mã`, l.json);
@@ -182,18 +183,34 @@ const DH = await login('dh@staff.test', 'DH');
     await site({...full, CF_ACCESS_AUD: ''}, async send => {
       ok((await send('/me', null, '', 'v1.test', accessJwt('dh@staff.test'))).status === 503, `${appEnv}: thiếu CF_ACCESS_AUD thì đóng`);
     });
-    await site(full, async send => {
+    await site(full, async (send, d) => {
       const dh = 'dh@staff.test';
-      ok((await send('/login/code', {email: dh})).status === 403, `${appEnv}: không có JWT Access bị chặn`);
-      ok((await send('/login/code', {email: dh}, '', 'v1.test', 'a.b.c')).status === 403, `${appEnv}: JWT rác bị chặn`);
-      ok((await send('/login/code', {email: dh}, '', 'v1.test', accessJwt(dh, {aud: ['khac']}))).status === 403, `${appEnv}: JWT sai aud bị chặn`);
-      ok((await send('/login/code', {email: dh}, '', 'v1.test', accessJwt(dh, {exp: Math.floor(Date.now() / 1000) - 3600}))).status === 403, `${appEnv}: JWT hết hạn bị chặn`);
-      ok((await send('/login/code', {email: dh}, '', 'v1.test', accessJwt(dh, {iss: 'https://khac.test'}))).status === 403, `${appEnv}: JWT sai iss bị chặn`);
+      ok((await send('/login/start', {})).status === 403, `${appEnv}: không có JWT Access bị chặn`);
+      ok((await send('/login/start', {}, '', 'v1.test', 'a.b.c')).status === 403, `${appEnv}: JWT rác bị chặn`);
+      ok((await send('/login/start', {}, '', 'v1.test', accessJwt(dh, {aud: ['khac']}))).status === 403, `${appEnv}: JWT sai aud bị chặn`);
+      ok((await send('/login/start', {}, '', 'v1.test', accessJwt(dh, {exp: Math.floor(Date.now() / 1000) - 3600}))).status === 403, `${appEnv}: JWT hết hạn bị chặn`);
+      ok((await send('/login/start', {}, '', 'v1.test', accessJwt(dh, {iss: 'https://khac.test'}))).status === 403, `${appEnv}: JWT sai iss bị chặn`);
       const forged = accessJwt(dh).split('.'); forged[1] = b64u({aud: [ACCESS.aud], email: 'qt@staff.test', iss: `https://${ACCESS.team}`, exp: Math.floor(Date.now() / 1000) + 600});
-      ok((await send('/login/code', {email: 'qt@staff.test'}, '', 'v1.test', forged.join('.'))).status === 403, `${appEnv}: sửa email trong JWT (sai chữ ký) bị chặn`);
-      ok((await send('/login/code', {email: 'qt@staff.test'}, '', 'v1.test', accessJwt(dh))).status === 403, `${appEnv}: xin mã cho email khác email Access bị chặn`);
-      const a = await send('/login/code', {email: dh}, '', 'v1.test', accessJwt(dh));
-      ok(a.status === 200 && !a.json.devCode, `${appEnv}: đúng JWT thì xin mã được, mã không hiện`, a.json);
+      ok((await send('/login/start', {}, '', 'v1.test', forged.join('.'))).status === 403, `${appEnv}: sửa email trong JWT (sai chữ ký) bị chặn`);
+      const at = (path, body, who = dh) => send(path, body, '', 'v1.test', accessJwt(who));
+      ok((await at('/login/code', {email: dh})).status === 404 && (await at('/login/verify', {email: dh, code: '000000'})).status === 404, `${appEnv}: mã email đã bỏ`);
+      const st = await at('/login/start', {});
+      ok(st.status === 200 && st.json.email === dh && st.json.ticket && st.json.enroll?.secret, `${appEnv}: qua Access là vào thẳng bước mã ứng dụng`, st.json);
+      const la = await at('/login/start', {}, 'la@staff.test');
+      ok(la.status === 403 && !la.json.ticket, `${appEnv}: qua Access nhưng không phải nhân viên thì chặn`, la.json);
+      ok((await at('/login/totp', {email: dh, ticket: st.json.ticket, code: totp(st.json.enroll.secret)}, 'qt@staff.test')).status === 403, `${appEnv}: vé của người khác bị chặn`);
+      const go = await at('/login/totp', {email: dh, ticket: st.json.ticket, code: totp(st.json.enroll.secret)});
+      ok(go.status === 200 && !!go.cookie, `${appEnv}: mã ứng dụng đúng thì đăng nhập`, go.json);
+      ok((await send('/me', null, go.cookie, 'v1.test', accessJwt(dh))).status === 200, `${appEnv}: phiên mới dùng được`);
+      ok((await at('/login/start', {})).json.enroll === null, `${appEnv}: đã kích hoạt thì không hiện lại khoá`);
+      // Sai nhieu lan: mo ve moi khong duoc tinh lai tu dau
+      const bad = totp(st.json.enroll.secret, 50);
+      for (let i = 0; i < 10; i++) await at('/login/totp', {email: dh, ticket: (await at('/login/start', {})).json.ticket, code: bad});
+      const over = await at('/login/totp', {email: dh, ticket: (await at('/login/start', {})).json.ticket, code: totp(st.json.enroll.secret, 1)});
+      ok(over.status === 429, `${appEnv}: sai 10 lần trong ngày thì khoá, kể cả mở lại trang`, over.json);
+      await d.prepare("UPDATE staff_login SET day = '2020-01-01'").run();
+      const next = await at('/login/totp', {email: dh, ticket: (await at('/login/start', {})).json.ticket, code: totp(st.json.enroll.secret, 1)});
+      ok(next.status === 200, `${appEnv}: sang ngày mới thì đăng nhập lại được`, next.json);
     });
     await site(full, async (send, d) => {
       const id = (await d.prepare("SELECT id FROM staff WHERE email = 'dh@staff.test'").first()).id;
