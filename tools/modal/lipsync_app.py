@@ -93,7 +93,8 @@ def join(job: str, points: list, dur: float) -> dict:
     return {'size': size, 'parts': (size + PART - 1) // PART}
 
 
-@app.function(cpu=2.0, volumes={VOL: vol}, secrets=[modal.Secret.from_name('solsongs-svc')], max_containers=4)
+@app.function(cpu=2.0, volumes={VOL: vol}, secrets=[modal.Secret.from_name('solsongs-svc')], max_containers=4,
+              scaledown_window=300)  # máy nguội mất ~25 giây để bật, gần bằng hạn chạy nền của worker
 @modal.asgi_app()
 def api():
     import hmac

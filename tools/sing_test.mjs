@@ -21,6 +21,9 @@ let n = 0;
 const tasks = new Map();
 const submits = [];
 const joins = [];
+/** Clip gui sang may ghep; badPut: ten file -> 'loi' (1 lan) hoac so ms cham (1 lan). */
+const puts = [];
+const badPut = new Map();
 const outside = [];
 async function outboundService(req) {
   const u = new URL(req.url);
@@ -46,7 +49,16 @@ async function outboundService(req) {
   if (u.host === 'files.test') return new R(new Uint8Array(5000));
   if (u.host === 'lipsync.test') {
     if (req.headers.get('Authorization') !== 'Bearer svc') return new R('no', {status: 401});
-    if (req.method === 'PUT' || req.method === 'DELETE') return R.json({ok: true});
+    if (req.method === 'PUT') {
+      const name = u.pathname.split('/').pop();
+      const bad = badPut.get(name);
+      badPut.delete(name);
+      if (/^c\d/.test(name)) puts.push(name);
+      if (bad === 'loi') return new R('x', {status: 500});
+      if (bad) await new Promise(res => setTimeout(res, bad));
+      return R.json({ok: true});
+    }
+    if (req.method === 'DELETE') return R.json({ok: true});
     if (u.pathname.endsWith('/cut')) {
       const {points: p} = await req.json();
       return R.json({secs: [0, 1, 2].map(i => Math.ceil(p[i + 1] - p[i]))});
@@ -169,11 +181,14 @@ s = await (await get(`/api/s/${code}`)).json();
 ok('bat thi hien', s.sing?.start === p[0] && (await get(s.sing.url)).status === 200);
 ok('anh khong lo qua link chia se', (await get(`/api/sing/ord00001/photo?share=${code}`)).status === 403 && (await get(`/api/sing/ord00001/sheet?share=${code}`)).status === 403);
 
-// ── Quay lai 1 goc ──
+// ── Quay lai 1 goc; gui clip di ghep: c0 qua cham (het gio luot nay), c1 loi 1 lan ──
+puts.length = 0;
+badPut.set('c0.0', 16_000).set('c1.0', 'loi');
 v = await api('ord00001', 'POST', 'sing/reshoot', {cam: 1});
 ok('quay lai giu video cu', v.status === 200 && !!v.video && v.reshootsLeft === 0);
-v = await until('ord00001', x => x.shoot?.stage === 'ready');
+v = await until('ord00001', x => x.shoot?.stage === 'ready', 400);
 ok('chi quay 1 goc', submits.length === 5 && joins.length === 2);
+ok('gui clip tiep tu cho dang do, khong lam lai tu dau', puts.join() === 'c0.0,c1.0,c1.0,c2.0', puts.join());
 ok('het luot quay lai', (await api('ord00001', 'POST', 'sing/reshoot', {cam: 0})).status === 409);
 ok('xoa file mp4 cu', (await kv.list({prefix: 'singmp4/ord00001/'})).keys.length === 2);
 
