@@ -64,7 +64,7 @@ if (firstIdem) {
   });
   pass('idempotency key rejects different bundle selection', conflict.status === 409, `HTTP ${conflict.status}`);
 }
-pass('unauthorized UAT fixture creation is denied', (await request('/api/test/fixture-order', {method: 'POST', headers: {'X-Passcode': 'wrong-passcode'}})).status === 403);
+pass('UAT fixture creation is removed', (await request('/api/test/fixture-order', {method: 'POST'})).status === 404);
 if (firstPaymentId) {
   pass('payment status is owner-protected', (await request(`/api/payments/status/${firstPaymentId}`, {headers: {'X-Order-Token': token}})).status === 200);
   pass('payment status denies another owner', (await request(`/api/payments/status/${firstPaymentId}`, {headers: {'X-Order-Token': 'wrong'}})).status === 403);

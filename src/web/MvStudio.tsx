@@ -1,22 +1,14 @@
-// Xuong MV, dung theo ref/solsongs-v1.6.1.html: the "Nguyen lieu", "Phong chieu" (canvas + timeline) va storyboard.
-// Chua co mvId: khach chon muc, khung hinh, anh roi bam "Dung MV". Co mvId: theo doi, xem va xuat MV.
-// MV ke chuyen (Pro/Cinematic): dung o buoc storyboard ('review') cho khach xem tren nhac roi bam "Quay video".
-// Ban ref con cho nhap loi, sua mo ta va tao lai tung canh; app chua co API do nen bo.
-import {useEffect, useMemo, useRef, useState} from 'react';
+// Xem MV da dung (link cu ?mv=<id>): "Phong chieu" (canvas + timeline), storyboard va xuat file MV.
+// Xuong MV dong tu 2026-12-22: khong dung MV moi, khong duyet quay clip.
+import {useEffect, useRef, useState} from 'react';
 import type {OrderView} from '../shared/catalog';
-import {estimateCostUsd, MV_TIERS, planScenes, type MvRatio, type MvScene, type MvTier, type MvView} from '../shared/mv';
-import {MOCK} from './api';
-import {approveMv, getMv, type MvRequest} from './mvApi';
+import {MV_TIERS, type MvRatio, type MvScene, type MvView} from '../shared/mv';
+import {getMv} from './mvApi';
 import {clipProgress, createMedia, drawFrame, exportMv, mediaReady, pickMime, syncMedia, type Media} from './mvRender';
 import {canExportMp4} from './videoExport';
 import {StudioShell} from './StudioShell';
-import {useAccount} from './account';
 
 const POLL_MS = 3000;
-const MAX_PHOTOS = 3;
-const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
-const vnd = (n: number) => `${n.toLocaleString('vi-VN')}đ`;
-
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 type PillState = 'wait' | 'run' | 'ok' | 'err';
@@ -39,40 +31,13 @@ const CLIP_TEXT: Record<PillState, string> = {wait: 'chờ', run: 'đang quay', 
 export function MvStudio(props: {
   order: OrderView;
   takeIdx: number;
-  /** null: chua dung, dang chon nguyen lieu. */
-  mvId: string | null;
-  tier: MvTier;
-  /** Khach da mua goi tao phim Amateur luc thanh toan. */
-  hasFilm: boolean;
-  onCreate: (req: MvRequest, tier: MvTier) => void;
-  isCreating: boolean;
-  createError: string | null;
-  passcode: string;
-  onPasscode: (v: string) => void;
+  mvId: string;
   onBack: () => void;
   onHome: () => void;
-  /** Ve man chon muc de dung MV khac (doi muc, doi khung hinh, doi anh). */
-  onNewMv: () => void;
 }) {
   const {order, mvId, takeIdx, onBack, onHome} = props;
   const [mv, setMv] = useState<MvView | null>(null);
-  const [tier, setTier] = useState<MvTier>(props.tier);
-  const [pickRatio, setPickRatio] = useState<MvRatio>('9:16');
-  const [photos, setPhotos] = useState<File[]>([]);
-  const [hasConsent, setHasConsent] = useState(false);
-  const [pollKey, setPollKey] = useState(0);
-  const [isApproving, setIsApproving] = useState(false);
-  const [approveError, setApproveError] = useState<string | null>(null);
-  // Trinh duyet da nho ma truy cap (tu bang hoi) thi khong hoi lai o buoc duyet
-  const [hadPasscode] = useState(() => !!props.passcode.trim());
-  // Da dang nhap thi server cho phep, khong can ma truy cap
-  const free = MOCK || !!useAccount().user;
-
   useEffect(() => {
-    if (!mvId) {
-      setMv(null);
-      return;
-    }
     let stop = false;
     const tick = async () => {
       try {
@@ -88,21 +53,7 @@ export function MvStudio(props: {
     return () => {
       stop = true;
     };
-  }, [mvId, pollKey]);
-
-  const approve = async () => {
-    if (!mvId) return;
-    setIsApproving(true);
-    setApproveError(null);
-    try {
-      setMv(await approveMv(mvId, props.passcode));
-      setPollKey(k => k + 1);
-    } catch (e) {
-      setApproveError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setIsApproving(false);
-    }
-  };
+  }, [mvId]);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -126,17 +77,8 @@ export function MvStudio(props: {
   const [exportError, setExportError] = useState<string | null>(null);
 
   const take = order.takes[mv?.take ?? takeIdx] ?? order.takes[0];
-  const ratio: MvRatio = mv?.ratio ?? pickRatio;
-  const isSetup = !mvId;
-  // Truoc khi dung: hien cac canh du kien de khach xem truoc phu de tren bai
-  const planned = useMemo<MvScene[]>(
-    () =>
-      planScenes(order.lyrics ?? [], dur || take.durationSec || 180, tier).map(p => ({
-        ...p, imageUrl: null, clipUrl: null, status: 'pending' as const,
-      })),
-    [order.lyrics, dur, take.durationSec, tier],
-  );
-  const scenes = isSetup ? planned : (mv?.scenes ?? []);
+  const ratio: MvRatio = mv?.ratio ?? '9:16';
+  const scenes = mv?.scenes ?? [];
   const isReady = mv?.status === 'ready';
   const isFailed = mv?.status === 'failed';
   const isReview = mv?.status === 'review';
@@ -316,30 +258,13 @@ export function MvStudio(props: {
             ? `Đang tải clip về máy: ${clipsLoaded.ready}/${clipsLoaded.total}. Cảnh nào chưa tải xong sẽ tạm hiện ảnh.`
           : isReady
             ? `MV đã xong${clipsLoaded.failed ? ` (${clipsLoaded.failed} clip tải lỗi, cảnh đó hiện ảnh)` : ''}. Bấm ▶ để xem · ${mmss(now)} / ${mmss(total)}`
-            : isSetup
-              ? 'Chọn mức video rồi bấm “Dựng MV”. Bấm ▶ để nghe bài kèm phụ đề.'
               : isReview
-                ? 'Storyboard đã xong. Bấm “Duyệt và quay video” ở trên để quay; bấm ▶ để xem trước trên nhạc.'
+                ? 'Storyboard đã xong. Xưởng MV đang tạm đóng nên chưa quay video; bấm ▶ để xem trên nhạc.'
               : mv && !scenes.length
                 ? 'Đang nghe bài để lấy mốc lời và viết kịch bản…'
               : mv
                 ? `Đang dựng: ${done}/${scenes.length} cảnh. Có thể xem thử các cảnh đã xong.`
                 : 'Đang tải MV…';
-
-  const pickPhotos = (files: FileList | null) => {
-    const ok = Array.from(files ?? []).filter(f => f.size <= MAX_PHOTO_BYTES).slice(0, MAX_PHOTOS);
-    setPhotos(ok);
-    if (!ok.length) setHasConsent(false);
-  };
-  const durationSec = dur || take.durationSec || 0;
-  const canCreate =
-    !!durationSec && (photos.length === 0 || hasConsent) && (free || !!props.passcode.trim()) && !props.isCreating && !isBusy;
-  const create = () => {
-    audioRef.current?.pause();
-    setIsPlaying(false);
-    props.onCreate({tier, ratio: pickRatio, takeIdx, durationSec, photos}, tier);
-  };
-  const priceOf = (k: MvTier) => (props.hasFilm && k === 'amateur' ? 'Đã có trong gói' : `+${vnd(MV_TIERS[k].price)}`);
 
   return (
     <StudioShell onHome={onHome} onBack={onBack} tab="mv" onSong={onBack}>
@@ -351,31 +276,6 @@ export function MvStudio(props: {
           </div>
           <p>{title}{order.recipient ? ` · tặng ${order.recipient}` : ''}</p>
         </div>
-
-        {isReview && mv && (
-          <section className="review-top" aria-labelledby="reviewTitle">
-            <div>
-              <p className="lab">BƯỚC CUỐI · CHỜ BẠN DUYỆT</p>
-              <h2 id="reviewTitle">Storyboard đã xong, chưa quay video</h2>
-              <p>
-                Xem các cảnh bên dưới và bấm ▶ ở phòng chiếu để xem storyboard chạy trên nhạc. Ưng rồi thì bấm duyệt để AI quay video cho cả{' '}
-                {scenes.length} cảnh: chi phí AI thêm khoảng <b>${(mv.clipCostUsd ?? 0).toFixed(2)}</b>, mất khoảng 20 đến 40 phút. Chưa ưng thì bấm “Dựng MV mới” để làm lại.
-              </p>
-            </div>
-            <div className="review-act">
-              {!free && !hadPasscode && (
-                <div className="f">
-                  <label htmlFor="mvPass2">Mã truy cập bản chạy thử</label>
-                  <input id="mvPass2" type="password" value={props.passcode} onChange={e => props.onPasscode(e.target.value)} autoComplete="off" />
-                </div>
-              )}
-              <button className="btn primary big" disabled={isApproving || (!free && !props.passcode.trim())} onClick={() => void approve()}>
-                {isApproving ? 'Đang gửi…' : '🎬 Duyệt và quay video'}
-              </button>
-              {approveError && <p className="err" role="alert">{approveError}</p>}
-            </div>
-          </section>
-        )}
 
         <div className="bench">
           <section className="card" aria-labelledby="mvInTitle">
@@ -392,54 +292,9 @@ export function MvStudio(props: {
                 <span>Bản {(mv?.take ?? takeIdx) + 1}{total ? ` · ${mmss(total)}` : ''}</span>
               </div>
               <button type="button" className="btn primary sm" disabled={isBusy} onClick={() => void toggle()}>
-                {isPlaying ? '⏸ DỪNG' : isSetup ? '▶ NGHE THỬ' : '▶ XEM MV'}
+                {isPlaying ? '⏸ DỪNG' : '▶ XEM MV'}
               </button>
             </div>
-            {isSetup && (
-              <>
-                <div className="upl">
-                  <label htmlFor="mvPhotos">+ Nhập ảnh nhân vật</label>
-                  <input type="file" id="mvPhotos" accept="image/jpeg,image/png,image/webp" multiple onChange={e => pickPhotos(e.target.files)} />
-                  <span>{photos.length ? photos.map(f => f.name).join(', ') : `Chưa có ảnh, AI tự tạo nhân vật. Tối đa ${MAX_PHOTOS} ảnh rõ mặt, dưới 10MB.`}</span>
-                </div>
-                {photos.length > 0 && (
-                  <label className="consent">
-                    <input type="checkbox" checked={hasConsent} onChange={e => setHasConsent(e.target.checked)} />
-                    <span>Tôi có quyền dùng các ảnh này và người trong ảnh đồng ý để AI dựng hình từ ảnh.</span>
-                  </label>
-                )}
-                <div className="f">
-                  <label htmlFor="mvRatio">Khung hình</label>
-                  <select id="mvRatio" value={pickRatio} onChange={e => setPickRatio(e.target.value as MvRatio)}>
-                    <option value="9:16">Dọc 9:16 (TikTok, Reels)</option>
-                    <option value="16:9">Ngang 16:9 (YouTube)</option>
-                  </select>
-                </div>
-                <div className="f">
-                  <label>Chất lượng video <small>chọn một mức</small></label>
-                  <div className="tiers" role="radiogroup" aria-label="Chất lượng video">
-                    {(Object.keys(MV_TIERS) as MvTier[]).map(k => (
-                      <label key={k} className={k === tier ? 'tier on' : 'tier'}>
-                        <input type="radio" name="mvTier" checked={k === tier} onChange={() => setTier(k)} />
-                        <span><b>{MV_TIERS[k].label}</b><span className="tm">{MV_TIERS[k].description}</span></span>
-                        <span className={props.hasFilm && k === 'amateur' ? 'pr inc' : 'pr'}>{priceOf(k)}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-                <div className="est">
-                  <b>{planned.length} cảnh</b>, {planned.filter(s => s.kind === 'clip').length} clip · chi phí AI ước tính ~$
-                  {estimateCostUsd(planned, tier).toFixed(2)} · storyboard khoảng 5 phút, duyệt xong mới quay video
-                </div>
-                {!free && (
-                  <div className="f">
-                    <label htmlFor="mvPass">Mã truy cập bản chạy thử</label>
-                    <input id="mvPass" type="password" value={props.passcode} onChange={e => props.onPasscode(e.target.value)} autoComplete="off" />
-                  </div>
-                )}
-                {props.createError && <p className="err" role="alert">{props.createError}</p>}
-              </>
-            )}
             {mv && (
               <>
                 <dl className="facts">
@@ -473,7 +328,7 @@ export function MvStudio(props: {
                   ) : isFailed ? (
                     <span className="w">Dựng MV bị dừng</span>
                   ) : isReview ? (
-                    <b>Storyboard xong, chờ bạn duyệt</b>
+                    <b>Storyboard xong, chưa quay video</b>
                   ) : mv.mode === 'story' && !scenes.length ? (
                     <>Đang lấy mốc lời…</>
                   ) : mv.mode === 'story' && !scenes[0].sqId && !framed ? (
@@ -488,18 +343,10 @@ export function MvStudio(props: {
             )}
             {isFailed && <p className="err" role="alert">{mv?.error ?? 'Lỗi không xác định.'}</p>}
             <div className="actions">
-              {!isSetup && !isBusy && (
-                <button className="btn outline grow" onClick={props.onNewMv}>＋ Dựng MV mới (chọn mức khác)</button>
-              )}
-              {isSetup && (
-                <button className="btn primary grow" disabled={!canCreate} onClick={create}>
-                  {props.isCreating ? 'Đang gửi…' : '▶ Dựng MV'}
-                </button>
-              )}
               {exportState === 'recording' ? (
                 <button className="btn outline wide" onClick={cancelExport}>⏹ Huỷ xuất ({mmss(prog?.sec ?? now)} / {mmss(prog?.total ?? total)})</button>
               ) : (
-                <button className={isSetup ? 'btn outline' : 'btn primary wide'} disabled={!isReady || isBusy} onClick={() => void exportVideo()}>
+                <button className="btn primary wide" disabled={!isReady || isBusy} onClick={() => void exportVideo()}>
                   {exportState === 'loading' ? `Đang tải clip ${clipsLoaded.ready}/${clipsLoaded.total}…` : 'Tạo file MV ↓'}
                 </button>
               )}
@@ -561,9 +408,7 @@ export function MvStudio(props: {
             <h2>Storyboard</h2>
           </div>
           <span className="note">
-            {isSetup
-              ? 'Cảnh dự kiến. Khi dựng, cảnh được chia lại theo mốc lời đo từ giọng hát.'
-              : scenes[0]?.sqId
+            {scenes[0]?.sqId
                 ? 'Mỗi cảnh là một đoạn liền mạch 5–15 giây. Video quay bằng Seedance 2.5 từ ảnh cảnh và ảnh nhân vật, bối cảnh bên dưới; các cảnh nối nhau bằng cắt thẳng.'
                 : mv?.mode === 'story'
                 ? 'Mỗi cảnh có khung đầu và khung cuối; video quay từ khung đầu tới khung cuối.'

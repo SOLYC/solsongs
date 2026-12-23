@@ -6,8 +6,7 @@ import {deleteCookie, getCookie, setCookie} from 'hono/cookie';
 import {addMember, convCount, directWith, findUser, listConvs, postMessage, setListening, thread, toggleHeart} from './chat';
 import {AuthError, claimIds, DAILY_ORDER_LIMIT, endSession, ordersToday, REMEMBER_SEC, renameUser, requestCode, SESSION_COOKIE, sessionUser, verifyCode} from './auth';
 import type {Answers} from '../shared/catalog';
-import {isMvTier, type MvRatio} from '../shared/mv';
-import {advanceMv, approveMv, createMv, getMvRow, sweepMv, toMvView} from './mv';
+import {advanceMv, getMvRow, sweepMv, toMvView} from './mv';
 import {albumView, createAlbum, parseAlbumInput, updateAlbum} from './album';
 import {
   appOrigin,
@@ -35,12 +34,11 @@ import type {SlideRatio} from '../shared/slideshow';
 import {advanceSing, confirmPhoto, deleteSing, reshoot, setPhoto, sharedSing, SingError, singMedia, singMediaKey, singView, startShoot, sweepSing, updateSing} from './singVideo';
 import {SING_PHOTO_BYTES} from '../shared/singVideo';
 
-const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 const MAX_COVER_BYTES = 6 * 1024 * 1024;
 const COVER_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 const DENIED = 'Hãy đăng nhập để tiếp tục.';
-/** REQUIRE_LOGIN = '0': tam tat bat buoc dang nhap (cho sep test), tao bai bang ma truy cap PoC nhu truoc. */
+/** REQUIRE_LOGIN = '0': khong bat dang nhap khi vao cac man ben trong; tao bai van can email da xac minh. */
 const loginRequired = (env: Env) => env.REQUIRE_LOGIN !== '0';
 const tokenMatches = (a: string | undefined, b: string | null | undefined) => !!a && !!b && a.length === b.length && [...a].reduce((d, ch, i) => d | ch.charCodeAt(0) ^ b.charCodeAt(i), 0) === 0;
 const MEDIA_URL_TTL_MS = 30 * 60_000;
@@ -105,12 +103,10 @@ const reqMeta = (c: Ctx) => ({ip: c.req.header('CF-Connecting-IP') ?? null, ua: 
 const PENDING_DELETE = 'Tài khoản đang chờ xoá. Huỷ yêu cầu xoá trong trang Tài khoản để tiếp tục dùng Solsong.';
 
 /**
- * Viec ton tien / doi trang thai don: can dang nhap (ma truy cap PoC van dung duoc cho nguoi van hanh).
+ * Viec ton tien / doi trang thai don: can dang nhap.
  * Don da co chu thi chi chu don duoc lam.
  */
 async function denied(c: Ctx): Promise<string | null> {
-  const pass = c.env.POC_PASSCODE;
-  if (pass && c.req.header('X-Passcode')?.trim() === pass) return null;
   const u = await me(c);
   if (!u) return DENIED;
   if (u.deleteAt) return PENDING_DELETE;
@@ -453,60 +449,7 @@ app.post('/api/orders', async c => {
   }
 });
 
-// Controlled UAT fixture creation: strictly restricted to test/local environments + valid POC_PASSCODE.
-// Never available in production; never calls paid music generation APIs; issues a fresh random owner_token.
-app.post('/api/test/fixture-order', async c => {
-  const appEnv = String(c.env.APP_ENV ?? '');
-  if (appEnv !== 'test' && appEnv !== 'local') return c.notFound();
-  const pass = c.env.POC_PASSCODE;
-  if (!pass || c.req.header('X-Passcode')?.trim() !== pass) {
-    return c.json({error: 'Mã truy cập kiểm thử không đúng.'}, 403);
-  }
-  const id = `uat${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
-  const ownerToken = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('');
-  const now = Date.now();
-  const copyBlob = async (srcKeys: string[], dstKey: string) => {
-    for (const src of srcKeys) {
-      const {value, metadata} = await c.env.BLOBS.getWithMetadata<{contentType?: string}>(src, 'arrayBuffer');
-      if (value) {
-        await c.env.BLOBS.put(dstKey, value, {metadata: {contentType: metadata?.contentType ?? 'audio/mpeg'}});
-        return true;
-      }
-    }
-    return false;
-  };
-  await Promise.all([
-    copyBlob(['fixture/preview/0', 'preview/accept20261206a/0'], `preview/${id}/0`),
-    copyBlob(['fixture/preview/1', 'preview/accept20261206a/1'], `preview/${id}/1`),
-    copyBlob(['fixture/audio/0', 'audio/accept20261206a/0'], `audio/${id}/0`),
-    copyBlob(['fixture/audio/1', 'audio/accept20261206a/1'], `audio/${id}/1`),
-  ]);
-  const brief = JSON.stringify({
-    name: 'Người thương (UAT)',
-    sender: 'Solsong UAT',
-    dedication: 'Đơn hàng mẫu kiểm thử thanh toán VNPAY Sandbox',
-    occLabel: 'UAT',
-    memories: [],
-    voice: 'female',
-  });
-  const lyrics = JSON.stringify({
-    sections: [
-      {name: 'Verse 1', kind: 'verse', lines: ['Chiều nghiêng nắng nhẹ qua khung cửa nhỏ', 'Gửi trao giai điệu riêng cho người thương']},
-      {name: 'Chorus', kind: 'chorus', lines: ['Một khúc ca vang lên giữa ngày xanh', 'Lưu giữ kỷ niệm chẳng phai theo năm tháng']},
-      {name: 'Verse 2', kind: 'verse', lines: ['Dù mai sau phố xá có đổi thay', 'Vẫn còn đây giai điệu của riêng mình']},
-    ],
-  });
-  const takes = JSON.stringify([
-    {audioUrl: `/api/media/audio/${id}/0`, coverUrl: '/og-image.png', durationSec: 100},
-    {audioUrl: `/api/media/audio/${id}/1`, coverUrl: '/og-image.png', durationSec: 100},
-  ]);
-  await c.env.DB.prepare(
-    'INSERT INTO orders (id,created_at,updated_at,stage,writer,answers,brief,round,lyrics,title,takes,cost_usd,llm_tokens,email_status,owner_token) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-  ).bind(id, now, now, 'ready', 'sol', '{}', brief, 0, lyrics, 'Giai điệu dành tặng bạn (UAT)', takes, 0, 0, 'skipped', ownerToken).run();
-  return c.json({id, ownerToken});
-});
-
-// Recovery by shared passcode is intentionally disabled: it cannot prove ownership of a specific order.
+// Owner-token recovery is intentionally disabled: nothing here can prove ownership of a specific order.
 app.post('/api/orders/:id/owner-token', c => c.json({error: 'OWNER_TOKEN_RECOVERY_DISABLED'}, 410));
 
 app.get('/api/orders/:id', async c => {
@@ -527,7 +470,7 @@ app.get('/api/orders/:id', async c => {
   return c.json(await ownerView(c.env, row));
 });
 
-/** Gui lai email bai hat (can ma truy cap). */
+/** Gui lai email bai hat (can dang nhap). */
 app.post('/api/orders/:id/email/retry', async c => {
   {
     const no = await denied(c);
@@ -544,7 +487,7 @@ app.post('/api/orders/:id/email/retry', async c => {
   }
 });
 
-// Ban acoustic mua kem: goi Suno that nen can ma truy cap nhu khi tao don
+// Ban acoustic mua kem: goi Suno that nen can dang nhap nhu khi tao don
 app.post('/api/orders/:id/acoustic', async c => {
   {
     const no = await denied(c);
@@ -562,7 +505,7 @@ app.post('/api/orders/:id/acoustic', async c => {
   return row ? c.json(await ownerView(c.env, row)) : c.json({error: 'Không tìm thấy đơn.'}, 404);
 });
 
-// Tao lai sau khi thanh toan (2 luot, moi luot 2 ban): goi LLM/Suno that nen can ma truy cap
+// Tao lai sau khi thanh toan (2 luot, moi luot 2 ban): goi LLM/Suno that nen can dang nhap
 app.post('/api/orders/:id/regen', async c => {
   {
     const no = await denied(c);
@@ -588,7 +531,7 @@ app.post('/api/orders/:id/unlock', c => c.json({error: 'PAYMENT_DISABLED'}, 503)
 
 app.get('/api/payments/readiness', c => {
   const readiness = paymentConfig(c.env as unknown as Record<string, unknown>);
-  // Tra APP_ENV that (khong phai moi truong ghi so): web dua vao day de hien man ?uat, ma /api/test/fixture-order khong mo o staging.
+  // Tra APP_ENV that (khong phai moi truong ghi so)
   return c.json({
     status: readiness.simulated ? 'SIMULATED' : readiness.status, enabled: readiness.enabled || readiness.simulated, provider: readiness.provider,
     environment: c.env.APP_ENV ?? 'local', simulated: readiness.simulated,
@@ -1152,41 +1095,10 @@ app.get('/api/a/:code', async c => {
   return c.json({...v, tracks: v.tracks.map(track => ({...track, previewUrl: track.take === 'acoustic' ? null : `/api/media/preview/${track.orderId}/${track.take}`}))});
 });
 
-app.post('/api/mv', async c => {
-  {
-    const no = await denied(c);
-    if (no) return c.json({error: no}, 403);
-  }
-  const form = await c.req.formData().catch(() => null);
-  if (!form) return c.json({error: 'Dữ liệu không hợp lệ.'}, 400);
-  const orderId = String(form.get('orderId') ?? '');
-  if (!orderId || !await ownerOk(c, orderId)) return c.json({error: 'Không có quyền dùng đơn này.'}, 403);
-  if (!await hasEntitlement(c.env.DB, orderId, 'song')) return c.json({error: 'SONG_NOT_ENTITLED'}, 403);
-  const tier = String(form.get('tier'));
-  const ratio = String(form.get('ratio')) as MvRatio;
-  if (!isMvTier(tier)) return c.json({error: 'Mức MV không hợp lệ.'}, 400);
-  if (ratio !== '9:16' && ratio !== '16:9') return c.json({error: 'Khổ video không hợp lệ.'}, 400);
-  const photos: {bytes: ArrayBuffer; type: string}[] = [];
-  for (const f of form.getAll('photos')) {
-    if (typeof f === 'string') continue;
-    if (!/^image\/(jpeg|png|webp)$/.test(f.type)) return c.json({error: 'Ảnh phải là JPG, PNG hoặc WebP.'}, 400);
-    if (f.size > MAX_PHOTO_BYTES) return c.json({error: 'Ảnh quá lớn.'}, 400);
-    photos.push({bytes: await f.arrayBuffer(), type: f.type});
-  }
-  try {
-    const id = await createMv(c.env, {
-      orderId,
-      tier,
-      ratio,
-      take: Number(form.get('take')),
-      duration: Number(form.get('duration')),
-      photos,
-    });
-    return c.json({id});
-  } catch (e) {
-    return c.json({error: e instanceof Error ? e.message : String(e)}, 400);
-  }
-});
+// Xuong MV dong (2026-12-22): khong nhan MV moi, khong duyet quay clip (ton tien that). MV da dung van xem duoc.
+const MV_CLOSED = 'Xưởng MV đang tạm đóng.';
+app.post('/api/mv', c => c.json({error: MV_CLOSED}, 410));
+app.post('/api/mv/:id/approve', c => c.json({error: MV_CLOSED}, 410));
 
 app.get('/api/mv/:id', async c => {
   const id = c.req.param('id');
@@ -1214,25 +1126,6 @@ app.get('/api/mv/:id/timeline', async c => {
     return await signedMediaUrl(c.env, order, path) ?? url;
   };
   return c.json({...timeline, music: {...timeline.music, source_url: await signedUrl(timeline.music.source_url)}, shots: await Promise.all(timeline.shots.map(async shot => ({...shot, source: shot.source.startsWith('http') ? await signedUrl(shot.source) : shot.source})))});
-});
-
-// Duyet storyboard (MV ke chuyen): tu day moi quay clip, ton tien that nen can ma truy cap
-app.post('/api/mv/:id/approve', async c => {
-  {
-    const no = await denied(c);
-    if (no) return c.json({error: no}, 403);
-  }
-  const id = c.req.param('id');
-  const mv = await getMvRow(c.env, id);
-  if (!mv || !await ownerOk(c, mv.order_id)) return c.json({error: 'Không có quyền duyệt MV này.'}, 403);
-  if (!await hasEntitlement(c.env.DB, mv.order_id, 'song')) return c.json({error: 'SONG_NOT_ENTITLED'}, 403);
-  if (!(await approveMv(c.env, id))) return c.json({error: 'MV này không ở bước chờ duyệt.'}, 409);
-  const row = await getMvRow(c.env, id);
-  const order = await getRow(c.env, mv.order_id);
-  if (!row || !order) return c.json({error: 'Không tìm thấy MV.'}, 404);
-  const view = toMvView(row);
-  const signed = async (path: string | null) => signedMediaUrl(c.env, order, path);
-  return c.json({...view, scenes: await Promise.all(view.scenes.map(async scene => ({...scene, imageUrl: await signed(scene.imageUrl), clipUrl: await signed(scene.clipUrl)}))), sheets: await Promise.all((view.sheets ?? []).map(async sheet => ({...sheet, url: await signed(sheet.url) ?? sheet.url})))});
 });
 
 const MEDIA_KINDS = new Set(['audio', 'cover', 'mvimg', 'mvclip', 'albumcover', 'preview', 'download']);

@@ -6,7 +6,7 @@
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
-  // "0": tam tat bat buoc dang nhap de cac sep test, tao bai bang ma truy cap PoC (POC_PASSCODE). Doi "1" de bat lai.
+  // "0": khong bat dang nhap khi vao cac man ben trong (tao bai van can email da xac minh). Doi "1" de bat lai.
   // SLIDES_URL: dung video anh ky niem (Modal, tools/modal/slides_app.py), cung token SVC_TOKEN
   // LIPSYNC_URL: cat nhac va ghep goc may cho "Video ban hat" (Modal, tools/modal/lipsync_app.py), cung token SVC_TOKEN
   // SVC_URL: endpoint doi giong "Giong cua toi" (Modal, tools/modal/svc_app.py); token la secret SVC_TOKEN

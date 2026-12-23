@@ -21,12 +21,21 @@ Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI vi�
 - Link trong email, link tải, link chia sẻ lấy theo `APP_BASE_URL` của từng bản (`appOrigin()` trong `pipeline.ts`), không ghi cứng tên miền.
 - Bản thử thiếu secret `SMTP_GMAIL_USER`, `SMTP_GMAIL_APP_PASSWORD` (gửi mã email) và `VNPAY_HASH_SECRET` (thanh toán sandbox): ai có giá trị thì `wrangler secret put <TÊN> --env staging`. Các secret khác lấy từ `.dev.vars`.
 - **Thanh toán trên v1 là giả lập** (`PAYMENT_MOCK_ENABLED=true`, 2026-12-22): bấm thanh toán là mở khoá, không qua VNPAY, không cần `VNPAY_HASH_SECRET`; sổ ghi mã giao dịch `GIALAP…`. Chỉ có tác dụng khi `APP_ENV=staging`, nên solsong.ai không bị ảnh hưởng. Bản acoustic và tạo lại vẫn tốn tiền Suno thật. Bỏ cờ này thì v1 quay về cổng sandbox như dòng dưới.
-- VNPAY trên bản thử: `APP_ENV=staging` cùng `VNPAY_ENV=test` được `paymentConfig` coi là môi trường `test` (ghi `payment_attempts.environment = 'test'`, không cần migration). `VNPAY_ENV` khác `test`, `APP_ENV` lạ (kể cả `production`) hoặc URL cổng không phải sandbox vẫn báo `CONFIG_REQUIRED`. Màn `?uat` và `/api/test/fixture-order` vẫn chỉ mở ở `local`/`test`. Kiểm tra: `node tools/payment_env_test.mjs` (Miniflare, secret giả, chặn mọi request ra ngoài). Chưa thử với cổng sandbox thật trên v1: cần deploy và đặt `VNPAY_HASH_SECRET`; IPN của mã `SOLYCTT1` chỉ trỏ về một worker nên v1 chốt đơn qua Return URL.
+- VNPAY trên bản thử: `APP_ENV=staging` cùng `VNPAY_ENV=test` được `paymentConfig` coi là môi trường `test` (ghi `payment_attempts.environment = 'test'`, không cần migration). `VNPAY_ENV` khác `test`, `APP_ENV` lạ (kể cả `production`) hoặc URL cổng không phải sandbox vẫn báo `CONFIG_REQUIRED`. Kiểm tra: `node tools/payment_env_test.mjs` (Miniflare, secret giả, chặn mọi request ra ngoài). Chưa thử với cổng sandbox thật trên v1: cần deploy và đặt `VNPAY_HASH_SECRET`; IPN của mã `SOLYCTT1` chỉ trỏ về một worker nên v1 chốt đơn qua Return URL.
 - 2026-12-21: solsong.ai về bản 19/12 (PR #57) cộng sửa chữ 20/12 và sửa link (version `9c10d53c`). Video ảnh kỷ niệm (#58), trang báo cáo (#59), Music Director (#60) chỉ có ở v1. Worker `songreel-v2` (bản 04/12) không còn gắn tên miền.
+
+## Bỏ mã truy cập, đóng Xưởng MV (2026-12-22)
+
+- Không còn mã truy cập (`POC_PASSCODE`, header `X-Passcode`) ở web lẫn API. Việc tốn tiền hoặc đổi đơn cần đăng nhập (`denied` trong `index.ts`). Các đoạn bên dưới còn nhắc "cần mã truy cập" là lịch sử.
+- Xưởng MV đóng: `POST /api/mv` và `POST /api/mv/:id/approve` trả 410. Link cũ `?mv=<id>` vẫn xem và xuất được; `?studio=1` mở màn kết quả bình thường. Muốn mở lại thì phải có bước kiểm thanh toán gói MV ở máy chủ trước.
+- Gỡ trang `?uat=1` và `POST /api/test/fixture-order`.
+- Gỡ `POST /api/admin/payments/querydr` và `/refund`: tra soát, hoàn tiền làm trong trang quản trị (mục Quản trị `/admin`).
+- Gỡ `tools/e2e_orders.py`, `e2e_mv.py`, `e2e_v18.py` (chạy bằng mã truy cập).
+- Áp dụng cho cả hai bản: `v1` nhận thay đổi này khi merge `main` ngược lại (2026-12-23). Sau khi deploy mỗi bản: xoá secret bằng `npx wrangler secret delete POC_PASSCODE` (v1 thêm `--env staging`).
 
 - **Trang chủ:** `src/web/Home.tsx` + `home.css`, lấy theo `ref/solsongs-v1.6.1.html` (logo sóng âm, lưới dịp tặng 3D ở `homeOccArt.ts`, giai điệu mẫu ở `homeBed.ts`). `?start=1` vào thẳng bảng hỏi.
 - **Deploy gần nhất:** 2026-12-04, version `5b2d9ca5` lên **account tổ chức SOLYC** (nhánh `hide-tech-info`: phần âm nhạc theo v1.8, đã ẩn thông tin kỹ thuật khỏi giao diện khách). Migration `0005` đã chạy trên D1 remote. Secret `RUNNINGHUB_API_KEY`, `POC_PASSCODE` lấy từ `.dev.vars`; **chưa có `OPENAI_API_KEY`** nên mốc lời là ước lượng.
-- **Giao diện khách không hiện thông tin kỹ thuật** (yêu cầu 2026-12-04): không có nút Kết nối AI, nhật ký agent, ô chọn AI viết lời (đơn mới dùng mặc định `sol`), mã bài, dòng URL trên trang nghe. Giữ ô mã truy cập và chữ "(giả lập)" trên nút thanh toán.
+- **Giao diện khách không hiện thông tin kỹ thuật** (yêu cầu 2026-12-04): không có nút Kết nối AI, nhật ký agent, ô chọn AI viết lời (đơn mới dùng mặc định `sol`), mã bài, dòng URL trên trang nghe. Giữ chữ "(giả lập)" trên nút thanh toán.
 - **Bản cũ trên account Qquankun** (`songreel-poc.quann111.workers.dev`, version `1728ac8d`) vẫn chạy code cũ và key RunningHub cũ (đã bị thu hồi), không còn deploy vào đó.
 - **URL:** https://songreel-poc.quan-dv.workers.dev
 - **Benchmark viết lời:** https://songreel-poc.quan-dv.workers.dev/bench/
@@ -40,7 +49,7 @@ Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI vi�
   - Cron chạy mỗi phút để xử lý tiếp các đơn mà khách đã đóng tab.
 - **D1 `songreel`** (`1acf107e-…`): bảng `orders` và `mvs`, xem `migrations/`. `0003_acoustic.sql` thêm cột `orders.acoustic`; `0004_mv_story.sql` thêm `mvs.story` và `mvs.approved_at`; `0007_regens.sql` thêm `orders.regens` (tạo lại); `0010_karaoke_paid.sql` thêm `orders.karaoke_paid` (karaoke trả phí). **Deploy bản có cột mới phải chạy `wrangler d1 migrations apply songreel --remote` trước.**
 - **KV `songreel-blobs`** (`0be48f4b…`): lưu mp3 và ảnh bìa. Dùng KV vì token wrangler không có quyền R2.
-- **Secrets:** `RUNNINGHUB_API_KEY` (key của RoomCraft, tiền trừ ví RoomCraft), `POC_PASSCODE` (mã truy cập ở bước cuối bảng hỏi), `OPENAI_API_KEY` (Whisper đo mốc lời, xem "Mốc lời đo thật"; prod chưa có) và `SMTP_GMAIL_USER` / `SMTP_GMAIL_APP_PASSWORD` (gửi email bài xong). Bản local nằm trong `.dev.vars` (đã gitignore).
+- **Secrets:** `RUNNINGHUB_API_KEY` (key của RoomCraft, tiền trừ ví RoomCraft), `OPENAI_API_KEY` (Whisper đo mốc lời, xem "Mốc lời đo thật"; prod chưa có) và `SMTP_GMAIL_USER` / `SMTP_GMAIL_APP_PASSWORD` (gửi email bài xong). Bản local nằm trong `.dev.vars` (đã gitignore).
 - **Workers AI** (binding `AI`): Whisper `@cf/openai/whisper` đo mốc lời, tính vào account SOLYC (10.000 neuron/ngày miễn phí, ~41 neuron/phút audio).
 - **Gói Cloudflare:** account SOLYC đang ở gói **Free** (CPU 10 ms/request, không có Containers). Bước đo mốc lời cần ~0,7s CPU nên chỉ chạy được khi lên Workers Paid; trên gói Free nó thử 2 lần rồi quay về mốc ước lượng.
 - **RunningHub** (`src/worker/runninghub.ts`) theo developer kit chính thức: https://github.com/HM-RunningHub/ComfyUI_RH_OpenAPI/tree/main/developer-kit (`llms.txt`, `rh-api-contract.md`).
@@ -158,7 +167,6 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
   - Xuất video lyric: MediaRecorder trên trình duyệt, 720×1280, theo thời gian thật của bài; cần gói tải về của bài đó. Đo thật: bài 2 phút ra MP4 51 MB. **Phải giữ tab hiện trên màn hình**, tab chạy nền thì trình duyệt ngừng vẽ khung hình.
   - Có ảnh bìa thì tự lưu album lên server (`POST /api/albums` cần mã truy cập, trả `code` + `token`; sửa bằng `PUT /api/albums/:code` với header `X-Album-Token`). Token nhớ trong localStorage `solsongs_album`.
   - Link album `/a/<code>` (`AlbumPublic`, `GET /api/a/:code`): ảnh bìa, phòng nghe phát lần lượt các bài đã mở khoá.
-- Kiểm tra API không tốn tiền trên 1 đơn đã xong: `python tools/e2e_v18.py <base> <order-id>` (13 bước, đã qua hết trên local 2026-12-04).
 
 ## Frontend (`src/web/`)
 
@@ -190,7 +198,7 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
   - Cookie `ss_sid` (HttpOnly, Secure, SameSite=Lax). "Ghi nhớ đăng nhập": 30 ngày; không tick: phiên trình duyệt, server giữ tối đa 1 ngày.
   - Local: `.dev.vars` có `DEV_LOGIN_CODES=1` thì API trả mã luôn (hiện ở "hộp thư demo" trong cửa sổ đăng nhập), không gửi email. **Không bao giờ đặt biến này trên production.** `?mock=1` cũng có hộp thư demo.
 - Bắt đăng nhập ngay khi vào các màn bên trong (bảng hỏi, kết quả, album, tài khoản), như v3.2, khi `REQUIRE_LOGIN="1"`. Trang chủ và trang nghe `/s/`, `/a/` không cần.
-- Tạo đơn bắt buộc đăng nhập, giới hạn bài/24 giờ mỗi tài khoản (`DAILY_ORDER_LIMIT`) **đang tắt** (= 0 từ 2026-12-07, trước là 10; đặt lại số > 0 để bật). Các API còn lại (mở khoá, tạo lại, acoustic, album, MV) cho qua nếu đã đăng nhập hoặc có mã truy cập PoC (`X-Passcode`, giữ cho người vận hành). Đơn đã có chủ thì tài khoản khác không làm được.
+- Tạo đơn bắt buộc đăng nhập, giới hạn bài/24 giờ mỗi tài khoản (`DAILY_ORDER_LIMIT`) **đang tắt** (= 0 từ 2026-12-07, trước là 10; đặt lại số > 0 để bật). Các API còn lại (mở khoá, tạo lại, acoustic, album, MV) cần đăng nhập. Đơn đã có chủ thì tài khoản khác không làm được.
 - Quyền chủ đơn (từ 2026-12-17, migration `0009_order_owner_tokens`): mỗi đơn có `owner_token`, trình duyệt tạo đơn giữ trong localStorage và gửi qua header `X-Order-Token`; hoặc đăng nhập đúng email chủ đơn. Đơn tạo trước `OWNER_TOKEN_SINCE` (lúc chạy migration) có token sinh ngẫu nhiên không ai giữ, nên vẫn mở được bằng id như trước (`isOwner` trong `index.ts`).
 - Không mở được bài (`NoAccess.tsx`, mockup `mockups/khong-mo-duoc-bai.html`): `GET /api/orders/:id` trả 404 khi không có đơn, 403 khi không phải chủ. `getOrder` ném `OrderAccessError`, `App` dừng hỏi lại và hiện màn "Chưa mở được" (chưa đăng nhập / tài khoản khác) hoặc "Không tìm thấy". Đăng nhập xong tự hỏi lại đơn. `getOrder` không có token vẫn gọi máy chủ (đơn cũ, chủ đơn đã đăng nhập). Thử bằng `?mock=1&order=mock403` / `mock404`.
 - Gom bài: đăng nhập xong tự nhận mọi đơn chưa có chủ có email bảng hỏi trùng, và các bài đã tạo trên trình duyệt đó (danh sách id trong localStorage).
@@ -219,7 +227,7 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - Bỏ so với v3.2: nút ▶ nghe mẫu giọng (v3.2 dùng synth trong trình duyệt). Màn chờ và kết quả giữ bản hiện có (2 bản Suno thật), không dùng bản phác thảo dựng trong trình duyệt của v3.2.
 - Đã chạy thật local 1 đơn (Acoustic, Nam ấm áp, Mi trưởng): ra 2 bản, $0.08. Chưa nghe đánh giá Suno có theo đúng tone yêu cầu không.
 
-## Quản trị `/admin` (thiết kế `ref/2-Solsong-Admin-v2.1`, mockup `mockups/admin.html`, làm 2026-12-22, chưa deploy)
+## Quản trị `/admin` (chuyển từ v1 2026-12-23; đã mở trên solsong.ai cùng ngày)
 
 - **Cấu trúc:** web `admin.html` + `src/web/admin/` (bundle riêng, CSS dưới `.admin`), API `src/worker/admin/` gắn ở `/api/admin`, vai trò và ma trận quyền ở `src/shared/admin.ts`, migration `0019_admin.sql`. `public/_headers` đặt CSP, chặn iframe và noindex cho `/admin`. Chạy dev thì mở `/admin.html`.
 - **Cổng ngoài (Cloudflare Access):** ngoài máy dev (`APP_ENV` khác `local`), mọi `/api/admin/*` phải có JWT `Cf-Access-Jwt-Assertion` hợp lệ. Worker tự kiểm chữ ký theo JWKS của team, `aud`, `iss`, hạn (`src/worker/admin/access.ts`), nên vào thẳng `*.workers.dev` cũng bị chặn. Email Access phải trùng email nhân viên của phiên. Lượt bị chặn ghi `staff_audit` (perm `ACCESS`). Cần var/secret `CF_ACCESS_TEAM_DOMAIN` (vd `solyc.cloudflareaccess.com`) và `CF_ACCESS_AUD` (Application Audience tag).
@@ -231,11 +239,15 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - **Không trả ra API:** câu chuyện, lời, tên bài, prompt, owner token. Email khách che bớt. Nội dung khiếu nại và ảnh chỉ mở cho người phụ trách.
 - **Hai người:** người lập đề nghị hoàn không tự duyệt, người duyệt không tự gửi lệnh; sửa đề nghị thì phải duyệt lại. Nhân sự: QT lập, DH có ủy quyền A03 duyệt. Gỡ bài: RT lập, RT khác có C09 duyệt (nút trong email báo cáo vẫn chạy như cũ).
 - **Hoàn VNPAY:** lệnh gửi đúng một lần. Cổng không trả lời rõ thì thành "chưa rõ", không gửi lại; TC xác nhận kèm bằng chứng mới thành "đã hoàn". Hai API cũ `/api/admin/payments/querydr` và `/refund` (khoá bằng `POC_PASSCODE`) đã bỏ.
-- **Đưa lên một bản (chỉ khi được duyệt):** chạy migration `0019` **trước** khi deploy (gửi khiếu nại mới ghi cột `team`); `wrangler secret put ADMIN_SECRET` (ngẫu nhiên, ít nhất 32 ký tự); cần secret SMTP để gửi mã; tạo ứng dụng Cloudflare Access cho `<host>/admin*` và `<host>/api/admin/*` rồi đặt `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`; tạo QT và DH đầu tiên bằng `tools/admin_bootstrap.mjs`.
+- **Đang chạy trên solsong.ai:** migration `0018`–`0021` đã chạy trên D1 `songreel`. Ứng dụng Access "Solsong Admin (solsong.ai)" (tài khoản Cloudflare SOLYC) chặn `solsong.ai/admin*` và `solsong.ai/api/admin*`, chỉ cho từng email trong policy "Solsong admin - ba nhan vien"; đăng nhập bằng mã một lần qua email (One-time PIN) hoặc tài khoản Cloudflare. `ADMIN_SECRET`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD` đặt bằng secret của worker. AD, DH, QT đầu tiên tạo bằng `tools/admin_bootstrap.mjs`.
+- **Thêm nhân viên:** mời trong `/admin` rồi thêm email đó vào policy Access ở trên; thiếu một trong hai thì không vào được. Thôi việc thì khoá trong `/admin` và xoá khỏi policy.
+- **Địa chỉ `*.workers.dev`:** không qua cổng Access nên trang `/admin` (chỉ là khung đăng nhập) vẫn mở được, còn API trả 403 vì worker tự kiểm JWT.
 - **Kiểm tra:** `node tools/admin_test.mjs` (Miniflare, dữ liệu giả, VNPAY giả, chặn mọi request ra ngoài). Thêm `--serve` để giữ server ở :8787 và xem giao diện.
 - **Chưa làm:** bù lượt, sự cố, sự kiện chuyển đổi, chi phí OpenAI/Modal/Cloudflare, kết kỳ, báo cáo AI, xuất tệp, chọn kỳ tuỳ ý. Khối chưa có nguồn ghi "Chưa có nguồn". Lịch giờ làm việc chưa chốt nên hạn khiếu nại tính giờ đồng hồ.
+- **0021 và các view:** admin đọc `payment_items_all`, `entitlements_all` do `0021_sing_video.sql` tạo. Phần thanh toán của khách trên `main` vẫn dùng bảng gốc, trên `v1` thì dùng các view này.
+- **Chỉ có ở v1, không có trên `main`:** nút báo cáo cho người nghe (trên `main` hàng chờ "Báo cáo bài hát" vì thế trống, bài bị gỡ chỉ báo không tìm thấy), thanh toán giả lập, đăng nhập giả lập, trang `admin-huong-dan.html`.
+- **Chưa kiểm chứng:** gửi email thật (lời mời, trả lời khách), đăng nhập thật qua Access rồi TOTP, hoàn tiền với VNPAY sandbox thật.
 - **Thanh toán giả lập (v1):** giao dịch mã `GIALAP…` hiện "Giao dịch giả lập (bản thử)", không tra soát, không hoàn.
-- **Chưa kiểm chứng:** gửi email thật (mã, lời mời, trả lời khách), hoàn tiền với VNPAY sandbox thật. Trên v1, thanh toán, tra soát và hoàn còn chờ secret `VNPAY_HASH_SECRET` (xem mục Hai bản).
 
 ## Xưng hô theo quan hệ (mockup `mockups/xung-ho.html`, 2026-12-22)
 
@@ -308,7 +320,7 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - Worker (`myVoice.ts`): sau Suno, đơn có `mine` sang stage `voice`. Mẫu giọng đưa lên RunningHub (link https cho Modal tải), mỗi bản tách giọng (`mureka-ai/stem-song`), gửi Modal `{zipUrl, refUrl}`, hỏi kết quả mỗi lần `advance`/cron. Xong: bản ca sĩ AI chép sang `audio/<id>/<n>s` (`Take.singerUrl`), bản đã đổi giọng ghi đè `audio/<id>/<n>` nên nghe, chia sẻ, tải, karaoke, video lyric dùng luôn giọng khách. Zip tách giọng đưa sang bước đo mốc lời (`adoptStemZip`), khỏi tách lại. Lỗi / quá 12 phút: giữ bản ca sĩ AI, `voiceFailed` báo nhẹ ở kết quả. Trạng thái ở KV `voicejob/<id>`.
 - Kết quả: nút "Giọng của tôi / Giọng ca sĩ AI" để so. Lượt tạo lại và bản acoustic chưa đổi giọng (vẫn giọng ca sĩ AI).
 - **Trộn nhạc** (`tools/modal/svc_mix.py`, 2026-12-22): giữ beat stereo, bám độ to từng câu theo vocal Suno, EQ + nén + giảm xì, bè đôi hai bên, vang phòng, vocal lùi sau so với cân bằng của Suno. Seed-VC chỉ sáng bằng mẫu thu (mẫu 16 kHz thì mất hẳn trên 8 kHz), nên dải cao thiếu lấy từ vocal gốc. Thử trên máy: `python tools/modal/svc_mix.py <vocal đã đổi> <vocal gốc> <beat> <out.mp3>`.
-  - Endpoint Modal dùng chung cho solsong.ai và v1: chỉ worker gửi `mixer: 2` mới dùng cách trộn này, không gửi thì vẫn trộn như cũ. **Phải `modal deploy tools/modal/svc_app.py` thì mới có tác dụng.**
+  - Endpoint Modal dùng chung cho solsong.ai và v1: chỉ worker gửi `mixer: 2` mới dùng cách trộn này, không gửi thì vẫn trộn như cũ. **Phải `modal deploy tools/modal/svc_app.py` thì mới có tác dụng.** Bản Modal đang chạy (v3, 2026-12-22 11:32) đã có.
 - Chi phí thêm mỗi đơn: tách giọng 2 × ~$0.06 + Modal 2 × ~$0.02–0.05. Thời gian thêm ~2–3 phút.
 - Chưa làm: xoá mẫu giọng theo yêu cầu (KV tự hết hạn sau 30 ngày), đọc câu xác minh người thật (bản đầu cho tải file như v3.2), nhật ký đồng ý riêng (đơn lưu `answers` có mẫu giọng).
 
@@ -316,7 +328,7 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 
 - `solsongs-v3.4-full.html` là trang bọc 2 iframe base64. Đã giải ra `ref/solsongs-v3.4-v1.html` (trang chủ, câu chuyện, album) và `ref/solsongs-v3.4-v3.html` (lời của bạn, tài khoản, trò chuyện). `tools/gen_v32_css.py` giờ đọc `v3.4-v3`.
 - Tạo bài luôn phải xác minh email (từ 2026-12-18, mockup `mockups/xac-minh-email-chuong-8.html`): chương 8 của bảng hỏi và bước 4 studio có ô email với nút "Gửi mã" và ô nhập mã 6 số (`EmailVerify.tsx`, dùng `/api/auth/code` + `/api/auth/verify`). Xác minh xong là đăng nhập; tài khoản mới lấy tên từ ô "Ký tên", không có thì phần trước @. `POST /api/orders` trả 401 nếu chưa đăng nhập và ghi đè `answers.email` bằng email tài khoản, nên email "bài hát đã xong" chỉ tới địa chỉ đã xác minh.
-- Khi `REQUIRE_LOGIN="0"` (production hiện tại): các màn khác và nghe thử không bắt đăng nhập, nhưng tạo bài cần cả email đã xác minh lẫn mã truy cập PoC (`X-Passcode`).
+- Khi `REQUIRE_LOGIN="0"` (production hiện tại): các màn khác và nghe thử không bắt đăng nhập, nhưng tạo bài cần email đã xác minh.
 - Màn kết quả: chưa đăng nhập nghe thử 40 giây mỗi bản, lời bị mờ. Hết 40 giây hoặc bấm "Đăng nhập để nghe trọn bài" thì mở cửa sổ đăng nhập (`Gate` có `kind`: `listen`, `pay`, `chat`, `acct`, nút ✕ và "Để sau"). Đăng nhập xong nghe trọn cả 2 bản và đọc đủ lời, bài được gom vào tài khoản theo id. Thanh toán bắt buộc đăng nhập trước.
 - `publicError` trong `pipeline.ts`: khách chỉ thấy lỗi nội dung/lời; lỗi nhà cung cấp (hết tiền ví, lỗi mạng…) hiện "Hệ thống tạo nhạc đang tạm gián đoạn…". Lỗi gốc vẫn nằm trong D1. Màn chờ không hiện tên model.
 - Đã bỏ mọi câu "Sửa miễn phí / Sửa đến khi ưng" (trang chủ, bảng hỏi, studio, màn kết quả). Tiêu đề trang chủ đổi theo v3.4.
@@ -370,10 +382,7 @@ git checkout main && CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm 
 
 - `suno_test.py`: gọi thử Suno trực tiếp, tải mp3 về `out/suno/`.
 - `bench_lyrics.py`: benchmark viết lời nhiều model, xuất JSON + HTML vào `out/bench/`.
-- `e2e_orders.py`: tạo đơn thật trên URL deploy cho từng model rồi poll đến khi xong (tốn tiền thật).
-- `e2e_mv.py <base> <order-id> [amateur|pro|cinematic] [9:16|16:9]`: dựng 1 MV thật cho 1 đơn đã xong tới bước duyệt storyboard (~$2, tốn tiền thật).
 - `align_check.ts`: kiểm tra căn lời và chia shot trên 1 kết quả Whisper.
-- `e2e_v18.py <base> <order-id>`: kiểm tra mở khoá, link chia sẻ, mốc lời, gói tải về và album trên 1 đơn đã xong (không gọi AI).
 - `sq_check.ts`: kiểm tra gom beat thành SQ (không gọi API).
 - `assemble_timeline.py <base> <mv-id> [out.mp4]`: ghép MV từ `timeline.json` bằng ffmpeg (cắt thẳng, có nhạc, chưa có phụ đề). Không tốn tiền.
 - `lyric_sync_bench.py <base> <order-id>...`: thử các cách đo mốc lời trên bài thật (tách giọng, OpenAI và Cloudflare Whisper), lưu `out/lyric-bench/` (~$0.07/bài). So kết quả: `node --experimental-strip-types tools/lyric_sync_compare.ts out/lyric-bench`.

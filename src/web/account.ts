@@ -39,7 +39,7 @@ function setMockMe(u: User | null) {
 let siteKey = '';
 export const turnstileSiteKey = () => siteKey;
 
-/** `requireLogin` false: server dang tat bat buoc dang nhap, tao bai bang ma truy cap PoC. */
+/** `requireLogin` false: server dang tat bat buoc dang nhap, tao bai van can email da xac minh. */
 export async function fetchMe(): Promise<{user: User | null; requireLogin: boolean}> {
   if (MOCK) return {user: mockMe(), requireLogin: false}; // giong production: nghe thu truoc, dang nhap sau
   const r = await fetch('/api/me');
