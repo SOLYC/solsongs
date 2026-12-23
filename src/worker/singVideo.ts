@@ -16,6 +16,9 @@ import {kickSync, songTiming} from './timing';
 
 const LOCK_MS = 90_000;
 const STEP_BUDGET_MS = 25_000;
+/** waitUntil bi ngat ~30s sau khi tra loi: mot phan 16 MB mat 3-16s, nen qua moc nay thi de luot sau gui tiep. */
+const SEND_BUDGET_MS = 15_000;
+const SEND_TRIES = 6;
 const MODAL_TIMEOUT_MS = 60_000;
 const TIMING_WAIT_MS = 8 * 60_000;
 /** Ca lan quay qua thoi gian nay thi bao loi. */
@@ -33,7 +36,7 @@ type Clip = {id: string; parts: number};
 type Cam = {tries: number; task?: string; clip?: Clip; error?: string};
 type Shoot = {
   stage: SingStage; jobId: string; startedAt: number; take: string; dur: number; start: number; end: number; studio: string; sheet: string;
-  points?: number[]; secs?: number[]; cams: Cam[]; refs?: string[]; joinTries: number; callId?: string; size?: number; parts?: number; saved?: number; error?: string;
+  points?: number[]; secs?: number[]; cams: Cam[]; refs?: string[]; joinTries: number; sent?: string[]; sendTries?: number; callId?: string; size?: number; parts?: number; saved?: number; error?: string;
 };
 type State = {
   /** Tang moi khi khach xoa: buoc dang chay cua ban cu bi bo. */
@@ -240,7 +243,7 @@ export async function reshoot(env: Env, row: OrderRow, cam: number) {
       s.reshoots++;
     }
     if (s.submits >= SUBMITS_MAX) throw new SingError('Đã thử quay quá nhiều lần. Bạn liên hệ Solsong để được hỗ trợ nhé.', 409);
-    s.shoot = {...p, stage: 'timing', jobId: rid(20), startedAt: Date.now(), refs: undefined, callId: undefined, joinTries: 0, saved: undefined, error: undefined,
+    s.shoot = {...p, stage: 'timing', jobId: rid(20), startedAt: Date.now(), refs: undefined, callId: undefined, joinTries: 0, sent: undefined, sendTries: undefined, saved: undefined, error: undefined,
       cams: p.cams.map((c, i) => ({tries: 0, clip: i === cam ? undefined : c.clip}))};
   });
 }
@@ -448,7 +451,23 @@ async function stepCams(env: Env, row: OrderRow, s: State, v: Shoot, save: Save,
 async function stepJoin(env: Env, row: OrderRow, v: Shoot, save: Save, t0: number) {
   if (!v.callId) {
     for (const [i, c] of v.cams.entries()) {
-      for (let k = 0; k < c.clip!.parts; k++) await put(env, v.jobId, `c${i}.${k}`, (await env.BLOBS.get(key.clip(row.id, c.clip!.id, k), 'arrayBuffer')) ?? fail('Thiếu clip'));
+      for (let k = 0; k < c.clip!.parts; k++) {
+        const name = `c${i}.${k}`;
+        if (v.sent?.includes(name)) continue;
+        if (Date.now() - t0 > SEND_BUDGET_MS) return;
+        const part = (await env.BLOBS.get(key.clip(row.id, c.clip!.id, k), 'arrayBuffer')) ?? fail('Thiếu clip');
+        try {
+          await put(env, v.jobId, name, part);
+        } catch (e) {
+          // May ghep chap chon: luot sau gui lai phan nay, khong bo ca video da quay
+          v.sendTries = (v.sendTries ?? 0) + 1;
+          if (v.sendTries >= SEND_TRIES) throw e;
+          return void (await save());
+        }
+        // Ghi lai tung phan da gui: bi ngat giua chung thi khong gui lai tu dau
+        v.sent = [...(v.sent ?? []), name];
+        await save();
+      }
     }
     const r = await modal(env, `/job/${v.jobId}/join`, postJson({points: v.points, dur: v.dur}));
     if (!r.ok) throw new Error(`Gửi ghép lỗi ${r.status}`);
@@ -460,7 +479,7 @@ async function stepJoin(env: Env, row: OrderRow, v: Shoot, save: Save, t0: numbe
   if (r.status === 202) return;
   const d = (await r.json().catch(() => ({}))) as {size?: number; parts?: number; error?: string};
   if (r.ok && d.size && d.parts) Object.assign(v, {stage: 'save', size: d.size, parts: d.parts, saved: 0});
-  else if (v.joinTries++ < 1) v.callId = undefined;
+  else if (v.joinTries++ < 1) Object.assign(v, {callId: undefined, sent: undefined});
   else throw new Error(`Ghép lỗi: ${String(d.error ?? r.status).slice(0, 250)}`);
 }
 
