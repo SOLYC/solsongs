@@ -233,7 +233,7 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - Bước 1, trước lượt viết lời đầu: phân tích câu chuyện (người hát, người nhận, cảm xúc, chi tiết riêng, thông điệp) → `brief.analysis`, đưa vào lời nhắn cho nhạc sĩ AI. Chạy một lần (`brief.analysisTried`).
 - Bước 2, khi lời đạt (cả lời khách dán trong studio): AI chọn dòng nhạc con, nhạc cụ, nhịp, giọng, phối khí từng đoạn, exclude. Code ghép: thể loại khách chọn luôn đứng đầu, giữ mô tả giọng và exclude theo luật cũ, BPM trong ±8% (studio giữ đúng BPM và key), lọc tên nghệ sĩ và ký tự lạ. Phối khí gắn vào nhãn đoạn: `[Verse 1: spare felt piano]`. Kết quả lưu `brief.direction`; lượt tạo lại dùng lại. Bản acoustic giữ style acoustic cũ.
 - AI lỗi ở bước nào thì bỏ bước đó, dùng bảng style cũ (`direct()`). Tắt hẳn: var `MUSIC_DIRECTOR=off`.
-- Thử 2026-12-21: cột E trong trang nghe `/bao-cao/suno-ab-…`; mỗi bước AI khoảng 6–7 giây.
+- Thử 2026-12-21 trên bản v1: mỗi bước AI khoảng 6–7 giây.
 
 ## Gửi lại bài lỗi (2026-12-19)
 
@@ -250,7 +250,7 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - Worker (`myVoice.ts`): sau Suno, đơn có `mine` sang stage `voice`. Mẫu giọng đưa lên RunningHub (link https cho Modal tải), mỗi bản tách giọng (`mureka-ai/stem-song`), gửi Modal `{zipUrl, refUrl}`, hỏi kết quả mỗi lần `advance`/cron. Xong: bản ca sĩ AI chép sang `audio/<id>/<n>s` (`Take.singerUrl`), bản đã đổi giọng ghi đè `audio/<id>/<n>` nên nghe, chia sẻ, tải, karaoke, video lyric dùng luôn giọng khách. Zip tách giọng đưa sang bước đo mốc lời (`adoptStemZip`), khỏi tách lại. Lỗi / quá 12 phút: giữ bản ca sĩ AI, `voiceFailed` báo nhẹ ở kết quả. Trạng thái ở KV `voicejob/<id>`.
 - Kết quả: nút "Giọng của tôi / Giọng ca sĩ AI" để so. Lượt tạo lại và bản acoustic chưa đổi giọng (vẫn giọng ca sĩ AI).
 - **Trộn nhạc** (`tools/modal/svc_mix.py`, 2026-12-22): giữ beat stereo, bám độ to từng câu theo vocal Suno, EQ + nén + giảm xì, bè đôi hai bên, vang phòng, vocal lùi sau so với cân bằng của Suno. Seed-VC chỉ sáng bằng mẫu thu (mẫu 16 kHz thì mất hẳn trên 8 kHz), nên dải cao thiếu lấy từ vocal gốc. Thử trên máy: `python tools/modal/svc_mix.py <vocal đã đổi> <vocal gốc> <beat> <out.mp3>`.
-  - Endpoint Modal dùng chung cho solsong.ai và v1: chỉ worker gửi `mixer: 2` mới dùng cách trộn này, không gửi thì vẫn trộn như cũ. **Phải `modal deploy tools/modal/svc_app.py` thì mới có tác dụng.**
+  - Endpoint Modal dùng chung cho solsong.ai và v1: chỉ worker gửi `mixer: 2` mới dùng cách trộn này, không gửi thì vẫn trộn như cũ. **Phải `modal deploy tools/modal/svc_app.py` thì mới có tác dụng.** Bản Modal đang chạy (v3, 2026-12-22 11:32) đã có.
 - Chi phí thêm mỗi đơn: tách giọng 2 × ~$0.06 + Modal 2 × ~$0.02–0.05. Thời gian thêm ~2–3 phút.
 - Chưa làm: xoá mẫu giọng theo yêu cầu (KV tự hết hạn sau 30 ngày), đọc câu xác minh người thật (bản đầu cho tải file như v3.2), nhật ký đồng ý riêng (đơn lưu `answers` có mẫu giọng).
 
