@@ -45,7 +45,7 @@ nav.toc{columns:2;font-size:14px}
 <div class="box warn">Mất điện thoại hoặc xóa app authenticator thì báo QT để reset MFA. Không ai lấy lại được secret cũ.</div>
 
 <h2 id="role">2. Đổi vai trò khi test (chỉ có trên v1)</h2>
-<p>Tài khoản test có ô <b>"Bản thử: đổi vai trò"</b> trong menu. Chọn vai trò (DH, QT, QV, VH, CS, TC, RT, KT) thì trang tự reload về trang chủ của vai trò đó, kèm quyền ủy quyền mặc định trong 1 giờ.</p>
+<p>Tài khoản test có ô <b>"Bản thử: đổi vai trò"</b> trong menu. Chọn vai trò (AD, DH, QT, QV, VH, CS, TC, RT, KT) thì trang tự reload về trang chủ của vai trò đó, kèm quyền ủy quyền mặc định trong 1 giờ.</p>
 <ul><li>Mỗi lần đổi đều ghi vào audit log (perm <code>TEST</code>).</li>
 <li>Two-person rule vẫn so theo người thật: đổi sang vai trò duyệt cũng không tự duyệt được đề nghị do chính mình lập. Muốn test luồng duyệt thì cần 2 người.</li>
 <li>Bản chính thức solsong.ai không có tính năng này.</li></ul>
@@ -65,6 +65,7 @@ nav.toc{columns:2;font-size:14px}
 <circle cx="599.75" cy="120" r="11" class="nb"/><text x="599.75" y="124.5" class="nt">4</text>
 <text x="616.75" y="125" class="lt">Đăng xuất: thu hồi phiên ngay</text></g></svg></div><figcaption>Trang chủ của QT: mỗi thẻ là một KPI, có ghi bảng dữ liệu nguồn và thời điểm cập nhật</figcaption></figure>
 <table><tr><th>Vai trò</th><th>Phạm vi</th><th>Menu chính</th></tr>
+<tr><td>AD · Quản trị cao nhất</td><td>Toàn bộ trang quản trị</td><td>Tất cả các mục. Không cần ủy quyền, nhưng vẫn không tự duyệt được đề nghị do mình lập</td></tr>
 <tr><td>DH · Điều hành</td><td>Toàn công ty, chỉ số tổng hợp</td><td>Trang chủ, Duyệt quyền</td></tr>
 <tr><td>QT · Quản trị truy cập</td><td>Tài khoản nhân viên</td><td>Nhân sự, Duyệt quyền, Nhật ký</td></tr>
 <tr><td>QV · Trưởng vận hành</td><td>Toàn bộ hàng chờ vận hành</td><td>Đơn hàng, Khiếu nại</td></tr>

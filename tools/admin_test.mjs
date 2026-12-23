@@ -445,6 +445,46 @@ await expect(approve(x => x.kind === 'song_hide', RT2), 200, 'Người thứ hai
 ok(!!(await db.prepare("SELECT removed_at FROM orders WHERE id = 'aaaa00000008'").first()).removed_at, 'Bài đã gỡ');
 ok((await get(RT1, '/reports')).json[0].listenUrl === null, 'Đã gỡ thì không còn link');
 
+// ── 8b. Quan tri cao nhat (AD): moi quyen, nhung van khong tu duyet viec minh lap ──
+await expect(post(QT, '/approvals', {kind: 'invite', target: 'ad@staff.test', name: 'Nhân viên AD', role: 'AD', reason: 'quản trị cao nhất'}), 200, 'Mời AD');
+await expect(approve(x => x.target === 'ad@staff.test'), 200, 'DH duyệt AD');
+const AD = await login('ad@staff.test', 'AD');
+for (const path of [...Object.keys(READ), '/approvals', '/orders/aaaa00000003', '/claims/KN-261221-CCCC']) await expect(get(AD, path), 200, `AD GET ${path}`);
+const adHome = (await get(AD, '/home?days=30')).json;
+ok(adHome.blocks.length === 12 && adHome.blocks.every(b => b?.code) && new Set(adHome.blocks.map(b => b.code)).size === 12, 'AD trang chủ đủ 12 khối', adHome.blocks);
+ok((await get(AD, '/orders')).json.total === (await get(QV, '/orders')).json.total, 'AD thấy mọi đơn');
+const adClaim = await get(AD, '/claims/KN-261221-CCCC');
+ok(adClaim.json.can.take && !adClaim.text.includes('NOIDUNG_KN'), 'AD chưa nhận thì chưa thấy nội dung khiếu nại');
+await expect(get(AD, '/claims/KN-261221-CCCC/files/0'), 403, 'AD chưa nhận thì không mở ảnh');
+const adTook = await expect(post(AD, '/claims/KN-261221-CCCC/take'), 200, 'AD nhận vụ của RT');
+ok(adTook.json.team === 'RT' && adTook.text.includes('NOIDUNG_KN'), 'AD nhận rồi thì thấy nội dung, vụ vẫn thuộc RT');
+await expect(post(AD, '/claims/KN-261221-CCCC/act', {type: 'transfer', to: 'TC', text: 'Tra soát giúp giao dịch'}), 200, 'AD chuyển TC');
+await expect(post(AD, '/claims/KN-261221-CCCC/act', {type: 'result', text: 'Đã tra soát xong'}), 200, 'AD trả kết quả thay TC');
+gateway = '00';
+gatewayCalls.length = 0;
+let a1 = await mk('SSA6A', 149000, AD);
+ok(!a1.can.decide, 'AD lập hoàn thì không có nút duyệt');
+await expect(post(AD, `/refunds/${a1.id}/decide`, {decision: 'approve', version: 1}), 403, 'AD tự duyệt hoàn');
+await expect(post(TC2, `/refunds/${a1.id}/decide`, {decision: 'approve', version: 1}), 200, 'Người khác duyệt hoàn của AD');
+await call(AD, 'PUT', `/refunds/${a1.id}`, {version: 1, amount: 100000, reason: 'Sửa lại sau khi đã duyệt'});
+await expect(post(AD, `/refunds/${a1.id}/decide`, {decision: 'approve', version: 2}), 403, 'AD sửa rồi tự duyệt');
+await expect(post(AD, `/refunds/${a1.id}/send`), 409, 'AD gửi lệnh khi chưa duyệt lại');
+await expect(post(TC2, `/refunds/${a1.id}/decide`, {decision: 'reject', version: 2, reason: 'không hoàn nữa'}), 200, 'Từ chối hoàn của AD');
+const a2 = await mk('SSA1', 198000);
+await expect(post(AD, `/refunds/${a2.id}/decide`, {decision: 'approve', version: 1}), 200, 'AD duyệt hoàn người khác lập, không cần ủy quyền hay trần');
+await expect(post(AD, `/refunds/${a2.id}/send`), 403, 'AD duyệt rồi thì không tự gửi lệnh');
+ok(gatewayCalls.length === 0, 'Chưa có lệnh hoàn nào tới cổng', gatewayCalls.length);
+await expect(post(AD, '/approvals', {kind: 'role', target: 'ad@staff.test', role: 'QT', reason: 'tự đổi vai trò'}), 403, 'AD tự đổi vai trò');
+await expect(post(AD, '/approvals', {kind: 'invite', target: 'ad2@staff.test', name: 'Nhân viên hai', role: 'AD', reason: 'thêm người nữa'}), 200, 'AD đề nghị thêm AD');
+await expect(approve(x => x.target === 'ad2@staff.test', AD), 403, 'AD tự duyệt đề nghị của mình');
+await expect(approve(x => x.target === 'ad2@staff.test', DH, 'reject', 'chưa cần thêm'), 200, 'DH từ chối');
+await expect(post(QT, '/approvals', {kind: 'invite', target: 'cs3@staff.test', name: 'Nhân viên CS3', role: 'CS', reason: 'nhân sự mới'}), 200, 'QT mời thêm');
+await expect(approve(x => x.target === 'cs3@staff.test', AD), 200, 'AD duyệt đề nghị của QT, không cần ủy quyền');
+await expect(post(AD, `/staff/${(await get(AD, '/staff')).json.find(x => x.self).id}`, {action: 'lock', reason: 'tự khoá mình'}), 403, 'AD tự khoá');
+ok((await get(AD, '/audit')).json.some(r => !r.perm.startsWith('A0') && r.perm !== 'LOGIN'), 'AD xem hết nhật ký');
+ok(/'AD', 'invited'/.test(bootstrapSql({qt: 'a@x.vn|A', dh: 'b@x.vn|B', ad: 'c@x.vn|C'})) && !/'AD'/.test(bootstrapSql({qt: 'a@x.vn|A', dh: 'b@x.vn|B'})), 'Bootstrap tạo AD khi được yêu cầu');
+ok((() => { try { bootstrapSql({qt: 'a@x.vn|A', dh: 'b@x.vn|B', ad: 'b@x.vn|B'}); return false; } catch { return true; } })(), 'Bootstrap: AD trùng người khác thì từ chối');
+
 // ── 9. Thu hoi co hieu luc ngay ──
 const staff = (await get(QT, '/staff')).json;
 const idOf = w => staff.find(s => s.email === w.email).id;
@@ -480,7 +520,7 @@ if (process.argv.includes('--serve')) {
   await db.prepare('UPDATE staff_login SET sent_at = 0, sends_today = 0').run();
   await db.prepare('UPDATE staff SET totp_step = 0').run();
   await exec(`INSERT INTO staff (id, email, name, role, status, created_at) VALUES ('nv_moi', 'moi@staff.test', 'Người mới', 'QV', 'invited', ${now});`);
-  console.log(JSON.stringify(Object.fromEntries(Object.entries({...S}).map(([k, w]) => [k, w.cookie]))));
+  console.log(JSON.stringify(Object.fromEntries(Object.entries({...S, AD}).map(([k, w]) => [k, w.cookie]))));
   await mf.ready;
   console.log('Dang nhap thu lan dau: moi@staff.test. Cookie tung vai tro o tren.');
   console.log('Dang chay http://127.0.0.1:8787');

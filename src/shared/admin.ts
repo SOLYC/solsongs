@@ -1,11 +1,12 @@
 // Vai tro, quyen va kieu du lieu cua /admin, dung chung web va worker.
 // Ma quyen lay tu ma tran muc 25-28 cua ref/2-Solsong-Admin-v2.1. Web chi dung de an/hien; quyen that kiem o may chu.
 
-export type Role = 'DH' | 'QT' | 'QV' | 'VH' | 'CS' | 'TC' | 'RT' | 'KT';
+export type Role = 'AD' | 'DH' | 'QT' | 'QV' | 'VH' | 'CS' | 'TC' | 'RT' | 'KT';
 /** T tong hop, B nghiep vu, H ho so duoc giao, U chi khi co uy quyen con han. */
 export type Scope = 'T' | 'B' | 'H' | 'U';
 
 export const ROLES: Record<Role, {label: string; dept: string; scope: string}> = {
+  AD: {label: 'Quản trị cao nhất', dept: 'Quản trị', scope: 'Toàn bộ trang quản trị'},
   DH: {label: 'Điều hành', dept: 'Ban điều hành', scope: 'Toàn công ty · số tổng hợp'},
   QT: {label: 'Quản trị truy cập', dept: 'Quản trị', scope: 'Tài khoản nhân viên'},
   QV: {label: 'Trưởng vận hành', dept: 'Vận hành', scope: 'Vận hành · toàn bộ hàng chờ'},
@@ -16,7 +17,8 @@ export const ROLES: Record<Role, {label: string; dept: string; scope: string}> =
   KT: {label: 'Kiểm soát nội bộ', dept: 'Kiểm soát', scope: 'Nhật ký đã lọc'},
 };
 
-/** Chi cac quyen da lam o giai doan 1. Vai tro khong co trong dong = khong co quyen. */
+/** Chi cac quyen da lam o giai doan 1. Vai tro khong co trong dong = khong co quyen.
+ *  AD khong ghi o day: scopeOf cho AD moi quyen, ke ca quyen U ma khong can uy quyen. Luat hai nguoi so theo id nhan vien nen AD van khong tu duyet duoc viec minh lap. */
 export const PERMS = {
   R01: {label: 'Mở trang chủ vai trò', roles: {DH: 'T', QT: 'T', QV: 'T', VH: 'T', CS: 'T', TC: 'T', RT: 'T', KT: 'T'}},
   O02: {label: 'Tra cứu đơn và quyền lợi', roles: {QV: 'B', VH: 'H', CS: 'H', TC: 'H'}},
@@ -42,7 +44,7 @@ export const PERMS = {
 } as const satisfies Record<string, {label: string; roles: Partial<Record<Role, Scope>>}>;
 export type Perm = keyof typeof PERMS;
 
-export const scopeOf = (role: Role, perm: Perm): Scope | null => (PERMS[perm].roles as Partial<Record<Role, Scope>>)[role] ?? null;
+export const scopeOf = (role: Role, perm: Perm): Scope | null => role === 'AD' ? 'B' : ((PERMS[perm].roles as Partial<Record<Role, Scope>>)[role] ?? null);
 export const isRole = (v: unknown): v is Role => typeof v === 'string' && Object.hasOwn(ROLES, v);
 export const isPerm = (v: unknown): v is Perm => typeof v === 'string' && Object.hasOwn(PERMS, v);
 /** Quyen co the uy quyen cho mot vai tro. */
@@ -122,6 +124,7 @@ export type PayFilter = 'check' | 'paid' | 'pending' | 'failed';
 export const CLAIM_CLOSE = ['Đã giải quyết', 'Đã hoàn tiền', 'Không đủ căn cứ', 'Khách không phản hồi', 'Trùng vụ khác'];
 export type ClaimRow = {id: string; createdAt: number; kind: string; issue: string; orderId: string | null; assignee: string | null; status: Badge; firstReplyAt: number | null; closed: boolean; mine: boolean; canTake: boolean};
 export type ClaimDetail = ClaimRow & {
+  team: 'CS' | 'RT';
   customer: string; accountMatch: boolean; mails: {ack: Badge; notify: Badge};
   description: string | null; orderRef: string | null; links: string | null; work: string | null; role: string | null;
   files: {name: string; url: string}[];
