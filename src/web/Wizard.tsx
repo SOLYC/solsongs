@@ -1,10 +1,11 @@
 // Bang hoi 8 chuong (7 chuong khi khach dan loi co san), dung theo ref/solsongs-v1.6.1.html: cot tien trinh ben trai, the cau hoi dang kinh ben phai.
 import {useEffect, useRef, useState, type KeyboardEvent} from 'react';
 import {
-  GENRES, MOODS, OCCASIONS, PRON, RELS, VOICES,
+  GENRES, MOODS, OCCASIONS, VOICES,
   decadeOptions, genreOptions, instOptions, moodOptions, occOptions, relOptions,
   tempoOptions, voiceOptions, type Answers, type Option,
 } from '../shared/catalog';
+import {addressError, addressOf, ASK_LABEL, pickAddress, relLabel, walkAddress} from '../shared/address';
 import {checkOwnLyrics, OWN_LONG_WORDS, OWN_MAX_CHARS} from '../shared/ownLyrics';
 import type {User} from './account';
 import {EmailVerify} from './EmailVerify';
@@ -55,6 +56,65 @@ function Chips({label, options, value, onPick, variant = '', emoji}: {
   );
 }
 
+/** Lam ro quan he va chon cap xung ho (mockup mockups/xung-ho.html). */
+function AddressBox({a, onChange}: {a: Answers; onChange: (v: Partial<Answers>) => void}) {
+  const {steps, pairs} = walkAddress(a.rel, a.relPath);
+  const you = a.you ?? '';
+  const me = a.me ?? '';
+  const [isCustom, setIsCustom] = useState(() => !!pairs && !!you && !pairs.some(([y, m]) => y === you && m === me));
+  const isOk = !!you && !addressError(a);
+  return (
+    <div className="xh">
+      {steps.map((s, i) => (
+        <div key={s.asks}>
+          <p className="group-label">{ASK_LABEL[s.asks]}</p>
+          <Chips
+            label={ASK_LABEL[s.asks]}
+            options={s.options.map(o => ({value: o, label: o}))}
+            value={s.value ?? ''}
+            onPick={v => {
+              setIsCustom(false);
+              onChange(pickAddress(a.rel, [...(a.relPath ?? []).slice(0, i), v]));
+            }}
+          />
+        </div>
+      ))}
+      {pairs && (
+        <>
+          <p className="group-label">Trong bài hát, xưng hô thế nào?</p>
+          <div className="chips" role="group" aria-label="Cách xưng hô">
+            {pairs.map(([y, m, note]) => {
+              const isOn = !isCustom && y === you && m === me;
+              return (
+                <button type="button" key={`${y}-${m}`} className={isOn ? 'chip on' : 'chip'} aria-pressed={isOn} onClick={() => { setIsCustom(false); onChange({you: y, me: m}); }}>
+                  <span>{y === m ? `xưng “${m}”` : `gọi “${y}”, xưng “${m}”`}{note && <small>{note}</small>}</span>
+                </button>
+              );
+            })}
+            <button type="button" className={isCustom ? 'chip on' : 'chip'} aria-pressed={isCustom} onClick={() => { if (!isCustom) onChange({you: '', me: ''}); setIsCustom(true); }}>
+              <span>✎ Tự ghi</span>
+            </button>
+          </div>
+          {isCustom && (
+            <div className="xh-own">
+              <label>Gọi người ấy là<input value={you} maxLength={20} placeholder="em, bé, chú…" autoComplete="off" onChange={e => onChange({you: e.target.value})} /></label>
+              <label>Người hát xưng là<input value={me} maxLength={20} placeholder="anh, chị, tớ…" autoComplete="off" onChange={e => onChange({me: e.target.value})} /></label>
+            </div>
+          )}
+          <p className={isOk ? 'echo on' : 'echo'} aria-live="polite">♪ {isOk ? `“${greeting(a)}”` : '…'}</p>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Cau nghe thu: "Em ơi, hôm nay anh hát cho em nghe". Co ten thi goi bang ten. */
+function greeting(a: Answers, name = '') {
+  const [you, me] = addressOf(a);
+  if (you === me) return `${name ? `${name} ơi, h` : 'H'}ôm nay ${me} hát cho chính ${me} nghe`;
+  return `${name || you[0].toUpperCase() + you.slice(1)} ơi, hôm nay ${me} hát cho ${you} nghe`;
+}
+
 function Sparks({items, onAdd}: {items: string[]; onAdd: (text: string) => void}) {
   return (
     <div className="sparks">
@@ -79,7 +139,7 @@ export function Wizard({initial, user, ids, onUser, onSwitch, onSubmit, isSubmit
   onAlbum: () => void;
 }) {
   const [step, setStep] = useState(1);
-  const [a, setA] = useState<Answers>(initial);
+  const [a, setA] = useState<Answers>(() => (initial.rel && !initial.you ? {...initial, ...pickAddress(initial.rel, initial.relPath)} : initial));
   const cardRef = useRef<HTMLDivElement>(null);
   const human = useRef<TurnstileHandle>(null);
   const qualRef = useRef<HTMLTextAreaElement>(null);
@@ -96,7 +156,7 @@ export function Wizard({initial, user, ids, onUser, onSwitch, onSubmit, isSubmit
   const own = checkOwnLyrics(a.ownLyrics ?? '');
   const isValid = (n: number) => {
     const k = steps[n - 1];
-    if (k === 'rel') return !!a.rel;
+    if (k === 'rel') return !!a.rel && !!a.you && !addressError(a);
     if (k === 'name') return name.length >= 2;
     if (k === 'occ') return !!a.occ;
     if (k === 'music') return !!a.genre && !!a.voice;
@@ -136,7 +196,7 @@ export function Wizard({initial, user, ids, onUser, onSwitch, onSubmit, isSubmit
   const back = () => (step === 1 ? onHome() : setStep(step - 1));
 
   /** Chon xong thi tu sang chuong sau, nhu ban thiet ke. */
-  const pickAndAdvance = (k: 'rel' | 'occ') => (v: string) => {
+  const pickAndAdvance = (k: 'occ') => (v: string) => {
     set(k)(v);
     const from = step;
     window.setTimeout(() => setStep(s => (s === from ? s + 1 : s)), 220);
@@ -157,13 +217,12 @@ export function Wizard({initial, user, ids, onUser, onSwitch, onSubmit, isSubmit
   const barClass = (kind: 'b' | 'r', i: number) => `${kind}${i < lit ? ' on' : ''}${kind === 'b' && i === lit - 1 ? ' now' : ''}`;
   const firstLine = own.sections[0]?.lines[0] ?? '';
   const values: Record<StepKey, string> = {
-    rel: RELS[a.rel] ?? '', name, occ: OCCASIONS[a.occ] ?? '',
+    rel: relLabel(a), name, occ: OCCASIONS[a.occ] ?? '',
     music: a.genre ? `${GENRES[a.genre][0]}${a.voice ? ` · ${VOICES[a.voice]}` : ''}` : '',
     qual: cut(a.qualities.trim()), mem: cut(a.memories.trim()),
     own: own.lines ? `${(a.ownTitle ?? '').trim() || cut(firstLine, 30)} · ${own.lines} câu` : '',
     ded: cut(a.dedication.trim()) || a.sender.trim(), send: a.email.trim(),
   };
-  const pron = PRON[a.rel] ?? ['người', 'mình'];
   const quote = isOwn ? firstLine : (a.memories.trim() || a.qualities.trim()).split(/[.!?\n]/)[0].trim();
   const posterTags = [a.genre && GENRES[a.genre][0], a.voice && VOICES[a.voice], a.mood && MOODS[a.mood][0]].filter(Boolean) as string[];
 
@@ -197,7 +256,7 @@ export function Wizard({initial, user, ids, onUser, onSwitch, onSubmit, isSubmit
           <div className="poster" aria-live="polite">
             <p className="pk">BẢN NHÁP THƯỚC PHIM</p>
             <h3>{isOwn && a.ownTitle?.trim() ? cut(a.ownTitle.trim(), 40) : name ? `Bài hát cho ${name}` : 'Một bài hát đang chờ được kể'}</h3>
-            <p className="pfor">{[RELS[a.rel], OCCASIONS[a.occ]].filter(Boolean).join(' · ') || 'Chọn người nhận để bắt đầu'}</p>
+            <p className="pfor">{[relLabel(a), OCCASIONS[a.occ]].filter(Boolean).join(' · ') || 'Chọn người nhận để bắt đầu'}</p>
             <div className="ptags">{posterTags.map(t => <span key={t}>{t}</span>)}</div>
             {quote && <blockquote>“{cut(quote, 90)}”</blockquote>}
             <div className="peq" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /><i /><i /></div>
@@ -210,7 +269,8 @@ export function Wizard({initial, user, ids, onUser, onSwitch, onSubmit, isSubmit
               <p className="ch">CHƯƠNG 1 · NGƯỜI ẤY</p>
               <h1 className="q">Bài hát này dành cho ai?</h1>
               <p className="sub">Mỗi bài hát bắt đầu từ một người: người mà chỉ cần nghĩ tới, bạn đã muốn mỉm cười.</p>
-              <Chips label="Người nhận" variant="big" options={relOptions} value={a.rel} onPick={pickAndAdvance('rel')} />
+              <Chips label="Người nhận" variant="big" options={relOptions} value={a.rel} onPick={v => setA(prev => ({...prev, ...pickAddress(v)}))} />
+              {a.rel && <AddressBox key={a.rel} a={a} onChange={v => setA(prev => ({...prev, ...v}))} />}
               <p className="whisper">“Âm nhạc nói giúp những điều ta chưa kịp nói.”</p>
             </section>
           )}
@@ -231,7 +291,7 @@ export function Wizard({initial, user, ids, onUser, onSwitch, onSubmit, isSubmit
                   autoComplete="off"
                 />
                 <p className={name ? 'echo on' : 'echo'} aria-live="polite">
-                  ♪ <span>{name ? `“${name} ơi, hôm nay ${pron[1]} hát cho ${pron[0]} nghe”` : '“… ơi, hôm nay mình hát cho nhau nghe”'}</span>
+                  ♪ <span>{name ? `“${greeting(a, name)}”` : '“… ơi, hôm nay mình hát cho nhau nghe”'}</span>
                 </p>
               </div>
               <p className="whisper">Mẹo: viết đúng như lúc bạn gọi người ấy ở nhà.</p>

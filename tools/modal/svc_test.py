@@ -37,7 +37,7 @@ def main():
     h = {'Authorization': f'Bearer {var("SVC_TOKEN")}'}
     urls = {k: upload(p) for k, p in (('vocalsUrl', vocals), ('beatUrl', beat), ('refUrl', ref))}
     t0 = time.time()
-    r = requests.post(f'{base}/submit', headers=h, json={**urls, 'steps': 30}, timeout=60)
+    r = requests.post(f'{base}/submit', headers=h, json={**urls, 'steps': 30, 'mixer': 2}, timeout=60)
     r.raise_for_status()
     cid = r.json()['callId']
     print('callId', cid)

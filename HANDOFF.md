@@ -220,6 +220,21 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - Bỏ so với v3.2: nút ▶ nghe mẫu giọng (v3.2 dùng synth trong trình duyệt). Màn chờ và kết quả giữ bản hiện có (2 bản Suno thật), không dùng bản phác thảo dựng trong trình duyệt của v3.2.
 - Đã chạy thật local 1 đơn (Acoustic, Nam ấm áp, Mi trưởng): ra 2 bản, $0.08. Chưa nghe đánh giá Suno có theo đúng tone yêu cầu không.
 
+## Xưng hô theo quan hệ (mockup `mockups/xung-ho.html`, 2026-12-22)
+
+- Chương 1 của bảng hỏi: chọn quan hệ xong hiện khung hỏi phần chưa rõ (người ấy là anh/chị/em, người hát là bố/mẹ/cô/chú…), rồi chọn cặp xưng hô hoặc tự ghi. Bảng lựa chọn, kiểm tra dữ liệu dùng chung web và worker: `src/shared/address.ts`. Chọn quan hệ không còn tự nhảy sang chương 2.
+- `Answers` thêm `relPath`, `you`, `me`. Đơn cũ hoặc trang web cũ không có thì vẫn dùng bảng `PRON`. Không cần migration.
+- Worker (`src/worker/address.ts`): `relationText` ghi rõ quan hệ cho AI; `checkAddress` soát lời, sai cặp xưng hô thì vào lỗi của critic để AI viết lại (chỉ đơn có `you`). Giọng "Chọn giúp tôi" theo cách người hát xưng.
+- Kiểm tra: `npx tsx tools/address_test.ts` (không tốn tiền), thêm `--ai` để viết lời thật 4 quan hệ (chỉ LLM). 2026-12-22: cả 4 bài không lỗi xưng hô ngay lượt đầu, dù lời kể dùng "mình".
+
+## Music Director (2026-12-21)
+
+- `src/worker/director.ts`, prompt trong `prompts.ts` (`ANALYST_SYSTEM`, `DIRECTOR_SYSTEM`), theo skill `cam-suno-custom-director`. Model `anthropic/claude-sonnet-5.5` qua `lyricsText` (RunningHub lỗi tạm thời thì sang OpenAI).
+- Bước 1, trước lượt viết lời đầu: phân tích câu chuyện (người hát, người nhận, cảm xúc, chi tiết riêng, thông điệp) → `brief.analysis`, đưa vào lời nhắn cho nhạc sĩ AI. Chạy một lần (`brief.analysisTried`).
+- Bước 2, khi lời đạt (cả lời khách dán trong studio): AI chọn dòng nhạc con, nhạc cụ, nhịp, giọng, phối khí từng đoạn, exclude. Code ghép: thể loại khách chọn luôn đứng đầu, giữ mô tả giọng và exclude theo luật cũ, BPM trong ±8% (studio giữ đúng BPM và key), lọc tên nghệ sĩ và ký tự lạ. Phối khí gắn vào nhãn đoạn: `[Verse 1: spare felt piano]`. Kết quả lưu `brief.direction`; lượt tạo lại dùng lại. Bản acoustic giữ style acoustic cũ.
+- AI lỗi ở bước nào thì bỏ bước đó, dùng bảng style cũ (`direct()`). Tắt hẳn: var `MUSIC_DIRECTOR=off`.
+- Thử 2026-12-21 trên bản v1: mỗi bước AI khoảng 6–7 giây.
+
 ## Gửi lại bài lỗi (2026-12-19)
 
 - "Sửa thông tin" trên màn bài lỗi rồi gửi lại vẫn tạo đơn mới, nhưng web gửi kèm header `X-Replaces: <id đơn lỗi>`. Máy chủ ghi `replaced_by` cho đơn lỗi (chỉ đơn `failed` của chính tài khoản đó).
@@ -234,6 +249,8 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - Dữ liệu: `Studio.mine = {sample, lo, hi, gender, type}`. Mẫu giọng tải lên lúc bấm "Phổ nhạc" (`POST /api/voice-sample`, cùng cổng mã truy cập như tạo đơn, ≤ 8 MB) → KV `vsample/<id>` 30 ngày. Sửa đơn lỗi thì dùng lại mẫu cũ.
 - Worker (`myVoice.ts`): sau Suno, đơn có `mine` sang stage `voice`. Mẫu giọng đưa lên RunningHub (link https cho Modal tải), mỗi bản tách giọng (`mureka-ai/stem-song`), gửi Modal `{zipUrl, refUrl}`, hỏi kết quả mỗi lần `advance`/cron. Xong: bản ca sĩ AI chép sang `audio/<id>/<n>s` (`Take.singerUrl`), bản đã đổi giọng ghi đè `audio/<id>/<n>` nên nghe, chia sẻ, tải, karaoke, video lyric dùng luôn giọng khách. Zip tách giọng đưa sang bước đo mốc lời (`adoptStemZip`), khỏi tách lại. Lỗi / quá 12 phút: giữ bản ca sĩ AI, `voiceFailed` báo nhẹ ở kết quả. Trạng thái ở KV `voicejob/<id>`.
 - Kết quả: nút "Giọng của tôi / Giọng ca sĩ AI" để so. Lượt tạo lại và bản acoustic chưa đổi giọng (vẫn giọng ca sĩ AI).
+- **Trộn nhạc** (`tools/modal/svc_mix.py`, 2026-12-22): giữ beat stereo, bám độ to từng câu theo vocal Suno, EQ + nén + giảm xì, bè đôi hai bên, vang phòng, vocal lùi sau so với cân bằng của Suno. Seed-VC chỉ sáng bằng mẫu thu (mẫu 16 kHz thì mất hẳn trên 8 kHz), nên dải cao thiếu lấy từ vocal gốc. Thử trên máy: `python tools/modal/svc_mix.py <vocal đã đổi> <vocal gốc> <beat> <out.mp3>`.
+  - Endpoint Modal dùng chung cho solsong.ai và v1: chỉ worker gửi `mixer: 2` mới dùng cách trộn này, không gửi thì vẫn trộn như cũ. **Phải `modal deploy tools/modal/svc_app.py` thì mới có tác dụng.** Bản Modal đang chạy (v3, 2026-12-22 11:32) đã có.
 - Chi phí thêm mỗi đơn: tách giọng 2 × ~$0.06 + Modal 2 × ~$0.02–0.05. Thời gian thêm ~2–3 phút.
 - Chưa làm: xoá mẫu giọng theo yêu cầu (KV tự hết hạn sau 30 ngày), đọc câu xác minh người thật (bản đầu cho tải file như v3.2), nhật ký đồng ý riêng (đơn lưu `answers` có mẫu giọng).
 
