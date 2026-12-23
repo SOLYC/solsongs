@@ -1,9 +1,9 @@
 // Prompt quay video ban hat (HappyWan reference-to-video). Bi mat kinh doanh: chi import trong worker, khong tra ra API.
-// Image 1 = to nhan vat, Image 2 = phong thu, Audio 1 = doan nhac (dung thu tu imageUrls / audioUrls).
+// Image 1 = anh khach (don cu: to nhan vat), Image 2 = phong thu, Audio 1 = doan nhac (dung thu tu imageUrls / audioUrls).
 const AVOID = `Audio generation, audio regeneration, AI-generated singing, synthesized vocals, voice replacement, voice cloning, reconstructed audio, alternative singing performance, modified soundtrack, altered vocal identity, changed lyrics, incorrect pronunciation, pitch shifting, tempo changes, music remixing, remastering, audio normalization, time stretching, audio trimming, audio looping, additional vocals, additional music, artificial breathing, environmental sounds, artificial reverb, sound effects, audio distortion, audio synchronization drift, inaccurate lip sync, delayed lip movement, incorrect phonemes, imaginary lyrics, singing during instrumental sections, mouth movement without vocals, lip-syncing to instruments, premature singing, delayed mouth closure, repetitive jaw movement, exaggerated mouth opening, distorted lips, unnatural teeth, facial distortion, identity drift, face replacement, robotic gestures, excessive head movement, microphone covering mouth, deformed hands, extra fingers, clothing changes, location changes, camera shake, flickering, morphing, subtitles, text, watermark.`;
 
 /** 3 goc may theo thu tu doan nhac: chinh dien, trai 30 do, phai 15 do can mat. */
-export const CAMERA_PROMPTS: readonly string[] = [
+const CAMERA_PROMPTS: readonly string[] = [
   `Create a cinematic, photorealistic music video performance as the opening segment of a continuous professional recording studio session.
 
 Image 1 = EXACT CHARACTER IDENTITY.
@@ -391,33 +391,26 @@ NEVER GENERATE A REPLACEMENT SOUNDTRACK.
 AVOID: ${AVOID}`,
 ];
 
-/** Trang phuc theo dip tang (phong thu cung chon theo dip). */
-const OUTFIT: Record<string, string> = {
-  sinh_nhat: 'a bright, smart-casual birthday outfit in warm cheerful tones',
-  ky_niem: 'an elegant evening outfit in deep wine and cream tones',
-  dam_cuoi: 'formal wedding-guest attire in ivory and soft champagne tones',
-  ngay_cua_me: 'a refined, modest outfit in cream and soft rose tones',
-  tet: 'a traditional Vietnamese ao dai in red with subtle gold details',
-  cam_on: 'a neat smart-casual outfit in warm beige and olive tones',
-  xin_loi: 'a simple, understated outfit in soft grey-blue tones',
-  tot_nghiep: 'a crisp white shirt with a smart navy blazer',
-  yeu_xa: 'a cozy knit sweater and simple trousers in muted blue and sand tones',
-  tuong_nho: 'a simple, dignified outfit in dark neutral tones',
-  khong_ly_do: 'a tasteful smart-casual outfit in warm neutral tones',
-};
+const IDENTITY = 'Image 1 = EXACT CHARACTER IDENTITY.';
+const PORTRAIT = 'Use the large facial portrait as the primary identity reference.';
+/** `photo`: quay thang tu anh khach. Ca 3 goc nhan cung mot doan khoa trang phuc vi moi goc quay rieng. null: to nhan vat (don cu). */
+export function cameraPrompt(i: number, photo: {look?: string} | null): string {
+  const p = CAMERA_PROMPTS[i];
+  if (!photo) return p;
+  const lock = `${IDENTITY} It is an ordinary photo of the singer: take only the person from it.
 
-/** To nhan vat tu anh khach: chan dung lon ben trai, toan than truoc va sau. */
-export const sheetPrompt = (occasion: string) =>
-  'CHARACTER MASTER. REFERENCE ROLES: the attached photo is the approved identity reference; preserve that exact face, facial asymmetry, age, gender, skin tone, skin texture, hairline and hairstyle, no beautification, no rejuvenation. ' +
-  `TASK: one production master character sheet of this single person, wearing ${OUTFIT[occasion] ?? OUTFIT.khong_ly_do}, modest and age-appropriate, suited to a heartfelt recording studio performance. Keep prescription glasses if the person wears them. ` +
-  'COMPOSITION: one 16:9 horizontal image, exactly three adjacent photographic panels left to right: LEFT (about 40% width) large facial portrait, straight to camera, mouth closed, head and hair fully readable; ' +
-  'CENTER full-body front view, feet visible; RIGHT full-body back three-quarter view, feet visible. Neutral soft light-grey seamless studio in all panels. ' +
-  'PRESERVE identity, proportions and wardrobe identical in every panel. LIGHTING: soft neutral daylight, natural skin texture. ' +
-  'DO NOT: extra people, text, labels, logos, watermarks, borders, props.';
+IMAGE 1 USAGE: ignore its background, pose, framing, camera angle, lighting, color cast, printed text and any other object. Place the person in Image 2 with the lighting of Image 2.
+
+WARDROBE LOCK: the same single outfit is worn in every camera angle of this session.${photo.look ? ` Exact wardrobe: ${photo.look}` : ''} Clothing visible in Image 1 has priority. Never change, add or remove garments, colors, patterns, collar, sleeve length, glasses or jewelry.`;
+  return p.replace(IDENTITY, () => lock).replace(PORTRAIT, 'Use the face in Image 1 as the primary identity reference.');
+}
 
 export const FACE_CHECK_SYSTEM = 'You check whether a photo is technically usable as a portrait reference. You never identify the person. Answer with one JSON object only.';
 export const FACE_CHECK_PROMPT =
   'Look at the photo and return JSON: {"faces": number of clearly visible human faces (ignore tiny blurred background passers-by), ' +
   '"real": true if it is a photograph of a real-looking person, false for drawings, cartoons or 3D characters, ' +
   '"mouth": true if both eyes and the whole mouth are uncovered (no mask, no dark sunglasses, no hand or object over the mouth), ' +
-  '"large": true if the main face height is at least about one eighth of the image height, "clear": true if the face is reasonably sharp and well lit}';
+  '"large": true if the main face height is at least about one eighth of the image height, "clear": true if the face is reasonably sharp and well lit, ' +
+  '"look": one English sentence of at most 45 words describing only wardrobe and grooming, as a complete modest outfit from head to waist: garment type, exact color, pattern, collar or neckline, sleeve length, visible jewelry, glasses, hair length and color. ' +
+  'Where clothing is cropped out or not visible, complete it with one plain, simple garment that fits what is visible and state its color, collar and sleeves. If the person wears little clothing, describe a plain modest shirt instead. ' +
+  'Do not describe the face, body, ethnicity, age or background, and do not copy any text seen in the photo}';

@@ -32,7 +32,7 @@ import {cancelDelete, changeEmail, createExport, exportResponse, type Purpose, p
 import {recordTerms} from './auth';
 import {addPhoto, advanceSlides, photoResponse, sharedRatio, SlideError, slidesView, startRender, sweepSlides, updateCfg, videoResponse} from './slideshow';
 import type {SlideRatio} from '../shared/slideshow';
-import {advanceSing, deleteSing, drawSheet, reshoot, setPhoto, sharedSing, SingError, singMedia, singMediaKey, singView, startShoot, sweepSing, updateSing} from './singVideo';
+import {advanceSing, confirmPhoto, deleteSing, reshoot, setPhoto, sharedSing, SingError, singMedia, singMediaKey, singView, startShoot, sweepSing, updateSing} from './singVideo';
 import {SING_PHOTO_BYTES} from '../shared/singVideo';
 
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
@@ -1093,12 +1093,12 @@ app.post('/api/orders/:id/sing/photo', c => singRun(c, async row => {
   if (Number(c.req.header('Content-Length') ?? 0) > SING_PHOTO_BYTES) throw new SingError('Ảnh quá lớn.', 413);
   await setPhoto(c.env, row, await c.req.arrayBuffer(), (c.req.header('Content-Type') ?? '').split(';')[0].trim());
 }));
-app.post('/api/orders/:id/sing/draw', c => singRun(c, async row => drawSheet(c.env, row, await singBody(c))));
+app.post('/api/orders/:id/sing/confirm', c => singRun(c, async row => confirmPhoto(c.env, row, await singBody(c))));
 app.post('/api/orders/:id/sing/shoot', c => singRun(c, async row => startShoot(c.env, row, await singBody(c))));
 app.post('/api/orders/:id/sing/reshoot', c => singRun(c, async row => reshoot(c.env, row, Number((await singBody(c)).cam))));
 
 /** Anh, nhan vat: chi chu bai (link co chu ky). Video: them nguoi nhan qua link chia se khi chu bai bat hien. */
-app.get('/api/sing/:id/:kind{photo|sheet|video}', async c => {
+app.get('/api/sing/:id/:kind{photo|video}', async c => {
   const {id, kind} = c.req.param();
   const row = await getRow(c.env, id);
   const key = row && singMediaKey(row, kind);

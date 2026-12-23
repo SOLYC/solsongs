@@ -1,16 +1,17 @@
-// "Video ban hat" (mua them): 1 anh chan dung -> to nhan vat -> 3 goc may hat theo bai -> ghep voi nhac goc.
-// Trang thai la JSON trong orders.sing_video, khoa sing_busy. File o KV: singphoto/, singsheet/, singclip/, singmp4/<order>/...
+// "Video ban hat" (mua them): 1 anh chan dung -> 3 goc may hat theo bai -> ghep voi nhac goc.
+// Trang thai la JSON trong orders.sing_video, khoa sing_busy. File o KV: singphoto/, singclip/, singmp4/<order>/...
 // Cat nhac va ghep hinh tren Modal (tools/modal/lipsync_app.py). Buoc day chay trong GET /sing va cron.
 //
-// Thu tu: ve nhan vat (khach duyet) -> timing -> prep (cat nhac) -> shoot (3 goc cung luc) -> join -> save -> ready | failed.
+// Anh khach la tham chieu truc tiep. Don cu (truoc 2026-12-23) quay tu to nhan vat ve san (singsheet/): quay lai van dung to do.
+// Thu tu: timing -> prep (cat nhac) -> shoot (3 goc cung luc) -> join -> save -> ready | failed.
 import type {Answers} from '../shared/catalog';
-import {planCuts, planRange, SING_DRAWS, SING_MAX_SEC, SING_MIN_SEC, SING_PHOTO_BYTES, SING_PHOTOS_MAX, SING_RESHOOTS, STUDIOS,
+import {CAMERAS, planCuts, planRange, SING_MAX_SEC, SING_MIN_SEC, SING_PHOTO_BYTES, SING_PHOTOS_MAX, SING_RESHOOTS, STUDIOS,
   type SingStage, type SingView} from '../shared/singVideo';
 import {canSync, syncResult} from './lyricSync';
 import {chatOpenAI} from './openai';
 import {getRow, lyricsOf, sentTake, type Env, type OrderRow} from './pipeline';
-import {chatText, costOf, isBalanceError, isFailure, isSuccess, keepRaw, outputsOf, queryTask, RhError, submitHappyWan, submitSeedream, uploadMedia} from './runninghub';
-import {CAMERA_PROMPTS, FACE_CHECK_PROMPT, FACE_CHECK_SYSTEM, sheetPrompt} from './singerPrompts';
+import {chatText, costOf, isBalanceError, isFailure, isSuccess, keepRaw, outputsOf, queryTask, RhError, submitHappyWan, uploadMedia} from './runninghub';
+import {cameraPrompt, FACE_CHECK_PROMPT, FACE_CHECK_SYSTEM} from './singerPrompts';
 import {PART, partsResponse, sendVideoReady, type Signer} from './slideshow';
 import {kickSync, songTiming} from './timing';
 
@@ -35,7 +36,9 @@ const PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 type Clip = {id: string; parts: number};
 type Cam = {tries: number; task?: string; clip?: Clip; error?: string};
 type Shoot = {
-  stage: SingStage; jobId: string; startedAt: number; take: string; dur: number; start: number; end: number; studio: string; sheet: string;
+  stage: SingStage; jobId: string; startedAt: number; take: string; dur: number; start: number; end: number; studio: string;
+  /** Anh khach va mo ta trang phuc (dung chung cho 3 goc). `sheet`: chi don cu. */
+  photo?: string; look?: string; sheet?: string;
   points?: number[]; secs?: number[]; cams: Cam[]; refs?: string[]; joinTries: number; sent?: string[]; sendTries?: number; callId?: string; size?: number; parts?: number; saved?: number; error?: string;
 };
 type State = {
@@ -45,9 +48,11 @@ type State = {
   active: boolean;
   photo?: string;
   photos: number;
+  /** Trang phuc, toc, phu kien thay trong anh (AI soat anh ghi lai), chi dung trong prompt. */
+  look?: string;
   consentAt?: number;
-  sheet?: {id: string; status: 'drawing' | 'ready' | 'failed'; task?: string; tries: number; at: number; error?: string};
-  draws: number;
+  /** Chi don cu: to nhan vat da ve. */
+  sheet?: {id: string};
   studio?: string;
   shoot?: Shoot;
   submits: number;
@@ -86,7 +91,7 @@ function readState(row: OrderRow): State {
       /* hong thi lam lai tu dau */
     }
   }
-  return {gen: 0, active: false, photos: 0, draws: 0, submits: 0, reshoots: 0, onShare: false, cost: 0};
+  return {gen: 0, active: false, photos: 0, submits: 0, reshoots: 0, onShare: false, cost: 0};
 }
 
 function occasionOf(row: OrderRow) {
@@ -100,7 +105,7 @@ function occasionOf(row: OrderRow) {
 
 /** Ghi co dieu kien: chi khi trang thai chua ai doi tu luc doc. Bam 2 lan lien khong quay 2 lan. */
 async function swap(env: Env, row: OrderRow, s: State) {
-  s.active = s.sheet?.status === 'drawing' || shooting(s);
+  s.active = shooting(s);
   const next = JSON.stringify(s);
   const r = await env.DB.prepare('UPDATE orders SET sing_video = ?, updated_at = ? WHERE id = ? AND sing_video IS ?').bind(next, Date.now(), row.id, row.sing_video ?? null).run();
   if (r.meta.changes !== 1) return false;
@@ -124,10 +129,9 @@ const editable = (s: State) => {
   if (s.deleted) throw new SingError('Video này đã được xoá.', 409);
   if (shooting(s)) throw new SingError('Video đang được quay, chờ xong rồi đổi nhé.', 409);
   if (s.file) throw new SingError('Video đã quay xong. Bạn có thể quay lại một góc máy.', 409);
-  if (s.sheet?.status === 'drawing') throw new SingError('Đang vẽ nhân vật, chờ một chút nhé.', 409);
 };
 
-type FaceCheck = {faces?: unknown; clear?: unknown; mouth?: unknown; large?: unknown; real?: unknown};
+type FaceCheck = {faces?: unknown; clear?: unknown; mouth?: unknown; large?: unknown; real?: unknown; look?: unknown};
 /** Vi sao anh chua dung duoc, null neu dung duoc. */
 export function photoProblem(c: FaceCheck): string | null {
   const n = Number(c.faces);
@@ -139,6 +143,9 @@ export function photoProblem(c: FaceCheck): string | null {
   if (c.clear === false) return 'Ảnh hơi mờ hoặc quá tối. Hãy chọn ảnh rõ hơn.';
   return null;
 }
+
+/** Mo ta trang phuc la chu AI viet tu anh khach: gop 1 dong, cat ngan truoc khi dua vao prompt. */
+const cleanLook = (x: unknown) => (typeof x === 'string' ? x.replace(/[\s"`]+/g, ' ').trim().slice(0, 400) : '') || undefined;
 
 function toBase64(b: ArrayBuffer) {
   const u = new Uint8Array(b);
@@ -159,7 +166,7 @@ export async function setPhoto(env: Env, row: OrderRow, bytes: ArrayBuffer, type
   });
   let check: FaceCheck;
   try {
-    const ask = {system: FACE_CHECK_SYSTEM, user: FACE_CHECK_PROMPT, maxTokens: 300, imageUrl: `data:${type};base64,${toBase64(bytes)}`};
+    const ask = {system: FACE_CHECK_SYSTEM, user: FACE_CHECK_PROMPT, maxTokens: 500, imageUrl: `data:${type};base64,${toBase64(bytes)}`};
     const viaRh = () => chatText(env.RUNNINGHUB_API_KEY, {...ask, model: VISION_RH});
     const out = env.OPENAI_API_KEY ? await chatOpenAI(env.OPENAI_API_KEY, {...ask, model: VISION_OPENAI}).catch(viaRh) : await viaRh();
     check = JSON.parse(out.text.slice(out.text.indexOf('{'), out.text.lastIndexOf('}') + 1)) as FaceCheck;
@@ -175,25 +182,20 @@ export async function setPhoto(env: Env, row: OrderRow, bytes: ArrayBuffer, type
     editable(s);
     old = [s.photo && key.photo(row.id, s.photo), s.sheet && key.sheet(row.id, s.sheet.id)].filter((x): x is string => !!x);
     s.photo = id;
+    s.look = cleanLook(check.look);
     s.sheet = undefined;
     s.consentAt = undefined;
   });
   await Promise.all(old.map(k => env.BLOBS.delete(k)));
 }
 
-/** Ve to nhan vat (lan dau can 2 o dong y). */
-export async function drawSheet(env: Env, row: OrderRow, body: {consent?: unknown; adult?: unknown}) {
-  if (!singConfigured(env)) throw new SingError('Tính năng đang bảo trì, bạn thử lại sau nhé.', 503);
+/** Khach xac nhan 2 o ve nguoi trong anh; doi anh thi phai xac nhan lai. */
+export async function confirmPhoto(env: Env, row: OrderRow, body: {consent?: unknown; adult?: unknown}) {
   await mutate(env, row.id, s => {
     editable(s);
     if (!s.photo) throw new SingError('Bạn tải ảnh lên trước nhé.');
-    if (!s.consentAt) {
-      if (body.consent !== true || body.adult !== true) throw new SingError('Bạn cần đánh dấu cả hai ô xác nhận về người trong ảnh.');
-      s.consentAt = Date.now();
-    }
-    if (s.draws >= SING_DRAWS) throw new SingError(`Bạn đã dùng hết ${SING_DRAWS} lần vẽ nhân vật.`, 409);
-    s.draws++;
-    s.sheet = {id: rid(16), status: 'drawing', tries: 0, at: Date.now()};
+    if (body.consent !== true || body.adult !== true) throw new SingError('Bạn cần đánh dấu cả hai ô xác nhận về người trong ảnh.');
+    s.consentAt = Date.now();
   });
 }
 
@@ -221,14 +223,14 @@ export async function startShoot(env: Env, row: OrderRow, body: {start?: unknown
     editable(s);
     // Ban dau vi het tien van bi tinh luot: tra lai cho don cu
     if (outOfMoney(s.shoot) && !s.shoot!.cams.some(c => c.clip)) s.submits = 0;
-    if (s.sheet?.status !== 'ready') throw new SingError('Bạn duyệt nhân vật trước khi quay nhé.', 409);
+    if (!s.photo || !s.consentAt) throw new SingError('Bạn tải ảnh và xác nhận trước khi quay nhé.', 409);
     if (s.submits >= SUBMITS_MAX) throw new SingError('Đã thử quay quá nhiều lần. Bạn liên hệ Solsong để được hỗ trợ nhé.', 409);
     // Lan truoc loi giua chung, cung doan va phong thu: giu cac goc da quay xong
     const p = s.shoot;
-    const same = !!p?.points && p.take === take && p.start === range.start && p.sheet === s.sheet.id && p.studio === (s.studio ?? occasionOf(row));
+    const same = !!p?.points && p.take === take && p.start === range.start && p.photo === s.photo && p.studio === (s.studio ?? occasionOf(row));
     s.shoot = {
-      stage: 'timing', jobId: rid(20), startedAt: Date.now(), take, dur, ...range, studio: s.studio ?? occasionOf(row), sheet: s.sheet.id,
-      points: same ? p!.points : undefined, cams: CAMERA_PROMPTS.map((_, i) => ({tries: 0, clip: same ? p!.cams[i].clip : undefined})), joinTries: 0,
+      stage: 'timing', jobId: rid(20), startedAt: Date.now(), take, dur, ...range, studio: s.studio ?? occasionOf(row), photo: s.photo, look: s.look,
+      points: same ? p!.points : undefined, cams: CAMERAS.map((_, i) => ({tries: 0, clip: same ? p!.cams[i].clip : undefined})), joinTries: 0,
     };
   });
   await kickSync(env, row.id, take, lyricsOf(row, take)).catch(() => {});
@@ -255,7 +257,7 @@ export async function reshoot(env: Env, row: OrderRow, cam: number) {
 export async function deleteSing(env: Env, row: OrderRow) {
   await mutate(env, row.id, s => {
     const used = !!s.file || s.submits > 0;
-    Object.assign(s, {gen: s.gen + 1, photo: undefined, consentAt: undefined, sheet: undefined, shoot: undefined, file: undefined, onShare: false, deleted: used || undefined});
+    Object.assign(s, {gen: s.gen + 1, photo: undefined, look: undefined, consentAt: undefined, sheet: undefined, shoot: undefined, file: undefined, onShare: false, deleted: used || undefined});
   });
   for (const p of ['singphoto', 'singsheet', 'singclip', 'singmp4']) {
     let cursor: string | undefined;
@@ -295,13 +297,12 @@ export async function advanceSing(env: Env, id: string) {
         if (!fresh) throw new Gone();
         const cur = readState(fresh);
         if (cur.gen !== s.gen) throw new Gone();
-        Object.assign(cur, {sheet: s.sheet, shoot: s.shoot, file: s.file, submits: s.submits, cost: s.cost, emailed: s.emailed});
+        Object.assign(cur, {shoot: s.shoot, file: s.file, submits: s.submits, cost: s.cost, emailed: s.emailed});
         if (await swap(env, fresh, cur)) return;
       }
       throw new Error('Không lưu được tiến độ');
     };
     try {
-      if (s.sheet?.status === 'drawing') await stepSheet(env, row, s, save);
       if (shooting(s)) await stepShoot(env, row, s, s.shoot!, save);
       await save();
       if (s.shoot?.stage === 'ready' && !s.emailed) {
@@ -316,7 +317,6 @@ export async function advanceSing(env: Env, id: string) {
       if (!(e instanceof Gone)) throw e;
       // Khach xoa giua luc dang luu file: xoa not phan vua ghi
       if (s.shoot) for (const k of (await env.BLOBS.list({prefix: `singclip/${id}/`})).keys) await env.BLOBS.delete(k.name);
-      if (s.sheet) await env.BLOBS.delete(key.sheet(id, s.sheet.id));
       if (s.shoot) for (const k of (await env.BLOBS.list({prefix: `singmp4/${id}/`})).keys) await env.BLOBS.delete(k.name);
     }
   } finally {
@@ -327,40 +327,6 @@ class Gone extends Error {}
 
 type Save = () => Promise<void>;
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 300);
-
-async function stepSheet(env: Env, row: OrderRow, s: State, save: Save) {
-  const sh = s.sheet!;
-  const api = env.RUNNINGHUB_API_KEY;
-  try {
-    if (!sh.task) {
-      const {value, metadata} = await env.BLOBS.getWithMetadata<{contentType?: string}>(key.photo(row.id, s.photo!), 'arrayBuffer');
-      if (!value) return fail('Thiếu ảnh');
-      const type = metadata?.contentType ?? 'image/jpeg';
-      const ref = await uploadMedia(api, value, type, `photo.${type.split('/')[1]}`);
-      sh.tries++;
-      sh.task = await submitSeedream(api, {prompt: sheetPrompt(occasionOf(row)), refs: [ref], width: 1920, height: 1080});
-      return void (await save());
-    }
-    const res = await queryTask(api, sh.task);
-    await keepRaw(env.BLOBS, res);
-    if (isSuccess(res.status)) {
-      const o = outputsOf(res, 'image')[0] ?? fail('Không có ảnh kết quả');
-      const r = await fetch(o.url);
-      if (!r.ok) return; // lan sau tai lai
-      await env.BLOBS.put(key.sheet(row.id, sh.id), await r.arrayBuffer(), {metadata: {contentType: o.mime}});
-      s.cost += costOf(res);
-      sh.status = 'ready';
-    } else if (isFailure(res.status)) {
-      sh.task = undefined;
-      sh.error = (res.errorMessage ?? res.status).slice(0, 300);
-      if (sh.tries >= 2) sh.status = 'failed';
-    } else if (Date.now() - sh.at > 10 * 60_000) sh.status = 'failed';
-  } catch (e) {
-    if (e instanceof Gone) throw e;
-    sh.error = msg(e);
-    if ((e instanceof RhError && !e.transient) || Date.now() - sh.at > 3 * 60_000) sh.status = 'failed';
-  }
-}
 
 async function stepShoot(env: Env, row: OrderRow, s: State, v: Shoot, save: Save) {
   const t0 = Date.now();
@@ -400,6 +366,12 @@ async function stepShoot(env: Env, row: OrderRow, s: State, v: Shoot, save: Save
   }
 }
 
+async function personRef(env: Env, row: OrderRow, v: Shoot) {
+  const {value, metadata} = await env.BLOBS.getWithMetadata<{contentType?: string}>(v.photo ? key.photo(row.id, v.photo) : key.sheet(row.id, v.sheet!), 'arrayBuffer');
+  const type = metadata?.contentType ?? 'image/jpeg';
+  return uploadMedia(env.RUNNINGHUB_API_KEY, value ?? fail('Thiếu ảnh người hát'), type, `person.${type.split('/')[1]}`);
+}
+
 async function stepCams(env: Env, row: OrderRow, s: State, v: Shoot, save: Save, t0: number) {
   const api = env.RUNNINGHUB_API_KEY;
   for (const [i, c] of v.cams.entries()) {
@@ -430,7 +402,7 @@ async function stepCams(env: Env, row: OrderRow, s: State, v: Shoot, save: Save,
     }
     try {
       v.refs ??= await Promise.all([
-        env.BLOBS.get(key.sheet(row.id, v.sheet), 'arrayBuffer').then(b => uploadMedia(api, b ?? fail('Thiếu ảnh nhân vật'), 'image/jpeg', 'character.jpg')),
+        personRef(env, row, v),
         env.ASSETS.fetch(new Request(`https://assets.local/studio/${v.studio}.jpg`)).then(async r => uploadMedia(api, r.ok ? await r.arrayBuffer() : fail('Thiếu ảnh phòng thu'), 'image/jpeg', 'studio.jpg')),
       ]);
       const wav = await modal(env, `/job/${v.jobId}/file/a${i}.wav`);
@@ -438,7 +410,7 @@ async function stepCams(env: Env, row: OrderRow, s: State, v: Shoot, save: Save,
       const audio = await uploadMedia(api, await wav.arrayBuffer(), 'audio/wav', `a${i}.wav`);
       c.tries++;
       s.submits++;
-      c.task = await submitHappyWan(api, {prompt: CAMERA_PROMPTS[i], images: v.refs, audio, seconds: v.secs![i]});
+      c.task = await submitHappyWan(api, {prompt: cameraPrompt(i, v.photo ? {look: v.look} : null), images: v.refs, audio, seconds: v.secs![i]});
     } catch (e) {
       if (isBalanceError(e)) {
         // Vi het tien: lan gui nay khong tinh. Con goc dang quay thi cho no xong da, khong bo phi hinh da tra tien
@@ -528,8 +500,7 @@ export async function singView(row: OrderRow, sign: Signer): Promise<SingView> {
   const video = s.file ? await sign(`/api/sing/${row.id}/video`, `singmp4/${row.id}/${s.file.jobId}`) : null;
   return {
     photoUrl: s.photo ? await sign(`/api/sing/${row.id}/photo`, key.photo(row.id, s.photo)) : null,
-    sheet: s.sheet ? {status: s.sheet.status, url: s.sheet.status === 'ready' ? await sign(`/api/sing/${row.id}/sheet`, key.sheet(row.id, s.sheet.id)) : null} : null,
-    drawsLeft: Math.max(0, SING_DRAWS - s.draws),
+    confirmed: !!s.photo && !!s.consentAt,
     studio: v?.studio ?? s.studio ?? occasionOf(row),
     range: v ? {start: v.start, end: v.end} : null,
     shoot: v ? {
@@ -544,11 +515,10 @@ export async function singView(row: OrderRow, sign: Signer): Promise<SingView> {
   };
 }
 
-/** Khoa ky ten cua file dang hien (anh, nhan vat, video); null neu chua co. */
+/** Khoa ky ten cua file dang hien (anh, video); null neu chua co. */
 export function singMediaKey(row: OrderRow, kind: string): string | null {
   const s = readState(row);
   if (kind === 'photo') return s.photo ? key.photo(row.id, s.photo) : null;
-  if (kind === 'sheet') return s.sheet?.status === 'ready' ? key.sheet(row.id, s.sheet.id) : null;
   return kind === 'video' && s.file ? `singmp4/${row.id}/${s.file.jobId}` : null;
 }
 export async function singMedia(env: Env, row: OrderRow, kind: string, k: string, range: string | undefined, download: boolean) {
