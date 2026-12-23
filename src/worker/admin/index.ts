@@ -2,7 +2,7 @@
 import {Hono} from 'hono';
 import {isRole, permsOf, ROLES, type Me} from '../../shared/admin';
 import type {Env} from '../pipeline';
-import {logoutStaff, requestStaffCode, sessionStaff, verifyStaffCode, verifyStaffTotp} from './auth';
+import {logoutStaff, requestStaffCode, sessionStaff, startStaffLogin, verifyStaffCode, verifyStaffTotp} from './auth';
 import {assignClaim, claimAction, claimDetail, claimFile, listClaims, takeClaim} from './claims';
 import {accessEmail, accessRequired} from './access';
 import {AdminError, audit, auditStmt, body, type Staff, staffSmtp, testRolesOn} from './guard';
@@ -39,6 +39,7 @@ admin.use('*', async (c, next) => {
   c.header('Cache-Control', 'private, no-store');
 });
 
+admin.post('/login/start', startStaffLogin);
 admin.post('/login/code', requestStaffCode);
 admin.post('/login/verify', verifyStaffCode);
 admin.post('/login/totp', verifyStaffTotp);
