@@ -232,7 +232,7 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - **Hai người:** người lập đề nghị hoàn không tự duyệt, người duyệt không tự gửi lệnh; sửa đề nghị thì phải duyệt lại. Nhân sự: QT lập, DH có ủy quyền A03 duyệt. Gỡ bài: RT lập, RT khác có C09 duyệt (nút trong email báo cáo vẫn chạy như cũ).
 - **Hoàn VNPAY:** lệnh gửi đúng một lần. Cổng không trả lời rõ thì thành "chưa rõ", không gửi lại; TC xác nhận kèm bằng chứng mới thành "đã hoàn". Hai API cũ `/api/admin/payments/querydr` và `/refund` (khoá bằng `POC_PASSCODE`) đã bỏ.
 - **Bật trên solsong.ai (chỉ khi được duyệt), đúng thứ tự:**
-  1. Chạy migration `0018`–`0021` trên D1 `songreel` **trước** khi deploy. Code mới ghi `orders.ready_at` lúc bài xong và đọc `orders.removed_at` ở link chia sẻ: deploy trước thì bài mới và link chia sẻ lỗi. Cả bốn file chỉ thêm bảng, cột, view.
+  1. ~~Chạy migration `0018`–`0021` trên D1 `songreel` **trước** khi deploy.~~ Đã chạy 2026-12-23. Code mới ghi `orders.ready_at` lúc bài xong và đọc `orders.removed_at` ở link chia sẻ: deploy trước thì bài mới và link chia sẻ lỗi. Cả bốn file chỉ thêm bảng, cột, view.
   2. Tạo ứng dụng Cloudflare Access cho `solsong.ai/admin*` và `solsong.ai/api/admin/*`; đặt `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `ADMIN_SECRET` (ngẫu nhiên, ít nhất 32 ký tự).
   3. Tạo QT, DH và (tuỳ chọn, `--ad`) AD đầu tiên, đều là những người khác nhau, bằng `tools/admin_bootstrap.mjs`.
 - **Kiểm tra:** `node tools/admin_test.mjs` (Miniflare, dữ liệu giả, VNPAY giả, chặn mọi request ra ngoài). Thêm `--serve` để giữ server ở :8787 và xem giao diện.
