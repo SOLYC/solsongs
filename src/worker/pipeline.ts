@@ -23,10 +23,9 @@ export type Env = {
   BLOBS: KVNamespace;
   ASSETS: Fetcher;
   RUNNINGHUB_API_KEY: string;
-  POC_PASSCODE?: string;
   /** Chay local: '1' thi tra ma dang nhap trong API thay vi gui email. Khong bao gio dat tren production. */
   DEV_LOGIN_CODES?: string;
-  /** '0' thi khong bat dang nhap: tao bai bang ma truy cap PoC (X-Passcode). Mac dinh bat. */
+  /** '0' thi khong bat dang nhap: tao bai van can email da xac minh. Mac dinh bat. */
   REQUIRE_LOGIN?: string;
   /** Cloudflare Turnstile: site key (var, gui cho trinh duyet) va secret (kiem token o may chu). */
   TURNSTILE_SITE_KEY?: string;
@@ -40,8 +39,6 @@ export type Env = {
   CLAIMS_EMAIL?: string;
   /** 'off' thi tat Music Director (phan tich cau chuyen + dao dien am nhac), dung bang style cu. */
   MUSIC_DIRECTOR?: string;
-  /** Khoa ma hoa TOTP cua nhan vien (/admin). Thieu thi khong dang nhap admin duoc. */
-  ADMIN_SECRET?: string;
   /** Workers AI (Whisper nghe giong tach de do moc loi). */
   AI?: Ai;
   /** Payment and Admin configuration. All payment routes fail closed unless explicitly enabled. */
@@ -61,6 +58,8 @@ export type Env = {
   PAYMENT_REFUND_ENABLED?: string;
   ADMIN_ENABLED?: string;
   ADMIN_AUTH_REQUIRED?: string;
+  /** Khoa ma hoa TOTP cua nhan vien (/admin), it nhat 32 ky tu. Thieu thi API admin dong (503). */
+  ADMIN_SECRET?: string;
   CF_ACCESS_TEAM_DOMAIN?: string;
   /** 'true' va APP_ENV=staging: trang quan tri dang nhap gia lap (chon vai tro la vao). */
   ADMIN_LOGIN_MOCK?: string;

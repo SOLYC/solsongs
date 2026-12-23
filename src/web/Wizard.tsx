@@ -123,7 +123,7 @@ function Sparks({items, onAdd}: {items: string[]; onAdd: (text: string) => void}
   );
 }
 
-export function Wizard({initial, needPass = false, initialPass = '', user, ids, onUser, onSwitch, onSubmit, isSubmitting, submitError, onHome, onAlbum}: {
+export function Wizard({initial, user, ids, onUser, onSwitch, onSubmit, isSubmitting, submitError, onHome, onAlbum}: {
   initial: Answers;
   /** Tai khoan dang nhap; chuong cuoi bat xac minh email (= dang nhap) truoc khi tao bai */
   user: User | null | undefined;
@@ -132,10 +132,7 @@ export function Wizard({initial, needPass = false, initialPass = '', user, ids, 
   onUser: (u: User) => void;
   /** Dang xuat, o lai trang de xac minh email khac */
   onSwitch: () => void;
-  /** Chua dang nhap va server tat bat buoc dang nhap: hoi ma truy cap PoC. */
-  needPass?: boolean;
-  initialPass?: string;
-  onSubmit: (a: Answers, passcode: string, turnstile: string) => void;
+  onSubmit: (a: Answers, turnstile: string) => void;
   isSubmitting: boolean;
   submitError: string | null;
   onHome: () => void;
@@ -143,7 +140,6 @@ export function Wizard({initial, needPass = false, initialPass = '', user, ids, 
 }) {
   const [step, setStep] = useState(1);
   const [a, setA] = useState<Answers>(() => (initial.rel && !initial.you ? {...initial, ...pickAddress(initial.rel, initial.relPath)} : initial));
-  const [passcode, setPasscode] = useState(initialPass);
   const cardRef = useRef<HTMLDivElement>(null);
   const human = useRef<TurnstileHandle>(null);
   const qualRef = useRef<HTMLTextAreaElement>(null);
@@ -166,7 +162,7 @@ export function Wizard({initial, needPass = false, initialPass = '', user, ids, 
     if (k === 'music') return !!a.genre && !!a.voice;
     if (k === 'mem') return memLen >= MIN_MEMORY;
     if (k === 'own') return !own.error && !!a.ownRights;
-    if (k === 'send') return !!user && (!needPass || !!passcode.trim());
+    if (k === 'send') return !!user;
     return true;
   };
   // Dang cho Cloudflare kiem tra chong bot xong (khach bam gui ngay khi vua toi buoc cuoi)
@@ -195,7 +191,7 @@ export function Wizard({initial, needPass = false, initialPass = '', user, ids, 
     setIsChecking(true);
     const token = (await human.current?.take()) ?? '';
     setIsChecking(false);
-    onSubmit({...a, email: user?.email ?? a.email}, passcode, token);
+    onSubmit({...a, email: user?.email ?? a.email}, token);
   };
   const back = () => (step === 1 ? onHome() : setStep(step - 1));
 

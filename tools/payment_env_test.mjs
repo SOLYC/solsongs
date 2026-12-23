@@ -66,7 +66,7 @@ async function prepare(mf) {
   await db.prepare(`INSERT INTO orders(id, created_at, updated_at, stage, writer, answers, brief, takes, owner_token) VALUES ('o1', ?, ?, 'ready', 'sol', '{}', '{}', '[{},{}]', 'tok')`).bind(now, now).run();
   return db;
 }
-const mf = start({...staging, PAYMENT_MOCK_ENABLED: 'false', POC_PASSCODE: 'fake-pass'});
+const mf = start({...staging, PAYMENT_MOCK_ENABLED: 'false'});
 const {VNPAY_HASH_SECRET: _secret, ...noSecret} = staging;
 const sim = start(noSecret); // dung nhu v1: co gia lap, khong co secret VNPAY
 try {
@@ -98,8 +98,8 @@ try {
   check('return', (await call(`/api/payments/vnpay/return?${sign(query)}`)).status, 303);
   check('paid', (await attempt()).status, 'PAID');
 
-  const fixture = await call('/api/test/fixture-order', {method: 'POST', headers: {'X-Passcode': 'fake-pass'}});
-  check('fixture route closed on staging', fixture.status, 404);
+  const fixture = await call('/api/test/fixture-order', {method: 'POST'});
+  check('fixture route removed', fixture.status, 404);
 
   // ── 3. Thanh toan gia lap ──
   const sdb = await prepare(sim);
