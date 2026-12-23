@@ -754,3 +754,14 @@ a.btn{text-decoration:none}
 .studio .atabs{overflow-x:auto}.studio .atabs button{white-space:nowrap;flex:none}
 /* Turnstile: khong tai duoc script cua Cloudflare */
 .ts-blocked{font-size:13px;line-height:1.5;color:#ffb38a;margin:8px 0 0;text-align:center}
+/* Chuong 1: lam ro quan he va cach xung ho (mockup mockups/xung-ho.html) */
+.studio .xh{margin:22px 0 0;padding:18px 20px 20px;border-radius:20px;background:rgba(20,16,40,.28);border:1px solid rgba(255,255,255,.2);animation:st-fade .25s}
+.studio .xh .group-label{margin:16px 0 0;text-transform:none;letter-spacing:0;font-size:14.5px}
+.studio .xh>.group-label:first-child,.studio .xh>div:first-child .group-label{margin-top:0}
+.studio .xh .chips{margin:10px 0 0;gap:8px}
+.studio .xh .chip{padding:9px 16px}
+.studio .xh .chip small{opacity:.75;font-weight:400;margin-left:6px}
+.studio .xh-own{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0 0;max-width:460px}
+.studio .xh-own label{font-size:13px;color:#ffe2b8;margin:0;display:block}
+.studio .xh-own input{margin-top:4px;width:100%}
+.studio .xh .echo{margin:16px 0 0}

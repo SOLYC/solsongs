@@ -6,7 +6,8 @@
 //   review  : dung lai cho khach duyet storyboard. Chua ton tien video.
 //   clips   : Seedance 2.5 multimodal (omni reference) quay tung SQ tu keyframe + cac master, khong tieng; do phan giai theo muc MV
 // Ghep video tren trinh duyet, cat thang. Chua lam so voi CAM: chon take, tao lai tung SQ, ghep server (Creatomate).
-import {RELS, type Answers, type LyricSection} from '../shared/catalog';
+import {relLabel} from '../shared/address';
+import {type Answers, type LyricSection} from '../shared/catalog';
 import {clipCostUsd, renderSeconds, MV_TIERS, type MvRatio, type MvScene, type MvTier, type MvView} from '../shared/mv';
 import {estimateLines, planShots, type LyricLine} from './align';
 import {lyricSync} from './lyricSync';
@@ -229,7 +230,7 @@ async function stepScript(env: Env, row: StoryRow, ctx: StoryCtx) {
     model: DIRECTOR_MODEL,
     system: MV_STORY_SYSTEM,
     user: mvStoryUser({
-      relation: RELS[answers.rel] ?? 'người thân',
+      relation: relLabel(answers) || 'người thân',
       brief,
       title: order.title ?? `Bài hát cho ${brief.name}`,
       ratio: row.ratio,

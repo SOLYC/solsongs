@@ -86,7 +86,7 @@ export async function stepVoiceJob(env: Env, orderId: string, job: VoiceJob): Pr
         if (!zipUrl) throw new Error('Tách giọng không trả file');
         // Doi giong giu nguyen nhip: moc loi va nhac nen karaoke dung luon zip nay, khoi tach lai
         await adoptStemZip(env, orderId, String(i), zipUrl);
-        const callId = await svcSubmit(env, {zipUrl, refUrl: job.refUrl, semitone: 0, returnVocals: false});
+        const callId = await svcSubmit(env, {zipUrl, refUrl: job.refUrl, semitone: 0, returnVocals: false, mixer: 2});
         job.takes[i] = {...t, status: 'svc', zipUrl, callId};
       } else {
         const r = await svcResult(env, t.callId!);

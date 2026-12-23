@@ -5,6 +5,8 @@ import {
   type AcousticView, type RegenMode, type RegenView, type AgentKey, type Answers, type LyricSection, type OrderView, type Take, type WriterKey,
 } from '../shared/catalog';
 import {cutPreview, PREVIEW_FROM} from './mp3Preview';
+import {addressError, addressOf} from '../shared/address';
+import {checkAddress, isCouple, relationText, voiceOfSelf} from './address';
 import {critique, type Critique} from './critic';
 import {checkOwnLyrics, ownTitle, parseOwnLyrics} from '../shared/ownLyrics';
 import {NOTE, STUDIO_STYLES, STUDIO_VOICES, studioError, type Studio} from '../shared/studio';
@@ -12,6 +14,7 @@ import {LYRICIST_SYSTEM, lyricistUser, NEW_VERSION_FEEDBACK} from './prompts';
 import {songReadyEmail} from './email';
 import {sendGmailSmtp} from './gmailSmtp';
 import {isTransientLlm, lyricsText} from './llm';
+import {analyzeStory, directMusic, directorOff, tagLyrics, type DirectInput, type Direction, type StoryAnalysis} from './director';
 import {costOf, isFailure, isSuccess, keepRaw, outputsOf, queryTask, submitSunoCustom} from './runninghub';
 import {getVoiceJob, startVoiceJob, stepVoiceJob, svcConfigured} from './myVoice';
 
@@ -34,6 +37,8 @@ export type Env = {
   SMTP_GMAIL_APP_PASSWORD?: string;
   /** Hop thu nhan khieu nai (mac dinh hello@solyc.net). */
   CLAIMS_EMAIL?: string;
+  /** 'off' thi tat Music Director (phan tich cau chuyen + dao dien am nhac), dung bang style cu. */
+  MUSIC_DIRECTOR?: string;
   /** Workers AI (Whisper nghe giong tach de do moc loi). */
   AI?: Ai;
   /** Payment and Admin configuration. All payment routes fail closed unless explicitly enabled. */
@@ -69,6 +74,8 @@ export type Brief = {
   name: string;
   you: string;
   me: string;
+  /** Quan he viet ro cho AI. Don cu khong co. */
+  relation?: string;
   occLabel: string;
   genreLabel: string;
   sender: string;
@@ -77,6 +84,11 @@ export type Brief = {
   /** Tinh cach nguoi nhan (chuong 5), tach rieng khoi ky niem theo CAM. Don cu khong co truong nay. */
   qualities?: string;
   voice: 'male' | 'female' | 'duet';
+  /** Music Director: phan tich cau chuyen truoc khi viet loi (analysisTried = da thu, ke ca khi loi). */
+  analysis?: StoryAnalysis;
+  analysisTried?: boolean;
+  /** Music Director: style/exclude/phoi khi da ghep luc gui Suno; luot tao lai dung lai. */
+  direction?: Direction;
 };
 
 /** 'voice': "Giong cua toi", dang doi giong 2 ban Suno sang giong khach (myVoice.ts). */
@@ -162,6 +174,8 @@ export function validateAnswers(a: Partial<Answers>): string | null {
   if (a.studio !== undefined) return validateStudio(a);
   if (!a.writer || !(a.writer in WRITERS)) return 'Chọn model viết lời.';
   if (!a.rel || !(a.rel in PRON)) return 'Chọn người nhận.';
+  const addr = addressError(a);
+  if (addr) return addr;
   if (!a.name || a.name.trim().length < 2 || a.name.trim().length > 40) return 'Tên người nhận 2–40 ký tự.';
   if (!a.occ || !(a.occ in OCCASIONS)) return 'Chọn dịp tặng.';
   if (!a.genre || !(a.genre in GENRES)) return 'Chọn thể loại.';
@@ -204,7 +218,7 @@ export function makeBrief(a: Answers): Brief {
     .filter(x => x.length > 3);
   const qualities = a.qualities.trim();
   const own = isOwn(a) ? `${a.ownTitle ?? ''} ${a.ownLyrics ?? ''}` : '';
-  const text = `${a.name} ${memories.join(' ')} ${qualities} ${a.dedication} ${own}`.toLowerCase();
+  const text = `${a.name} ${a.you ?? ''} ${a.me ?? ''} ${memories.join(' ')} ${qualities} ${a.dedication} ${own}`.toLowerCase();
   if (BLOCK.some(r => r.test(text))) throw new Error('Nội dung chưa phù hợp chính sách nội dung.');
   if (a.studio) {
     return {
@@ -213,13 +227,14 @@ export function makeBrief(a: Answers): Brief {
       voice: STUDIO_VOICES[a.studio.voice].gender,
     };
   }
+  const [you, me] = addressOf(a);
   const voice =
-    a.voice === 'auto' ? (['vo', 'nguoi_yeu_nu', 'me', 'con_gai'].includes(a.rel) ? 'male' : 'female') : a.voice;
-  const [you, me] = PRON[a.rel] ?? PRON.khac;
+    a.voice === 'auto' ? (voiceOfSelf(me) ?? (['vo', 'nguoi_yeu_nu', 'me', 'con_gai'].includes(a.rel) ? 'male' : 'female')) : a.voice;
   return {
     name: a.name.trim(),
     you,
     me,
+    relation: relationText(a),
     occLabel: OCCASIONS[a.occ],
     genreLabel: GENRES[a.genre][0],
     sender: a.sender.trim(),
@@ -228,6 +243,17 @@ export function makeBrief(a: Answers): Brief {
     qualities,
     voice: voice as Brief['voice'],
   };
+}
+
+/** Cham loi: khung bai (critic) va xung ho dung cap khach chon. */
+function review(a: Answers, b: Brief, sections: LyricSection[]): Critique {
+  const c = critique(sections, b.name);
+  // Don cu dung cap mac dinh doan theo quan he: khong bat AI theo cap co the sai
+  if (!a.you) return c;
+  const wrong = checkAddress(sections, {
+    you: b.you, me: b.me, name: b.name, couple: isCouple(a.rel), facts: [...b.memories, b.qualities, b.dedication].join(' '),
+  });
+  return {...c, issues: [...wrong, ...c.issues], score: Math.max(0, c.score - 10 * wrong.length)};
 }
 
 // ── Lyricist ────────────────────────────────────────────────────────────────
@@ -331,31 +357,46 @@ function excludeStyles(a: Answers, voice: Brief['voice'], isAcoustic = false) {
   return out.join(', ');
 }
 
-const TAG: Record<LyricSection['kind'], string> = {
-  intro: 'Intro', verse: 'Verse', prechorus: 'Pre-Chorus', chorus: 'Chorus', bridge: 'Bridge', outro: 'Outro',
-};
-
-function tagLyrics(sections: LyricSection[]) {
-  let verse = 0;
-  let pre = 0;
-  const choruses = sections.filter(s => s.kind === 'chorus').length;
-  const pres = sections.filter(s => s.kind === 'prechorus').length;
-  let chorus = 0;
-  return sections
-    .map(s => {
-      let tag = s.kind === 'verse' ? `Verse ${++verse}` : TAG[s.kind];
-      if (s.kind === 'prechorus' && pres > 1) tag = `Pre-Chorus ${++pre}`;
-      // Bai du 10 phan: dieu khuc cuoi la Final Chorus
-      if (s.kind === 'chorus' && ++chorus === choruses && choruses >= 3) tag = 'Final Chorus';
-      return `[${tag}]\n${s.lines.join('\n')}`;
-    })
-    .concat('[End]') // Suno dung sau Outro thay vi hat them mot dieu khuc
-    .join('\n\n');
+/** Dau vao cho Music Director tu lua chon cua khach (bang hoi hoac studio) va loi da chot. */
+export function directorInput(a: Answers, brief: Brief, sections: LyricSection[]): DirectInput {
+  const base = {lyrics: sections, baseNegative: excludeStyles(a, brief.voice), emotion: brief.analysis?.emotion, message: brief.analysis?.message};
+  if (a.studio) {
+    const s = a.studio;
+    const ref = STUDIO_STYLE_TAGS[s.style];
+    const voice = STUDIO_VOICE_TAGS[s.voice];
+    return {
+      ...base, genre: STUDIO_STYLES[s.style][0], reference: ref, anchor: ref.split(',')[0], mood: STUDIO_MOOD_TAGS[s.mood],
+      instrument: STUDIO_INST_TAGS[s.inst], voice, voiceTags: voice, bpmRange: [s.bpm, s.bpm], fixedBpm: s.bpm, key: `${NOTE[s.key]} ${s.mode}`,
+    };
+  }
+  const [label, bpm, style] = GENRES[a.genre];
+  const tempo = Math.round(bpm * TEMPOS[a.tempo][1]);
+  return {
+    ...base, genre: label, reference: style, anchor: style.split(',')[0], mood: MOODS[a.mood][1], era: DECADES[a.decade][1],
+    instrument: INSTRUMENTS[a.inst][1] || undefined, voice: VOCAL_STYLE[brief.voice], voiceTags: VOCAL_STYLE[brief.voice],
+    bpmRange: [Math.round(tempo * 0.92), Math.round(tempo * 1.08)], occasion: brief.occLabel,
+  };
 }
 
 /** Ten mien cua ban dang chay (solsong.ai hoac ban thu v1) cho link trong email, link tai, link chia se. */
 export const appOrigin = (env: Pick<Env, 'PUBLIC_APP_URL' | 'APP_BASE_URL'>) =>
   (env.PUBLIC_APP_URL || env.APP_BASE_URL || 'https://solsong.ai').replace(/\/+$/, '');
+
+/**
+ * Style, exclude va loi gui Suno cho ban chinh. Music Director lam (tru khi tat); AI loi thi dung bang style cu.
+ * `direction` co gia tri thi luu vao brief de luot tao lai dung lai.
+ */
+async function musicFor(env: Env, a: Answers, brief: Brief, sections: LyricSection[]) {
+  const d = direct(a, brief.voice);
+  const r = directorOff(env) ? null : await directMusic(env, directorInput(a, brief, sections));
+  if (!r) return {tags: d.tags, negative: excludeStyles(a, brief.voice), vocalGender: d.vocalGender, lyrics: tagLyrics(sections), direction: undefined, tokens: 0};
+  return {tags: r.direction.tags, negative: r.direction.negative, vocalGender: d.vocalGender, lyrics: tagLyrics(sections, r.direction.arrangement), direction: r.direction, tokens: r.tokens};
+}
+
+/** Ghi brief (them phan tich / dao dien) ma khong nha khoa busy_until. */
+const saveBrief = (env: Env, id: string, brief: Brief) =>
+  env.DB.prepare('UPDATE orders SET brief = ? WHERE id = ?').bind(JSON.stringify(brief), id).run();
+
 
 // ── State ───────────────────────────────────────────────────────────────────
 export async function createOrder(env: Env, a: Answers, owner: string | null = null): Promise<{id: string; ownerToken: string}> {
@@ -422,17 +463,18 @@ async function stepLyrics(env: Env, row: Row) {
     const sections = parseOwnLyrics(a.ownLyrics ?? '');
     if (!sections.length) throw new Error('Không đọc được lời bài hát.');
     const title = ownTitle(a.ownTitle ?? '', sections) || `Bài hát cho ${brief.name}`;
-    const d = direct(a, brief.voice);
+    const m = await musicFor(env, a, brief, sections);
     const taskId = await submitSunoCustom(env.RUNNINGHUB_API_KEY, {
       title,
-      lyrics: tagLyrics(sections),
-      tags: d.tags,
-      negativeTags: excludeStyles(a, brief.voice),
-      vocalGender: d.vocalGender,
+      lyrics: m.lyrics,
+      tags: m.tags,
+      negativeTags: m.negative,
+      vocalGender: m.vocalGender,
       durationSec: songSeconds(a, sections),
     });
     await save(env, row.id, {
-      stage: 'producer', round, lyrics: JSON.stringify({title, sections}), critic: null, title, tags: d.tags,
+      stage: 'producer', round, lyrics: JSON.stringify({title, sections}), critic: null, title, tags: m.tags,
+      brief: JSON.stringify({...brief, direction: m.direction}), llm_tokens: row.llm_tokens + m.tokens,
       feedback: null, rh_task_id: taskId, submitted_at: Date.now(),
     });
     return;
@@ -440,6 +482,16 @@ async function stepLyrics(env: Env, row: Row) {
 
   let parsed: {title: string; sections: LyricSection[]};
   let tokens = row.llm_tokens;
+  // Music Director buoc 1: phan tich cau chuyen mot lan, truoc luot viet dau. Loi thi viet nhu cu.
+  if (!brief.analysisTried && !directorOff(env)) {
+    const r = await analyzeStory(env, brief);
+    brief.analysisTried = true;
+    if (r) {
+      brief.analysis = r.analysis;
+      tokens += r.tokens;
+    }
+    await saveBrief(env, row.id, brief);
+  }
   try {
     const out = await lyricsText(env, {
       model: WRITERS[row.writer].model,
@@ -463,7 +515,7 @@ async function stepLyrics(env: Env, row: Row) {
     return;
   }
 
-  const c: Critique = critique(parsed.sections, brief.name);
+  const c: Critique = review(a, brief, parsed.sections);
   const lyricsJson = JSON.stringify(parsed);
   const criticJson = JSON.stringify({score: c.score, issues: c.issues, notes: c.notes});
   if (c.issues.length && round < MAX_ROUNDS) {
@@ -474,19 +526,20 @@ async function stepLyrics(env: Env, row: Row) {
     return;
   }
 
-  // Loi dat (hoac het luot sua): chon phong cach va gui Suno
-  const d = direct(a, brief.voice);
+  // Loi dat (hoac het luot sua): Music Director buoc 2 chon phong cach, phoi khi roi gui Suno
+  const m = await musicFor(env, a, brief, parsed.sections);
   const title = parsed.title || `Bài hát cho ${brief.name}`;
   const taskId = await submitSunoCustom(env.RUNNINGHUB_API_KEY, {
     title,
-    lyrics: tagLyrics(parsed.sections),
-    tags: d.tags,
-    negativeTags: excludeStyles(a, brief.voice),
-    vocalGender: d.vocalGender,
+    lyrics: m.lyrics,
+    tags: m.tags,
+    negativeTags: m.negative,
+    vocalGender: m.vocalGender,
     durationSec: songSeconds(a, parsed.sections),
   });
   await save(env, row.id, {
-    stage: 'producer', round, lyrics: lyricsJson, critic: criticJson, title, tags: d.tags, llm_tokens: tokens,
+    stage: 'producer', round, lyrics: lyricsJson, critic: criticJson, title, tags: m.tags, llm_tokens: tokens + m.tokens,
+    brief: JSON.stringify({...brief, direction: m.direction}),
     feedback: null, rh_task_id: taskId, submitted_at: Date.now(),
   });
 }
@@ -758,11 +811,13 @@ function submitRegen(env: Env, row: Row, sections: LyricSection[]) {
   const a: Answers = JSON.parse(row.answers);
   const brief: Brief = JSON.parse(row.brief);
   const d = direct(a, brief.voice);
+  // Ban chinh co dao dien thi giu cung style, exclude va phoi khi
+  const dir = brief.direction;
   return submitSunoCustom(env.RUNNINGHUB_API_KEY, {
     title: row.title ?? `Bài hát cho ${brief.name}`,
-    lyrics: tagLyrics(sections),
-    tags: d.tags,
-    negativeTags: excludeStyles(a, brief.voice),
+    lyrics: tagLyrics(sections, dir?.arrangement),
+    tags: dir?.tags ?? d.tags,
+    negativeTags: dir?.negative ?? excludeStyles(a, brief.voice),
     vocalGender: d.vocalGender,
     durationSec: songSeconds(a, sections),
   });
@@ -779,7 +834,7 @@ async function writeNewLyrics(env: Env, row: Row): Promise<{parsed: {title: stri
     const out = await lyricsText(env, {model: WRITERS[row.writer].model, system: LYRICIST_SYSTEM, user: lyricistUser(brief, feedback, prev)});
     tokens += out.usage.input + out.usage.output;
     last = parseLyricsJson(out.text);
-    const c = critique(last.sections, brief.name);
+    const c = review(JSON.parse(row.answers), brief, last.sections);
     if (!c.issues.length) break;
     feedback = `${NEW_VERSION_FEEDBACK} ${[...c.issues, ...c.notes].join('; ')}`;
   }
