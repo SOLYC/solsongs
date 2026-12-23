@@ -3,7 +3,8 @@ import {deleteCookie, getCookie, setCookie} from 'hono/cookie';
 import {isEmail, normEmail, randomCode, randomToken, sha256} from '../auth';
 import {sendGmailSmtp} from '../gmailSmtp';
 import type {Env} from '../pipeline';
-import {accessRequired} from './access';
+import {isRole, type Role, ROLES} from '../../shared/admin';
+import {accessRequired, mockLogin} from './access';
 import {AdminError, auditStmt, body, type Ctx, loadStaff, sameIdentity, type Staff, staffSmtp} from './guard';
 import {checkTotp, newSecret, open, seal} from './totp';
 
@@ -39,6 +40,7 @@ const enrollOf = (email: string, secret: string | null) =>
 
 /** Da qua Access: email lay tu JWT, cap ve cho buoc TOTP luon. May dev khong co Access: email = null, web hien buoc ma email. */
 export async function startStaffLogin(c: Ctx) {
+  if (mockLogin(c.env)) return c.json({email: null, mock: true});
   const key = adminKey(c.env);
   const email = c.get('accessEmail');
   if (email === null) return c.json({email: null});
@@ -58,9 +60,27 @@ export async function startStaffLogin(c: Ctx) {
   return c.json({email, ticket, enroll: enrollOf(email, secret)});
 }
 
+const MOCK_ID = /^st_thu_([a-z]{2})([12])$/;
+/** Ban thu: vao bang tai khoan thu theo vai tro, khong hoi ma. Moi vai tro co 2 nguoi de thu luat hai nguoi.
+ *  Moi lan vao dat lai tai khoan ve dung vai tro va mo khoa, nen nguoi thu khong lam ket nhau. */
+export async function mockStaffLogin(c: Ctx, role: unknown, person: unknown) {
+  if (!mockLogin(c.env)) throw new AdminError('Không tìm thấy.', 404);
+  if (!isRole(role)) throw new AdminError('Vai trò không hợp lệ.');
+  const n = person === 2 ? 2 : 1;
+  const id = `st_thu_${role.toLowerCase()}${n}`;
+  const s = {id, email: `${role.toLowerCase()}${n}@thu.invalid`, name: `Người thử ${n} · ${ROLES[role as Role].label}`, role};
+  await c.env.DB.prepare(
+    `INSERT INTO staff (id, email, name, role, status, created_at, last_login_at, tester) VALUES (?, ?, ?, ?, 'active', ?, ?, 1)
+     ON CONFLICT(id) DO UPDATE SET role = excluded.role, status = 'active', lock_reason = NULL, last_login_at = excluded.last_login_at, tester = 1`,
+  ).bind(id, s.email, s.name, role, Date.now(), Date.now()).run();
+  return openSession(c, s, 'Đăng nhập giả lập', false);
+}
+/** Doi vai tro trong ban gia lap = vao tai khoan thu cua vai tro do, giu nguyen nguoi 1 hay 2. */
+export const mockPerson = (staffId: string) => (MOCK_ID.exec(staffId)?.[2] === '2' ? 2 : 1);
+
 /** Ma email chi con cho may dev: noi co Access thi email da duoc xac minh o cong. */
 function devOnly(c: Ctx) {
-  if (accessRequired(c.env)) throw new AdminError('Không còn dùng mã email. Hãy tải lại trang.', 404);
+  if (c.env.APP_ENV !== 'local') throw new AdminError('Không còn dùng mã email. Hãy tải lại trang.', 404);
 }
 
 /** Email la nhan vien hay khong deu tra loi nhu nhau. */
@@ -121,6 +141,7 @@ export async function verifyStaffCode(c: Ctx) {
 }
 
 export async function verifyStaffTotp(c: Ctx) {
+  if (mockLogin(c.env)) throw new AdminError('Bản thử không dùng mã ứng dụng. Hãy tải lại trang.', 404);
   const key = adminKey(c.env);
   const b = await body(c);
   const email = normEmail(b.email);
@@ -144,14 +165,14 @@ export async function verifyStaffTotp(c: Ctx) {
   return openSession(c, s, s.totp_secret ? 'Đăng nhập' : 'Kích hoạt mã ứng dụng và đăng nhập');
 }
 
-async function openSession(c: Ctx, s: StaffRow, action: string) {
+async function openSession(c: Ctx, s: {id: string; email: string; name: string; role: string}, action: string, capped = true) {
   const now = Date.now();
   const token = randomToken();
   await c.env.DB.batch([
     c.env.DB.prepare('INSERT INTO staff_sessions (token_hash, staff_id, created_at, expires_at) VALUES (?, ?, ?, ?)').bind(await sha256(token), s.id, now, now + SESSION_MS),
     c.env.DB.prepare('DELETE FROM staff_sessions WHERE expires_at < ?').bind(now),
-    // Moi nguoi toi da MAX_SESSIONS phien: dang nhap moi day phien cu nhat ra
-    c.env.DB.prepare('DELETE FROM staff_sessions WHERE staff_id = ? AND token_hash NOT IN (SELECT token_hash FROM staff_sessions WHERE staff_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?)').bind(s.id, s.id, MAX_SESSIONS),
+    // Moi nguoi toi da MAX_SESSIONS phien: dang nhap moi day phien cu nhat ra (tai khoan thu dung chung nen khong gioi han)
+    ...(!capped ? [] : [c.env.DB.prepare('DELETE FROM staff_sessions WHERE staff_id = ? AND token_hash NOT IN (SELECT token_hash FROM staff_sessions WHERE staff_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?)').bind(s.id, s.id, MAX_SESSIONS)]),
     c.env.DB.prepare('UPDATE staff_login SET ticket_hash = NULL, pending_secret = NULL, totp_tries = 0 WHERE email = ?').bind(s.email),
     auditStmt(c.env, s, {perm: 'LOGIN', action}),
   ]);

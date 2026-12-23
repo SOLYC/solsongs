@@ -1,5 +1,6 @@
 import QRCode from 'qrcode';
 import {type FormEvent, useEffect, useState} from 'react';
+import {type Role, ROLES} from '../../shared/admin';
 import {api, Err, Logo, useAction} from './ui';
 
 type Enroll = {secret: string; uri: string} | null;
@@ -8,6 +9,7 @@ export function Login({onDone}: {onDone: () => void}) {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   /** null: dang hoi server; true: da qua Cloudflare Access, chi con ma ung dung; false: may dev, dung ma email. */
   const [gate, setGate] = useState<boolean | null>(null);
+  const [mock, setMock] = useState(false);
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [dev, setDev] = useState('');
@@ -25,8 +27,8 @@ export function Login({onDone}: {onDone: () => void}) {
   };
   useEffect(() => {
     void run(async () => {
-      const r = await api<{email: null} | {email: string; ticket: string; enroll: Enroll}>('/login/start', {});
-      if (r.email === null) return setGate(false);
+      const r = await api<{email: null; mock?: boolean} | {email: string; ticket: string; enroll: Enroll}>('/login/start', {});
+      if (r.email === null) return r.mock ? setMock(true) : setGate(false);
       setEmail(r.email);
       await toTotp(r);
       setGate(true);
@@ -55,6 +57,7 @@ export function Login({onDone}: {onDone: () => void}) {
     setCode('');
     setError('');
   };
+  if (mock) return <MockLogin onDone={onDone} />;
   return (
     <section className="login">
       <form className="lbox" onSubmit={submit}>
@@ -90,6 +93,33 @@ export function Login({onDone}: {onDone: () => void}) {
           {gate === false && step > 1 && <><button type="button" className="link" onClick={restart}>Dùng email khác</button><br /></>}
           Phiên hết hạn sau 8 giờ.
         </div>
+      </form>
+    </section>
+  );
+}
+
+/** Chi ban thu v1: chon vai tro la vao. */
+function MockLogin({onDone}: {onDone: () => void}) {
+  const [role, setRole] = useState<Role>('QV');
+  const [person, setPerson] = useState<1 | 2>(1);
+  const {busy, error, run} = useAction();
+  return (
+    <section className="login">
+      <form className="lbox" onSubmit={e => { e.preventDefault(); void run(async () => { await api('/login/mock', {role, person}); onDone(); }); }}>
+        <Logo />
+        <h1>Đăng nhập giả lập</h1>
+        <p>Bản thử: chọn vai trò rồi vào, không cần mã. Trang này không gửi email thật.</p>
+        <label htmlFor="mr">Vai trò</label>
+        <select id="mr" value={role} onChange={e => setRole(e.target.value as Role)}>
+          {(Object.keys(ROLES) as Role[]).map(k => <option key={k} value={k}>{ROLES[k].label} · {ROLES[k].dept}</option>)}
+        </select>
+        <label htmlFor="mp">Người thử</label>
+        <select id="mp" value={person} onChange={e => setPerson(e.target.value === '2' ? 2 : 1)}>
+          <option value={1}>Người thử 1</option>
+          <option value={2}>Người thử 2 (để duyệt việc người 1 lập)</option>
+        </select>
+        {error && <div style={{marginTop: 12}}><Err text={error} /></div>}
+        <button className="btn pri" disabled={busy}>{busy ? 'Đang vào…' : 'Vào trang quản trị'}</button>
       </form>
     </section>
   );

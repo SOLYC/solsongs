@@ -2,10 +2,10 @@
 import {Hono} from 'hono';
 import {isRole, permsOf, ROLES, type Me} from '../../shared/admin';
 import type {Env} from '../pipeline';
-import {logoutStaff, requestStaffCode, sessionStaff, startStaffLogin, verifyStaffCode, verifyStaffTotp} from './auth';
+import {logoutStaff, mockPerson, mockStaffLogin, requestStaffCode, sessionStaff, startStaffLogin, verifyStaffCode, verifyStaffTotp} from './auth';
 import {assignClaim, claimAction, claimDetail, claimFile, listClaims, takeClaim} from './claims';
-import {accessEmail, accessRequired} from './access';
-import {AdminError, audit, auditStmt, body, type Staff, staffSmtp, testRolesOn} from './guard';
+import {accessEmail, accessRequired, mockLogin} from './access';
+import {AdminError, audit, auditStmt, body, maskEmail, type Staff, staffSmtp, testRolesOn} from './guard';
 import {homeView} from './home';
 import {assignOrder, listOrders, orderDetail, resendEmail} from './orders';
 import {confirmRefund, createRefund, decideRefund, editRefund, payView, queryDr, sendRefund} from './payments';
@@ -33,13 +33,24 @@ admin.use('*', async (c, next) => {
     }
     c.set('accessEmail', who);
   } else c.set('accessEmail', null);
+  // Gia lap thi ai cung vao duoc: cat hop thu (khong gui duoc email that nao tu day)
+  if (mockLogin(c.env)) c.env = {...c.env, SMTP_GMAIL_USER: undefined, SMTP_GMAIL_APP_PASSWORD: undefined};
   // solsong.ai va v1.solsong.ai cung "site" nen SameSite khong du: header rieng buoc trinh duyet hoi truoc (preflight), va se bi chan
   if (c.req.method !== 'GET' && c.req.header('X-Admin') !== '1') return c.json({error: 'Yêu cầu không hợp lệ.'}, 403);
   await next();
+  // ...va che moi email that trong du lieu tra ve, tru tai khoan thu
+  if (mockLogin(c.env) && c.res.headers.get('Content-Type')?.includes('application/json')) {
+    const text = (await c.res.text()).replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, e => (e.endsWith('@thu.invalid') ? e : maskEmail(e)));
+    c.res = new Response(text, c.res);
+  }
   c.header('Cache-Control', 'private, no-store');
 });
 
 admin.post('/login/start', startStaffLogin);
+admin.post('/login/mock', async c => {
+  const b = await body(c);
+  return mockStaffLogin(c, b.role, b.person);
+});
 admin.post('/login/code', requestStaffCode);
 admin.post('/login/verify', verifyStaffCode);
 admin.post('/login/totp', verifyStaffTotp);
@@ -67,6 +78,7 @@ admin.post('/me/role', async c => {
   if (!testRolesOn(c.env) || !s.tester) return c.json({error: 'Không tìm thấy.'}, 404);
   const role = (await body(c)).role;
   if (!isRole(role)) throw new AdminError('Vai trò không hợp lệ.');
+  if (mockLogin(c.env)) return mockStaffLogin(c, role, mockPerson(s.id));
   await audit(c, {perm: 'TEST', action: `Đổi vai trò thử: ${s.role} → ${role} (${ROLES[role].label})`, target: s.id});
   await c.env.DB.prepare("UPDATE staff SET role = ? WHERE id = ? AND tester = 1 AND status = 'active'").bind(role, s.id).run();
   return c.json({ok: true});

@@ -1,6 +1,7 @@
 // Don hang trong admin. Khong tra cau chuyen, loi bai, ten bai, prompt, owner token hay link chia se.
 import type {Badge, OrderDetail, OrderListRow, PaymentRow} from '../../shared/admin';
 import type {Answers, Take} from '../../shared/catalog';
+import {mockLogin} from './access';
 import {MAX_REGENS} from '../../shared/catalog';
 import {deliverReadyEmail, getRow, type Env, type OrderRow, sentTake} from '../pipeline';
 import {AdminError, audit, body, type Ctx, has, HIDDEN, maskEmail, need, oneLine, refuse, type Staff, staffNames, staffOf} from './guard';
@@ -230,6 +231,7 @@ export async function assignOrder(c: Ctx) {
 const RESEND_GAP_MS = 10 * 60_000;
 export async function resendEmail(c: Ctx) {
   const raw = await scoped(c, 'O09', 'Gửi lại email giao');
+  if (mockLogin(c.env)) throw new AdminError('Bản thử không gửi email cho khách.', 409);
   const row = (await getRow(c.env, raw.id))!;
   if (row.stage !== 'ready') throw new AdminError('Bài chưa xong nên chưa có email để gửi.', 409);
   if (!verifiedAddress(row)) throw new AdminError('Đơn này không có email đã xác minh.', 409);

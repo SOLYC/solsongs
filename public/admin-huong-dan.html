@@ -25,6 +25,7 @@ nav.toc{columns:2;font-size:14px}
 <li><a href="#audit">Nhật ký</a></li><li><a href="#sec">Quy tắc bảo mật</a></li></ol></nav>
 
 <h2 id="auth">1. Đăng nhập</h2>
+<div class="box warn"><b>Trên v1 đăng nhập là giả lập:</b> mở /admin, chọn vai trò và Người thử 1 hoặc 2 rồi vào, không cần mã. Muốn thử việc cần hai người thì người 1 lập, người 2 duyệt. v1 không gửi email thật từ trang quản trị. Phần dưới đây là cách đăng nhập của bản chính.</div>
 <p>Có 2 lớp xác thực: Cloudflare Access → TOTP. Email ở cổng Access phải là <b>email nhân viên đã được cấp</b>, nếu không thì bị chặn (403).</p>
 <h3>Bước 1: Cloudflare Access</h3>
 <ol><li>Mở <a href="https://v1.solsong.ai/admin">v1.solsong.ai/admin</a>, trình duyệt tự chuyển sang trang <code>polished-shadow-8986.cloudflareaccess.com</code>.</li>

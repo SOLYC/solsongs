@@ -240,6 +240,43 @@ const DH = await login('dh@staff.test', 'DH');
         ok((await sw('TC')).status === 404, `${appEnv}: bản chính không đổi vai trò được dù cột tester = 1`);
       }
     });
+    // Dang nhap gia lap: chi v1; ban chinh du co bat nham bien van doi Access
+    await site({...full, ADMIN_LOGIN_MOCK: 'true'}, async (send, d) => {
+      const inn = await send('/login/mock', {role: 'QT', person: 1});
+      if (appEnv !== 'staging') {
+        ok(inn.status === 403 && !inn.cookie, `${appEnv}: bật nhầm ADMIN_LOGIN_MOCK vẫn phải qua Access`, inn);
+        ok((await send('/login/mock', {role: 'QT', person: 1}, '', 'v1.test', accessJwt('dh@staff.test'))).status === 404, `${appEnv}: không có đăng nhập giả lập`);
+        return;
+      }
+      ok((await send('/login/start', {})).json.mock === true, 'v1 giả lập: báo web hiện màn chọn vai trò');
+      ok(inn.status === 200 && !!inn.cookie, 'v1 giả lập: chọn vai trò là vào', inn.json);
+      ok((await send('/login/mock', {role: 'XX'})).status === 400, 'v1 giả lập: vai trò lạ bị từ chối');
+      ok((await send('/me')).status === 401, 'v1 giả lập: chưa chọn vai trò thì vẫn chưa vào');
+      const staff = (await send('/staff', null, inn.cookie)).json;
+      ok(Array.isArray(staff) && staff.some(x => x.email === 'qt1@thu.invalid') && !JSON.stringify(staff).includes('@staff.test'), 'v1 giả lập: che email nhân viên thật', staff);
+      const mk = await send('/approvals', {kind: 'invite', target: 'moi@khach.test', name: 'Người mới', role: 'CS', reason: 'thử lời mời'}, inn.cookie);
+      const dh1 = await send('/login/mock', {role: 'DH', person: 1});
+      const row = await d.prepare("SELECT id FROM approvals WHERE target = 'moi@khach.test'").first();
+      const dec = await send(`/approvals/${row?.id}/decide`, {approve: true, yes: true, decision: 'approve'}, dh1.cookie);
+      ok(mk.status === 200 && dec.status === 200, 'v1 giả lập: thử được luồng hai người', {mk, dec});
+      const sw = await send('/me/role', {role: 'TC'}, dh1.cookie);
+      const me = (await send('/me', null, sw.cookie)).json;
+      ok(me.role === 'TC' && me.email === 'tc1@thu.invalid', 'v1 giả lập: đổi vai trò sang tài khoản thử khác', me);
+      ok((await send('/me', null, dh1.cookie)).json.role === 'DH', 'v1 giả lập: đổi vai trò không đụng người đang thử vai cũ');
+      // Hop thu da bi cat: tra loi khach la 'skipped' (con hop thu thi se la sent hoac failed), gui lai email giao bi tu choi
+      await d.prepare("INSERT INTO claims (id, created_at, kind, issue, name, email, description, file_token, consent_at) VALUES ('KN-THU', ?, 'service', 'x', 'Khách', 'that@khach.test', 'lh toi@khach.test', 't', 1)").bind(Date.now()).run();
+      const cs = await send('/login/mock', {role: 'CS', person: 2});
+      await send('/claims/KN-THU/take', {}, cs.cookie);
+      const rp = await send('/claims/KN-THU/act', {type: 'reply', text: 'Solsong đang xử lý ạ'}, cs.cookie);
+      const ev = await d.prepare("SELECT mail_status m FROM claim_events WHERE type = 'reply'").first();
+      ok(rp.status === 200 && ev?.m === 'skipped', 'v1 giả lập: trả lời khách không gửi email thật', {rp, ev});
+      ok(!JSON.stringify(rp.json).includes('@khach.test'), 'v1 giả lập: che cả email nằm trong nội dung khiếu nại', rp.json);
+      await d.prepare("INSERT INTO orders (id, created_at, updated_at, stage, writer, answers, brief, owner_email) VALUES ('thu-mail', 1, 1, 'ready', 'sol', '{}', '{}', 'that@khach.test')").run();
+      const vh = await send('/login/mock', {role: 'VH', person: 1});
+      await d.prepare("INSERT INTO order_assignments (order_id, staff_id, assigned_by, assigned_at) VALUES ('thu-mail', 'st_thu_vh1', 'x', 1)").run();
+      const rs = await send('/orders/thu-mail/resend', {}, vh.cookie);
+      ok(rs.status === 409 && rs.json.error.startsWith('Bản thử'), 'v1 giả lập: không gửi lại email giao', rs);
+    });
     await site({APP_ENV: appEnv, ADMIN_SECRET: 'short'}, async send => {
       ok((await send('/me')).status === 503, `${appEnv}: ADMIN_SECRET ngắn thì mọi API admin trả 503`);
     });

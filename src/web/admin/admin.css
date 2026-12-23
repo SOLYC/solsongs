@@ -154,7 +154,7 @@ html,body{margin:0}
 .admin .lbox h1{font-size:19px;margin:12px 0 4px}
 .admin .lbox p{color:var(--muted);font-size:13px;margin:0 0 16px}
 .admin .lbox label{display:block;font-size:12.5px;font-weight:600;margin:12px 0 5px}
-.admin .lbox input{font:inherit;width:100%;border:1px solid var(--line);border-radius:9px;padding:9px 11px;background:#fff}
+.admin .lbox input,.admin .lbox select{font:inherit;width:100%;border:1px solid var(--line);border-radius:9px;padding:9px 11px;background:#fff}
 .admin .lbox input.otp{letter-spacing:.5em;text-align:center;font-size:18px;font-weight:600}
 .admin .lbox .btn{width:100%;margin-top:16px;padding:9px}
 .admin .lsteps{display:flex;gap:6px;font-size:11.5px;color:var(--muted)}
