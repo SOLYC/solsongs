@@ -291,6 +291,7 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - Modal app riêng `solsongs-lipsync` (`tools/modal/lipsync_app.py`, var `LIPSYNC_URL`, token `SVC_TOKEN`): cắt nhạc, ghép thẳng 3 góc ở 24 hình/giây, tiếng chỉ lấy từ bài gốc, in chữ "Tạo bằng AI · Solsong" vào hình.
 - Migration `0021_sing_video.sql` chỉ THÊM: 2 cột, bảng `payment_items_ext` / `entitlements_ext` và view `payment_items_all` / `entitlements_all`. Sản phẩm mới ghi vào bảng `_ext` (hai bảng cũ có CHECK liệt kê sản phẩm); **code đọc sổ thanh toán và quyền phải dùng view `_all`**.
 - Video mặc định không hiện cho người nhận; chủ bài bật thì trang `/s/` phát hình đúng đoạn, ngoài đoạn đó hiện khung chữ chạy.
+- Ví RunningHub hết tiền: lần gửi đó không tính lượt, góc đang quay vẫn được chờ và giữ lại, khách thấy "Phòng quay đang tạm nghỉ". Video 2 phút cần ví còn khoảng $16.
 - Kiểm tra: `node tools/sing_test.mjs` (trọn luồng, dịch vụ giả, ~10 giây). Giao diện: `?mock=1&order=demo`, trang người nhận `/s/demo1234?mock=1&sing=1&video=1`.
 - **Đã thử thật 2026-12-22** (gương mặt AI, bài 121 giây, đoạn 40 giây): 3 góc 23 + 8 + 9 giây hết $5.20, tức **$0.13 mỗi giây**; chờ 15 / 3 / 6 phút. Video đủ 2 phút ước $15.6, quay lại góc dài nhất thêm khoảng $5. Cắt và ghép qua Modal đã deploy: 39,96 giây hình trên 40 giây tiếng. Soát ảnh gọi thẳng OpenAI (`gpt-6.2-sol`, ~3 giây), lỗi mới qua proxy LLM của RunningHub (lúc thử proxy trả 502/504). Chưa thử: một lượt trọn vẹn qua web với đơn thật, đoạn 40 giây một góc, ảnh chụp thật, Safari/iPhone.
 

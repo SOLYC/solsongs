@@ -39,7 +39,7 @@ function scopeSql(s: Staff): {sql: string; args: string[]} {
 /** Loi ky thuat quy ve nhom: chuoi loi goc cua nha cung cap co the lap lai noi dung khach. */
 export function errorClass(e: string | null): string {
   if (!e) return 'lỗi không rõ';
-  if (/hết tiền|insufficient balance/i.test(e)) return 'hết tiền ví RunningHub';
+  if (/hết tiền|insufficient balance|balance is insufficient/i.test(e)) return 'hết tiền ví RunningHub';
   if (/^Nội dung chưa phù hợp/.test(e)) return 'nội dung bị chặn';
   if (/^Không đọc được lời|JSON/.test(e)) return 'không đọc được lời';
   if (/quá \d+ phút|không phản hồi|timeout/i.test(e)) return 'nhà cung cấp quá giờ';

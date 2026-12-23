@@ -204,6 +204,8 @@ export async function updateSing(env: Env, row: OrderRow, body: {studio?: unknow
   });
 }
 
+const outOfMoney = (v?: Shoot) => !!v?.error && isBalanceError(new Error(v.error));
+
 export async function startShoot(env: Env, row: OrderRow, body: {start?: unknown; dur?: unknown}) {
   if (!singConfigured(env)) throw new SingError('Tính năng đang bảo trì, bạn thử lại sau nhé.', 503);
   const dur = Number(body.dur);
@@ -214,6 +216,8 @@ export async function startShoot(env: Env, row: OrderRow, body: {start?: unknown
   const range = planRange(timing.lines, dur, from);
   await mutate(env, row.id, s => {
     editable(s);
+    // Ban dau vi het tien van bi tinh luot: tra lai cho don cu
+    if (outOfMoney(s.shoot) && !s.shoot!.cams.some(c => c.clip)) s.submits = 0;
     if (s.sheet?.status !== 'ready') throw new SingError('Bạn duyệt nhân vật trước khi quay nhé.', 409);
     if (s.submits >= SUBMITS_MAX) throw new SingError('Đã thử quay quá nhiều lần. Bạn liên hệ Solsong để được hỗ trợ nhé.', 409);
     // Lan truoc loi giua chung, cung doan va phong thu: giu cac goc da quay xong
@@ -433,9 +437,14 @@ async function stepCams(env: Env, row: OrderRow, s: State, v: Shoot, save: Save,
       s.submits++;
       c.task = await submitHappyWan(api, {prompt: CAMERA_PROMPTS[i], images: v.refs, audio, seconds: v.secs![i]});
     } catch (e) {
-      if (isBalanceError(e)) throw e;
+      if (isBalanceError(e)) {
+        // Vi het tien: lan gui nay khong tinh. Con goc dang quay thi cho no xong da, khong bo phi hinh da tra tien
+        c.tries--;
+        s.submits--;
+        if (!v.cams.some(x => x.task)) throw e;
+      }
       c.error = msg(e);
-      if (e instanceof RhError && !e.transient) c.tries = CAM_TRIES;
+      if (e instanceof RhError && !e.transient && !isBalanceError(e)) c.tries = CAM_TRIES;
     }
     await save();
   }
@@ -507,7 +516,7 @@ export async function singView(row: OrderRow, sign: Signer): Promise<SingView> {
     shoot: v ? {
       stage: v.stage, startedAt: v.startedAt, cams: v.cams.map(c => (c.clip ? 'done' : c.task ? 'run' : 'wait')),
       retrying: v.stage === 'shoot' && v.cams.some(c => c.tries > 1 || (!!c.error && !c.clip)),
-      error: v.stage === 'failed' ? 'Chưa quay được video lần này. Bấm thử lại, bạn không mất thêm tiền.' : null,
+      error: v.stage !== 'failed' ? null : outOfMoney(v) ? 'Phòng quay đang tạm nghỉ. Bạn chưa mất lượt nào, thử lại sau ít giờ nhé.' : 'Chưa quay được video lần này. Bấm thử lại, bạn không mất thêm tiền.',
     } : null,
     video: s.file && video ? {url: video, downloadUrl: `${video}&dl=1`, dur: s.file.dur, size: s.file.size} : null,
     reshootsLeft: Math.max(0, SING_RESHOOTS - s.reshoots),

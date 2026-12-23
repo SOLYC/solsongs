@@ -20,6 +20,7 @@ let hold = false; // giu cac task video o RUNNING
 let n = 0;
 const tasks = new Map();
 const submits = [];
+let wallet = Infinity; // so goc con du tien gui
 const joins = [];
 const outside = [];
 async function outboundService(req) {
@@ -35,6 +36,8 @@ async function outboundService(req) {
       return R.json({taskId: b.taskId, status: 'SUCCESS', results: [{url: `https://files.test/${b.taskId}.${t.kind === 'video' ? 'mp4' : 'jpg'}`, outputType: t.kind === 'video' ? 'mp4' : 'jpg'}], usage: {thirdPartyConsumeMoney: '1'}});
     }
     const kind = u.pathname.includes('happywan') ? 'video' : 'image';
+    if (kind === 'video' && wallet <= 0) return R.json({errorCode: '1', errorMessage: 'Your balance is insufficient. Please top up your account.'});
+    if (kind === 'video') wallet--;
     const id = `t${++n}`;
     tasks.set(id, {kind, fail: kind === 'video' && camFails > 0});
     if (kind === 'video') {
@@ -189,6 +192,38 @@ v = await until('ord00002', x => ['failed', 'ready'].includes(x.shoot?.stage));
 if (v.shoot.stage === 'failed') v = (await api('ord00002', 'POST', 'sing/shoot', {start: 10.5, dur: 100}), await until('ord00002', x => x.shoot?.stage === 'ready'));
 ok('loi roi van quay xong', v.shoot?.stage === 'ready', JSON.stringify(v.shoot));
 ok('khong quay thua', submits.length === 6, String(submits.length));
+
+// ── Vi het tien: bam lai bao nhieu lan cung khong mat luot; nap tien la quay duoc ──
+const done = x => ['failed', 'ready'].includes(x.shoot?.stage);
+const state = async id => JSON.parse((await db.prepare('SELECT sing_video s FROM orders WHERE id = ?').bind(id).first()).s);
+await add('ord00005');
+await buy('ord00005', ['song', 'sing']);
+await toSheet('ord00005');
+submits.length = 0;
+wallet = 0;
+for (let i = 0; i < 10; i++) {
+  v = await api('ord00005', 'POST', 'sing/shoot', {start: 10.5, dur: 100});
+  if (v.status !== 200) break;
+  v = await until('ord00005', done);
+}
+ok('vi rong: bam 10 lan van bam duoc', v.shoot?.stage === 'failed' && (await state('ord00005')).submits === 0, JSON.stringify(v));
+ok('vi rong: noi dung chua mat luot, khong lo ly do', v.shoot?.error?.includes('chưa mất lượt') && !/balance|top up/i.test(JSON.stringify(v)));
+// Don hong tu truoc ban sua: da bi tru 9 luot
+const old = await state('ord00005');
+await db.prepare('UPDATE orders SET sing_video = ? WHERE id = ?').bind(JSON.stringify({...old, submits: 9}), 'ord00005').run();
+wallet = 1;
+hold = true;
+await api('ord00005', 'POST', 'sing/shoot', {start: 10.5, dur: 100});
+v = await until('ord00005', x => x.shoot?.cams.includes('run'));
+v = await api('ord00005', 'GET', 'sing');
+ok('can vi giua chung: goc dang quay khong bi bo', v.shoot.stage === 'shoot' && v.shoot.cams.join() === 'run,wait,wait', JSON.stringify(v.shoot));
+hold = false;
+v = await until('ord00005', done);
+ok('goc da quay duoc giu', v.shoot.stage === 'failed' && v.shoot.cams.join() === 'done,wait,wait', JSON.stringify(v.shoot));
+wallet = Infinity;
+await api('ord00005', 'POST', 'sing/shoot', {start: 10.5, dur: 100});
+v = await until('ord00005', done);
+ok('nap tien xong quay not 2 goc', v.shoot.stage === 'ready' && submits.length === 3, `${v.shoot.stage} ${submits.length}`);
 
 // ── Khach xoa giua luc quay ──
 await add('ord00003');
