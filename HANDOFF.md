@@ -234,7 +234,7 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - **Bật trên solsong.ai (chỉ khi được duyệt), đúng thứ tự:**
   1. Chạy migration `0018`–`0021` trên D1 `songreel` **trước** khi deploy. Code mới ghi `orders.ready_at` lúc bài xong và đọc `orders.removed_at` ở link chia sẻ: deploy trước thì bài mới và link chia sẻ lỗi. Cả bốn file chỉ thêm bảng, cột, view.
   2. Tạo ứng dụng Cloudflare Access cho `solsong.ai/admin*` và `solsong.ai/api/admin/*`; đặt `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `ADMIN_SECRET` (ngẫu nhiên, ít nhất 32 ký tự).
-  3. Tạo QT và DH đầu tiên (hai người khác nhau) bằng `tools/admin_bootstrap.mjs`.
+  3. Tạo QT, DH và (tuỳ chọn, `--ad`) AD đầu tiên, đều là những người khác nhau, bằng `tools/admin_bootstrap.mjs`.
 - **Kiểm tra:** `node tools/admin_test.mjs` (Miniflare, dữ liệu giả, VNPAY giả, chặn mọi request ra ngoài). Thêm `--serve` để giữ server ở :8787 và xem giao diện.
 - **Chưa làm:** bù lượt, sự cố, sự kiện chuyển đổi, chi phí OpenAI/Modal/Cloudflare, kết kỳ, báo cáo AI, xuất tệp, chọn kỳ tuỳ ý. Khối chưa có nguồn ghi "Chưa có nguồn". Lịch giờ làm việc chưa chốt nên hạn khiếu nại tính giờ đồng hồ.
 - **0021 và các view:** admin đọc `payment_items_all`, `entitlements_all` do `0021_sing_video.sql` tạo. Phần thanh toán của khách trên `main` vẫn dùng bảng gốc.
