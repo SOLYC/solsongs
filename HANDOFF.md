@@ -220,6 +220,26 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - Bỏ so với v3.2: nút ▶ nghe mẫu giọng (v3.2 dùng synth trong trình duyệt). Màn chờ và kết quả giữ bản hiện có (2 bản Suno thật), không dùng bản phác thảo dựng trong trình duyệt của v3.2.
 - Đã chạy thật local 1 đơn (Acoustic, Nam ấm áp, Mi trưởng): ra 2 bản, $0.08. Chưa nghe đánh giá Suno có theo đúng tone yêu cầu không.
 
+## Quản trị `/admin` (chuyển từ v1 2026-12-23; solsong.ai chưa bật)
+
+- **Cấu trúc:** web `admin.html` + `src/web/admin/` (bundle riêng, CSS dưới `.admin`), API `src/worker/admin/` gắn ở `/api/admin`, vai trò và ma trận quyền ở `src/shared/admin.ts`, migration `0019_admin.sql`. `public/_headers` đặt CSP, chặn iframe và noindex cho `/admin`. Chạy dev thì mở `/admin.html`.
+- **Cổng ngoài (Cloudflare Access):** ngoài máy dev (`APP_ENV` khác `local`), mọi `/api/admin/*` phải có JWT `Cf-Access-Jwt-Assertion` hợp lệ. Worker tự kiểm chữ ký theo JWKS của team, `aud`, `iss`, hạn (`src/worker/admin/access.ts`), nên vào thẳng `*.workers.dev` cũng bị chặn. Email Access phải trùng email nhân viên của phiên. Lượt bị chặn ghi `staff_audit` (perm `ACCESS`). Cần var/secret `CF_ACCESS_TEAM_DOMAIN` (vd `solyc.cloudflareaccess.com`) và `CF_ACCESS_AUD` (Application Audience tag).
+- **Đóng khi thiếu cấu hình:** ngoài `local`, thiếu `ADMIN_SECRET` (≥32 ký tự), SMTP hoặc hai biến Access thì mọi API admin trả 503.
+- **Đăng nhập:** tài khoản nhân viên (bảng `staff`) tách khỏi khách. Cloudflare Access xác minh email, rồi vào thẳng mã TOTP bắt buộc (`POST /login/start` cấp vé theo email trong JWT; lần đầu quét QR). Sai tối đa 10 lần mỗi ngày, tải lại trang không tính lại. Mã email 6 số chỉ còn cho máy dev (`APP_ENV=local`, không có Access), hiện trên màn hình khi localhost + `DEV_LOGIN_CODES=1`. Phiên 8 giờ, tối đa 2 phiên mỗi người, cookie `__Host-ss_admin`. Khoá TOTP mã hoá bằng `ADMIN_SECRET`: đổi secret này thì mọi người phải đặt lại mã ứng dụng.
+- **Quyền:** mỗi API tự gọi `need()`; vai trò và trạng thái đọc lại từ D1 mỗi request nên khoá hoặc thu hồi có hiệu lực ngay. Quyền `U` cần ủy quyền còn hạn. Mọi lượt ghi, lượt mở chi tiết và lượt bị từ chối vào `staff_audit` (trigger chặn sửa, xoá).
+- **Vai trò AD (Quản trị cao nhất, 2026-12-23):** `scopeOf` cho AD mọi quyền, kể cả quyền `U` mà không cần ủy quyền hay trần tiền. Luật hai người so theo id nhân viên nên AD vẫn không tự duyệt việc mình lập, không tự gửi lệnh hoàn mình đã duyệt, không tự đổi hay khoá tài khoản mình. Nội dung khiếu nại vẫn phải nhận vụ mới mở được. Không cần migration. Tạo lúc đầu bằng `tools/admin_bootstrap.mjs --ad`, về sau mời như vai trò khác.
+- **Không trả ra API:** câu chuyện, lời, tên bài, prompt, owner token. Email khách che bớt. Nội dung khiếu nại và ảnh chỉ mở cho người phụ trách.
+- **Hai người:** người lập đề nghị hoàn không tự duyệt, người duyệt không tự gửi lệnh; sửa đề nghị thì phải duyệt lại. Nhân sự: QT lập, DH có ủy quyền A03 duyệt. Gỡ bài: RT lập, RT khác có C09 duyệt (nút trong email báo cáo vẫn chạy như cũ).
+- **Hoàn VNPAY:** lệnh gửi đúng một lần. Cổng không trả lời rõ thì thành "chưa rõ", không gửi lại; TC xác nhận kèm bằng chứng mới thành "đã hoàn". Hai API cũ `/api/admin/payments/querydr` và `/refund` (khoá bằng `POC_PASSCODE`) đã bỏ.
+- **Bật trên solsong.ai (chỉ khi được duyệt), đúng thứ tự:**
+  1. ~~Chạy migration `0018`–`0021` trên D1 `songreel` **trước** khi deploy.~~ Đã chạy 2026-12-23. Code mới ghi `orders.ready_at` lúc bài xong và đọc `orders.removed_at` ở link chia sẻ: deploy trước thì bài mới và link chia sẻ lỗi. Cả bốn file chỉ thêm bảng, cột, view.
+  2. Tạo ứng dụng Cloudflare Access cho `solsong.ai/admin*` và `solsong.ai/api/admin/*`; đặt `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `ADMIN_SECRET` (ngẫu nhiên, ít nhất 32 ký tự).
+  3. Tạo QT, DH và (tuỳ chọn, `--ad`) AD đầu tiên, đều là những người khác nhau, bằng `tools/admin_bootstrap.mjs`.
+- **Kiểm tra:** `node tools/admin_test.mjs` (Miniflare, dữ liệu giả, VNPAY giả, chặn mọi request ra ngoài). Thêm `--serve` để giữ server ở :8787 và xem giao diện.
+- **Chưa làm:** bù lượt, sự cố, sự kiện chuyển đổi, chi phí OpenAI/Modal/Cloudflare, kết kỳ, báo cáo AI, xuất tệp, chọn kỳ tuỳ ý. Khối chưa có nguồn ghi "Chưa có nguồn". Lịch giờ làm việc chưa chốt nên hạn khiếu nại tính giờ đồng hồ.
+- **0021 và các view:** admin đọc `payment_items_all`, `entitlements_all` do `0021_sing_video.sql` tạo. Phần thanh toán của khách trên `main` vẫn dùng bảng gốc.
+- **Không đưa từ v1 sang:** nút báo cáo cho người nghe (hàng chờ "Báo cáo bài hát" vì thế trống), thanh toán giả lập, trang `admin-huong-dan.html`. Bài bị gỡ thì link chia sẻ báo không tìm thấy; chủ bài nhận email.
+- **Chưa kiểm chứng:** gửi email thật (lời mời, trả lời khách), đăng nhập thật qua Access rồi TOTP, hoàn tiền với VNPAY sandbox thật, cổng Access trên solsong.ai.
 ## Xưng hô theo quan hệ (mockup `mockups/xung-ho.html`, 2026-12-22)
 
 - Chương 1 của bảng hỏi: chọn quan hệ xong hiện khung hỏi phần chưa rõ (người ấy là anh/chị/em, người hát là bố/mẹ/cô/chú…), rồi chọn cặp xưng hô hoặc tự ghi. Bảng lựa chọn, kiểm tra dữ liệu dùng chung web và worker: `src/shared/address.ts`. Chọn quan hệ không còn tự nhảy sang chương 2.

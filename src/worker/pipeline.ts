@@ -57,6 +57,8 @@ export type Env = {
   PAYMENT_REFUND_ENABLED?: string;
   ADMIN_ENABLED?: string;
   ADMIN_AUTH_REQUIRED?: string;
+  /** Khoa ma hoa TOTP cua nhan vien (/admin), it nhat 32 ky tu. Thieu thi API admin dong (503). */
+  ADMIN_SECRET?: string;
   CF_ACCESS_TEAM_DOMAIN?: string;
   CF_ACCESS_AUD?: string;
   ADMIN_ALLOWED_EMAILS?: string;
@@ -134,6 +136,12 @@ type Row = {
   /** Don loi da duoc khach gui lai thanh don nay: an khoi tai khoan. */
   replaced_by?: string | null;
   regens: string | null;
+  /** Go khoi link chia se (migration 0018): 'auto' du bao cao | 'team'. */
+  removed_at?: number | null;
+  removed_by?: string | null;
+  report_cleared_at?: number | null;
+  /** Luc bai xong lan dau (migration 0019). Don cu: NULL. */
+  ready_at?: number | null;
 };
 
 /** Trang thai ban acoustic luu trong cot orders.acoustic. */
@@ -571,7 +579,7 @@ async function stepProducer(env: Env, row: Row) {
   // "Giong cua toi": doi giong truoc khi bao xong (thieu cau hinh thi giao ban ca si AI)
   const mine = (JSON.parse(row.answers) as Answers).studio?.mine;
   const next: Stage = mine && svcConfigured(env) ? 'voice' : 'ready';
-  await save(env, row.id, {stage: next, takes: JSON.stringify(takes), cost_usd: row.cost_usd + costOf(res), ...(next === 'voice' ? {submitted_at: Date.now()} : {})});
+  await save(env, row.id, {stage: next, takes: JSON.stringify(takes), cost_usd: row.cost_usd + costOf(res), ...(next === 'voice' ? {submitted_at: Date.now()} : {ready_at: Date.now()})});
   if (next === 'ready') await deliverReadyEmail(env, row.id);
 }
 
@@ -580,7 +588,7 @@ async function stepVoice(env: Env, row: Row) {
   const takes: Take[] = row.takes ? JSON.parse(row.takes) : [];
   const finish = async (doneIdx: number[], cost: number) => {
     const out = takes.map((t, i) => (doneIdx.includes(i) ? {...t, singerUrl: `/api/media/audio/${row.id}/${i}s`} : t));
-    await save(env, row.id, {stage: 'ready', takes: JSON.stringify(out), cost_usd: row.cost_usd + cost});
+    await save(env, row.id, {stage: 'ready', ready_at: Date.now(), takes: JSON.stringify(out), cost_usd: row.cost_usd + cost});
     await deliverReadyEmail(env, row.id);
   };
   let job = await getVoiceJob(env, row.id);
@@ -1032,8 +1040,8 @@ export async function buyKaraoke(env: Env, id: string) {
 
 export const getByShareCode = (env: Env, code: string) =>
   env.DB.prepare(
-    // Chu bai dang cho xoa tai khoan: link chia se tam ngung
-    'SELECT o.* FROM orders o LEFT JOIN users u ON u.email = o.owner_email WHERE o.share_code = ? AND o.unlocked_at IS NOT NULL AND u.delete_at IS NULL',
+    // Chu bai dang cho xoa tai khoan, hoac bai bi go trong /admin: link chia se tam ngung
+    'SELECT o.* FROM orders o LEFT JOIN users u ON u.email = o.owner_email WHERE o.share_code = ? AND o.unlocked_at IS NOT NULL AND u.delete_at IS NULL AND o.removed_at IS NULL',
   )
     .bind(code)
     .first<Row>();

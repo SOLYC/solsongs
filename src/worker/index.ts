@@ -22,6 +22,7 @@ import {hasSample, SAMPLE_MAX_BYTES, saveSample, svcConfigured} from './myVoice'
 import {amountOf, createVnpayUrl, generateVnpayQr, normalizeSelection, paymentConfig, paymentIdFromOrderInfo, paymentOrderInfo, paymentRef, providerPaid, verifyVnpay, type ProductId} from './payment';
 import {ipnIpAllowed, logVnpay} from './vnpayGuard';
 import {createAttempt, findPayment, hasEntitlement, ownedProducts, paymentItemsByAttempt, paymentStatus, settlePayment} from './paymentRepository';
+import {admin} from './admin';
 import {taggedMp3} from './download';
 import {TURNSTILE_FAIL, TURNSTILE_HEADER, turnstileOk} from './turnstile';
 import {CLAIM_FILE_TTL_MS, ClaimError, checkFiles, cleanClaim, createClaim, sendClaimMails} from './claims';
@@ -745,7 +746,8 @@ app.get('/api/payments/vnpay/ipn', async c => {
   return fail('00', 'Confirm Success');
 });
 
-// Tra soat (QueryDr) va hoan tien: khong co API o ban nay, lam tren trang quan tri cua VNPAY cho toi khi trang admin duoc dua sang.
+// Tra soat (QueryDr) va hoan tien: src/worker/admin/payments.ts, can dang nhap nhan vien va nguoi thu hai duyet.
+app.route('/api/admin', admin);
 
 // Legacy simulated add-on purchase is disabled.
 app.post('/api/orders/:id/download', c => c.json({error: 'PAYMENT_DISABLED'}, 503));
