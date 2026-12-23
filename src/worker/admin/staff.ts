@@ -1,6 +1,6 @@
 // Nhan su, uy quyen va hop duyet hai nguoi. Nguoi lap, nguoi huong quyen khong tu duyet.
 import type {ApprovalKind, ApprovalView, AuditRow, PrivacyRow, SongReportRow, StaffRow} from '../../shared/admin';
-import {APPROVAL_LABEL, delegable, isPerm, isRole, type Perm, PERMS, type Role, ROLES} from '../../shared/admin';
+import {APPROVAL_LABEL, delegable, isPerm, isRole, type Perm, PERMS, permsOf, type Role, ROLES} from '../../shared/admin';
 import {reportLabel} from '../../shared/reports';
 import {cleanName, isEmail, normEmail} from '../auth';
 import {sendGmailSmtp} from '../gmailSmtp';
@@ -26,8 +26,7 @@ function lines(kind: ApprovalKind, p: Payload): [string, string][] {
   if (p.name) out.push(['Tên', p.name]);
   if (p.role) {
     out.push(['Vai trò', roleText(p.role)]);
-    const own = (Object.keys(PERMS) as Perm[]).filter(x => { const s = (PERMS[x].roles as Partial<Record<Role, string>>)[p.role!]; return s && s !== 'U'; });
-    out.push(['Quyền được có', own.map(x => PERMS[x].label).join(' · ')]);
+    out.push(['Quyền được có', p.role === 'AD' ? 'Mọi quyền, gồm duyệt và gửi lệnh hoàn không giới hạn số tiền' : permsOf(p.role).map(x => PERMS[x].label).join(' · ')]);
   }
   if (p.perm) out.push(['Ủy quyền', PERMS[p.perm].label]);
   if (p.limitVnd) out.push(['Trần mỗi khoản', `${p.limitVnd.toLocaleString('vi-VN')}₫`]);

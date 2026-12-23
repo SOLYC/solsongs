@@ -30,7 +30,7 @@ const PAGE = 20;
 
 /** Dieu kien "don trong pham vi cua toi", dung cho ca danh sach va mo chi tiet. */
 function scopeSql(s: Staff): {sql: string; args: string[]} {
-  if (s.role === 'QV') return {sql: '1', args: []};
+  if (s.role === 'QV' || s.role === 'AD') return {sql: '1', args: []};
   if (s.role === 'VH') return {sql: 'o.id IN (SELECT order_id FROM order_assignments WHERE staff_id = ?)', args: [s.id]};
   if (s.role === 'CS') return {sql: "o.id IN (SELECT order_id FROM claims WHERE assignee = ? AND status != 'closed' AND team = 'CS')", args: [s.id]};
   if (s.role === 'TC') return {sql: 'o.id IN (SELECT order_id FROM payment_attempts)', args: []};

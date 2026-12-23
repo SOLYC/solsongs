@@ -18,9 +18,9 @@ export function claimBadge(r: {status: string; waiting_on: string | null; assign
   return r.assignee ? {tone: 'info', text: 'Đang xử lý'} : {tone: 'warn', text: 'Chưa nhận'};
 }
 
-/** Vu viec trong pham vi: QV thay het (khong noi dung), CS/RT thay hang cho cua phong va viec cua minh, TC chi viec dang cho TC. */
+/** Vu viec trong pham vi: AD va QV thay het (khong noi dung), CS/RT thay hang cho cua phong va viec cua minh, TC chi viec dang cho TC. */
 function scopeSql(s: Staff): {sql: string; args: string[]} {
-  if (s.role === 'QV') return {sql: '1', args: []};
+  if (s.role === 'QV' || s.role === 'AD') return {sql: '1', args: []};
   if (s.role === 'CS' || s.role === 'RT') return {sql: '(team = ? AND (assignee IS NULL OR assignee = ?))', args: [s.role, s.id]};
   if (s.role === 'TC') return {sql: "(waiting_on = 'TC' AND status != 'closed')", args: []};
   return {sql: '0', args: []};
@@ -32,13 +32,15 @@ const VIEWS: Record<string, string> = {
   open: "status != 'closed'",
   closed: "status = 'closed'",
 };
+/** AD lam thay duoc moi bo phan; vai tro khac chi viec cua bo phan minh. */
+const actsFor = (s: Staff, unit: string | null) => !!unit && (s.role === 'AD' || s.role === unit);
 const seeList = (s: Staff) => has(s, 'C01') || has(s, 'C05');
 
 function toRow(r: Raw, s: Staff, names: Map<string, string>): ClaimRow {
   return {
     id: r.id, createdAt: r.created_at, kind: CLAIM_KINDS[r.kind]?.label ?? r.kind, issue: r.issue, orderId: r.order_id, assignee: r.assignee ? (names.get(r.assignee) ?? '(đã rời)') : null,
     status: claimBadge(r), firstReplyAt: r.first_reply_at, closed: r.status === 'closed', mine: r.assignee === s.id,
-    canTake: !r.assignee && r.status !== 'closed' && has(s, 'C03') && r.team === s.role,
+    canTake: !r.assignee && r.status !== 'closed' && has(s, 'C03') && actsFor(s, r.team),
   };
 }
 
@@ -90,17 +92,17 @@ async function detail(c: Ctx, id: string) {
     files = JSON.parse(r.files ?? '[]') ?? [];
   } catch {}
   return {
-    ...toRow(r, s, names),
+    ...toRow(r, s, names), team: r.team,
     customer: r.email ? maskEmail(r.email) : '(đã xoá)', accountMatch: !!r.user_email && r.user_email === r.email, mails: {ack: mail(r.ack_status), notify: mail(r.notify_status)},
     description: mine ? r.description : null, orderRef: mine ? r.order_ref : null, links: mine ? r.links : null, work: mine ? r.work : null, role: mine ? r.role : null,
     files: mine ? files.map((f, i) => ({name: f.name, url: `/api/admin/claims/${r.id}/files/${i}`})) : [],
     // Nguoi khac chi thay phan duoc chuyen cho ho va ket qua tra lai
     events: ev.results.filter(e => mine || !['note', 'reply', 'close'].includes(e.type)).map(e => ({at: e.at, who: names.get(e.staff_id) ?? '(đã rời)', type: e.type, body: e.body, mail: e.mail_status ? mail(e.mail_status) : null})),
     can: {
-      take: !r.assignee && open && has(s, 'C03') && r.team === s.role, work: mine,
-      result: open && !!r.waiting_on && r.waiting_on === s.role && has(s, 'C05'), assign: open && has(s, 'O03'),
+      take: !r.assignee && open && has(s, 'C03') && actsFor(s, r.team), work: mine,
+      result: open && actsFor(s, r.waiting_on) && has(s, 'C05'), assign: open && has(s, 'O03'),
     },
-    staff: has(s, 'O03') ? await staffOf(c.env, [r.team]) : [],
+    staff: has(s, 'O03') ? await staffOf(c.env, [r.team, 'AD']) : [],
   } satisfies ClaimDetail;
 }
 
@@ -126,7 +128,8 @@ const event = (env: Env, id: string, s: Staff, type: string, text: string | null
 export async function takeClaim(c: Ctx) {
   const r = await load(c, 'Nhận khiếu nại', 'C03');
   const s = c.get('staff');
-  const u = await c.env.DB.prepare("UPDATE claims SET assignee = ?, status = 'open' WHERE id = ? AND assignee IS NULL AND team = ? AND status != 'closed'").bind(s.id, r.id, s.role).run();
+  if (!actsFor(s, r.team)) return refuse(c, 'C03', 'Nhận khiếu nại', r.id, 'Khác bộ phận');
+  const u = await c.env.DB.prepare("UPDATE claims SET assignee = ?, status = 'open' WHERE id = ? AND assignee IS NULL AND team = ? AND status != 'closed'").bind(s.id, r.id, r.team).run();
   if (u.meta.changes !== 1) throw new AdminError('Vụ việc này vừa có người khác nhận.', 409);
   await audit(c, {perm: 'C03', action: 'Nhận khiếu nại', target: r.id});
   await event(c.env, r.id, s, 'take').run();
@@ -136,7 +139,7 @@ export async function takeClaim(c: Ctx) {
 export async function assignClaim(c: Ctx) {
   const r = await load(c, 'Phân công khiếu nại', 'O03');
   const b = await body(c);
-  const pick = (await staffOf(c.env, [r.team])).find(x => x.id === b.staffId);
+  const pick = (await staffOf(c.env, [r.team, 'AD'])).find(x => x.id === b.staffId);
   if (!pick) throw new AdminError('Chọn nhân viên đúng phòng đang hoạt động.');
   if (r.status === 'closed') throw new AdminError('Vụ việc đã đóng.', 409);
   const s = c.get('staff');
@@ -155,10 +158,10 @@ export async function claimAction(c: Ctx) {
 
   if (type === 'result') {
     const r = await load(c, 'Trả kết quả tra soát', 'C05');
-    if (r.waiting_on !== s.role) throw new AdminError('Vụ việc này không chờ bộ phận của bạn.', 409);
+    if (!actsFor(s, r.waiting_on)) throw new AdminError('Vụ việc này không chờ bộ phận của bạn.', 409);
     if (text.length < 5) throw new AdminError('Ghi kết quả để người phụ trách trả lời khách.');
     await audit(c, {perm: 'C05', action: 'Trả kết quả tra soát', target: r.id});
-    await c.env.DB.batch([c.env.DB.prepare('UPDATE claims SET waiting_on = NULL WHERE id = ? AND waiting_on = ?').bind(r.id, s.role), event(c.env, r.id, s, 'result', text)]);
+    await c.env.DB.batch([c.env.DB.prepare('UPDATE claims SET waiting_on = NULL WHERE id = ? AND waiting_on = ?').bind(r.id, r.waiting_on), event(c.env, r.id, s, 'result', text)]);
     // Tai chinh khong con thay vu viec sau khi tra ket qua
     return s.role === 'TC' ? c.json({done: true}) : c.json(await detail(c, r.id));
   }

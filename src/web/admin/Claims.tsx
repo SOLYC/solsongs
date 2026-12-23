@@ -15,7 +15,7 @@ export function Claims({me, query}: {me: Me; query: URLSearchParams}) {
   const f = query.get('f') ?? (own ? 'mine' : 'open');
   const {data, error, reload} = useLoad<{rows: ClaimRow[]; counts: Record<string, number>}>(`/claims?f=${f}`);
   if (!data) return <Loading error={error} reload={reload} />;
-  const tabs = (own ? [['mine', 'Của tôi'], ['new', 'Chưa nhận'], ['waiting', 'Chờ bộ phận khác'], ['closed', 'Đã đóng']] : me.role === 'TC' ? [['open', 'Chờ Tài chính']] : [['open', 'Đang mở'], ['new', 'Chưa nhận'], ['waiting', 'Chờ bộ phận khác'], ['closed', 'Đã đóng']]) as [string, string][];
+  const tabs = (own ? [['mine', 'Của tôi'], ['new', 'Chưa nhận'], ['waiting', 'Chờ bộ phận khác'], ['closed', 'Đã đóng']] : me.role === 'TC' ? [['open', 'Chờ Tài chính']] : [...(me.role === 'AD' ? [['mine', 'Của tôi']] : []), ['open', 'Đang mở'], ['new', 'Chưa nhận'], ['waiting', 'Chờ bộ phận khác'], ['closed', 'Đã đóng']]) as [string, string][];
   return (
     <div className="card">
       <div className="filters"><div className="seg">{tabs.map(([v, l]) => <button key={v} className={v === f ? 'on' : ''} aria-pressed={v === f} onClick={() => go(`claims?f=${v}`)}>{l} ({data.counts[v]})</button>)}</div></div>
@@ -51,7 +51,7 @@ export function Claim({me, id}: {me: Me; id: string}) {
     else setData(r);
   });
   const work = k.can.work && !k.closed;
-  const targets = ([['TC', 'Tài chính tra soát'], ['QV', 'Vận hành xử lý'], ...(me.role === 'CS' ? [['RT', 'Quyền riêng tư và nội dung']] : [['CS', 'Chăm sóc khách hàng']])]) as [string, string][];
+  const targets = ([['TC', 'Tài chính tra soát'], ['QV', 'Vận hành xử lý'], ...(k.team === 'CS' ? [['RT', 'Quyền riêng tư và nội dung']] : [['CS', 'Chăm sóc khách hàng']])]) as [string, string][];
   return (
     <>
       {back}
