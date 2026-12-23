@@ -62,6 +62,8 @@ export type Env = {
   ADMIN_ENABLED?: string;
   ADMIN_AUTH_REQUIRED?: string;
   CF_ACCESS_TEAM_DOMAIN?: string;
+  /** 'true' va APP_ENV=staging: trang quan tri dang nhap gia lap (chon vai tro la vao). */
+  ADMIN_LOGIN_MOCK?: string;
   CF_ACCESS_AUD?: string;
   ADMIN_ALLOWED_EMAILS?: string;
   ADMIN_FINANCE_EMAILS?: string;

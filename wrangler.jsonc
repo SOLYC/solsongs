@@ -61,6 +61,8 @@
         "APP_ENV": "staging",
         // Thanh toan gia lap: bam la mo khoa, khong qua VNPAY. Bo dong nay de dung cong sandbox (can VNPAY_HASH_SECRET).
         "PAYMENT_MOCK_ENABLED": "true",
+        // Trang quan tri dang nhap gia lap: chon vai tro la vao, ai co link cung vao duoc. PHAI bo dong nay truoc khi v1 dung chung D1 voi ban chinh.
+        "ADMIN_LOGIN_MOCK": "true",
         "APP_BASE_URL": "https://v1.solsong.ai",
         "PAYMENT_PROVIDER": "vnpay",
         "PAYMENT_ENABLED": "true",

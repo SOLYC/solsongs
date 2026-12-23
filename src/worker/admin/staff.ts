@@ -144,7 +144,7 @@ export async function decideApproval(c: Ctx) {
       if (!t) throw new AdminError('Không còn nhân viên này.', 409);
       if (r.kind === 'role') effects = [c.env.DB.prepare('UPDATE staff SET role = ? WHERE id = ?').bind(p.role!, t.id), ...strip(c.env, t.id)];
       if (r.kind === 'unlock') effects = [c.env.DB.prepare("UPDATE staff SET status = CASE WHEN totp_secret IS NULL THEN 'invited' ELSE 'active' END, lock_reason = NULL WHERE id = ?").bind(t.id)];
-      if (r.kind === 'reset_mfa') effects = [c.env.DB.prepare("UPDATE staff SET totp_secret = NULL, status = CASE WHEN status = 'locked' THEN 'locked' ELSE 'invited' END WHERE id = ?").bind(t.id), c.env.DB.prepare('DELETE FROM staff_sessions WHERE staff_id = ?').bind(t.id)];
+      if (r.kind === 'reset_mfa') effects = [c.env.DB.prepare("UPDATE staff SET totp_secret = NULL, status = CASE WHEN status = 'locked' THEN 'locked' ELSE 'invited' END WHERE id = ?").bind(t.id), c.env.DB.prepare('DELETE FROM staff_login WHERE email = ?').bind(t.email), c.env.DB.prepare('DELETE FROM staff_sessions WHERE staff_id = ?').bind(t.id)];
       if (r.kind === 'delegate') {
         // Vai tro co the da doi tu luc lap
         if (t.status === 'locked' || !delegable(t.role).includes(p.perm!)) throw new AdminError('Vai trò của nhân viên đã đổi, đề nghị này không còn phù hợp.', 409);
