@@ -71,7 +71,7 @@ function Shell({me, onLogout}: {me: Me; onLogout: () => void}) {
           <h1>{cur ? (r.id && cur.key === 'orders' ? 'Chi tiết đơn' : cur.label) : 'Không mở được'}</h1>
           <span className="chip env">Môi trường <b>{me.env}</b>{me.sandbox && ' · VNPAY sandbox'}</span>
           <span className="chip">Phạm vi <b>{ROLES[me.role].scope}</b></span>
-          {((r.screen === 'home' && ['DH', 'TC', 'KT'].includes(me.role)) || r.screen === 'pay') && <Seg value={days} onPick={setDays} items={[['1', 'Hôm nay'], ['7', '7 ngày'], ['30', '30 ngày']]} />}
+          {((r.screen === 'home' && ['AD', 'DH', 'TC', 'KT'].includes(me.role)) || r.screen === 'pay') && <Seg value={days} onPick={setDays} items={[['1', 'Hôm nay'], ['7', '7 ngày'], ['30', '30 ngày']]} />}
           {searchable && <form className="search" onSubmit={e => { e.preventDefault(); find(); }}><input aria-label="Tìm theo mã" placeholder={me.role === 'RT' ? 'Mã khiếu nại…' : 'Mã đơn, mã giao dịch, mã KN…'} value={q} onChange={e => setQ(e.target.value)} /></form>}
         </header>
         <div className="content" key={`${r.screen}/${r.id}`}>

@@ -39,6 +39,17 @@ type Part = {tasks: HomeTask[]; blocks: HomeBlock[]};
 const ORDER_SRC = 'orders, payment_attempts, entitlements';
 
 const BUILD: Record<Role, (env: Env, s: Staff, days: number) => Promise<Part>> = {
+  /** Gop tu trang chu cac bo phan, chi giu khoi co so lieu toan he thong (khong lay khoi "cua toi"). */
+  async AD(env, s, days) {
+    const [dh, qv, tc, qt, rt, mine] = await Promise.all([BUILD.DH(env, s, days), BUILD.QV(env, s, days), BUILD.TC(env, s, days), BUILD.QT(env, s, days), BUILD.RT(env, s, days), claimTasks(env, 'assignee = ?', s.id)]);
+    const all = [dh, qv, tc, qt, rt].flatMap(p => p.blocks);
+    // Duyet da co o DH; mot vu viec co the vua cho bo phan vua cua minh: giu mot dong
+    const tasks = [...dh.tasks, ...qv.tasks, ...tc.tasks, ...qt.tasks, ...mine];
+    return {
+      tasks: tasks.filter((t, i) => t.tag !== 'Khiếu nại' || tasks.findIndex(x => x.go === t.go) === i),
+      blocks: ['DH1', 'DH3', 'DH4', 'DH5', 'QV1', 'QV2', 'QV3', 'TC3', 'TC4', 'RT2', 'RT4', 'QT1'].map(code => all.find(b => b.code === code)!),
+    };
+  },
   async QV(env) {
     const [rows, n, p, cl, wait, t] = await Promise.all([
       undeliveredRows(env, 5),
@@ -202,8 +213,8 @@ export async function homeView(c: Ctx) {
     one<{n: number}>(env, `SELECT COUNT(*) AS n FROM orders o WHERE ${FAILED} AND o.updated_at > ?`, Date.now() - HOUR),
   ]);
   const alerts: HomeView['alerts'] = [];
-  if (burst.n >= 3 && ['QV', 'VH', 'CS', 'DH'].includes(s.role)) alerts.push({tone: 'p2', tag: 'P2', text: `${burst.n} đơn tạo bài bị lỗi trong 1 giờ qua.`});
-  if (['TC', 'QV', 'DH'].includes(s.role)) {
+  if (burst.n >= 3 && ['AD', 'QV', 'VH', 'CS', 'DH'].includes(s.role)) alerts.push({tone: 'p2', tag: 'P2', text: `${burst.n} đơn tạo bài bị lỗi trong 1 giờ qua.`});
+  if (['AD', 'TC', 'QV', 'DH'].includes(s.role)) {
     const pay = paymentConfig(env as unknown as Record<string, unknown>);
     if (!pay.config) alerts.push({tone: 'p2', tag: 'VNPAY', text: 'Cổng thanh toán chưa bật được trên bản này: khách chưa trả tiền được, không tra soát và hoàn được.'});
     else if (env.VNPAY_ENV !== 'production') alerts.push({tone: 'stale', tag: 'Môi trường', text: 'VNPAY đang chạy sandbox: mọi số tiền là tiền thử.'});
