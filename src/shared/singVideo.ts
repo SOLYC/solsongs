@@ -7,8 +7,7 @@ export const SING_MIN_SEC = 20;
 /** Moi doan gui di quay toi da chung nay giay (model nhan toi da 45). */
 export const SING_SEG_MAX = 44;
 const SEG_MIN = 4;
-/** Tong so lan ve nhan vat (1 lan dau + 2 lan ve lai), so lan quay lai mot goc. */
-export const SING_DRAWS = 3;
+/** So lan quay lai mot goc. */
 export const SING_RESHOOTS = 1;
 export const SING_PHOTOS_MAX = 12;
 export const SING_PHOTO_BYTES = 4 * 1024 * 1024;
@@ -21,8 +20,8 @@ export const CAMERAS = ['Chính diện', 'Nghiêng trái', 'Cận mặt'] as con
 export type SingStage = 'timing' | 'prep' | 'shoot' | 'join' | 'save' | 'ready' | 'failed';
 export type SingView = {
   photoUrl: string | null;
-  sheet: {status: 'drawing' | 'ready' | 'failed'; url: string | null} | null;
-  drawsLeft: number;
+  /** Da xac nhan 2 o ve nguoi trong anh dang dung. */
+  confirmed: boolean;
   studio: string;
   range: {start: number; end: number} | null;
   shoot: {stage: SingStage; cams: ('wait' | 'run' | 'done')[]; retrying: boolean; startedAt: number; error: string | null} | null;

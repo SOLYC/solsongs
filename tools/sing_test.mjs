@@ -14,7 +14,7 @@ const ok = (name, cond, extra = '') => (cond ? pass++ : bad.push(`${name} ${extr
 // ── Dich vu gia ──
 const PART = 16 * 1024 * 1024;
 let MP4 = PART + 1000; // lon hon 1 phan de thu Range; cac kich ban sau dung file nho cho nhanh
-let face = {faces: 1, real: true, mouth: true, large: true, clear: true};
+let face = {faces: 1, real: true, mouth: true, large: true, clear: true, look: 'AO_XANH\nco tru $& "x"'};
 let camFails = 0; // so lan quay hong sap toi
 let hold = false; // giu cac task video o RUNNING
 let n = 0;
@@ -119,10 +119,9 @@ const until = async (id, cond, max = 60) => {
   return v;
 };
 const photo = id => api(id, 'POST', 'sing/photo', new Uint8Array(9000), {'Content-Type': 'image/jpeg'});
-const toSheet = async id => {
+const toShoot = async id => {
   await photo(id);
-  await api(id, 'POST', 'sing/draw', {consent: true, adult: true});
-  return until(id, v => v.sheet?.status === 'ready');
+  return api(id, 'POST', 'sing/confirm', {consent: true, adult: true});
 };
 
 // ── Mua ──
@@ -143,18 +142,19 @@ face = {...face, faces: 1, mouth: false};
 ok('che mieng', (await photo('ord00001')).status === 422);
 face = {...face, mouth: true};
 ok('sai dinh dang', (await api('ord00001', 'POST', 'sing/photo', new Uint8Array(10), {'Content-Type': 'text/html'})).status === 400);
-ok('chua co anh thi khong ve', (await api('ord00001', 'POST', 'sing/draw', {consent: true, adult: true})).status === 400);
+ok('chua co anh thi khong xac nhan', (await api('ord00001', 'POST', 'sing/confirm', {consent: true, adult: true})).status === 400);
 v = await photo('ord00001');
 ok('anh dung', v.status === 200 && !!v.photoUrl && v.studio === 'tet', JSON.stringify(v));
 ok('anh can chu ky', (await get(v.photoUrl)).status === 200 && (await get(v.photoUrl.split('?')[0])).status === 403);
-ok('thieu dong y', (await api('ord00001', 'POST', 'sing/draw', {consent: true})).status === 400);
+ok('thieu dong y', (await api('ord00001', 'POST', 'sing/confirm', {consent: true})).status === 400);
+ok('chua dong y thi khong quay', !v.confirmed && (await api('ord00001', 'POST', 'sing/shoot', {start: 10, dur: 180})).status === 409);
 
-// ── Nhan vat ──
-v = await api('ord00001', 'POST', 'sing/draw', {consent: true, adult: true});
-ok('dang ve', v.sheet?.status === 'drawing' && v.drawsLeft === 2);
-ok('chua ve xong thi khong quay', (await api('ord00001', 'POST', 'sing/shoot', {start: 10, dur: 180})).status === 409);
-v = await until('ord00001', x => x.sheet?.status === 'ready');
-ok('ve xong', v.sheet.status === 'ready' && (await get(v.sheet.url)).status === 200);
+v = await api('ord00001', 'POST', 'sing/confirm', {consent: true, adult: true});
+ok('dong y xong', v.confirmed === true && v.sheet === undefined);
+v = await photo('ord00001');
+ok('doi anh phai dong y lai', v.confirmed === false);
+await api('ord00001', 'POST', 'sing/confirm', {consent: true, adult: true});
+ok('khong ve gi truoc khi quay', !tasks.size);
 ok('doi phong', (await api('ord00001', 'PUT', 'sing', {studio: 'ky_niem'})).studio === 'ky_niem');
 ok('phong la bi bo qua', (await api('ord00001', 'PUT', 'sing', {studio: '../x'})).studio === 'ky_niem');
 ok('chua co video thi khong bat chia se', (await api('ord00001', 'PUT', 'sing', {onShare: true})).onShare === false);
@@ -167,6 +167,8 @@ v = await until('ord00001', x => x.shoot?.stage === 'ready');
 ok('quay xong', v.shoot?.stage === 'ready' && !!v.video, JSON.stringify(v.shoot));
 ok('dung 4 lan gui (3 goc + 1 quay lai)', submits.length === 4, String(submits.length));
 ok('tham so quay', submits.every(b => b.resolution === '720p' && b.aspectRatio === '16:9' && Number(b.duration) <= 44 && b.imageUrls.length === 2 && b.audioUrls.length === 1));
+ok('3 goc dung chung mo ta trang phuc va anh khach', submits.every(b => b.prompt.includes('Exact wardrobe: AO_XANH co tru') && b.prompt.includes('WARDROBE LOCK') && !b.prompt.includes('large facial portrait')));
+ok('khong lo mo ta trang phuc', !JSON.stringify(v).includes('AO_XANH'));
 const p = joins[0].points;
 ok('doan <= 2 phut, 3 goc noi tiep', p.length === 4 && p[3] - p[0] <= 120 && p.every((x, i) => !i || (x > p[i - 1] && x - p[i - 1] <= 44)), p.join());
 ok('doi goc o khoang nghi', [p[1], p[2]].every(c => LINES.every(l => c <= l.start || c >= l.end)), p.join());
@@ -182,7 +184,7 @@ ok('mac dinh khong hien', s.sing === null && (await get(`/api/sing/ord00001/vide
 await api('ord00001', 'PUT', 'sing', {onShare: true});
 s = await (await get(`/api/s/${code}`)).json();
 ok('bat thi hien', s.sing?.start === p[0] && (await get(s.sing.url)).status === 200);
-ok('anh khong lo qua link chia se', (await get(`/api/sing/ord00001/photo?share=${code}`)).status === 403 && (await get(`/api/sing/ord00001/sheet?share=${code}`)).status === 403);
+ok('anh khong lo qua link chia se', (await get(`/api/sing/ord00001/photo?share=${code}`)).status === 403);
 
 // ── Quay lai 1 goc; gui clip di ghep: c0 qua cham (het gio luot nay), c1 loi 1 lan ──
 puts.length = 0;
@@ -199,7 +201,7 @@ ok('xoa file mp4 cu', (await kv.list({prefix: 'singmp4/ord00001/'})).keys.length
 MP4 = 4000;
 await add('ord00002');
 await buy('ord00002', ['song', 'sing']);
-await toSheet('ord00002');
+await toShoot('ord00002');
 submits.length = 0;
 camFails = 3;
 await api('ord00002', 'POST', 'sing/shoot', {start: 10.5, dur: 100});
@@ -213,7 +215,7 @@ const done = x => ['failed', 'ready'].includes(x.shoot?.stage);
 const state = async id => JSON.parse((await db.prepare('SELECT sing_video s FROM orders WHERE id = ?').bind(id).first()).s);
 await add('ord00005');
 await buy('ord00005', ['song', 'sing']);
-await toSheet('ord00005');
+await toShoot('ord00005');
 submits.length = 0;
 wallet = 0;
 for (let i = 0; i < 10; i++) {
@@ -243,7 +245,7 @@ ok('nap tien xong quay not 2 goc', v.shoot.stage === 'ready' && submits.length =
 // ── Khach xoa giua luc quay ──
 await add('ord00003');
 await buy('ord00003', ['song', 'sing']);
-await toSheet('ord00003');
+await toShoot('ord00003');
 hold = true;
 await api('ord00003', 'POST', 'sing/shoot', {start: 10.5, dur: 100});
 await until('ord00003', x => x.shoot?.cams.every(c => c === 'run'));
@@ -258,7 +260,7 @@ ok('khong con file, khong song lai', v.deleted && !v.shoot && !left.length, JSON
 // ── Cron day tiep khi khach dong tab ──
 await add('ord00004');
 await buy('ord00004', ['song', 'sing']);
-await toSheet('ord00004');
+await toShoot('ord00004');
 await api('ord00004', 'POST', 'sing/shoot', {start: 0, dur: 60});
 const w = await mf.getWorker();
 for (let i = 0; i < 12; i++) {
@@ -267,6 +269,18 @@ for (let i = 0; i < 12; i++) {
 }
 ok('cron tu lam xong', JSON.parse((await db.prepare("SELECT sing_video s FROM orders WHERE id = 'ord00004'").first()).s).shoot.stage === 'ready');
 ok('khong goi ra ngoai', !outside.length, outside.join());
+
+// ── Don cu quay tu to nhan vat: quay lai van dung to do ──
+{
+  const st = await state('ord00004');
+  await kv.put('singsheet/ord00004/tocu', new Uint8Array(2000));
+  const {photo: _p, look: _l, ...shoot} = st.shoot;
+  await db.prepare('UPDATE orders SET sing_video = ? WHERE id = ?').bind(JSON.stringify({...st, draws: 1, sheet: {id: 'tocu', status: 'ready', tries: 1, at: 1}, shoot: {...shoot, sheet: 'tocu'}}), 'ord00004').run();
+  submits.length = 0;
+  await api('ord00004', 'POST', 'sing/reshoot', {cam: 2});
+  v = await until('ord00004', done);
+  ok('don cu quay lai duoc', v.shoot.stage === 'ready' && submits.length === 1 && submits[0].prompt.includes('large facial portrait') && !submits[0].prompt.includes('WARDROBE'), JSON.stringify(v.shoot));
+}
 
 console.log(`${pass} dat, ${bad.length} loi, ${Math.round((Date.now() - t0) / 1000)} giay`);
 for (const b of bad) console.log(' -', b);
