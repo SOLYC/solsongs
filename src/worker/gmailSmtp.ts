@@ -61,7 +61,7 @@ class SmtpSession {
   }
 }
 
-export async function sendGmailSmtp(m: SmtpMail): Promise<void> {
+async function withGmail(user: string, password: string, then?: (s: SmtpSession) => Promise<void>): Promise<void> {
   const socket = connect({hostname: 'smtp.gmail.com', port: 465}, {secureTransport: 'on', allowHalfOpen: false});
   const session = new SmtpSession(socket);
   try {
@@ -69,13 +69,9 @@ export async function sendGmailSmtp(m: SmtpMail): Promise<void> {
     await session.command('', 220);
     await session.command('EHLO solsongs.app', 250);
     await session.command('AUTH LOGIN', 334);
-    await session.command(base64(encoder.encode(m.user)), 334);
-    await session.command(base64(encoder.encode(m.password.replace(/\s/g, ''))), 235);
-    await session.command(`MAIL FROM:<${m.user}>`, 250);
-    await session.command(`RCPT TO:<${m.recipient}>`, 250);
-    await session.command('DATA', 354);
-    // Base64 khong co dong nao bat dau bang "." nen khong can dot-stuffing
-    await session.command(`${buildMessage(m)}\r\n.`, 250);
+    await session.command(base64(encoder.encode(user)), 334);
+    await session.command(base64(encoder.encode(password.replace(/\s/g, ''))), 235);
+    await then?.(session);
     await session.command('QUIT', 221);
   } finally {
     await session.close();
@@ -84,3 +80,15 @@ export async function sendGmailSmtp(m: SmtpMail): Promise<void> {
     } catch {}
   }
 }
+
+export const sendGmailSmtp = (m: SmtpMail): Promise<void> =>
+  withGmail(m.user, m.password, async session => {
+    await session.command(`MAIL FROM:<${m.user}>`, 250);
+    await session.command(`RCPT TO:<${m.recipient}>`, 250);
+    await session.command('DATA', 354);
+    // Base64 khong co dong nao bat dau bang "." nen khong can dot-stuffing
+    await session.command(`${buildMessage(m)}\r\n.`, 250);
+  });
+
+/** Dang nhap thu roi thoat, khong gui thu nao (watchdog kiem tra App Password con dung khong). */
+export const checkGmailLogin = (user: string, password: string): Promise<void> => withGmail(user, password);

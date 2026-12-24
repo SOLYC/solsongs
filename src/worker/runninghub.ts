@@ -100,6 +100,14 @@ export async function uploadMedia(apiKey: string, bytes: ArrayBuffer, mime: stri
   return String(url);
 }
 
+/** So tien USD con trong vi (API tai khoan cua RunningHub, ngoai pham vi kit). */
+export async function walletUsd(apiKey: string): Promise<number> {
+  const res = await send('https://www.runninghub.ai/uc/openapi/accountStatus', json(apiKey, {apikey: apiKey}));
+  const n = Number(res?.data?.remainMoney);
+  if (res?.code !== 0 || res?.data?.remainMoney == null || !Number.isFinite(n)) throw new RhError(`RunningHub không trả số dư (${res?.code ?? 'không rõ'})`, false);
+  return n;
+}
+
 /** Luu response cuoi cung (de tra loi sau) vao KV 30 ngay. */
 export async function keepRaw(kv: KVNamespace, res: RhResult) {
   if (res.taskId && (isSuccess(res.status) || isFailure(res.status))) {

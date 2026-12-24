@@ -75,6 +75,8 @@ export type Env = {
   SLIDES_URL?: string;
   /** "Video ban hat": cat nhac va ghep goc may tren Modal (tools/modal/lipsync_app.py), dung chung SVC_TOKEN. */
   LIPSYNC_URL?: string;
+  /** Ban dang chay (id, tag, luc tao) cho watchdog. */
+  CF_VERSION?: WorkerVersionMetadata;
 };
 
 export type Brief = {

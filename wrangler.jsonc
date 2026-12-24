@@ -42,6 +42,8 @@
   ],
   // Workers AI: Whisper nghe giong tach de do moc loi (tinh vao account SOLYC, 10.000 neuron/ngay mien phi)
   "ai": {"binding": "AI"},
+  // Watchdog (wrangler.watchdog.jsonc) nhin id nay de biet vua co ban moi hoac vua doi secret
+  "version_metadata": {"binding": "CF_VERSION"},
   // Day cac don dang do khi khach da dong tab
   "triggers": {"crons": ["* * * * *"]},
   "observability": {"enabled": true},
@@ -79,6 +81,7 @@
         {"binding": "BLOBS", "id": "cca1bd0f9f55486cb5da5a354f01be97"}
       ],
       "ai": {"binding": "AI"},
+      "version_metadata": {"binding": "CF_VERSION"},
       "triggers": {"crons": ["* * * * *"]}
     }
   }

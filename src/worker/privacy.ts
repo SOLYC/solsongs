@@ -364,9 +364,9 @@ export async function cancelDelete(env: Env, user: User, meta: ReqMeta) {
 }
 
 /** Cac tien to KV gan voi mot don (file nhac, anh, video, moc loi...). */
-const ORDER_PREFIXES = ['audio', 'cover', 'preview', 'download', 'beat', 'beatpart', 'timing', 'sync', 'voicejob', 'slide', 'slidemp4', 'singphoto', 'singsheet', 'singclip', 'singmp4'];
+export const ORDER_PREFIXES = ['audio', 'cover', 'preview', 'download', 'beat', 'beatpart', 'timing', 'sync', 'voicejob', 'slide', 'slidemp4', 'singphoto', 'singsheet', 'singclip', 'singmp4'];
 
-async function deletePrefix(env: Env, prefix: string) {
+export async function deletePrefix(env: Env, prefix: string) {
   let cursor: string | undefined;
   do {
     const r = await env.BLOBS.list({prefix, cursor});

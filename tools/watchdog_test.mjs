@@ -1,0 +1,293 @@
+// Kiem tra watchdog tron luong trong Miniflare: worker v1 that + watchdog that, dich vu ngoai la ban gia, khong ton tien.
+//   node tools/watchdog_test.mjs
+import {exec} from 'node:child_process';
+import {readdirSync, readFileSync} from 'node:fs';
+import net from 'node:net';
+import {promisify} from 'node:util';
+import {convertV4MiniflareOptions, Miniflare, Response as R} from 'miniflare';
+
+const OUT = '.wrangler/watchdog-test';
+const sh = promisify(exec);
+await Promise.all([
+  sh(`npx wrangler deploy --env staging --dry-run --outdir ${OUT}/v1`),
+  sh(`npx wrangler deploy --config wrangler.watchdog.jsonc --dry-run --outdir ${OUT}/dog`),
+]);
+let pass = 0;
+const bad = [];
+const ok = (name, cond, extra = '') => (cond ? pass++ : bad.push(`${name} ${typeof extra === 'string' ? extra : JSON.stringify(extra)}`));
+
+// ── Gmail gia (SMTP thuong, khong TLS) ──
+let gmailOk = true;
+let mails = 0;
+const smtp = net.createServer(s => {
+  let step = 0;
+  s.write('220 hi\r\n');
+  s.on('error', () => {});
+  s.on('data', d => {
+    const t = d.toString();
+    if (t.startsWith('EHLO')) return s.write('250-x\r\n250 ok\r\n');
+    if (t.startsWith('AUTH')) return (step = 1), s.write('334 a\r\n');
+    if (step === 1) return (step = 2), s.write('334 b\r\n');
+    if (step === 2) return (step = 0), s.write(gmailOk ? '235 ok\r\n' : '535 no\r\n');
+    if (t.startsWith('MAIL')) mails++;
+    s.write(t.startsWith('QUIT') ? '221 bye\r\n' : '250 ok\r\n');
+  });
+});
+await new Promise(r => smtp.listen(0, '127.0.0.1', r));
+
+// ── The gioi ben ngoai ──
+const w = {version: 'ver-1', tag: '', rpcDown: false, wallet: '80.5', openai: 200, llm: 200, modal: 404, modalHtml: false, siteDown: false, js: 'text/javascript', hook: 200};
+const chat = [];
+const outside = [];
+async function services(req) {
+  const u = new URL(req.url);
+  if (u.pathname.endsWith('/accountStatus')) return R.json({code: 0, data: {remainMoney: w.wallet}});
+  if (u.host === 'www.runninghub.ai') return w.llm === 200 ? new R(`data: ${JSON.stringify({choices: [{delta: {content: 'OK'}, finish_reason: 'stop'}]})}\n\ndata: [DONE]\n\n`) : R.json({error: {message: 'SECRET_STORY lỗi 502'}}, {status: w.llm});
+  if (u.host === 'api.openai.com') return w.openai === 200 ? R.json({choices: [{message: {content: 'OK'}}]}) : R.json({error: {message: 'You exceeded your current quota'}}, {status: w.openai});
+  if (u.host === 'challenges.cloudflare.com') return R.json({success: false, 'error-codes': ['invalid-input-response']});
+  if (u.host.endsWith('.modal.run')) return w.modalHtml ? new R('app stopped', {status: 404}) : R.json({detail: 'x'}, {status: w.modal});
+  outside.push(req.url);
+  return new R('blocked', {status: 599});
+}
+async function fromDog(req) {
+  const u = new URL(req.url);
+  if (u.host === 'chat.test') {
+    if (w.hook === 200) chat.push((await req.json()).text);
+    return new R('', {status: w.hook});
+  }
+  if (u.host === 'v1.solsong.ai') {
+    if (w.siteDown) return new R('x', {status: 522});
+    const v1 = await mf.getWorker('songreel-staging');
+    return v1.fetch(req.url, {headers: {Range: req.headers.get('Range') ?? ''}, redirect: 'manual'});
+  }
+  outside.push(req.url);
+  return new R('blocked', {status: 599});
+}
+
+const SHIM = `import {WorkerEntrypoint} from 'cloudflare:workers';
+export class Health extends WorkerEntrypoint {
+  async #w() { const w = await (await fetch('http://ctl.test/')).json(); if (w.rpcDown) throw new Error('down'); return w; }
+  async version() { const w = await this.#w(); return {id: w.version, tag: w.tag, at: ''}; }
+  async realVersion() { return this.env.REAL.version(); }
+  async check(g) { await this.#w(); return this.env.REAL.check(g); }
+  async shareCode() { await this.#w(); return this.env.REAL.shareCode(); }
+  async probeStart() { return this.env.REAL.probeStart(); }
+  async probeState(id) { return this.env.REAL.probeState(id); }
+  async probeEnd() { return this.env.REAL.probeEnd(); }
+  async report(b) { await this.#w(); return this.env.REAL.report(b); }
+}
+export default {fetch() { return new Response('') }}`;
+const v1Script = readFileSync(`${OUT}/v1/index.js`, 'utf8')
+  .replace('hostname: "smtp.gmail.com", port: 465', `hostname: "127.0.0.1", port: ${smtp.address().port}`)
+  .replace('secureTransport: "on"', 'secureTransport: "off"');
+const mf = new Miniflare(convertV4MiniflareOptions({
+  port: 0,
+  workers: [
+    {
+      name: 'solsongs-watchdog', modules: true, script: readFileSync(`${OUT}/dog/index.js`, 'utf8'), compatibilityDate: '2026-11-01',
+      durableObjects: {WATCH: {className: 'Watch', useSQLite: true}}, serviceBindings: {V1: {name: 'shim', entrypoint: 'Health'}},
+      bindings: {ALERT_WEBHOOK: 'https://chat.test/hook'}, outboundService: fromDog,
+    },
+    {name: 'shim', modules: true, script: SHIM, compatibilityDate: '2026-11-01', serviceBindings: {REAL: {name: 'songreel-staging', entrypoint: 'Health'}}, outboundService: () => R.json(w)},
+    {
+      name: 'songreel-staging', modules: true, script: v1Script, compatibilityDate: '2026-11-01', d1Databases: {DB: 'dog-test'}, kvNamespaces: ['BLOBS'],
+      serviceBindings: {
+        ASSETS: req => (new URL(req.url).pathname.startsWith('/assets/') ? new R('js', {headers: {'Content-Type': w.js}}) : new R('<script type="module" src="/assets/index-abc.js"></script><div id="root">', {headers: {'Content-Type': 'text/html'}})),
+      },
+      bindings: {
+        APP_ENV: 'staging', ADMIN_LOGIN_MOCK: 'true', APP_BASE_URL: 'https://v1.solsong.ai', PAYMENT_PROVIDER: 'vnpay', PAYMENT_ENABLED: 'true', PAYMENT_MOCK_ENABLED: 'true', VNPAY_ENV: 'test', VNPAY_TMN_CODE: 'FAKE',
+        RUNNINGHUB_API_KEY: 'k', OPENAI_API_KEY: 'k', SVC_TOKEN: 't', TURNSTILE_SECRET: 's', SMTP_GMAIL_USER: 'box@test.vn', SMTP_GMAIL_APP_PASSWORD: 'p',
+        SVC_URL: 'https://svc.modal.run', SLIDES_URL: 'https://slides.modal.run', LIPSYNC_URL: 'https://lip.modal.run', CF_VERSION: {id: 'real', tag: 'abc', timestamp: 'now'},
+      },
+      outboundService: services,
+    },
+  ],
+}));
+const db = await mf.getD1Database('DB', 'songreel-staging');
+const kv = await mf.getKVNamespace('BLOBS', 'songreel-staging');
+const statements = sql => `${sql.replace(/--.*$/gm, '')};`.match(/\s*CREATE TRIGGER[\s\S]*?END;|[^;]+;/g)?.map(s => s.trim()).filter(s => !/^;*$/.test(s)) ?? [];
+for (const f of readdirSync('migrations').sort()) for (const s of statements(readFileSync(`migrations/${f}`, 'utf8'))) await db.prepare(s).run();
+
+const add = async (id, f = {}) => {
+  const o = {id, created_at: Date.now(), updated_at: Date.now(), stage: 'ready', writer: 'sol', answers: '{"occ":"tet"}', brief: '{"name":"Lan","sender":"Mai","dedication":""}', lyrics: '{"title":"T","sections":[]}', title: 'T',
+    takes: `[{"audioUrl":"/api/media/audio/${id}/0","coverUrl":null},{"audioUrl":"/api/media/audio/${id}/1","coverUrl":null}]`, owner_token: `tok${id}`, email_status: 'skipped', ...f};
+  await db.prepare(`INSERT INTO orders (${Object.keys(o).join(',')}) VALUES (${Object.keys(o).map(() => '?').join(',')})`).bind(...Object.values(o)).run();
+};
+const ns = await mf.getDurableObjectNamespace('WATCH', 'solsongs-watchdog');
+const dog = ns.get(ns.idFromName('v1'));
+const MIN = 60_000;
+// 12:00 gio VN hom nay: xa gio tao bai thu
+let now = new Date().setUTCHours(5, 0, 0, 0);
+const tick = async (min = 1) => {
+  now += min * MIN;
+  const n = chat.length;
+  await dog.tick('v1', now);
+  return chat.slice(n).join('\n---\n');
+};
+
+// ── Lan dau ──
+await add('song00000001', {share_code: 'abc123', unlocked_at: Date.now(), pick: '0', chosen: 0});
+await kv.put('audio/song00000001/0', new Uint8Array(300_000), {metadata: {contentType: 'audio/mpeg'}});
+let m = await tick();
+ok('ban moi phai thay 2 lan moi tinh', !m.includes('theo dõi'), m);
+m = await tick();
+ok('bat dau theo doi, tat ca dat', /Bắt đầu theo dõi v1\.solsong\.ai/.test(m) && /✅ Kiểm tra: 18\/18/.test(m), m);
+ok('yen thi khong nhan', (await tick(31)) === '' && (await tick(400)) === '');
+ok('khong gui thu nao khi thu Gmail', mails === 0);
+
+const shown = async () => {
+  const b = await kv.get('health/board', 'json');
+  return {...b, all: Object.fromEntries(b.groups.flatMap(g => g.items).map(i => [i.key, i]))};
+};
+let b = await shown();
+ok('bang trong admin du 19 muc', Object.keys(b.all).length === 19 && b.groups.length === 5 && b.all.wallet.note === 'còn $80.50' && b.all.probe.state === 'wait', b);
+ok('ghi moc bat dau', b.events.length === 1 && b.events[0].title === 'Bắt đầu theo dõi');
+
+// ── Loi 1 lan bo qua, 2 lan moi bao, het thi bao on ──
+w.siteDown = true;
+ok('loi lan dau chua bao', (await tick(6)) === '');
+b = await shown();
+ok('admin hien dang thu lai', b.all.home.state === 'retry' && b.events.length === 1, b.all.home);
+w.siteDown = false;
+ok('loi thoang qua khong bao gi ca', (await tick(3)) === '' && (await tick(6)) === '');
+w.siteDown = true;
+await tick(6);
+m = await tick(3);
+ok('web sap thi bao', m.includes('🔴 v1.solsong.ai đang có lỗi') && m.includes('Trang chủ: trả về 522') && m.includes('Đăng nhập'), m);
+b = await shown();
+ok('admin hien loi', b.all.home.state === 'bad' && b.all.home.since < b.at && b.events.some(e => e.title === 'Lỗi: Trang chủ'), b.all.home);
+ok('khong nhac lai lien tuc', (await tick(6)) === '' && (await tick(31)) === '');
+ok('6 gio nhac lai', (await tick(361)).includes('🔴'));
+w.siteDown = false;
+m = await tick(6);
+b = await shown();
+ok('nhac lai khong ghi trung dien bien', b.all.home.state === 'ok' && b.events.filter(e => e.title === 'Lỗi: Trang chủ').length === 1 && b.events[0].title.startsWith('Đã ổn'), b.events);
+ok('bao da on', m.includes('🟢') && m.includes('Trang chủ (sau'), m);
+w.js = 'text/html';
+await tick(6);
+ok('trang trang', (await tick(3)).includes('trang trắng'));
+w.js = 'text/javascript';
+await tick(6);
+
+// ── Key ──
+await tick(31);
+gmailOk = false;
+await tick(31);
+m = await tick(3);
+ok('Gmail hong', m.includes('Gmail từ chối đăng nhập (535)'), m);
+gmailOk = true;
+ok('Gmail on lai', (await tick(31)).includes('Gửi email (Gmail) (sau'));
+w.wallet = '12.4';
+m = await tick(31);
+ok('vi sap het: bao vang ngay', m.includes('🟡') && m.includes('còn $12.40, nên nạp thêm'), m);
+ok('admin hien vi vang', (await shown()).all.wallet.state === 'warn');
+ok('vang thi khong nhac lai trong ngay', (await tick(400)) === '');
+w.wallet = '0.31';
+m = await tick(31);
+ok('vi can: bao do ngay', m.includes('🔴') && m.includes('còn $0.31'), m);
+w.wallet = '80';
+ok('nap xong', (await tick(31)).includes('🟢'));
+w.llm = 502;
+await tick(31);
+m = await tick(3);
+ok('chi RunningHub LLM sap: bao vang', m.includes('🟡') && !m.includes('🔴') && m.includes('đang tự chuyển sang OpenAI'), m);
+w.llm = 403;
+m = await tick(31);
+ok('bi chan 403: khong tu chuyen duoc, bao do', m.includes('🔴') && m.includes('bị chặn (403)'), m);
+w.llm = 200;
+await tick(31);
+w.openai = 429;
+w.llm = 502;
+await tick(31);
+m = await tick(3);
+ok('LLM hong ca hai', m.includes('Viết lời qua OpenAI: hết tiền trong ví') && m.includes('Viết lời qua RunningHub: lỗi máy chủ (502)'), m);
+ok('khong lo loi goc', !chat.join().includes('SECRET_STORY'));
+w.openai = w.llm = 200;
+await tick(31);
+w.modalHtml = true;
+await tick(361);
+ok('Modal bi go', (await tick(3)).includes('không thấy app trên Modal (404)'));
+w.modalHtml = false;
+await tick(31);
+
+// ── Don ──
+await add('bad000000001', {stage: 'failed', error: 'Insufficient balance. SECRET_STORY'});
+await add('bad000000002', {stage: 'failed', error: 'did not pass the content security audit'});
+await add('slow00000001', {stage: 'lyrics', created_at: Date.now() - 40 * MIN, busy_until: Date.now() + 9e6});
+await add('mail00000001', {email_status: 'failed', owner_email: 'khach@x.vn'});
+m = await tick(31);
+ok('don hong, ket, email', m.includes('1 đơn hết tiền trong ví') && !m.includes('từ chối') && m.includes('1 đơn chạy quá 30 phút') && m.includes('1 khách trong 7 ngày'), m);
+ok('khong lo email khach', !chat.join().includes('khach@') && !chat.join().includes('SECRET_STORY'));
+await db.prepare("DELETE FROM orders WHERE id != 'song00000001'").run();
+await tick(31);
+
+// ── Ban moi, doi key ──
+w.version = 'ver-2';
+w.tag = 'abc1234 Dung: sua trang chu';
+await tick();
+m = await tick();
+ok('bao ai deploy gi', m.includes('🚀 v1.solsong.ai vừa lên bản mới: abc1234 Dung: sua trang chu') && m.includes('✅ Kiểm tra: 18/18'), m);
+w.version = 'ver-3';
+w.tag = '';
+gmailOk = false;
+await tick();
+m = await tick();
+ok('doi key hong bao ngay', m.includes('🔑') && m.includes('Kiểm tra: 17/18') && m.includes('🔴 Gửi email (Gmail)'), m);
+gmailOk = true;
+ok('sua key xong bao on', (await tick(31)).includes('🟢'));
+w.rpcDown = true;
+await tick(6);
+ok('worker chet', (await tick(3)).includes('worker không trả lời'));
+w.rpcDown = false;
+await tick(31);
+
+// ── Bai hat thu ──
+now = new Date(now).setUTCHours(24, 0, 0, 0);
+await tick();
+const probe = async () => (await db.prepare("SELECT * FROM orders WHERE owner_email = 'watchdog@solsong.invalid'").all()).results;
+let [p] = await probe();
+ok('tao don thu', p?.stage === 'lyrics' && JSON.parse(p.answers).email === 'box@test.vn' && !!JSON.parse(p.answers).you, p);
+ok('dang chay thi im', (await tick()) === '' && (await probe()).length === 1);
+await db.prepare("UPDATE orders SET stage = 'ready', lyrics = '{}', ready_at = created_at + 192000, email_status = 'sent' WHERE id = ?").bind(p.id).run();
+await kv.put(`audio/${p.id}/0`, new Uint8Array(300_000));
+m = await tick();
+ok('bai thu xong', m.includes('🎵') && m.includes('3 phút 12 giây'), m);
+b = await shown();
+ok('admin hien bai thu', b.all.probe.state === 'ok' && b.all.probe.note === 'xong sau 3 phút 12 giây' && b.events.some(e => e.title.includes('abc1234')), b.all.probe);
+ok('don dep sach', (await probe()).length === 0 && !(await kv.get(`audio/${p.id}/0`)) && !!(await kv.get('audio/song00000001/0')));
+ok('moi ngay 1 bai', (await tick(60)) !== undefined && (await probe()).length === 0);
+now = new Date(now).setUTCHours(24, 0, 0, 0);
+await tick();
+[p] = await probe();
+await db.prepare("UPDATE orders SET stage = 'failed', error = 'RunningHub LLM 403' WHERE id = ?").bind(p.id).run();
+m = await tick();
+ok('bai thu hong', m.includes('🔴') && m.includes('hỏng ở bước “Viết lời”, bị chặn (403)') && (await probe()).length === 0, m);
+w.version = 'ver-4';
+await tick();
+await tick();
+await tick();
+ok('ban moi thi thu lai bai hong', (await probe()).length === 1);
+await tick(35);
+ok('bai thu qua gio', chat.some(x => x.includes('quá 30 phút chưa xong')) && (await probe()).length === 0);
+w.wallet = '0.1';
+now = new Date(now).setUTCHours(23, 40, 0, 0);
+await tick(31);
+await tick(1);
+ok('vi can thi khong tao bai thu', (await probe()).length === 0);
+
+// ── Webhook hong thi giu tin lai ──
+w.hook = 500;
+w.wallet = '90';
+ok('webhook loi', (await tick(31)) === '');
+w.hook = 200;
+ok('gui bu tin', (await tick()).includes('🟢'));
+
+ok('bang khong lo email, loi goc', !/khach@|SECRET_STORY/.test(await kv.get('health/board')));
+ok('khong goi ra ngoai', outside.length === 0, outside);
+ok('trang web khong mo cua tu kiem tra', (await (await mf.getWorker('songreel-staging')).fetch('https://v1.solsong.ai/api/health')).status === 404);
+if (process.argv.includes('--show')) console.log(chat.join('\n\n'));
+console.log(`${pass} dat, ${bad.length} hong`);
+bad.forEach(b => console.log(' ✗', b));
+smtp.close();
+await mf.dispose();
+process.exit(bad.length ? 1 : 0);
