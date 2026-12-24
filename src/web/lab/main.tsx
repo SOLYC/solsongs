@@ -10,7 +10,16 @@ import {Turnstile, type TurnstileHandle} from '../Turnstile';
 import {cutWav, decodeAudio, saveBlob} from '../wav';
 import './lab.css';
 
-type Viewer = {email: string; name: string; allowed: boolean};
+type Viewer = {email: string; name: string; allowed: boolean; link: boolean};
+
+/** Mo bang link bi mat (#k=ma): doi lay cookie roi bo ma khoi thanh dia chi. */
+async function enter() {
+  const key = /^#k=([\w-]+)$/.exec(location.hash)?.[1];
+  if (!key) return;
+  const r = await fetch('/api/lab/enter', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key})});
+  history.replaceState(null, '', location.pathname);
+  if (!r.ok) throw new Error(((await r.json().catch(() => null)) as {error?: string} | null)?.error ?? 'Không mở được link này.');
+}
 
 async function get<T>(path: string): Promise<T> {
   const r = await fetch(`/api/lab${path}`).catch(() => {
@@ -63,7 +72,7 @@ const mins = (ms: number) => (ms < 60_000 ? 'dưới 1 phút' : `${Math.round(ms
 
 // ── Dang nhap ──
 
-function Login({onDone}: {onDone: () => void}) {
+function Login({onDone, note}: {onDone: () => void; note: string}) {
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState<{known: boolean; devCode?: string} | null>(null);
   const [code, setCode] = useState('');
@@ -82,7 +91,8 @@ function Login({onDone}: {onDone: () => void}) {
   return (
     <main className="gatebox"><form className="card" onSubmit={submit}>
       <h1>Xưởng video bạn hát</h1>
-      <p className="src">Trang nội bộ. Đăng nhập bằng email đã được cấp quyền.</p>
+      <p className="src">Trang nội bộ. Mở bằng link được gửi, hoặc đăng nhập bằng email đã được cấp quyền.</p>
+      <Err text={note} />
       <label>Email<input type="email" autoComplete="email" required value={email} disabled={!!sent} onChange={e => setEmail(e.target.value)} /></label>
       {sent && <>
         <label>Mã 6 số vừa gửi tới email<input inputMode="numeric" autoComplete="one-time-code" required autoFocus value={code} onChange={e => setCode(e.target.value)} /></label>
@@ -269,7 +279,7 @@ function Lab({me, onLogout}: {me: Viewer; onLogout: () => void}) {
   const cur = id || items?.[0]?.id;
   return (
     <>
-      <header className="top"><h1>Xưởng video bạn hát</h1><span className="chip">Đăng nhập: <b>{me.name}</b></span><button className="btn" onClick={onLogout}>Đăng xuất</button></header>
+      <header className="top"><h1>Xưởng video bạn hát</h1>{!me.link && <><span className="chip">Đăng nhập: <b>{me.name}</b></span><button className="btn" onClick={onLogout}>Đăng xuất</button></>}</header>
       <div className="wrap">
         <nav className="list" aria-label="Video gần đây">
           {!items ? <Loading error={list.error} reload={list.reload} /> : !items.length ? <p className="src">Chưa có video nào.</p> : items.map(x => (
@@ -287,22 +297,30 @@ function Lab({me, onLogout}: {me: Viewer; onLogout: () => void}) {
 function App() {
   const [me, setMe] = useState<Viewer | null | undefined>(undefined);
   const [error, setError] = useState('');
+  const [note, setNote] = useState('');
   const load = useCallback(() => {
     setError('');
     // fetchMe: lay site key chong bot cho man dang nhap
     Promise.all([get<{user: Viewer | null}>('/me'), fetchMe()]).then(([r]) => setMe(r.user), e => setError((e as Error).message));
   }, []);
   useEffect(() => {
-    load();
+    const open = () => void enter().then(() => setNote(''), e => setNote((e as Error).message)).then(load);
+    open();
     const out = () => setMe(null);
+    // Dan link vao tab dang mo san trang nay thi trinh duyet chi doi hash, khong tai lai
+    const hash = () => location.hash.startsWith('#k=') && open();
     window.addEventListener('lab-logout', out);
-    return () => window.removeEventListener('lab-logout', out);
+    window.addEventListener('hashchange', hash);
+    return () => {
+      window.removeEventListener('lab-logout', out);
+      window.removeEventListener('hashchange', hash);
+    };
   }, [load]);
   const leave = () => void logout().catch(() => undefined).then(load);
   return (
     <div className="admin xv">
       {me === undefined ? error && <main className="gatebox"><Loading error={error} reload={load} /></main>
-        : !me ? <Login onDone={load} />
+        : !me ? <Login onDone={load} note={note} />
           : me.allowed ? <Lab me={me} onLogout={leave} />
             : <main className="gatebox"><div className="card"><h1>Chưa có quyền xem</h1><p>Email {me.email} chưa được cấp quyền xem trang này.</p><button className="btn" onClick={leave}>Đăng nhập email khác</button></div></main>}
     </div>
