@@ -376,7 +376,35 @@ npm run dev            # Vite :5180, proxy /api -> wrangler dev :8787
 npm run dev:worker     # wrangler dev (doc .dev.vars)
 CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm run deploy:staging   # v1.solsong.ai, tu nhanh v1
 git checkout main && CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm run deploy   # solsong.ai, chi ban da duyet
+CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm run deploy:watchdog   # watchdog (xem duoi)
 ```
+
+## Watchdog (2026-12-24, theo dõi v1 trước)
+
+Worker riêng `solsongs-watchdog` (`src/watchdog/`, `wrangler.watchdog.jsonc`), tách khỏi web nên web sập vẫn báo được. Chạy mỗi phút, chỉ nhắn vào nhóm chat khi có chuyện.
+
+| Kiểm tra | Nhịp | Gồm |
+|---|---|---|
+| Từ ngoài như khách (`web.ts`) | 5 phút | trang chủ và file giao diện, đăng nhập, trang nghe và phát nhạc, thanh toán, trang quản trị |
+| Database, KV | 5 phút | đọc thử |
+| Key | 30 phút | Gmail (đăng nhập rồi thoát, không gửi thư), ví RunningHub (vàng dưới $30, đỏ dưới $5), Turnstile |
+| LLM | 30 phút | gọi thử một câu ngắn qua RunningHub và OpenAI. Chỉ RunningHub lỗi tạm thì báo vàng vì lời tự chuyển sang OpenAI |
+| Đơn | 30 phút | đơn hỏng trong 1 giờ (trừ nội dung bị từ chối), đơn chạy quá 30 phút, email bài xong gửi hỏng trong 7 ngày |
+| Modal | 6 giờ | 3 app còn sống, đúng token. Thưa vì mỗi lần gọi là đánh thức máy, tính tiền ~5 phút |
+| Bài hát thử | 7:00 mỗi ngày | tạo thật từ lời tới email (~$0,13), email về chính hộp thư gửi, xong thì xoá đơn. Ví cạn thì hoãn tới khi nạp |
+
+- **Báo khi nào:** lỗi lặp lại ở lần kiểm tra sau (~2 phút) mới báo; ví, đơn hỏng, bài thử thì báo ngay. Hết lỗi báo một lần. Còn lỗi thì nhắc lại sau 6 giờ (vàng: 1 ngày).
+- **Có bản mới hoặc đổi secret:** nhận ra qua `version_metadata` (binding `CF_VERSION`), kiểm tra hết ngay và nhắn kết quả. Tên người deploy và commit lấy từ tag do `tools/deploy.mjs` ghi, nên luôn deploy bằng `npm run deploy…`.
+- **Phần tự kiểm tra** nằm trong worker web: entrypoint `Health` (`src/worker/health.ts`), chỉ gọi được qua service binding, không có đường công khai, không trả khóa, email khách hay lỗi gốc.
+- **Trạng thái** lưu trong Durable Object `Watch`. Xem trực tiếp: `npx wrangler tail --config wrangler.watchdog.jsonc`.
+- **Cài lần đầu:** deploy worker web trước (phải có `Health`), rồi `npm run deploy:watchdog`, rồi `npm run key -- ALERT_WEBHOOK watchdog` (dán link webhook của nhóm; hỗ trợ Google Chat, Slack, Discord, Lark, Telegram). Chưa có webhook thì tin chỉ nằm trong log.
+- **Thêm solsong.ai:** `main` có `Health` và đã deploy, thêm binding `LIVE` trong `wrangler.watchdog.jsonc` và một dòng trong `TARGETS`.
+- **Không phát hiện được:** Cloudflare sập toàn bộ (watchdog cũng nằm ở đó); số dư OpenAI và Modal (không có API cho key thường), chỉ biết khi đã cạn.
+- Test: `node tools/watchdog_test.mjs` (Miniflare, dịch vụ giả, không tốn tiền).
+
+### Đổi key
+
+Luôn dùng `npm run key -- <TÊN_KEY> <v1|live|watchdog>`: nhập key ẩn, **thử key mới trước**, chạy được mới ghi đè key cũ. Thử được: `SMTP_GMAIL_APP_PASSWORD`, `RUNNINGHUB_API_KEY`, `OPENAI_API_KEY`, `TURNSTILE_SECRET`, `ALERT_WEBHOOK`. Không gõ thẳng `wrangler secret put` cho các key này.
 
 ## Công cụ (`tools/`)
 

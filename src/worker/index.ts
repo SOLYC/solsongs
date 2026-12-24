@@ -34,6 +34,9 @@ import type {SlideRatio} from '../shared/slideshow';
 import {advanceSing, confirmPhoto, deleteSing, reshoot, setPhoto, sharedSing, SingError, singMedia, singMediaKey, singView, startShoot, sweepSing, updateSing} from './singVideo';
 import {SING_PHOTO_BYTES} from '../shared/singVideo';
 
+/** Cho worker watchdog goi qua service binding. */
+export {Health} from './health';
+
 const MAX_COVER_BYTES = 6 * 1024 * 1024;
 const COVER_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
