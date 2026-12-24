@@ -47,7 +47,7 @@ async function run(model: string, b: Brief) {
   for (let r = 1; r <= MAX_ROUNDS; r++) {
     const t0 = Date.now();
     try {
-      const out = await chatText(KEY, {model, system: LYRICIST_SYSTEM, user: lyricistUser(b, feedback, feedback ? prev : undefined)});
+      const out = await chatText(KEY, {model, effort: 'none', maxTokens: 6000, system: LYRICIST_SYSTEM, user: lyricistUser(b, feedback, feedback ? prev : undefined)});
       last = parse(out.text);
       const c = critique(last.sections, b.name);
       rounds.push({sec: (Date.now() - t0) / 1000, issues: c.issues, notes: c.notes, score: c.score, tokens: out.usage.input + out.usage.output});

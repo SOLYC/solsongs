@@ -60,11 +60,12 @@ Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI vi�
 ## Pipeline (`src/worker/pipeline.ts`)
 
 1. **Brief:** chuẩn hoá bảng hỏi, chặn nội dung vi phạm bằng regex `BLOCK`, tự chọn giọng khi khách để "Chọn giúp tôi".
-2. **Lyricist:** gọi LLM qua `www.runninghub.ai/llm/v1` (từ 2026-12-11, `llm.runninghub.ai` chặn request từ Cloudflare; đường www mặc định bật suy nghĩ nên gửi kèm `reasoning_effort: "none"`) với model khách chọn (`WRITERS` trong `src/shared/catalog.ts`):
-   - Dự phòng (`src/worker/llm.ts`): RunningHub LLM lỗi tạm thời (5xx, 429, đứt giữa chừng, mất kết nối) thì gọi thẳng OpenAI `gpt-6.2-sol` bằng `OPENAI_API_KEY` (`reasoning_effort: low`, model này không nhận `none`). Cả hai cùng lỗi tạm thời thì đơn không bị tính lượt viết, chờ 30 giây rồi thử lại, tối đa 10 phút từ lúc tạo đơn. Lượt tạo lại cũng đi qua dự phòng này.
-   - `sol` = `openai/gpt-6.2-sol` (mặc định, đổi từ 6.1 ngày 2026-12-06 theo bench bên dưới)
-   - `claude` = `anthropic/claude-sonnet-5.5`
-   - `gemini` = `google/gemini-4-hydrogen`
+2. **Lyricist:** từ 2026-12-24 mọi việc cần LLM (phân tích, viết lời, phối nhạc, soát ảnh, kịch bản MV) gọi qua `askLlm` trong `src/worker/llm.ts`, một model duy nhất **GPT-6.2 Sol**. Mức suy nghĩ, tốc độ, hạn giờ của từng việc nằm trong bảng `TASKS` ở file đó. Số đo và lý do: `docs/research/llm-sol.md`.
+   - Viết lời: `medium` + chế độ nhanh (`service_tier: priority`, giá gấp đôi). Việc khác: `low`, giá thường.
+   - Đường chính gọi thẳng OpenAI (`OPENAI_API_KEY`). Hỏng (trừ lỗi 400) hoặc quá giờ thì sang RunningHub `www.runninghub.ai/llm/v1`, cùng model. Cả hai cùng lỗi tạm thời thì đơn không bị tính lượt viết, chờ 30 giây rồi thử lại, tối đa 10 phút từ lúc tạo đơn.
+   - Ngày 24/12 cổng `www` của RunningHub trả 502; cổng `llm.runninghub.ai/v1` chạy từ máy cá nhân nhưng chặn Cloudflare (403), nên hiện chưa có dự phòng thật.
+   - "Viết lời mới" khi tạo lại chạy ở lần hỏi tiếp của trang hoặc cron, không chạy trong `waitUntil` (bị ngắt sau ~30 giây).
+   - `writer` trong đơn luôn là `sol`; `claude`, `gemini` chỉ còn ở đơn cũ, viết lại cũng dùng Sol.
    - Prompt nằm ở `src/worker/prompts.ts`, chỉ phía server.
    - Nếu model trả JSON hỏng, server tự cắt bớt rồi parse lại.
 3. **Critic** (`src/worker/critic.ts`, theo skill `ref/sol-songwriting`, 2026-12-06): đủ 10 phần, 24–34 câu, câu tối đa 9 tiếng, tên người nhận trong điệp khúc, và **Verse 1/2 + Pre-Chorus 1/2 khớp số câu, số tiếng, bằng/trắc từng vị trí** (port phần so cặp của `scripts/check_lyrics.py`, cho kết quả giống script trên bài mẫu). Lỗi trả về chỉ rõ câu và vị trí tiếng để AI sửa. Thanh cuối câu khác nhau và ít vần chỉ ghi chú. Vi phạm thì sửa, tối đa 3 lần gọi tổng cộng; hết lượt vẫn gửi Suno.
@@ -102,7 +103,7 @@ Endpoint video: `bytedance/seedance-2.5-token/multimodal-video` (omni reference,
 1. **`timing`:** mốc lời đo thật bằng `lyricSync.ts` (tách giọng + Whisper, xem "Mốc lời đo thật"). Bước này nhiều lượt: đang chờ tách giọng thì giữ stage `timing`, cron hỏi tiếp. Ra danh sách **beat**: mỗi câu hát 1 beat, nhạc dạo dài thành beat riêng (`planShots`).
    - Không đo được thì dùng mốc ước lượng; lý do ghi ở `story.timingNote`.
    - Kiểm tra căn lời trên 1 kết quả Whisper: `node --experimental-strip-types tools/align_check.ts <whisper.json> <lyrics.txt> <duration>`.
-2. **`script`:** GPT-6.1 Sol (`MV_STORY_SYSTEM` trong `prompts.ts`, theo skill cam-mv-scriptwriter / cam-sq-breakdown / cam-asset-minimizer / cam-shot-designer):
+2. **`script`:** GPT-6.2 Sol (chưa đo, đổi từ 6.1 khi gom LLM; MV đang đóng) (`MV_STORY_SYSTEM` trong `prompts.ts`, theo skill cam-mv-scriptwriter / cam-sq-breakdown / cam-asset-minimizer / cam-shot-designer):
    - Trục chuyện 5 bước (setup → desire → obstacle → reversal → payoff), logline, final image. Không minh hoạ từng câu hát.
    - Gom beat thành **SQ** 5–15 giây, liền mạch, phủ hết bài. `sq.ts` kiểm tra; AI chia sai thì gom tự động (`greedyGroups`). Kiểm tra: `node --experimental-strip-types tools/sq_check.ts`.
    - Asset tối thiểu: `chr_01` (luôn là người nhận) tới tối đa 4 nhân vật, 2–4 bối cảnh, tối đa 2 đạo cụ.
@@ -266,7 +267,7 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 
 ## Music Director (2026-12-21)
 
-- `src/worker/director.ts`, prompt trong `prompts.ts` (`ANALYST_SYSTEM`, `DIRECTOR_SYSTEM`), theo skill `cam-suno-custom-director`. Model `anthropic/claude-sonnet-5.5` qua `lyricsText` (RunningHub lỗi tạm thời thì sang OpenAI).
+- `src/worker/director.ts`, prompt trong `prompts.ts` (`ANALYST_SYSTEM`, `DIRECTOR_SYSTEM`), theo skill `cam-suno-custom-director`. Gọi qua `askLlm` (việc `analyze`, `direct`).
 - Bước 1, trước lượt viết lời đầu: phân tích câu chuyện (người hát, người nhận, cảm xúc, chi tiết riêng, thông điệp) → `brief.analysis`, đưa vào lời nhắn cho nhạc sĩ AI. Chạy một lần (`brief.analysisTried`).
 - Bước 2, khi lời đạt (cả lời khách dán trong studio): AI chọn dòng nhạc con, nhạc cụ, nhịp, giọng, phối khí từng đoạn, exclude. Code ghép: thể loại khách chọn luôn đứng đầu, giữ mô tả giọng và exclude theo luật cũ, BPM trong ±8% (studio giữ đúng BPM và key), lọc tên nghệ sĩ và ký tự lạ. Phối khí gắn vào nhãn đoạn: `[Verse 1: spare felt piano]`. Kết quả lưu `brief.direction`; lượt tạo lại dùng lại. Bản acoustic giữ style acoustic cũ.
 - AI lỗi ở bước nào thì bỏ bước đó, dùng bảng style cũ (`direct()`). Tắt hẳn: var `MUSIC_DIRECTOR=off`.
@@ -393,7 +394,7 @@ Worker riêng `solsongs-watchdog` (`src/watchdog/`, `wrangler.watchdog.jsonc`), 
 | Từ ngoài như khách (`web.ts`) | 5 phút | trang chủ và file giao diện, đăng nhập, trang nghe và phát nhạc, thanh toán, trang quản trị |
 | Database, KV | 5 phút | đọc thử |
 | Key | 30 phút | Gmail (đăng nhập rồi thoát, không gửi thư), ví RunningHub (mặc định vàng dưới $30, đỏ dưới $5), Turnstile |
-| LLM | 30 phút | gọi thử một câu ngắn qua RunningHub và OpenAI. Chỉ RunningHub lỗi tạm thì báo vàng vì lời tự chuyển sang OpenAI |
+| LLM | 30 phút | gọi thử một câu ngắn qua OpenAI và RunningHub. OpenAI hỏng thì báo đỏ (nói rõ có đang chạy bằng dự phòng không), chỉ RunningHub hỏng thì báo vàng |
 | Đơn | 30 phút | đơn hỏng trong 1 giờ (trừ nội dung bị từ chối), đơn chạy quá 30 phút, email bài xong gửi hỏng trong 7 ngày |
 | Modal | 6 giờ | 3 app còn sống, đúng token. Thưa vì mỗi lần gọi là đánh thức máy, tính tiền ~5 phút |
 | Bài hát thử | mỗi ngày, mặc định 7:00 | tạo thật từ lời tới email (~$0,13), email về chính hộp thư gửi, xong thì xoá đơn. Ví cạn thì hoãn tới khi nạp |
@@ -414,6 +415,8 @@ Luôn dùng `npm run key -- <TÊN_KEY> <v1|live>`: nhập key ẩn, **thử key 
 ## Công cụ (`tools/`)
 
 - `suno_test.py`: gọi thử Suno trực tiếp, tải mp3 về `out/suno/`.
+- `llm_test.ts` (đường gọi, dự phòng, hạn giờ), `lyrics_flow_test.mjs` (đơn mới, AI hỏng rồi sống lại, viết lời mới): API giả, không tốn tiền.
+- `bench_llm.ts`: benchmark cả chuỗi LLM của một bài (phân tích, viết lời, phối nhạc) bằng code của worker; kết quả và phương án chuyển sang GPT-6.2 Sol ở `docs/research/llm-sol.md`.
 - `bench_lyrics.py`: benchmark viết lời nhiều model, xuất JSON + HTML vào `out/bench/`.
 - `align_check.ts`: kiểm tra căn lời và chia shot trên 1 kết quả Whisper.
 - `sq_check.ts`: kiểm tra gom beat thành SQ (không gọi API).

@@ -89,16 +89,13 @@ export const moodOptions: Option[] = Object.entries(MOODS).map(([value, m]) => (
 export const decadeOptions: Option[] = Object.entries(DECADES).map(([value, d]) => ({value, label: d[0]}));
 export const instOptions: Option[] = Object.entries(INSTRUMENTS).map(([value, i]) => ({value, label: i[0]}));
 
-/** Model viet loi. `sol` la mac dinh (bang hoi khong cho chon). Bench skill sol-songwriting 06/12/2026 (tools/bench_skill.ts):
- * GPT-6.2 Sol dat khung 2 verse ngay lan dau ~36 giay; 6.1 Sol 94–330 giay; Gemini 4 Neon nhanh nhung lech bang/trac sau 3 lan;
- * Claude Opus 5.5 / Fable 5.2 het token o max 6000 va 60–90 giay moi lan. */
+/** Nguoi viet ghi trong don. Moi don deu viet bang `sol` (src/worker/llm.ts); hai muc sau chi con o don cu. */
 export const WRITERS = {
-  sol: {label: 'GPT-6.2 Sol', model: 'openai/gpt-6.2-sol', description: 'Khớp khung 2 verse và vần tốt nhất (~40 giây).'},
-  claude: {label: 'Claude Sonnet 5.5', model: 'anthropic/claude-sonnet-5.5', description: 'Hình ảnh đời thường, giàu cảm xúc. Nhanh (~10 giây).'},
-  gemini: {label: 'Gemini 4 Hydrogen', model: 'google/gemini-4-hydrogen', description: 'Nhanh nhất (~5 giây), lời đơn giản hơn.'},
+  sol: {label: 'GPT-6.2 Sol'},
+  claude: {label: 'Claude Sonnet 5.5'},
+  gemini: {label: 'Gemini 4 Hydrogen'},
 } as const;
 export type WriterKey = keyof typeof WRITERS;
-export const writerOptions: Option[] = Object.entries(WRITERS).map(([value, w]) => ({value, label: w.label}));
 
 export type Answers = {
   writer: WriterKey;

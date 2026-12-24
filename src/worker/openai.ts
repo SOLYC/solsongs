@@ -24,27 +24,31 @@ export async function transcribeWords(apiKey: string, audio: ArrayBuffer, mime: 
 }
 
 /**
- * Viet loi goi thang OpenAI (du phong khi proxy LLM cua RunningHub tam loi).
- * Model nay khong nhan reasoning_effort 'none': dung 'low', va de du token cho phan suy nghi.
+ * Goi LLM thang OpenAI. Chi goi qua llm.ts. `maxTokens` gom ca phan suy nghi; Sol khong nhan effort 'none'.
  */
 export async function chatOpenAI(
   apiKey: string,
-  o: {model: string; system: string; user: string; maxTokens?: number; imageUrl?: string},
+  o: {model: string; system: string; user: string; effort: string; fast?: boolean; maxTokens: number; imageUrl?: string; signal?: AbortSignal},
 ): Promise<{text: string; usage: LlmUsage}> {
   const r = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
+    signal: o.signal,
     headers: {'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}`},
     body: JSON.stringify({
       model: o.model,
-      max_completion_tokens: (o.maxTokens ?? 6000) + 4000,
-      reasoning_effort: 'low',
+      max_completion_tokens: o.maxTokens,
+      reasoning_effort: o.effort,
+      ...(o.fast && {service_tier: 'priority'}),
       messages: [
         {role: 'system', content: o.system},
         {role: 'user', content: o.imageUrl ? [{type: 'text', text: o.user}, {type: 'image_url', image_url: {url: o.imageUrl}}] : o.user},
       ],
     }),
   });
-  const data: any = await r.json().catch(() => ({}));
+  const data: any = await r.json().catch(e => {
+    if (r.ok) throw new LlmError(`OpenAI đứt giữa chừng: ${e instanceof Error ? e.message : e}`, 0);
+    return {};
+  });
   if (!r.ok) throw new LlmError(`OpenAI ${r.status}: ${data.error?.message ?? 'không rõ'}`, r.status);
   const c = data.choices?.[0];
   const text = String(c?.message?.content ?? '').trim();
