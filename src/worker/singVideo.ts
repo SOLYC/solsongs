@@ -7,10 +7,10 @@
 import type {Answers} from '../shared/catalog';
 import {CAMERAS, planCuts, planRange, SING_MAX_SEC, SING_MIN_SEC, SING_PHOTO_BYTES, SING_PHOTOS_MAX, SING_RESHOOTS, STUDIOS,
   type SingStage, type SingView} from '../shared/singVideo';
+import {askLlm} from './llm';
 import {canSync, syncResult} from './lyricSync';
-import {chatOpenAI} from './openai';
 import {getRow, lyricsOf, sentTake, type Env, type OrderRow} from './pipeline';
-import {chatText, costOf, isBalanceError, isFailure, isSuccess, keepRaw, outputsOf, queryTask, RhError, submitHappyWan, uploadMedia} from './runninghub';
+import {costOf, isBalanceError, isFailure, isSuccess, keepRaw, outputsOf, queryTask, RhError, submitHappyWan, uploadMedia} from './runninghub';
 import {cameraPrompt, FACE_CHECK_PROMPT, FACE_CHECK_SYSTEM} from './singerPrompts';
 import {PART, partsResponse, sendVideoReady, type Signer} from './slideshow';
 import {kickSync, songTiming} from './timing';
@@ -28,9 +28,6 @@ const SHOOT_TIMEOUT_MS = 90 * 60_000;
 const CAM_TRIES = 3;
 /** Tong so lan gui quay cua ca don (chan ton tien khi loi lap lai). */
 const SUBMITS_MAX = 9;
-/** Soat anh: goi thang OpenAI (~3 giay); loi hoac thieu key thi qua proxy RunningHub. */
-const VISION_OPENAI = 'gpt-6.2-sol';
-const VISION_RH = 'google/gemini-4-hydrogen';
 const PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 type Clip = {id: string; parts: number};
@@ -166,9 +163,7 @@ export async function setPhoto(env: Env, row: OrderRow, bytes: ArrayBuffer, type
   });
   let check: FaceCheck;
   try {
-    const ask = {system: FACE_CHECK_SYSTEM, user: FACE_CHECK_PROMPT, maxTokens: 500, imageUrl: `data:${type};base64,${toBase64(bytes)}`};
-    const viaRh = () => chatText(env.RUNNINGHUB_API_KEY, {...ask, model: VISION_RH});
-    const out = env.OPENAI_API_KEY ? await chatOpenAI(env.OPENAI_API_KEY, {...ask, model: VISION_OPENAI}).catch(viaRh) : await viaRh();
+    const out = await askLlm(env, 'vision', {system: FACE_CHECK_SYSTEM, user: FACE_CHECK_PROMPT, imageUrl: `data:${type};base64,${toBase64(bytes)}`});
     check = JSON.parse(out.text.slice(out.text.indexOf('{'), out.text.lastIndexOf('}') + 1)) as FaceCheck;
   } catch {
     throw new SingError('Chưa kiểm tra được ảnh, bạn thử lại sau ít phút nhé.', 503);

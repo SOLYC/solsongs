@@ -235,16 +235,16 @@ export class LlmError extends Error {
  */
 export async function chatText(
   apiKey: string,
-  o: {model: string; system: string; user: string; maxTokens?: number; imageUrl?: string},
+  o: {model: string; system: string; user: string; effort: string; maxTokens: number; imageUrl?: string; signal?: AbortSignal},
 ): Promise<{text: string; usage: LlmUsage}> {
   const r = await fetch(`${LLM_BASE}/chat/completions`, {
     method: 'POST',
+    signal: o.signal,
     headers: {'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}`},
     body: JSON.stringify({
       model: o.model,
-      max_tokens: o.maxTokens ?? 6000,
-      // Duong www mac dinh bat suy nghi, tieu het token truoc khi viet: tat di, nhu duong llm.runninghub.ai cu
-      reasoning_effort: 'none',
+      max_tokens: o.maxTokens,
+      reasoning_effort: o.effort,
       stream: true,
       stream_options: {include_usage: true},
       messages: [

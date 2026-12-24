@@ -1,6 +1,6 @@
 # Phương án: chuyển toàn bộ LLM sang GPT-6.2 Sol, gọi thẳng OpenAI
 
-Ngày 2026-12-24. Chưa đổi gì trong app. Benchmark Sol tốn $2.51; phần Sonnet khoảng $4 nếu tính theo giá gốc của hãng. Chỉ LLM, không gọi Suno.
+Ngày 2026-12-24. **Bước 1 đã code cùng ngày** (`src/worker/llm.ts`); chạy lại bằng đúng cấu hình của app: 8/8 bài đạt ngay lượt đầu, giữa 39 giây, lâu nhất 50 giây, $0.084 mỗi bài. Benchmark Sol tốn $2.51; phần Sonnet khoảng $4 nếu tính theo giá gốc của hãng. Chỉ LLM, không gọi Suno.
 
 ## Tóm tắt
 

@@ -5,16 +5,14 @@ import {EMPTY_ANSWERS, type Answers} from '../shared/catalog';
 import type {Board, DayStats, HealthApi, HealthCheck, HealthGroup, ProbeState, TroubleOrder, VersionInfo} from '../shared/health';
 import {type BotView, DEFAULT_SETTINGS, parseSettings, type WatchPlan} from '../shared/watchSettings';
 import {checkGmailLogin} from './gmailSmtp';
-import {isTransientLlm, LYRICS_FALLBACK_MODEL} from './llm';
-import {chatOpenAI} from './openai';
+import {viaOpenAI, viaRunningHub} from './llm';
 import {paymentConfig} from './payment';
 import {createOrder, type Env, getRow, validateAnswers} from './pipeline';
 import {deletePrefix, ORDER_PREFIXES} from './privacy';
-import {chatText, isBalanceError, LlmError, walletUsd} from './runninghub';
+import {isBalanceError, LlmError, walletUsd} from './runninghub';
 
 /** Chu cua bai hat thu: khong phai tai khoan that, de loc khoi thong ke va xoa dung bai. */
 export const PROBE_OWNER = 'watchdog@solsong.invalid';
-const PROBE_MODEL = 'openai/gpt-6.2-sol';
 const MIN = 60_000;
 const DAY = 1440 * MIN;
 /** Don chay lau hon the nay la ket. */
@@ -89,21 +87,22 @@ const GROUPS: Record<HealthGroup, (env: Env) => Promise<HealthCheck>[]> = {
   ],
 
   llm: env => {
-    const ask = {system: 'Trả lời đúng một chữ.', user: 'Viết: OK', maxTokens: 30};
-    const openai = one('openai', 'Viết lời qua OpenAI', async () => {
-      if (!env.OPENAI_API_KEY) return missing('key OpenAI');
-      await chatOpenAI(env.OPENAI_API_KEY, {...ask, model: LYRICS_FALLBACK_MODEL});
-    }, 45);
-    const rh = one('rh-llm', 'Viết lời qua RunningHub', async () => {
-      try {
-        await within(45, () => chatText(env.RUNNINGHUB_API_KEY, {...ask, model: PROBE_MODEL}));
-      } catch (e) {
-        // Loi tam thoi thi lyricsText tu chuyen sang OpenAI, khach van tao duoc bai: chi canh bao
-        if (isTransientLlm(e) && (await openai).ok) return {ok: false, soft: true, note: `${reason(e)}, bài mới đang tự chuyển sang OpenAI`};
-        throw e;
-      }
-    }, 100);
-    return [rh, openai];
+    const ask = {system: 'Trả lời đúng một chữ.', user: 'Viết: OK'};
+    const why = (p: Promise<unknown>) => p.then(() => '', reason);
+    const openai = env.OPENAI_API_KEY ? why(viaOpenAI(env, 'probe', ask)) : null;
+    const rh = why(viaRunningHub(env, 'probe', ask));
+    return [
+      one('openai', 'AI viết lời (OpenAI)', async () => {
+        if (!openai) return missing('key OpenAI');
+        const [bad, rhBad] = await Promise.all([openai, rh]);
+        if (bad) return {ok: false, note: `${bad}, ${rhBad ? 'đường dự phòng RunningHub cũng hỏng, khách không tạo được bài' : 'bài mới đang tự chuyển sang RunningHub'}`};
+      }, 45),
+      one('rh-llm', 'AI viết lời dự phòng (RunningHub)', async () => {
+        const [bad, oaBad] = await Promise.all([rh, openai ?? 'x']);
+        // OpenAI con chay thi khach khong bi anh huong: chi canh bao
+        if (bad) return {ok: false, soft: !oaBad, note: oaBad ? bad : `${bad}, OpenAI vẫn chạy nhưng đang không có dự phòng`};
+      }, 45),
+    ];
   },
 
   orders: env => [

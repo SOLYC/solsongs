@@ -13,7 +13,7 @@ import {NOTE, STUDIO_STYLES, STUDIO_VOICES, studioError, type Studio} from '../s
 import {LYRICIST_SYSTEM, lyricistUser, NEW_VERSION_FEEDBACK} from './prompts';
 import {songReadyEmail} from './email';
 import {sendGmailSmtp} from './gmailSmtp';
-import {isTransientLlm, lyricsText} from './llm';
+import {askLlm, isTransientLlm} from './llm';
 import {analyzeStory, directMusic, directorOff, tagLyrics, type DirectInput, type Direction, type StoryAnalysis} from './director';
 import {costOf, isFailure, isSuccess, keepRaw, outputsOf, queryTask, submitSunoCustom} from './runninghub';
 import {getVoiceJob, startVoiceJob, stepVoiceJob, svcConfigured} from './myVoice';
@@ -453,7 +453,7 @@ async function save(env: Env, id: string, f: Partial<Row>) {
 export async function advance(env: Env, id: string): Promise<void> {
   const row = await getRow(env, id);
   if (!row || (row.stage !== 'lyrics' && row.stage !== 'producer' && row.stage !== 'voice')) return;
-  if (!(await lock(env, id, row.stage === 'lyrics' ? 180_000 : 90_000))) return;
+  if (!(await lock(env, id, row.stage === 'lyrics' ? 240_000 : 90_000))) return;
   try {
     if (row.stage === 'lyrics') await stepLyrics(env, row);
     else if (row.stage === 'voice') await stepVoice(env, row);
@@ -508,8 +508,7 @@ async function stepLyrics(env: Env, row: Row) {
     await saveBrief(env, row.id, brief);
   }
   try {
-    const out = await lyricsText(env, {
-      model: WRITERS[row.writer].model,
+    const out = await askLlm(env, 'write', {
       system: LYRICIST_SYSTEM,
       user: lyricistUser(brief, row.feedback ?? undefined, row.feedback ? prev : undefined),
     });
@@ -846,7 +845,7 @@ async function writeNewLyrics(env: Env, row: Row): Promise<{parsed: {title: stri
   let tokens = 0;
   let last: {title: string; sections: LyricSection[]} | null = null;
   for (let i = 0; i < 2; i++) {
-    const out = await lyricsText(env, {model: WRITERS[row.writer].model, system: LYRICIST_SYSTEM, user: lyricistUser(brief, feedback, prev)});
+    const out = await askLlm(env, 'write', {system: LYRICIST_SYSTEM, user: lyricistUser(brief, feedback, prev)});
     tokens += out.usage.input + out.usage.output;
     last = parseLyricsJson(out.text);
     const c = review(JSON.parse(row.answers), brief, last.sections);
@@ -866,7 +865,7 @@ export async function advanceRegen(env: Env, id: string): Promise<void> {
   const cur = list[i];
   const now = Date.now();
   const locked = await env.DB.prepare('UPDATE orders SET busy_until = ? WHERE id = ? AND (busy_until IS NULL OR busy_until < ?)')
-    .bind(now + (cur.status === 'lyrics' ? 180_000 : 90_000), id, now)
+    .bind(now + (cur.status === 'lyrics' ? 240_000 : 90_000), id, now)
     .run();
   if (locked.meta.changes !== 1) return;
   const put = async (next: Regen, extra: {takes?: Take[]; cost?: number; tokens?: number} = {}) => {

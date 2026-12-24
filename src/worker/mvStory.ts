@@ -10,17 +10,17 @@ import {relLabel} from '../shared/address';
 import {type Answers, type LyricSection} from '../shared/catalog';
 import {clipCostUsd, renderSeconds, MV_TIERS, type MvRatio, type MvScene, type MvTier, type MvView} from '../shared/mv';
 import {estimateLines, planShots, type LyricLine} from './align';
+import {askLlm} from './llm';
 import {lyricSync} from './lyricSync';
 import {checkGroups, greedyGroups} from './sq';
 import {getRow as getOrder, lyricsOf, type Brief, type Env} from './pipeline';
 import {MV_STORY_SYSTEM, mvStoryUser} from './prompts';
 import {
-  BALANCE_MESSAGE, chatText, costOf, isBalanceError, isFailure, isSuccess, keepRaw, outputsOf, queryTask, rethrowBalance, RhError,
+  BALANCE_MESSAGE, costOf, isBalanceError, isFailure, isSuccess, keepRaw, outputsOf, queryTask, rethrowBalance, RhError,
   submitSeedance25, submitSeedream, uploadMedia,
   type RhResult,
 } from './runninghub';
 
-const DIRECTOR_MODEL = 'openai/gpt-6.1-sol';
 const MAX_INFLIGHT = 8;
 const MAX_TRIES = 2;
 const MAX_CHARACTERS = 4;
@@ -226,8 +226,7 @@ async function stepScript(env: Env, row: StoryRow, ctx: StoryCtx) {
   const answers: Answers = JSON.parse(order.answers);
   const beats: StoryScene[] = JSON.parse(row.scenes);
   const story: Story = JSON.parse(row.story!);
-  const out = await chatText(env.RUNNINGHUB_API_KEY, {
-    model: DIRECTOR_MODEL,
+  const out = await askLlm(env, 'script', {
     system: MV_STORY_SYSTEM,
     user: mvStoryUser({
       relation: relLabel(answers) || 'người thân',
@@ -237,7 +236,6 @@ async function stepScript(env: Env, row: StoryRow, ctx: StoryCtx) {
       photos: story.photoUrls.length,
       beats: beats.map(s => ({idx: s.idx, start: s.start, end: s.end, section: s.section, lines: s.lines, measured: s.measured})),
     }),
-    maxTokens: 16000,
   });
   const plan = parseJson(out.text);
 

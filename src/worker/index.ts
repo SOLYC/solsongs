@@ -523,8 +523,8 @@ app.post('/api/orders/:id/regen', async c => {
   } catch (e) {
     return c.json({error: e instanceof Error ? e.message : String(e)}, 400);
   }
-  // Viet loi moi mat ~30-60s: chay sau khi tra loi, cron / lan hoi sau lam tiep neu bi ngat
-  c.executionCtx.waitUntil(advanceRegen(c.env, id));
+  // Viet loi moi lau hon ~30 giay ma waitUntil duoc phep: de lan hoi tiep cua trang (hoac cron) chay
+  if (b.mode === 'music') c.executionCtx.waitUntil(advanceRegen(c.env, id));
   const row = await getRow(c.env, id);
   return row ? c.json(await ownerView(c.env, row)) : c.json({error: 'Không tìm thấy đơn.'}, 404);
 });
