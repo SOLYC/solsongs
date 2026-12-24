@@ -2,10 +2,11 @@
 import {WorkerEntrypoint} from 'cloudflare:workers';
 import {pickAddress, walkAddress} from '../shared/address';
 import {EMPTY_ANSWERS, type Answers} from '../shared/catalog';
-import type {Board, HealthApi, HealthCheck, HealthGroup, ProbeState, VersionInfo} from '../shared/health';
+import type {Board, DayStats, HealthApi, HealthCheck, HealthGroup, ProbeState, TroubleOrder, VersionInfo} from '../shared/health';
 import {checkGmailLogin} from './gmailSmtp';
 import {isTransientLlm, LYRICS_FALLBACK_MODEL} from './llm';
 import {chatOpenAI} from './openai';
+import {paymentConfig} from './payment';
 import {createOrder, type Env, getRow, validateAnswers} from './pipeline';
 import {deletePrefix, ORDER_PREFIXES} from './privacy';
 import {chatText, isBalanceError, LlmError, walletUsd} from './runninghub';
@@ -16,6 +17,9 @@ const PROBE_MODEL = 'openai/gpt-6.2-sol';
 const WALLET_LOW = 30;
 const WALLET_EMPTY = 5;
 const MIN = 60_000;
+const DAY = 1440 * MIN;
+/** Don chay lau hon the nay la ket. */
+const STUCK = 30 * MIN;
 
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -118,14 +122,14 @@ const GROUPS: Record<HealthGroup, (env: Env) => Promise<HealthCheck>[]> = {
     }),
     one('stuck', 'Đơn kẹt', async () => {
       const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE stage IN ('lyrics','producer','voice') AND created_at < ? AND COALESCE(owner_email, '') != ?")
-        .bind(Date.now() - 30 * MIN, PROBE_OWNER)
+        .bind(Date.now() - STUCK, PROBE_OWNER)
         .first<{n: number}>();
       if (r?.n) return {ok: false, now: true, note: `${r.n} đơn chạy quá 30 phút chưa xong`};
       return {note: 'không có'};
     }),
     one('mail-stuck', 'Email báo bài xong', async () => {
       const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE stage = 'ready' AND email_status IN ('failed','unconfigured') AND created_at > ? AND COALESCE(owner_email, '') != ?")
-        .bind(Date.now() - 7 * 1440 * MIN, PROBE_OWNER)
+        .bind(Date.now() - 7 * DAY, PROBE_OWNER)
         .first<{n: number}>();
       if (r?.n) return {ok: false, now: true, note: `${r.n} khách trong 7 ngày qua chưa nhận được, phải gửi lại bằng tay`};
       return {note: 'gửi đủ trong 7 ngày qua'};
@@ -177,6 +181,38 @@ export class Health extends WorkerEntrypoint<Env> implements HealthApi {
 
   async check(groups: HealthGroup[]): Promise<HealthCheck[]> {
     return Promise.all(groups.flatMap(g => GROUPS[g]?.(this.env) ?? []));
+  }
+
+  async trouble(): Promise<TroubleOrder[]> {
+    const now = Date.now();
+    const {results} = await this.env.DB.prepare(
+      `SELECT id, stage, error, email_error, created_at, updated_at, replaced_by FROM orders
+       WHERE COALESCE(owner_email, '') != ?1 AND (
+         (stage = 'failed' AND updated_at > ?2)
+         OR (stage IN ('lyrics','producer','voice') AND created_at < ?3)
+         OR (stage = 'ready' AND email_status IN ('failed','unconfigured') AND created_at > ?4))
+       ORDER BY updated_at DESC LIMIT 50`,
+    )
+      .bind(PROBE_OWNER, now - DAY, now - STUCK, now - 7 * DAY)
+      .all<{id: string; stage: string; error: string | null; email_error: string | null; created_at: number; updated_at: number; replaced_by: string | null}>();
+    return results.map((r): TroubleOrder =>
+      r.stage === 'failed' ? {id: r.id, kind: 'failed', why: reason(r.error ?? ''), at: r.updated_at, redone: !!r.replaced_by}
+      : r.stage === 'ready' ? {id: r.id, kind: 'mail', why: reason(r.email_error ?? ''), at: r.created_at}
+      : {id: r.id, kind: 'stuck', why: r.stage === 'lyrics' ? 'viết lời' : r.stage === 'voice' ? 'đổi giọng' : 'tạo nhạc', at: r.created_at});
+  }
+
+  async today(): Promise<DayStats> {
+    const vn = 7 * 60 * MIN;
+    const from = Math.floor((Date.now() + vn) / DAY) * DAY - vn;
+    const [o, p] = await Promise.all([
+      this.env.DB.prepare(
+        `SELECT COUNT(*) AS made, COALESCE(SUM(ready_at IS NOT NULL), 0) AS ready, COALESCE(SUM(stage = 'failed'), 0) AS failed,
+           COALESCE(SUM(stage IN ('lyrics','producer','voice')), 0) AS running, AVG(ready_at - created_at) AS avgMs, COALESCE(SUM(cost_usd), 0) AS usd
+         FROM orders WHERE created_at >= ? AND COALESCE(owner_email, '') != ?`,
+      ).bind(from, PROBE_OWNER).first<Omit<DayStats, 'paid' | 'vnd' | 'simulated'>>(),
+      this.env.DB.prepare('SELECT COUNT(DISTINCT order_id) AS paid, COALESCE(SUM(amount_vnd), 0) AS vnd FROM payment_attempts WHERE paid_at >= ?').bind(from).first<{paid: number; vnd: number}>(),
+    ]);
+    return {...o!, ...p!, simulated: paymentConfig(this.env as unknown as Record<string, unknown>).simulated};
   }
 
   async report(board: Board) {

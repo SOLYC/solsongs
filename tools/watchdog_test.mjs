@@ -79,10 +79,12 @@ async function fromDog(req) {
 const SHIM = `import {WorkerEntrypoint} from 'cloudflare:workers';
 export class Health extends WorkerEntrypoint {
   async #w() { const w = await (await fetch('http://ctl.test/')).json(); if (w.rpcDown) throw new Error('down'); return w; }
-  async version() { const w = await this.#w(); return {id: w.version, tag: w.tag, at: ''}; }
+  async version() { const w = await this.#w(); return {id: w.version, tag: w.tag, at: '2026-12-24T04:38:00.000Z'}; }
   async realVersion() { return this.env.REAL.version(); }
   async check(g) { await this.#w(); return this.env.REAL.check(g); }
   async shareCode() { await this.#w(); return this.env.REAL.shareCode(); }
+  async trouble() { await this.#w(); return this.env.REAL.trouble(); }
+  async today() { await this.#w(); return this.env.REAL.today(); }
   async probeStart() { return this.env.REAL.probeStart(); }
   async probeState(id) { return this.env.REAL.probeState(id); }
   async probeEnd() { return this.env.REAL.probeEnd(); }
@@ -319,6 +321,29 @@ ok('/kiemtra lien tiep bi chan', (await say('/kiemtra')).calls[0].b.text.include
 m = await tick(1);
 ok('/kiemtra tra ket qua, khong chuong', m.includes('2 lỗi, 0 cần để ý') && last().disable_notification === true && !last().reply_markup, m);
 ok('khong hoi thi khong tra', (await tick(1)) === '');
+ok('/donloi khi khong co gi', (await say('/donloi')).calls[0].b.text.includes('không có đơn hỏng'));
+await add('bad000000009', {stage: 'failed', error: 'Insufficient balance. SECRET_STORY', owner_email: 'khach@x.vn', replaced_by: 'x'});
+await add('slow00000009', {stage: 'producer', created_at: Date.now() - 40 * MIN, busy_until: Date.now() + 9e6});
+await add('mail00000009', {email_status: 'failed', email_error: 'SMTP rejected command (535)', ready_at: Date.now() + 120_000, cost_usd: 0.1});
+await add('old000000009', {stage: 'failed', error: 'x', created_at: Date.now() - 3 * 864e5, updated_at: Date.now() - 3 * 864e5});
+await add('prob00000009', {stage: 'failed', error: 'x', owner_email: 'watchdog@solsong.invalid'});
+let t = (await say('/donloi')).calls[0].b.text;
+ok('/donloi', t.includes('3 đơn cần xem') && t.includes('hết tiền trong ví') && t.includes('khách đã tạo lại') && t.includes('🟡 Kẹt · tạo nhạc') && t.includes('https://v1.solsong.ai/admin#orders/mail00000009') && !/old0|prob0|SECRET_STORY|khach@/.test(t), t);
+await db.prepare("INSERT INTO payment_attempts (payment_id, order_id, provider, environment, tmn_code, txn_ref, idempotency_key, amount_vnd, chosen, status, created_at, expires_at, paid_at) VALUES ('p1','mail00000009','vnpay','test','FAKE','r1','r1',248000,0,'PAID',?1,?1,?1)").bind(Date.now()).run();
+t = (await say('/homnay')).calls[0].b.text;
+ok('/homnay', /hỏng 1,/.test(t) && t.includes('Đơn trả tiền: 1 · 248.000₫ (thanh toán giả lập)') && t.includes('$0.10') && /trung bình: 2 phút 0 giây/.test(t), t);
+t = (await say('/banmoi')).calls[0].b.text;
+ok('/banmoi', t.includes('đang chạy: abc1234 Dung: sua trang chu') && t.includes('Đổi key hoặc cấu hình lần cuối lúc') && t.includes('11:38'), t);
+w.tag = 'def5678 Quan: ban khac';
+ok('/banmoi co ten ban', (await say('/banmoi')).calls[0].b.text.includes('def5678 Quan: ban khac\nLên lúc'));
+w.tag = '';
+w.rpcDown = true;
+ok('web chet: lenh van tra loi', (await say('/homnay')).calls[0].b.text.includes('web không trả lời'));
+w.rpcDown = false;
+ok('nhom la khong hoi duoc so lieu', (await say('/homnay', -999)).calls.length === 0);
+ok('tu dang ky bang lenh mot lan', calls.filter(c => c.method === 'setMyCommands').length === 1 && calls.find(c => c.method === 'setMyCommands').b.commands.length === 6);
+await db.prepare("DELETE FROM payment_attempts").run();
+await db.prepare("DELETE FROM orders WHERE id LIKE '%00000009'").run();
 w.moved = true;
 w.forum = true;
 w.wallet = '90';

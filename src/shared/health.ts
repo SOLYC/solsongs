@@ -36,9 +36,17 @@ export function readBoard(b: Board, now = Date.now()) {
 /** board = null: ban nay chua co watchdog theo doi. */
 export type SystemView = {board: Board | null};
 
+/** Mot don can nguoi xem. Chi ma don va ly do da rut gon, khong co email hay noi dung cua khach. */
+export type TroubleOrder = {id: string; kind: 'failed' | 'stuck' | 'mail'; why: string; at: number; /** Khach da tu tao lai. */ redone?: boolean};
+export type DayStats = {made: number; ready: number; failed: number; running: number; paid: number; vnd: number; simulated: boolean; avgMs: number | null; usd: number};
+
 export interface HealthApi {
   version(): Promise<VersionInfo>;
   check(groups: HealthGroup[]): Promise<HealthCheck[]>;
+  /** Don hong 24 gio, don ket, email bao bai xong hong 7 ngay; moi nhat truoc. */
+  trouble(): Promise<TroubleOrder[]>;
+  /** So lieu tu 0 gio hom nay (gio VN), khong tinh bai thu cua watchdog. */
+  today(): Promise<DayStats>;
   /** Ma chia se cua mot bai dang mo duoc, de thu trang nghe. */
   shareCode(): Promise<string | null>;
   /** Bai hat thu moi ngay: tao that, gui email that ve chinh hop thu gui, xong thi xoa. */
