@@ -7,6 +7,7 @@ import {PRICES, takeLyrics, type OrderView} from '../shared/catalog';
 import {planSegments, SLIDE_MAX, SLIDE_MIN, SLIDE_RENDERS, STYLE_INFO, type SlidePhoto, type SlideRatio, type SlideshowView, type SlideStyle,
   type SlideVideoView} from '../shared/slideshow';
 import {getTiming, MOCK} from './api';
+import {OwnerVideo} from './OwnerVideo';
 import {loadBitmap, paintSlides, type PaintPhoto} from './slidePaint';
 import {addSlidePhoto, audioDuration, getSlides, mockSamplePhotos, preparePhoto, renderSlides, saveSlides} from './slidesApi';
 
@@ -407,7 +408,7 @@ function Result({view, setView, shown, setShown, orderId, busy, onEdit, onStart}
       {v.url && !active && (
         <>
           <div className={`ss-video${r === '9:16' ? '' : ' land'}`}>
-            <video src={v.url} controls playsInline preload="metadata" />
+            <OwnerVideo key={`${r}${v.version}`} src={v.url} refresh={() => getSlides(orderId).then(x => { setView(x); return x.videos[r]?.url; })} />
           </div>
           <p className="ss-meta" style={{textAlign: 'center'}}>
             {v.duration ? `${mmss(v.duration)} · ` : ''}{RATIO_LABEL[r]} · {v.photoCount} ảnh{v.size ? ` · MP4 ${Math.round(v.size / 1e6)} MB` : ''}

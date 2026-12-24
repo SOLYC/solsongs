@@ -79,6 +79,8 @@ def join_clips(d, points, dur, font='/fonts/f.ttf'):
     label = f"drawtext=fontfile={font}:text='Tạo bằng AI · Solsong':fontsize=18:fontcolor=white@0.85:x=20:y=18:box=1:boxcolor=black@0.4:boxborderw=7"
     graph = ';'.join(chains) + f';[v0][v1][v2]concat=n=3:v=1:a=0,{label},format=yuv420p[v];[3:a]{",".join(af)}[a]'
     _run([*inputs, '-i', f'{d}/song.mp3', '-filter_complex', graph, '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'medium', '-crf', '19',
+          # Không ghi -r thì concat để timebase 1/1000000, x264 tưởng triệu khung/giây và ghi level 6.2: iPhone có thể không phát
+          '-r', str(FPS), '-profile:v', 'high', '-level:v', '4.0',
           '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', '-metadata', 'comment=AI-generated video, Solsong', f'{d}/out.mp4'])
 
 

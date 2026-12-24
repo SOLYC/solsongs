@@ -374,6 +374,34 @@ export async function videoResponse(env: Env, row: OrderRow, ratio: SlideRatio, 
   return partsResponse(env, i => partKey(row.id, f.jobId, i), f, `${(row.title ?? 'Solsong').replace(/[\\/:*?"<>|]+/g, ' ').trim()} - video ${ratio === '9:16' ? 'doc' : 'ngang'}.mp4`, range, download);
 }
 
+/** Doc byte start..end (ca hai dau) cua file chia phan, dua ra dan, khong giu ca phan trong bo nho. */
+async function pumpParts(env: Env, key: (i: number) => string, start: number, end: number, out: WritableStream<Uint8Array>) {
+  const w = out.getWriter();
+  try {
+    for (let i = Math.floor(start / PART); i * PART <= end; i++) {
+      const part = await env.BLOBS.get(key(i), 'stream');
+      if (!part) throw new Error('thiếu phần video');
+      const r = part.getReader();
+      let at = i * PART;
+      for (;;) {
+        const {done, value} = await r.read();
+        if (done) break;
+        const from = Math.max(0, start - at);
+        const to = Math.min(value.byteLength, end + 1 - at);
+        if (to > from) await w.write(value.subarray(from, to));
+        at += value.byteLength;
+        if (at > end) {
+          await r.cancel().catch(() => {});
+          break;
+        }
+      }
+    }
+    await w.close();
+  } catch (e) {
+    await w.abort(e).catch(() => {});
+  }
+}
+
 /** Tra 1 file MP4 luu thanh cac phan PART byte trong KV. */
 export async function partsResponse(env: Env, key: (i: number) => string, f: {size: number; parts: number}, name: string, range: string | undefined, download: boolean) {
   const ascii = name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^\x20-\x7e]/g, '');
@@ -385,26 +413,17 @@ export async function partsResponse(env: Env, key: (i: number) => string, f: {si
   };
   const m = range?.match(/bytes=(\d*)-(\d*)/);
   if (m && !download) {
-    let start = m[1] ? Number(m[1]) : Math.max(0, f.size - Number(m[2]));
-    let end = m[1] && m[2] ? Math.min(Number(m[2]), f.size - 1) : f.size - 1;
+    // Tra du khoang duoc xin: trinh phat cua iPhone bao loi neu nhan it hon
+    const start = m[1] ? Number(m[1]) : Math.max(0, f.size - Number(m[2]));
+    const end = m[1] && m[2] ? Math.min(Number(m[2]), f.size - 1) : f.size - 1;
     if (start >= f.size || start > end) return new Response(null, {status: 416, headers: {'Content-Range': `bytes */${f.size}`}});
-    const i = Math.floor(start / PART);
-    end = Math.min(end, (i + 1) * PART - 1);
-    const part = await env.BLOBS.get(key(i), 'arrayBuffer');
-    if (!part) return null;
-    const body = part.slice(start - i * PART, end - i * PART + 1);
-    return new Response(body, {status: 206, headers: {...headers, 'Content-Range': `bytes ${start}-${end}/${f.size}`, 'Content-Length': String(end - start + 1)}});
+    const {readable, writable} = new FixedLengthStream(end - start + 1);
+    void pumpParts(env, key, start, end, writable);
+    return new Response(readable, {status: 206, headers: {...headers, 'Content-Range': `bytes ${start}-${end}/${f.size}`, 'Content-Length': String(end - start + 1)}});
   }
-  let i = 0;
-  const stream = new ReadableStream<Uint8Array>({
-    async pull(ctl) {
-      if (i >= f.parts) return ctl.close();
-      const part = await env.BLOBS.get(key(i++), 'arrayBuffer');
-      if (!part) return ctl.error(new Error('thiếu phần video'));
-      ctl.enqueue(new Uint8Array(part));
-    },
-  });
-  return new Response(stream, {headers: {...headers, 'Content-Length': String(f.size)}});
+  const {readable, writable} = new FixedLengthStream(f.size);
+  void pumpParts(env, key, 0, f.size - 1, writable);
+  return new Response(readable, {headers: {...headers, 'Content-Length': String(f.size)}});
 }
 
 // ── Email bao xong ────────────────────────────────────────────────────────────────────────────────

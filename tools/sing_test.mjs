@@ -175,6 +175,19 @@ ok('doi goc o khoang nghi', [p[1], p[2]].every(c => LINES.every(l => c <= l.star
 const range = await mf.dispatchFetch(`https://v1.test${v.video.url}`, {headers: {Range: `bytes=${PART - 10}-${PART + 10}`}});
 ok('Range 206', range.status === 206);
 ok('tai du file', (await (await get(v.video.downloadUrl)).arrayBuffer()).byteLength === MP4);
+// File hon 1 phan: phai tra du khoang duoc xin (iPhone bao loi neu nhan it hon), dung tung byte
+{
+  const kv = await mf.getKVNamespace('BLOBS');
+  const whole = Uint8Array.from({length: MP4}, (_, i) => (i * 31 + (i >> 8)) & 255);
+  const parts = (await kv.list({prefix: 'singmp4/ord00001/'})).keys.map(k => k.name).sort();
+  for (const [i, k] of parts.entries()) await kv.put(k, whole.slice(i * PART, (i + 1) * PART), {metadata: {contentType: 'video/mp4'}});
+  for (const [h, a, z] of [[`bytes=0-1`, 0, 1], [`bytes=0-${MP4 - 1}`, 0, MP4 - 1], ['bytes=0-', 0, MP4 - 1], [`bytes=${PART - 10}-${PART + 10}`, PART - 10, PART + 10], [`bytes=${PART}-`, PART, MP4 - 1], ['bytes=-5', MP4 - 5, MP4 - 1]]) {
+    const r = await mf.dispatchFetch(`https://v1.test${v.video.url}`, {headers: {Range: h}});
+    const got = Buffer.from(await r.arrayBuffer());
+    ok(`Range ${h}`, parts.length === 2 && r.status === 206 && r.headers.get('content-range') === `bytes ${a}-${z}/${MP4}` && r.headers.get('content-length') === String(z - a + 1) && got.equals(Buffer.from(whole.subarray(a, z + 1))), `${r.status} ${r.headers.get('content-range')} ${got.length}`);
+  }
+  ok('Range ngoai file', (await mf.dispatchFetch(`https://v1.test${v.video.url}`, {headers: {Range: `bytes=${MP4}-`}})).status === 416);
+}
 ok('xong roi khong ve/quay moi', (await api('ord00001', 'POST', 'sing/shoot', {start: 0, dur: 180})).status === 409 && (await photo('ord00001')).status === 409);
 
 // ── Chia se ──
