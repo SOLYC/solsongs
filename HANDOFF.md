@@ -60,10 +60,12 @@ Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI vi�
 ## Pipeline (`src/worker/pipeline.ts`)
 
 1. **Brief:** chuẩn hoá bảng hỏi, chặn nội dung vi phạm bằng regex `BLOCK`, tự chọn giọng khi khách để "Chọn giúp tôi".
-2. **Lyricist:** từ 2026-12-24 mọi việc cần LLM (phân tích, viết lời, phối nhạc, soát ảnh, kịch bản MV) gọi qua `askLlm` trong `src/worker/llm.ts`, một model duy nhất **GPT-6.2 Sol**. Mức suy nghĩ, tốc độ, hạn giờ của từng việc nằm trong bảng `TASKS` ở file đó. Số đo và lý do: `docs/research/llm-sol.md`.
-   - Viết lời: `medium` + chế độ nhanh (`service_tier: priority`, giá gấp đôi). Việc khác: `low`, giá thường.
-   - Đường chính gọi thẳng OpenAI (`OPENAI_API_KEY`). Hỏng (trừ lỗi 400) hoặc quá giờ thì sang RunningHub `www.runninghub.ai/llm/v1`, cùng model. Cả hai cùng lỗi tạm thời thì đơn không bị tính lượt viết, chờ 30 giây rồi thử lại, tối đa 10 phút từ lúc tạo đơn.
-   - Ngày 24/12 cổng `www` của RunningHub trả 502; cổng `llm.runninghub.ai/v1` chạy từ máy cá nhân nhưng chặn Cloudflare (403), nên hiện chưa có dự phòng thật.
+2. **Lyricist:** từ 2026-12-24 mọi việc cần LLM (phân tích, viết lời, phối nhạc, soát ảnh, kịch bản MV) gọi qua `askLlm` trong `src/worker/llm.ts`, một model duy nhất **GPT-6.2 Sol**. RunningHub bản `gpt-6.2-sol-saver` là đường chính (giá 35% giá gốc), OpenAI là dự phòng. Mức suy nghĩ, tốc độ, hạn giờ của từng việc nằm trong bảng `TASKS` ở file đó. Số đo và lý do: `docs/research/llm-sol.md`.
+   - Viết lời: `medium`; khi phải sang OpenAI thì thêm chế độ nhanh (`service_tier: priority`, giá gấp đôi). Việc khác: `low`.
+   - Soát ảnh chân dung vẫn gọi OpenAI trước (`openaiFirst`), RunningHub dự phòng: RunningHub không nói rõ bản saver chạy ở đâu và giữ dữ liệu thế nào.
+   - Saver chỉ nhận kiểu stream, gọi thường thì trả 400.
+   - Đường chính qua `www.runninghub.ai/llm/v1`; hỏng (mọi loại lỗi) hoặc quá giờ thì gọi thẳng OpenAI (`OPENAI_API_KEY`). Cả hai cùng lỗi tạm thời thì đơn không bị tính lượt viết, chờ 30 giây rồi thử lại, tối đa 10 phút từ lúc tạo đơn.
+   - Ngày 24/12 cổng `www` của RunningHub trả 502; cổng `llm.runninghub.ai/v1` chạy từ máy cá nhân nhưng chặn Cloudflare (403), nên hiện mọi bài đều nhảy sang OpenAI (khoảng $0.084 mỗi bài thay vì $0.015).
    - "Viết lời mới" khi tạo lại chạy ở lần hỏi tiếp của trang hoặc cron, không chạy trong `waitUntil` (bị ngắt sau ~30 giây).
    - `writer` trong đơn luôn là `sol`; `claude`, `gemini` chỉ còn ở đơn cũ, viết lại cũng dùng Sol.
    - Prompt nằm ở `src/worker/prompts.ts`, chỉ phía server.
@@ -394,7 +396,7 @@ Worker riêng `solsongs-watchdog` (`src/watchdog/`, `wrangler.watchdog.jsonc`), 
 | Từ ngoài như khách (`web.ts`) | 5 phút | trang chủ và file giao diện, đăng nhập, trang nghe và phát nhạc, thanh toán, trang quản trị |
 | Database, KV | 5 phút | đọc thử |
 | Key | 30 phút | Gmail (đăng nhập rồi thoát, không gửi thư), ví RunningHub (mặc định vàng dưới $30, đỏ dưới $5), Turnstile |
-| LLM | 30 phút | gọi thử một câu ngắn qua OpenAI và RunningHub. OpenAI hỏng thì báo đỏ (nói rõ có đang chạy bằng dự phòng không), chỉ RunningHub hỏng thì báo vàng |
+| LLM | 30 phút | gọi thử một câu ngắn qua RunningHub và OpenAI. Hỏng một đường thì báo vàng, hỏng cả hai thì báo đỏ |
 | Đơn | 30 phút | đơn hỏng trong 1 giờ (trừ nội dung bị từ chối), đơn chạy quá 30 phút, email bài xong gửi hỏng trong 7 ngày |
 | Modal | 6 giờ | 3 app còn sống, đúng token. Thưa vì mỗi lần gọi là đánh thức máy, tính tiền ~5 phút |
 | Bài hát thử | mỗi ngày, mặc định 7:00 | tạo thật từ lời tới email (~$0,13), email về chính hộp thư gửi, xong thì xoá đơn. Ví cạn thì hoãn tới khi nạp |

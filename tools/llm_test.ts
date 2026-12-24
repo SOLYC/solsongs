@@ -32,21 +32,19 @@ const run = async (o: Mode, r: Mode, task: LlmTask = 'write', e = env) => {
 let n = 0;
 const is = (name: string, a: unknown, b: unknown) => (assert.deepEqual(a, b, name), n++);
 
-let r = await run(200, 502);
-is('OpenAI truoc, khong goi RunningHub', [r.text, r.path], ['tu oa', 'oa']);
-is('viet loi: medium, che do nhanh', [r.body.model, r.body.reasoning_effort, r.body.service_tier], ['gpt-6.2-sol', 'medium', 'priority']);
-for (const t of ['analyze', 'direct', 'vision'] as const) {
-  r = await run(200, 200, t);
-  is(`${t}: low, gia thuong`, [r.body.reasoning_effort, r.body.service_tier], ['low', undefined]);
-}
+let r = await run(502, 200);
+is('RunningHub truoc, khong goi OpenAI', [r.text, r.path], ['tu rh', 'rh']);
+is('viet loi: saver, medium, stream', [r.body.model, r.body.reasoning_effort, r.body.stream, r.body.service_tier], ['openai/gpt-6.2-sol-saver', 'medium', true, undefined]);
+for (const t of ['analyze', 'direct'] as const) is(`${t}: low`, (await run(200, 200, t)).body.reasoning_effort, 'low');
+r = await run(200, 200, 'vision');
+is('soat anh: OpenAI truoc, gia thuong', [r.path, r.body.reasoning_effort, r.body.service_tier], ['oa', 'low', undefined]);
 is('anh duoc gui kem', r.body.messages[1].content[1].image_url.url, 'data:x');
-for (const m of [429, 500, 503, 401, 403, 'mang', 'dut', 'rong'] as Mode[]) {
-  r = await run(m, 200);
-  is(`OpenAI ${m}: sang RunningHub`, [r.text, r.path], ['tu rh', 'oa>rh']);
+is('soat anh: OpenAI hong thi sang RunningHub', (await run(500, 200, 'vision')).path, 'oa>rh');
+for (const m of [400, 402, 429, 500, 502, 401, 403, 'mang', 'dut', 'rong'] as Mode[]) {
+  r = await run(200, m);
+  is(`RunningHub ${m}: sang OpenAI`, [r.text, r.path], ['tu oa', 'rh>oa']);
 }
-is('du phong cung model, cung muc suy nghi', [r.last.model, r.last.reasoning_effort], ['openai/gpt-6.2-sol', 'medium']);
-r = await run(400, 200);
-is('400: khong doi duong', [r.path, r.err?.status, isTransientLlm(r.err)], ['oa', 400, false]);
+is('du phong: cung model, medium, che do nhanh', [r.last.model, r.last.reasoning_effort, r.last.service_tier], ['gpt-6.2-sol', 'medium', 'priority']);
 r = await run(200, 200, 'write', {RUNNINGHUB_API_KEY: 'b'} as Env);
 is('thieu key OpenAI: dung RunningHub', [r.text, r.path], ['tu rh', 'rh']);
 for (const [a, b, transient] of [[429, 502, true], [429, 402, true], [401, 502, true], ['mang', 'dut', true], ['rong', 502, true], [401, 402, false], ['rong', 'rong', false]] as [Mode, Mode, boolean][]) {
@@ -56,9 +54,9 @@ for (const [a, b, transient] of [[429, 502, true], [429, 402, true], [401, 502, 
 const alive = setInterval(() => {}, 1000); // hen gio cua AbortSignal khong giu Node song
 const real = AbortSignal.timeout;
 AbortSignal.timeout = () => real.call(AbortSignal, 30);
-r = await run('treo', 200);
-is('OpenAI treo: het gio thi sang RunningHub', [r.text, r.path], ['tu rh', 'oa>rh']);
+r = await run(200, 'treo');
+is('RunningHub treo: het gio thi sang OpenAI', [r.text, r.path], ['tu oa', 'rh>oa']);
 r = await run('treo', 'treo');
-is('ca hai treo: loi tam thoi', [r.path, isTransientLlm(r.err)], ['oa>rh', true]);
+is('ca hai treo: loi tam thoi', [r.path, isTransientLlm(r.err)], ['rh>oa', true]);
 console.log(`llm: ${n}/${n} đạt`);
 clearInterval(alive);

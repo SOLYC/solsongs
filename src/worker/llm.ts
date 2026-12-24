@@ -1,24 +1,27 @@
 // Moi viec can LLM deu goi qua day (askLlm). Mot model duy nhat: GPT-6.2 Sol.
-// Duong chinh goi thang OpenAI; hong thi sang RunningHub, van cung model. Do dac va ly do: docs/research/llm-sol.md
+// Duong chinh la RunningHub ban saver (re bang 35% gia goc); hong thi goi thang OpenAI, van cung model.
+// Do dac va ly do: docs/research/llm-sol.md
 import {chatOpenAI} from './openai';
 import {chatText, LlmError, type LlmUsage} from './runninghub';
 import type {Env} from './pipeline';
 
 const OPENAI_MODEL = 'gpt-6.2-sol';
-const RH_MODEL = 'openai/gpt-6.2-sol';
+/** Ban saver chi nhan kieu stream (chatText luon stream). */
+const RH_MODEL = 'openai/gpt-6.2-sol-saver';
 
 /**
- * effort: muc suy nghi. fast: che do nhanh cua OpenAI (gia gap doi). sec: qua chung nay giay thi bo, doi duong.
+ * effort: muc suy nghi. fast: che do nhanh, chi OpenAI co (gia gap doi). sec: qua chung nay giay thi bo, doi duong
+ * (rhSec: han rieng cho RunningHub, cham hon). openaiFirst: goi OpenAI truoc.
  * maxTokens tinh ca phan suy nghi.
  */
-type Task = {effort: 'low' | 'medium'; fast?: boolean; sec: number; maxTokens: number};
+type Task = {effort: 'low' | 'medium'; fast?: boolean; sec: number; rhSec?: number; openaiFirst?: boolean; maxTokens: number};
 const TASKS = {
-  /** Viet va sua loi: medium it loi va loi hay hon han low; che do nhanh de khach khong cho gap doi. */
-  write: {effort: 'medium', fast: true, sec: 75, maxTokens: 10_000},
+  /** Viet va sua loi: medium it loi va loi hay hon han low. Saver viet 40-80 giay. */
+  write: {effort: 'medium', fast: true, sec: 75, rhSec: 100, maxTokens: 10_000},
   analyze: {effort: 'low', sec: 20, maxTokens: 6000},
   direct: {effort: 'low', sec: 20, maxTokens: 6000},
-  /** Soat anh chan dung. */
-  vision: {effort: 'low', sec: 25, maxTokens: 4500},
+  /** Soat anh chan dung: anh mat khach khong dua qua ban saver khi OpenAI con chay. */
+  vision: {effort: 'low', sec: 25, openaiFirst: true, maxTokens: 4500},
   /** Kich ban MV (dang dong), chua do lai voi model nay. */
   script: {effort: 'medium', sec: 240, maxTokens: 24_000},
   /** Cau hoi ngan de biet duong goi con song. */
@@ -52,19 +55,20 @@ export const viaOpenAI = (env: Env, task: LlmTask, ask: LlmAsk) => {
 
 export const viaRunningHub = (env: Env, task: LlmTask, ask: LlmAsk) => {
   const t: Task = TASKS[task];
-  return timed(t.sec, signal => chatText(env.RUNNINGHUB_API_KEY, {...ask, model: RH_MODEL, effort: t.effort, maxTokens: t.maxTokens, signal}));
+  return timed(t.rhSec ?? t.sec, signal => chatText(env.RUNNINGHUB_API_KEY, {...ask, model: RH_MODEL, effort: t.effort, maxTokens: t.maxTokens, signal}));
 };
 
 export async function askLlm(env: Env, task: LlmTask, ask: LlmAsk): Promise<LlmReply> {
   if (!env.OPENAI_API_KEY) return viaRunningHub(env, task, ask);
+  const t: Task = TASKS[task];
+  const [main, backup, name] = t.openaiFirst ? [viaOpenAI, viaRunningHub, 'RunningHub'] : [viaRunningHub, viaOpenAI, 'OpenAI'];
   try {
-    return await viaOpenAI(env, task, ask);
+    return await main(env, task, ask);
   } catch (first) {
-    // 400: noi dung hoac tham so bi tu choi, doi duong cung vay
-    if (first instanceof LlmError && first.status === 400) throw first;
-    console.warn(`OpenAI lỗi khi làm "${task}" (${first instanceof Error ? first.message : first}), chuyển sang RunningHub`);
+    // Moi loi deu doi duong, ke ca 400: cong RunningHub bao 400 khi model khong nhan tham so
+    console.warn(`LLM lỗi khi làm "${task}" (${first instanceof Error ? first.message : first}), chuyển sang ${name}`);
     try {
-      return await viaRunningHub(env, task, ask);
+      return await backup(env, task, ask);
     } catch (second) {
       // Mot trong hai duong chi loi tam thoi thi bao loi do, de noi goi cho roi thu lai
       throw !isTransientLlm(first) && isTransientLlm(second) ? second : first;

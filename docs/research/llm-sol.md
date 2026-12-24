@@ -2,6 +2,19 @@
 
 Ngày 2026-12-24. **Bước 1 đã code cùng ngày** (`src/worker/llm.ts`); chạy lại bằng đúng cấu hình của app: 8/8 bài đạt ngay lượt đầu, giữa 39 giây, lâu nhất 50 giây, $0.084 mỗi bài. Benchmark Sol tốn $2.51; phần Sonnet khoảng $4 nếu tính theo giá gốc của hãng. Chỉ LLM, không gọi Suno.
 
+## Quyết định cuối: RunningHub saver làm chính, OpenAI dự phòng
+
+Đổi trong ngày 24/12 vì chi phí. Các mục bên dưới viết trước quyết định này, khi còn đề xuất gọi thẳng OpenAI.
+
+| Cách gọi (viết lời `medium`) | LLM mỗi bài | Chờ, giữa | Chờ, lâu nhất | Đạt ngay lượt đầu |
+|---|---|---|---|---|
+| **RunningHub `gpt-6.2-sol-saver`** (chính) | **$0.015** | 73 giây | 134 giây | 7/8 |
+| OpenAI, chế độ nhanh (dự phòng) | $0.084 | 39 giây | 50 giây | 8/8 |
+
+- RunningHub bán Sol thường đúng giá OpenAI ($2 / $10 mỗi 1 triệu token), bản saver $0.7 / $3.5. Số dư ví giảm khớp với giá này.
+- Số saver đo qua cổng `llm.runninghub.ai` từ máy cá nhân. Từ app chưa gọi được: cổng `www` trả 502, cổng `llm` chặn Cloudflare. Tới khi RunningHub sửa, mọi bài chạy bằng dự phòng.
+- Tài liệu RunningHub đọc được không giải thích bản saver khác gì, ổn định ra sao, giữ dữ liệu thế nào. Vì vậy ảnh khuôn mặt khách vẫn đi OpenAI trước.
+
 ## Tóm tắt
 
 - **Chuyển được.** 48/48 bài chạy thử bằng Sol đều qua bộ soát lời, bước phân tích và phối nhạc không hỏng lần nào.
