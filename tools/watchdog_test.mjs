@@ -37,7 +37,7 @@ const smtp = net.createServer(s => {
 await new Promise(r => smtp.listen(0, '127.0.0.1', r));
 
 // ── The gioi ben ngoai ──
-const w = {version: 'ver-1', tag: '', rpcDown: false, wallet: '80.5', openai: 200, llm: 200, modal: 404, modalHtml: false, siteDown: false, js: 'text/javascript', hook: 200, forum: false, moved: false, boss: false};
+const w = {version: 'ver-1', tag: '', rpcDown: false, wallet: '80.5', openai: 200, openaiErr: {message: 'You have no credits remaining. Add credits to continue.', type: 'insufficient_quota', code: 'credit_balance_exhausted'}, llm: 200, modal: 404, modalHtml: false, siteDown: false, js: 'text/javascript', hook: 200, forum: false, moved: false, boss: false};
 const chat = [];
 const calls = [];
 const TOKEN = '123:abcdefghijklmnopqrstuvwxyz0123456789';
@@ -47,7 +47,7 @@ async function services(req) {
   const u = new URL(req.url);
   if (u.pathname.endsWith('/accountStatus')) return R.json({code: 0, data: {remainMoney: w.wallet}});
   if (u.host === 'www.runninghub.ai') return w.llm === 200 ? new R(`data: ${JSON.stringify({choices: [{delta: {content: 'OK'}, finish_reason: 'stop'}]})}\n\ndata: [DONE]\n\n`) : R.json({error: {message: 'SECRET_STORY lỗi 502'}}, {status: w.llm});
-  if (u.host === 'api.openai.com') return w.openai === 200 ? R.json({choices: [{message: {content: 'OK'}}]}) : R.json({error: {message: 'You exceeded your current quota'}}, {status: w.openai});
+  if (u.host === 'api.openai.com') return w.openai === 200 ? R.json({choices: [{message: {content: 'OK'}}]}) : R.json({error: w.openaiErr}, {status: w.openai});
   if (u.host === 'challenges.cloudflare.com') return R.json({success: false, 'error-codes': ['invalid-input-response']});
   if (u.host.endsWith('.modal.run')) return w.modalHtml ? new R('app stopped', {status: 404}) : R.json({detail: 'x'}, {status: w.modal});
   outside.push(req.url);
@@ -215,15 +215,23 @@ ok('chi RunningHub LLM sap: bao vang', m.includes('🟡') && !m.includes('🔴')
 w.llm = 200;
 await tick(31);
 w.openai = 429;
+m = await tick(31);
+ok('chi OpenAI sap: bao vang, noi ro mat du phong', m.includes('🟡') && !m.includes('🔴') && m.includes('hết tiền trong ví, RunningHub vẫn chạy'), m);
+w.openai = 200;
+await tick(31);
+const empty = w.openaiErr;
+w.openaiErr = {message: 'Rate limit reached for requests', type: 'requests'};
+w.openai = 429;
 await tick(31);
 m = await tick(3);
-ok('chi OpenAI sap: bao vang, noi ro mat du phong', m.includes('🟡') && !m.includes('🔴') && m.includes('hết tiền trong ví, RunningHub vẫn chạy'), m);
+ok('qua tai that thi khong bao het tien', m.includes('quá tải, RunningHub vẫn chạy') && !m.includes('hết tiền'), m);
+w.openaiErr = empty;
 w.openai = 200;
 await tick(31);
 w.openai = 429;
 w.llm = 502;
-await tick(31);
-m = await tick(3);
+m = await tick(31);
+m += await tick(3);
 ok('LLM hong ca hai', m.includes('AI viết lời dự phòng (OpenAI): hết tiền trong ví') && m.includes('AI viết lời (RunningHub): lỗi máy chủ (502)'), m);
 ok('khong lo loi goc', !chat.join().includes('SECRET_STORY'));
 w.openai = w.llm = 200;

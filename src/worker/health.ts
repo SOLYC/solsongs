@@ -20,10 +20,11 @@ const STUCK = 30 * MIN;
 
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+const EMPTY = 'hết tiền trong ví';
 /** Loi cua nha cung cap -> mot cau ngan. Khong tra nguyen van: loi goc co the kem noi dung don. */
 export function reason(e: unknown): string {
   const m = e instanceof LlmError && e.status ? `${e.status} ${text(e)}` : text(e);
-  if (isBalanceError(new Error(m)) || /insufficient_quota|exceeded your current quota|hết tiền/i.test(m)) return 'hết tiền trong ví';
+  if (isBalanceError(new Error(m)) || /insufficient_quota|exceeded your current quota|no credits remaining|hết tiền/i.test(m)) return EMPTY;
   if (/security audit|moderation|kiểm duyệt/i.test(m)) return 'nội dung bị từ chối';
   if (/\(535\)/.test(m)) return 'Gmail từ chối đăng nhập (535), kiểm tra App Password';
   if (/\b401\b|invalid.{0,10}key|unauthorized/i.test(m)) return 'key sai hoặc đã bị thu hồi (401)';
@@ -95,12 +96,12 @@ const GROUPS: Record<HealthGroup, (env: Env) => Promise<HealthCheck>[]> = {
     return [
       one('rh-llm', 'AI viết lời (RunningHub)', async () => {
         const [bad, oaBad] = await Promise.all([rh, openai ?? 'x']);
-        if (bad) return {ok: false, soft: !oaBad, note: `${bad}, ${oaBad ? 'dự phòng OpenAI cũng hỏng, khách không tạo được bài' : 'bài mới đang tự chuyển sang OpenAI, tốn hơn'}`};
+        if (bad) return {ok: false, soft: !oaBad, now: bad === EMPTY, note: `${bad}, ${oaBad ? 'dự phòng OpenAI cũng hỏng, khách không tạo được bài' : 'bài mới đang tự chuyển sang OpenAI, tốn hơn'}`};
       }, 45),
       one('openai', 'AI viết lời dự phòng (OpenAI)', async () => {
         if (!openai) return missing('key OpenAI');
         const [bad, rhBad] = await Promise.all([openai, rh]);
-        if (bad) return {ok: false, soft: !rhBad, note: rhBad ? bad : `${bad}, RunningHub vẫn chạy nhưng đang không có dự phòng`};
+        if (bad) return {ok: false, soft: !rhBad, now: bad === EMPTY, note: rhBad ? bad : `${bad}, RunningHub vẫn chạy nhưng đang không có dự phòng`};
       }, 45),
     ];
   },
