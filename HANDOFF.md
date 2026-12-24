@@ -414,6 +414,7 @@ Luôn dùng `npm run key -- <TÊN_KEY> <v1|live>`: nhập key ẩn, **thử key 
 ## Công cụ (`tools/`)
 
 - `suno_test.py`: gọi thử Suno trực tiếp, tải mp3 về `out/suno/`.
+- `bench_llm.ts`: benchmark cả chuỗi LLM của một bài (phân tích, viết lời, phối nhạc) bằng code của worker; kết quả và phương án chuyển sang GPT-6.2 Sol ở `docs/research/llm-sol.md`.
 - `bench_lyrics.py`: benchmark viết lời nhiều model, xuất JSON + HTML vào `out/bench/`.
 - `align_check.ts`: kiểm tra căn lời và chia shot trên 1 kết quả Whisper.
 - `sq_check.ts`: kiểm tra gom beat thành SQ (không gọi API).

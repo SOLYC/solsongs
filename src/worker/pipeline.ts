@@ -261,7 +261,7 @@ export function makeBrief(a: Answers): Brief {
 }
 
 /** Cham loi: khung bai (critic) va xung ho dung cap khach chon. */
-function review(a: Answers, b: Brief, sections: LyricSection[]): Critique {
+export function review(a: Answers, b: Brief, sections: LyricSection[]): Critique {
   const c = critique(sections, b.name);
   // Don cu dung cap mac dinh doan theo quan he: khong bat AI theo cap co the sai
   if (!a.you) return c;
@@ -275,7 +275,7 @@ function review(a: Answers, b: Brief, sections: LyricSection[]): Critique {
 const KINDS = new Set(['intro', 'verse', 'prechorus', 'chorus', 'bridge', 'outro']);
 
 /** Lay object JSON dau tien. Neu model tra thua/thieu dau ngoac o cuoi thi cat dan cho toi khi parse duoc. */
-function parseLyricsJson(text: string): {title: string; sections: LyricSection[]} {
+export function parseLyricsJson(text: string): {title: string; sections: LyricSection[]} {
   const start = text.indexOf('{');
   if (start < 0) throw new Error('AI không trả JSON');
   let body = text.slice(start).replace(/```\s*$/, '');
