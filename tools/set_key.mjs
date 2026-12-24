@@ -1,6 +1,5 @@
 // Doi key an toan: thu key MOI truoc, chay duoc moi ghi de key cu. Key khong hien ra man hinh, khong ghi vao file.
 //   npm run key -- SMTP_GMAIL_APP_PASSWORD v1        (hoac live)
-//   npm run key -- ALERT_WEBHOOK watchdog            (link webhook nhom chat)
 import {spawnSync} from 'node:child_process';
 import {createInterface} from 'node:readline';
 import {Writable} from 'node:stream';
@@ -10,7 +9,6 @@ import {pathToFileURL} from 'node:url';
 const WHERE = {
   v1: ['--env', 'staging'],
   live: ['--env', ''],
-  watchdog: ['--config', 'wrangler.watchdog.jsonc'],
 };
 
 const post = async (url, key, body) => {
@@ -61,15 +59,9 @@ const TESTS = {
     if (!data['error-codes'] || data['error-codes'].some(c => c.includes('secret'))) throw new Error('khoá Turnstile sai');
     return 'khoá Turnstile đúng';
   },
-  async ALERT_WEBHOOK(key) {
-    if (!/^https:\/\//.test(key)) throw new Error('phải là một link https');
-    const {post: send} = await import('../src/watchdog/chat.ts');
-    if (!(await send(key, '👋 Watchdog Solsong đã nối vào nhóm này. Từ giờ web có lỗi, có bản mới hoặc sắp hết tiền sẽ báo ở đây.'))) throw new Error('nhóm chat không nhận tin');
-    return 'đã gửi một tin thử vào nhóm, mày nhìn xem có chưa';
-  },
 };
 
-function asker() {
+export function asker() {
   let hidden = false;
   const output = new Writable({write: (c, _, done) => (hidden || process.stdout.write(c), done())});
   const rl = createInterface({input: process.stdin, output, terminal: true});
@@ -91,7 +83,7 @@ function asker() {
 async function main() {
   const [name, where] = process.argv.slice(2);
   if (!/^[A-Z][A-Z0-9_]+$/.test(name ?? '') || !WHERE[where]) {
-    console.error('Dùng: npm run key -- <TÊN_KEY> <v1|live|watchdog>');
+    console.error('Dùng: npm run key -- <TÊN_KEY> <v1|live>');
     process.exit(1);
   }
   const io = asker();
@@ -113,7 +105,7 @@ async function main() {
     console.error('\n✗ Cloudflare chưa nhận key mới, xem lỗi ở trên.');
     process.exit(1);
   }
-  console.log(where === 'watchdog' ? '\n✓ Xong.' : '\n✓ Xong. Watchdog sẽ tự kiểm tra lại toàn bộ và báo vào nhóm trong khoảng 2 phút.');
+  console.log('\n✓ Xong. Watchdog sẽ tự kiểm tra lại toàn bộ, khoảng 2 phút sau xem trong /admin hoặc nhóm Telegram.');
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await main();

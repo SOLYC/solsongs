@@ -8,8 +8,9 @@
   "compatibility_date": "2026-11-01",
   // fetch toi v1.solsong.ai phai di qua cua truoc nhu khach that
   "compatibility_flags": ["global_fetch_strictly_public"],
-  "workers_dev": false, "preview_urls": false,
-  // Secret ALERT_WEBHOOK: link webhook cua nhom chat. Chua dat thi tin chi nam trong log.
+  // Mo workers.dev cho Telegram goi vao /telegram (co ma bi mat); duong khac tra 404
+  "workers_dev": true, "preview_urls": false,
+  // Secret TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID: dat bang `npm run telegram`. Chua dat thi chi bao trong /admin.
   // Them ban live: them binding o day va mot dong trong TARGETS (src/watchdog/index.ts).
   "services": [
     {"binding": "V1", "service": "songreel-staging", "entrypoint": "Health"}

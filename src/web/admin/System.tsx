@@ -10,7 +10,7 @@ const DOT = {bad: 'err', warn: 'staff', ok: 'pay', info: 'sys'};
 const past = (t: number) => (Date.now() - t < 60_000 ? 'vừa xong' : `${ago(t).replace('′', ' phút')} trước`);
 
 function Row({i, lost}: {i: BoardItem; lost: boolean}) {
-  const note = [i.note, i.since && `từ ${when(i.since)}`].filter(Boolean).join(' · ');
+  const note = [i.note, i.since && `từ ${when(i.since)}`, i.by && `${i.by} đang xử lý`].filter(Boolean).join(' · ');
   return (
     <tr className={lost ? '' : i.state}>
       <td>{lost ? <B b={{tone: 'none', text: 'Chưa rõ'}} /> : <B b={LOOK[i.state]} />}</td>

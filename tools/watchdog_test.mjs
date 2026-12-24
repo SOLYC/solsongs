@@ -1,6 +1,7 @@
 // Kiem tra watchdog tron luong trong Miniflare: worker v1 that + watchdog that, dich vu ngoai la ban gia, khong ton tien.
 //   node tools/watchdog_test.mjs
 import {exec} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {readdirSync, readFileSync} from 'node:fs';
 import net from 'node:net';
 import {promisify} from 'node:util';
@@ -36,8 +37,11 @@ const smtp = net.createServer(s => {
 await new Promise(r => smtp.listen(0, '127.0.0.1', r));
 
 // ── The gioi ben ngoai ──
-const w = {version: 'ver-1', tag: '', rpcDown: false, wallet: '80.5', openai: 200, llm: 200, modal: 404, modalHtml: false, siteDown: false, js: 'text/javascript', hook: 200};
+const w = {version: 'ver-1', tag: '', rpcDown: false, wallet: '80.5', openai: 200, llm: 200, modal: 404, modalHtml: false, siteDown: false, js: 'text/javascript', hook: 200, forum: false, moved: false};
 const chat = [];
+const calls = [];
+const TOKEN = '123:abcdefghijklmnopqrstuvwxyz0123456789';
+const HOOK_SECRET = createHash('sha256').update(`solsongs-watchdog:${TOKEN}`).digest('hex');
 const outside = [];
 async function services(req) {
   const u = new URL(req.url);
@@ -51,9 +55,17 @@ async function services(req) {
 }
 async function fromDog(req) {
   const u = new URL(req.url);
-  if (u.host === 'chat.test') {
-    if (w.hook === 200) chat.push((await req.json()).text);
-    return new R('', {status: w.hook});
+  if (u.host === 'api.telegram.org') {
+    const [, bot, method] = u.pathname.split('/');
+    const b = await req.json();
+    calls.push({bot, method, b});
+    if (method === 'getChat') return R.json({ok: true, result: {is_forum: w.forum}});
+    if (method === 'createForumTopic') return R.json({ok: true, result: {message_thread_id: 77}});
+    if (method !== 'sendMessage') return R.json({ok: true, result: {}});
+    if (w.moved && b.chat_id !== -100999) return R.json({ok: false, error_code: 400, parameters: {migrate_to_chat_id: -100999}}, {status: 400});
+    if (w.hook !== 200) return R.json({ok: false, error_code: w.hook}, {status: w.hook});
+    chat.push(b.text);
+    return R.json({ok: true, result: {message_id: chat.length}});
   }
   if (u.host === 'v1.solsong.ai') {
     if (w.siteDown) return new R('x', {status: 522});
@@ -86,7 +98,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     {
       name: 'solsongs-watchdog', modules: true, script: readFileSync(`${OUT}/dog/index.js`, 'utf8'), compatibilityDate: '2026-11-01',
       durableObjects: {WATCH: {className: 'Watch', useSQLite: true}}, serviceBindings: {V1: {name: 'shim', entrypoint: 'Health'}},
-      bindings: {ALERT_WEBHOOK: 'https://chat.test/hook'}, outboundService: fromDog,
+      bindings: {TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_CHAT_ID: '-500'}, outboundService: fromDog,
     },
     {name: 'shim', modules: true, script: SHIM, compatibilityDate: '2026-11-01', serviceBindings: {REAL: {name: 'songreel-staging', entrypoint: 'Health'}}, outboundService: () => R.json(w)},
     {
@@ -275,10 +287,55 @@ await tick(31);
 await tick(1);
 ok('vi can thi khong tao bai thu', (await probe()).length === 0);
 
-// ── Webhook hong thi giu tin lai ──
+// ── Lenh va nut trong nhom Telegram ──
+const site = await mf.getWorker('solsongs-watchdog');
+const update = async (u, secret = HOOK_SECRET, path = '/telegram') => {
+  const n = calls.length;
+  const res = await site.fetch(`https://dog.test${path}`, {method: 'POST', headers: {'X-Telegram-Bot-Api-Secret-Token': secret}, body: JSON.stringify(u)});
+  return {status: res.status, calls: calls.slice(n)};
+};
+const say = (text, id = -500) => update({message: {text, chat: {id}, from: {first_name: 'Quân'}}});
+const press = (msg, id = -500, data = 'take:v1') => update({callback_query: {id: 'q', data, from: {first_name: 'Quân'}, message: {message_id: msg, chat: {id}, text: 'noi dung cu'}}});
+const last = () => calls.filter(c => c.method === 'sendMessage').at(-1).b;
+let u = await say('/tinhtrang@solsong_bot');
+ok('/tinhtrang', u.status === 200 && u.calls[0].b.text.includes('2 lỗi, 0 cần để ý') && u.calls[0].b.text.includes('🔴 Ví RunningHub: còn $0.10'), u.calls);
+ok('/sodu', (await say('/sodu')).calls[0].b.text.includes('ví RunningHub còn $0.10'));
+ok('nhom la, chat rieng: im lang', (await say('/tinhtrang', -999)).calls.length === 0 && (await say('/kiemtra', 42)).calls.length === 0 && (await press(1, -999)).calls.length === 0);
+ok('sai ma bi mat: 404', (await update({message: {text: '/sodu', chat: {id: -500}}}, 'x'.repeat(64))).status === 404 && (await update({}, HOOK_SECRET, '/')).status === 404 && (await site.fetch('https://dog.test/telegram')).status === 404);
+ok('tin thuong, lenh la: khong tra loi', (await say('chao')).calls.length === 0 && (await say('/deploy')).calls.length === 0 && (await update({callback_query: {id: 'q', data: 'take:constructor', from: {}, message: {message_id: 1, chat: {id: -500}}}})).status === 200);
+const redId = chat.findLastIndex(x => x.startsWith('🔴 v1.solsong.ai đang có lỗi') && x.includes('Ví RunningHub: còn $0.10')) + 1;
+ok('tin do co chuong va nut', calls.some(c => c.b.text === chat[redId - 1] && c.b.disable_notification === false && c.b.reply_markup.inline_keyboard[0][0].callback_data === 'take:v1'));
+u = await press(redId);
+ok('nhan viec', u.calls.find(c => c.method === 'answerCallbackQuery').b.text.startsWith('Đã ghi nhận') && u.calls.find(c => c.method === 'editMessageText').b.text === 'noi dung cu\n\n👤 Quân đang xử lý', u.calls);
+ok('bam lan hai', (await press(redId)).calls.some(c => c.b.text === 'Quân đang xử lý rồi.'));
+ok('bam tin cu', (await press(1)).calls.some(c => c.b.text?.startsWith('Lỗi này đã hết')));
+ok('co nguoi nhan thi khong nhac lai', !(await tick(400)).includes('Ví RunningHub') && !(await tick(400)).includes('Ví RunningHub'));
+b = await shown();
+ok('admin hien ai dang xu ly', b.all.wallet.by === 'Quân' && b.events.some(e => e.title === 'Quân nhận xử lý'), b.all.wallet);
+ok('/tinhtrang hien nguoi xu ly', (await say('/tinhtrang')).calls[0].b.text.includes('Quân đang xử lý'));
+u = await say('/kiemtra');
+ok('/kiemtra nhan lenh', u.calls[0].b.text.includes('đang kiểm tra toàn bộ'));
+ok('/kiemtra lien tiep bi chan', (await say('/kiemtra')).calls[0].b.text.includes('vừa kiểm tra xong'));
+m = await tick(1);
+ok('/kiemtra tra ket qua, khong chuong', m.includes('2 lỗi, 0 cần để ý') && last().disable_notification === true && !last().reply_markup, m);
+ok('khong hoi thi khong tra', (await tick(1)) === '');
+w.moved = true;
+w.forum = true;
+w.wallet = '90';
+m = await tick(31);
+ok('nhom doi ma, chia chu de', m.includes('🟢') && last().chat_id === -100999 && last().message_thread_id === 77, last());
+ok('nhom moi dung duoc lenh, ma cu het', (await say('/sodu', -100999)).calls.length === 1 && (await say('/sodu')).calls.length === 0);
+w.wallet = '0.1';
+await tick(31);
+w.version = 'ver-5';
+await tick();
+ok('ban moi co loi thi co chuong va nut', (await tick()).includes('17/18') && last().disable_notification === false && !!last().reply_markup, last());
+ok('token chi nam trong dia chi goi', calls.every(c => c.bot === `bot${TOKEN}` && !JSON.stringify(c.b).includes(TOKEN)));
+
+// ── Telegram hong thi giu tin lai ──
 w.hook = 500;
 w.wallet = '90';
-ok('webhook loi', (await tick(31)) === '');
+ok('Telegram loi', (await tick(31)) === '');
 w.hook = 200;
 ok('gui bu tin', (await tick()).includes('🟢'));
 
