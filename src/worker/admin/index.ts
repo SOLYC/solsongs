@@ -105,20 +105,23 @@ function changes(a: WatchSettings, b: WatchSettings): string {
 }
 admin.get('/system/bot', async c => {
   await need(c, 'R02', 'Xem cài đặt bot');
-  return c.json((await loadBot(c.env)) satisfies BotView);
+  return c.json((await loadBot(c.env, mockLogin(c.env))) satisfies BotView);
 });
 admin.put('/system/bot', async c => {
   await need(c, 'R03', 'Đổi cài đặt bot');
   const settings = parseSettings(await body(c));
   if (typeof settings === 'string') throw new AdminError(settings);
-  const what = changes((await loadBot(c.env)).settings, settings);
+  // Dang nhap gia lap thi ai cung vao duoc: chi luu de xem thu
+  const demo = mockLogin(c.env);
+  const what = changes((await loadBot(c.env, demo)).settings, settings);
   await audit(c, {perm: 'R03', action: 'Đổi cài đặt bot', reason: what || 'không đổi gì'});
-  const view: BotView = {settings, saved: {by: c.get('staff').name, at: Date.now()}};
+  const view: BotView = {settings, saved: {by: c.get('staff').name, at: Date.now()}, ...(demo ? {demo} : {})};
   await saveBot(c.env, view);
   return c.json(view);
 });
 admin.post('/system/bot/test', async c => {
   await need(c, 'R03', 'Gửi tin thử');
+  if (mockLogin(c.env)) return c.json({ok: true});
   if (Date.now() - ((await lastBotTest(c.env))?.at ?? 0) < 60_000) throw new AdminError('Vừa gửi một tin thử, chờ 1 phút rồi gửi lại.', 429);
   await audit(c, {perm: 'R03', action: 'Gửi tin thử vào nhóm Telegram'});
   await askBotTest(c.env, c.get('staff').name);

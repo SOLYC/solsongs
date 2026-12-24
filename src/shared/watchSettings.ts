@@ -81,4 +81,4 @@ export const inQuiet = (c: WatchSettings, now: number) => {
 
 /** Watchdog hoi moi phut. test: lan bam "Gui tin thu" gan nhat. */
 export type WatchPlan = {settings: WatchSettings; test: {at: number; by: string} | null};
-export type BotView = {settings: WatchSettings; saved: {by: string; at: number} | null};
+export type BotView = {settings: WatchSettings; saved: {by: string; at: number} | null; /** Dang nhap gia lap (v1): luu rieng de xem thu, bot that khong doc. */ demo?: boolean};
