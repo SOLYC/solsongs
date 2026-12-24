@@ -5,6 +5,7 @@ import type {LyricTiming} from '../shared/album';
 import {PRICES, takeLyrics, type OrderView} from '../shared/catalog';
 import {CAMERAS, planCuts, planRange, studioLabel, STUDIOS, type SingView} from '../shared/singVideo';
 import {getTiming} from './api';
+import {OwnerVideo} from './OwnerVideo';
 import {confirmPhoto, deleteSing, getSing, reshootSing, saveSing, sendSingPhoto, shootSing} from './singApi';
 import {audioDuration, preparePhoto} from './slidesApi';
 
@@ -74,7 +75,7 @@ function Paid({order}: {order: OrderView}) {
   let body;
   if (view.deleted) body = <div className="ss-card"><h4>Video bạn hát</h4><p className="sub">Ảnh và video đã được xoá.</p></div>;
   else if (isShooting(view)) body = <Shooting view={view} />;
-  else if (view.video) body = <Done {...p} />;
+  else if (view.video) body = <Done {...p} refresh={() => getSing(order.id).then(v => { setView(v); return v.video?.url; })} />;
   else if (view.photoUrl && view.confirmed && !changing) body = <Setup {...p} onChangePhoto={() => setChanging(true)} />;
   else body = <Photo {...p} onNext={() => setChanging(false)} onBack={view.confirmed ? () => setChanging(false) : null} />;
   return <div className="dlbox ss-box sg-box">{body}{err && <p className="err sg-err" role="alert">{err}</p>}</div>;
@@ -219,14 +220,14 @@ function Shooting({view}: {view: SingView}) {
 }
 
 // ── E. Da xong ──
-function Done({order, view, busy, run}: {order: OrderView; view: SingView; busy: boolean; run: Run}) {
+function Done({order, view, busy, run, refresh}: {order: OrderView; view: SingView; busy: boolean; run: Run; refresh: () => Promise<string | null | undefined>}) {
   const [ask, setAsk] = useState<'cam' | 'delete' | null>(null);
   const v = view.video!;
   const failed = view.shoot?.error;
   return (
     <div className="ss-res">
       <h4>Video bạn hát <span className="tag">Đã mua ✓</span></h4>
-      <div className="ss-video land"><video key={v.url.split('?')[0] + v.size} src={v.url} controls playsInline preload="metadata" /></div>
+      <div className="ss-video land"><OwnerVideo key={v.url.split('?')[0] + v.size} src={v.url} refresh={refresh} /></div>
       <p className="ss-meta" style={{textAlign: 'center'}}>{mmss(v.dur)} · ngang 16:9 · 720p · MP4 {Math.max(1, Math.round(v.size / 1e6))} MB</p>
       <div className="ss-dl">
         <a className="btn primary sm" href={v.downloadUrl} download>⬇ Tải video · MP4</a>
