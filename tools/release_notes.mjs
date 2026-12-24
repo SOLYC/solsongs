@@ -25,7 +25,15 @@ export function points(body) {
 }
 
 export function releaseNotes() {
-  const log = run('git', ['log', '--first-parent', '-30', '--format=%H%x1f%s%x1f%b%x1e']).split('\x1e').map(x => x.trim()).filter(Boolean).map(x => x.split('\x1f'));
+  const read = range => run('git', ['log', '--first-parent', '-30', '--format=%H%x1f%s%x1f%b%x1e', range]).split('\x1e').map(x => x.trim()).filter(Boolean).map(x => x.split('\x1f'));
+  const log = read('HEAD');
+  let main = [];
+  try {
+    run('git', ['fetch', '-q', 'origin', 'main']);
+    main = read('HEAD..origin/main');
+  } catch {
+    console.warn('Khong doc duoc nhanh main.');
+  }
   let prs = [];
   try {
     prs = JSON.parse(run('gh', ['pr', 'list', '--state', 'merged', '--limit', '60', '--json', 'title,body,mergeCommit']));
@@ -33,14 +41,16 @@ export function releaseNotes() {
     console.warn('Khong doc duoc PR (gh chua dang nhap?): bot chi bao ten thay doi.');
   }
   const repo = run('git', ['remote', 'get-url', 'origin']).replace(/^git@github\.com:/, 'https://github.com/').replace(/\.git$/, '');
+  const item = ([sha, subject, body = '']) => {
+    const pr = prs.find(p => p.mergeCommit?.oid === sha);
+    const name = pr?.title ?? (subject.startsWith('Merge pull request') && body.split('\n')[0].trim() || subject);
+    return {sha: sha.slice(0, 7), ...title(name), points: pr ? points(pr.body) : []};
+  };
   return {
     sha: log[0][0].slice(0, 7),
     repo: /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(repo) ? repo : '',
-    items: log.map(([sha, subject, body = '']) => {
-      const pr = prs.find(p => p.mergeCommit?.oid === sha);
-      const name = pr?.title ?? (subject.startsWith('Merge pull request') && body.split('\n')[0].trim() || subject);
-      return {sha: sha.slice(0, 7), ...title(name), points: pr ? points(pr.body) : []};
-    }),
+    items: log.map(item),
+    mainOnly: main.map(item),
   };
 }
 

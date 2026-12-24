@@ -1,6 +1,6 @@
 // Watchdog: moi phut thuc day, kiem tra nhung gi toi han, chi nhan vao nhom khi co chuyen.
 import {DurableObject} from 'cloudflare:workers';
-import {readBoard, type Board, type BoardEvent, type BoardItem, type HealthApi, type HealthCheck, type HealthGroup, type TroubleOrder} from '../shared/health';
+import {readBoard, type Board, type BoardEvent, type BoardItem, type HealthApi, type HealthCheck, type HealthGroup, type ReleaseItem, type TroubleOrder} from '../shared/health';
 import {DEFAULT_SETTINGS, inQuiet, type MsgKind, vnHour, type WatchPlan, type WatchSettings} from '../shared/watchSettings';
 import {type Fault, type Link, LLM, needsOrders, type Orders, redAlert, todos} from './alert';
 import {COMMANDS, hookSecret, tg} from './telegram';
@@ -144,7 +144,7 @@ const KIND: Record<TroubleOrder['kind'], string> = {failed: '🔴 Hỏng', stuck
 const TROUBLE_MAX = 10;
 
 /** Cac lenh hoi thang worker web. */
-const ASK: Record<string, (t: Target, api: HealthApi, s: State) => Promise<string>> = {
+const ASK: Record<string, (t: Target, api: HealthApi, s: State) => Promise<string | null>> = {
   async donloi(t, api) {
     const all = await api.trouble();
     if (!all.length) return `🟢 ${t.name}: không có đơn hỏng, đơn kẹt hay email chưa gửi.`;
@@ -159,6 +159,23 @@ const ASK: Record<string, (t: Target, api: HealthApi, s: State) => Promise<strin
       `Thời gian làm trung bình: ${d.avgMs == null ? 'chưa có bài xong' : took(d.avgMs)}`,
       `Đơn trả tiền: ${d.paid} · ${d.vnd.toLocaleString('vi-VN')}₫${d.simulated ? ' (thanh toán giả lập)' : ''}`,
       `Tiền RunningHub làm bài: $${d.usd.toFixed(2)}`].join('\n');
+  },
+  async khacnhau(t, api) {
+    // Bang chi co mot, nam tren v1
+    if (t !== TARGETS.v1) return null;
+    const [c, r] = await Promise.all([api.compare(), api.release().catch(() => null)]);
+    if (!c) return 'Chưa có bảng so sánh v1 với bản chính.';
+    // Bang sua bang tay: noi ro nhung gi len sau khi sua bang
+    const at = r && c.sha ? r.items.findIndex(i => i.sha === c.sha) : -1;
+    const names = (l: ReleaseItem[]) => [...l.slice(0, 8).map(i => `• ${i.title}`), ...(l.length > 8 ? [`… và ${l.length - 8} thay đổi khác`] : [])];
+    const late = at > 0 ? ['⚠️ Lên v1 sau khi sửa bảng, bảng có thể chưa ghi:', ...names(r!.items.slice(0, at))]
+      : at < 0 ? ['⚠️ Không rõ bảng khớp với bản nào đang chạy, có thể thiếu thay đổi mới.'] : [];
+    const main = r?.mainOnly?.length ? ['⚠️ Bản chính có mà v1 chưa nhận:', ...names(r.mainOnly)] : [];
+    const none = (x: string) => (x.startsWith('✕') ? 'không có' : x);
+    return [`🔀 v1 khác bản chính ở ${c.groups.reduce((n, g) => n + g.rows.length, 0)} mục${c.updated ? ` (bảng cập nhật ${c.updated})` : ''}`,
+      ...[late, main].filter(l => l.length).map(l => l.join('\n')),
+      ...c.groups.flatMap(g => [...(g.name ? [`— ${g.name} —`] : []), ...g.rows.map(r => `▪️ ${r.name}\nBản chính: ${none(r.main)}\nv1: ${none(r.v1)}`)]),
+      `Xem cả bảng: ${c.url}`].join('\n\n');
   },
   async banmoi(t, api, s) {
     const v = await api.version();
@@ -580,7 +597,7 @@ async function telegramUpdate(u: any, env: Env, token: string) {
   if (cmd) {
     const chat = u.message.chat.id;
     const out = (await Promise.all(Object.keys(TARGETS).map(id => watch(id).command(id, chat, cmd)))).filter(Boolean);
-    if (out.length) await tg(token, 'sendMessage', {chat_id: chat, text: out.join('\n\n').slice(0, 4000), ...(u.message.is_topic_message ? {message_thread_id: u.message.message_thread_id} : {})});
+    if (out.length) await tg(token, 'sendMessage', {chat_id: chat, text: out.join('\n\n').slice(0, 4000), link_preview_options: {is_disabled: true}, ...(u.message.is_topic_message ? {message_thread_id: u.message.message_thread_id} : {})});
     return;
   }
   const q = u.callback_query;

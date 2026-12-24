@@ -84,6 +84,7 @@ export class Health extends WorkerEntrypoint {
   async #w() { const w = await (await fetch('http://ctl.test/')).json(); if (w.rpcDown) throw new Error('down'); return w; }
   async version() { const w = await this.#w(); return {id: w.version, tag: w.tag, at: '2026-12-24T04:38:00.000Z'}; }
   async realVersion() { return this.env.REAL.version(); }
+  async compare() { await this.#w(); return this.env.REAL.compare(); }
   async release() { await this.#w(); return this.env.REAL.release(); }
   async check(g) { await this.#w(); return this.env.REAL.check(g); }
   async shareCode() { await this.#w(); return this.env.REAL.shareCode(); }
@@ -386,6 +387,16 @@ await db.prepare("INSERT INTO payment_attempts (payment_id, order_id, provider, 
 t = (await say('/homnay')).calls[0].b.text;
 ok('/homnay', /hỏng 1,/.test(t) && t.includes('Đơn trả tiền: 1 · 248.000₫ (thanh toán giả lập)') && t.includes('$0.10') && /trung bình: 2 phút 0 giây/.test(t), t);
 t = (await say('/banmoi')).calls[0].b.text;
+ok('/khacnhau khi chua co bang', (await say('/khacnhau')).calls[0].b.text.startsWith('Chưa có bảng'));
+await kv.put('report/v1-khac-ban-chinh-abc/index.html', '<meta name="sha" content="cur1111"><p>Cập nhật 24/12/2026. x</p><table><thead><tr><th>#</th></tr></thead><tr class="g"><th colspan="5"><span>Khách thấy</span></th></tr><tr><td class="n">1</td><th scope="row">Video A &amp; B</th><td class="no">✕ Không có</td><td class="v">Có <b>mới</b></td><td>luu y</td></tr></table>');
+await kv.put('release/notes', JSON.stringify({sha: 'cur1111', repo: '', items: [item('cur1111', 'new', 'Moi nhat'), item('old1111', 'new', 'Cu')], mainOnly: []}));
+ok('/khacnhau', (await say('/khacnhau')).calls[0].b.text === '🔀 v1 khác bản chính ở 1 mục (bảng cập nhật 24/12/2026)\n\n— Khách thấy —\n\n▪️ Video A & B\nBản chính: không có\nv1: Có mới\n\nXem cả bảng: https://v1.solsong.ai/bao-cao/v1-khac-ban-chinh-abc/', (await say('/khacnhau')).calls[0].b.text);
+await kv.put('release/notes', JSON.stringify({sha: 'aft1111', repo: '', items: [item('aft1111', 'new', 'Lên sau bảng'), item('cur1111', 'new', 'Moi nhat')], mainOnly: [item('mai1111', 'fix', 'Sửa trên main')]}));
+const late = (await say('/khacnhau')).calls[0].b.text;
+ok('/khacnhau canh bao bang cu', late.includes('bảng có thể chưa ghi:\n• Lên sau bảng\n\n⚠️ Bản chính có mà v1 chưa nhận:\n• Sửa trên main\n') && !late.includes('Moi nhat'), late);
+await kv.delete('release/notes');
+ok('/khacnhau khong biet ban nao thi noi ro', (await say('/khacnhau')).calls[0].b.text.includes('⚠️ Không rõ bảng khớp'));
+ok('/khacnhau nhom la: im lang', (await say('/khacnhau', 42)).calls.length === 0);
 ok('/banmoi', t.includes('đang chạy: abc1234 Dung: sua trang chu') && t.includes('Đổi key hoặc cấu hình lần cuối lúc') && t.includes('11:38'), t);
 w.tag = 'def5678 Quan: ban khac';
 ok('/banmoi co ten ban', (await say('/banmoi')).calls[0].b.text.includes('def5678 Quan: ban khac\nLên lúc'));
@@ -394,7 +405,7 @@ w.rpcDown = true;
 ok('web chet: lenh van tra loi', (await say('/homnay')).calls[0].b.text.includes('web không trả lời'));
 w.rpcDown = false;
 ok('nhom la khong hoi duoc so lieu', (await say('/homnay', -999)).calls.length === 0);
-ok('tu dang ky bang lenh mot lan', calls.filter(c => c.method === 'setMyCommands').length === 1 && calls.find(c => c.method === 'setMyCommands').b.commands.length === 6);
+ok('tu dang ky bang lenh mot lan', calls.filter(c => c.method === 'setMyCommands').length === 1 && calls.find(c => c.method === 'setMyCommands').b.commands.length === 7);
 await db.prepare("DELETE FROM payment_attempts").run();
 await db.prepare("DELETE FROM orders WHERE id LIKE '%00000009'").run();
 w.moved = true;

@@ -1,8 +1,9 @@
 // Tu kiem tra cua worker cho watchdog (src/watchdog). Chi worker khac trong cung account goi duoc, qua service binding.
+import {loadCompare} from './compare';
 import {WorkerEntrypoint} from 'cloudflare:workers';
 import {pickAddress, walkAddress} from '../shared/address';
 import {EMPTY_ANSWERS, type Answers} from '../shared/catalog';
-import type {Board, DayStats, HealthApi, HealthCheck, HealthGroup, ProbeState, Release, TroubleOrder, VersionInfo} from '../shared/health';
+import type {Board, DayStats, HealthApi, HealthCheck, HealthGroup, ProbeState, Release, Compare, TroubleOrder, VersionInfo} from '../shared/health';
 import {type BotView, DEFAULT_SETTINGS, parseSettings, type WatchPlan} from '../shared/watchSettings';
 import {checkGmailLogin} from './gmailSmtp';
 import {viaOpenAI, viaRunningHub} from './llm';
@@ -196,6 +197,10 @@ export class Health extends WorkerEntrypoint<Env> implements HealthApi {
 
   async release(): Promise<Release | null> {
     return this.env.BLOBS.get<Release>('release/notes', 'json');
+  }
+
+  async compare(): Promise<Compare | null> {
+    return loadCompare(this.env.BLOBS, (this.env.APP_BASE_URL ?? '').replace(/\/+$/, ''));
   }
 
   async check(groups: HealthGroup[]): Promise<HealthCheck[]> {
