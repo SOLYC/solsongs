@@ -4,6 +4,7 @@ import {readBoard, type Board, type BoardEvent, type BoardItem, type HealthApi, 
 import {DEFAULT_SETTINGS, inQuiet, type MsgKind, vnHour, type WatchPlan, type WatchSettings} from '../shared/watchSettings';
 import {type Fault, type Link, LLM, needsOrders, type Orders, redAlert, todos} from './alert';
 import {COMMANDS, hookSecret, tg} from './telegram';
+import {changes} from './release';
 import {webChecks} from './web';
 
 type Env = {WATCH: DurableObjectNamespace<Watch>; TELEGRAM_BOT_TOKEN?: string; TELEGRAM_CHAT_ID?: string; V1: HealthApi};
@@ -69,6 +70,8 @@ type State = {
   testAt?: number;
   /** Tin dinh ky da gui: "2026-12-24@14", co * la ban tin ngay. */
   report?: string;
+  /** Thay doi cua ban dang chay, cho lenh /banmoi. */
+  news?: {sha: string; text: string};
   bot?: {ok: boolean; group: string; name: string; link?: string; at: number};
 };
 
@@ -160,7 +163,8 @@ const ASK: Record<string, (t: Target, api: HealthApi, s: State) => Promise<strin
   async banmoi(t, api, s) {
     const v = await api.version();
     const tag = v.tag || s.tag;
-    return [`🚀 ${t.name} đang chạy: ${tag || 'bản không ghi tên'}`, `${v.tag || !s.tag ? 'Lên lúc' : 'Đổi key hoặc cấu hình lần cuối lúc'} ${v.at ? clock(Date.parse(v.at)) : 'không rõ'}`].join('\n');
+    return [`🚀 ${t.name} đang chạy: ${tag || 'bản không ghi tên'}`, `${v.tag || !s.tag ? 'Lên lúc' : 'Đổi key hoặc cấu hình lần cuối lúc'} ${v.at ? clock(Date.parse(v.at)) : 'không rõ'}`,
+      ...(s.news && tag.startsWith(s.news.sha) ? ['', s.news.text] : [])].join('\n');
   },
 };
 
@@ -430,7 +434,12 @@ export class Watch extends DurableObject<Env> {
     for (const [key, b] of Object.entries(s.bad)) if (b.job !== 'probe' && !old[key]?.told) addEvent(s, badEvent(b, now));
     const gone = Object.entries(old).filter(([key, b]) => b.told && !s.bad[key]).map(([, b]) => b);
     for (const b of gone) addEvent(s, fixedEvent(b, now));
-    const what = first ? `👀 Bắt đầu theo dõi ${t.name}` : v.tag && v.tag !== s.tag ? `🚀 ${t.name} vừa lên bản mới: ${v.tag}` : `🔑 ${t.name} vừa đổi key, đổi cấu hình hoặc deploy lại`;
+    const fresh = !!v.tag && v.tag !== s.tag;
+    const sha = v.tag.slice(0, 7);
+    const news = fresh ? changes(await api.release().catch(() => null), sha, s.tag.slice(0, 7)) : null;
+    if (fresh) s.news = news ? {sha, text: news.text} : undefined;
+    const by = /^\w{7} ([^:]+):/.exec(v.tag)?.[1];
+    const what = first ? `👀 Bắt đầu theo dõi ${t.name}` : fresh ? `🚀 ${t.name} vừa lên bản mới${news ? '' : `: ${v.tag}`}` : `🔑 ${t.name} vừa đổi key, đổi cấu hình hoặc deploy lại`;
     s.version = v.id;
     s.tag = v.tag || s.tag;
     const keys = Object.keys(s.bad).filter(k => s.bad[k].job !== 'probe');
@@ -439,8 +448,9 @@ export class Watch extends DurableObject<Env> {
     const kind = keys.some(k => !s.bad[k].soft && !s.bad[k].by) ? 'bad' : !send.version && keys.some(k => s.bad[k].soft) ? 'warn' : 'version';
     if (!send.version) this.#fixed(t, s, gone, now);
     const todo = todos(faults(s, keys), {...t, id: siteId(t)});
-    push(s, now, kind, [what, bad.length ? `Kiểm tra: ${total - bad.length}/${total} mục đạt` : `✅ Kiểm tra: ${total}/${total} mục đạt`, ...bad, ...(todo.lines.length ? ['', 'Cần làm', ...todo.lines] : [])].join('\n'), keys,
-      {bold: [what, 'Cần làm'], links: keys.length ? [...todo.links, boardLink(t)] : []});
+    const told = !first && news;
+    push(s, now, kind, [what, ...(told ? [...(by ? [`${by} đưa lên`] : []), '', news.text, ''] : []), bad.length ? `Kiểm tra: ${total - bad.length}/${total} mục đạt` : `✅ Kiểm tra: ${total}/${total} mục đạt`, ...bad, ...(todo.lines.length ? ['', 'Cần làm', ...todo.lines] : [])].join('\n'), keys,
+      {bold: [what, 'Cần làm', ...(told ? news.bold : [])], links: [...(told && news.url ? [{text: 'Xem code thay đổi', url: news.url}] : []), ...(keys.length ? [...todo.links, boardLink(t)] : [])]});
   }
 
   async #checks(t: Target, api: HealthApi, jobs: Job[]): Promise<Map<Job, HealthCheck[]>> {

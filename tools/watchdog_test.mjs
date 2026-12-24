@@ -1,5 +1,6 @@
 // Kiem tra watchdog tron luong trong Miniflare: worker v1 that + watchdog that, dich vu ngoai la ban gia, khong ton tien.
 //   node tools/watchdog_test.mjs
+import {points, title} from './release_notes.mjs';
 import {exec} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {readdirSync, readFileSync} from 'node:fs';
@@ -83,6 +84,7 @@ export class Health extends WorkerEntrypoint {
   async #w() { const w = await (await fetch('http://ctl.test/')).json(); if (w.rpcDown) throw new Error('down'); return w; }
   async version() { const w = await this.#w(); return {id: w.version, tag: w.tag, at: '2026-12-24T04:38:00.000Z'}; }
   async realVersion() { return this.env.REAL.version(); }
+  async release() { await this.#w(); return this.env.REAL.release(); }
   async check(g) { await this.#w(); return this.env.REAL.check(g); }
   async shareCode() { await this.#w(); return this.env.REAL.shareCode(); }
   async trouble() { await this.#w(); return this.env.REAL.trouble(); }
@@ -264,6 +266,33 @@ w.tag = 'abc1234 Dung: sua trang chu';
 await tick();
 m = await tick();
 ok('bao ai deploy gi', m.includes('🚀 v1.solsong.ai vừa lên bản mới: abc1234 Dung: sua trang chu') && m.includes('✅ Kiểm tra: 18/18'), m);
+const item = (sha, kind, title, points = []) => ({sha, kind, title, points});
+const notes = {sha: 'new1111', repo: 'https://github.com/a/b', items: [item('new1111', 'fix', 'Sửa một lỗi', ['Điểm sửa']), item('mid1111', 'new', 'Tính năng lớn', ['Một', 'Hai', 'Ba', 'Bốn', 'Năm', 'Sáu']), item('abc1234', 'new', 'Đã báo lần trước')]};
+await kv.put('release/notes', JSON.stringify(notes));
+w.version = 'ver-2b';
+w.tag = 'new1111 Dung: Merge pull request 9';
+await tick();
+m = await tick();
+ok('ban moi: ke tung thay doi, moi truoc sua sau', m.startsWith('🚀 v1.solsong.ai vừa lên bản mới\nDung đưa lên\n\n✨ Mới: Tính năng lớn\n• Một\n') && m.includes('• Năm\n… và 1 điểm khác\n\n🔧 Sửa: Sửa một lỗi\n• Điểm sửa\n\n✅ Kiểm tra: 18/18') && !m.includes('Đã báo lần trước'), m);
+const rel = calls.filter(c => c.method === 'sendMessage').at(-1).b;
+ok('ban moi: chu dam, nut xem code, khong nut nhan viec', rel.entities.length === 3 && rel.reply_markup.inline_keyboard.flat().map(x => x.url).join() === 'https://github.com/a/b/compare/abc1234...new1111', rel);
+w.version = 'ver-2c';
+w.tag = 'abc1234 Dung: sua trang chu';
+await tick();
+m = await tick();
+ok('quay ve ban cu: chi bao ten ban', m.includes('vừa lên bản mới: abc1234 Dung') && !m.includes('Tính năng lớn'), m);
+await kv.put('release/notes', JSON.stringify({...notes, sha: 'big1111', items: [...Array.from({length: 25}, (_, i) => item(`big${i ? 2000 + i : 1111}`, 'new', `Thay đổi ${i} ${'x'.repeat(120)}`, Array(5).fill('y'.repeat(200)))), item('abc1234', 'new', 'cu')]}));
+w.version = 'ver-2d';
+w.tag = 'big1111 Dung: Merge';
+await tick();
+m = await tick();
+ok('qua nhieu thay doi: vua mot tin, van con ket qua kiem tra', m.length < 3500 && /… và \d+ thay đổi khác/.test(m) && m.includes('✅ Kiểm tra: 18/18'), m.length);
+w.version = 'ver-2e';
+w.tag = 'abc1234 Dung: sua trang chu';
+await tick();
+await tick();
+ok('doc PR: muc Co gi, bo dinh dang', JSON.stringify(points('## Vì sao\n\n- bo qua\n\n## Có gì\n\n- **Nút** `x` [link](http://a)\n  - con\n- Hai\n\n## Đã kiểm tra\n\n- test')) === '["Nút x link","Hai"]' && JSON.stringify(points('Mo ta\r\n\r\n- A\r\n\r\n**Deploying**\r\n- B')) === '["A"]');
+ok('doc PR: ten', JSON.stringify([title('feat(admin): nút mới'), title('Merge main into v1')]) === '[{"kind":"new","title":"Nút mới"},{"kind":"other","title":"Merge main into v1"}]');
 w.version = 'ver-3';
 w.tag = '';
 gmailOk = false;
