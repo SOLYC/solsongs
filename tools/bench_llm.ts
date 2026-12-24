@@ -2,6 +2,7 @@
 // Chay: npx tsx tools/bench_llm.ts [cau hinh ...]     Ket qua: out/bench/llm-<stamp>.json
 //   low | medium | high   GPT-6.2 Sol goi thang OpenAI, muc suy nghi tuong ung
 //   fast | medfast        nhu low | medium, them service_tier=priority (gia gap doi)
+//   sonnet | sonnetmed    Claude Sonnet 5.5 ca 3 buoc, qua cong cu llm.runninghub.ai (chi goi duoc tu may ca nhan), khong suy nghi | medium
 //   rh                    nhu ban dang chay: RunningHub (Sonnet phan tich va phoi nhac, Sol viet loi), khong cho nhay sang OpenAI
 // Ton tien that: khoang $0.03 moi bai (fast gap doi).
 import {AsyncLocalStorage} from 'node:async_hooks';
@@ -21,7 +22,7 @@ const vars = readFileSync('.dev.vars', 'utf-8');
 const get = (k: string) => vars.match(new RegExp(`^${k}\\s*=\\s*"?([^"\\r\\n]+)`, 'm'))?.[1];
 const env = {RUNNINGHUB_API_KEY: get('RUNNINGHUB_API_KEY'), OPENAI_API_KEY: get('OPENAI_API_KEY')} as unknown as Env;
 
-const ARMS: Record<string, {effort?: string; tier?: string}> = {low: {effort: 'low'}, medium: {effort: 'medium'}, high: {effort: 'high'}, fast: {effort: 'low', tier: 'priority'}, medfast: {effort: 'medium', tier: 'priority'}, rh: {}};
+const ARMS: Record<string, {effort?: string; tier?: string; sonnet?: boolean}> = {sonnet: {effort: 'none', sonnet: true}, sonnetmed: {effort: 'medium', sonnet: true}, low: {effort: 'low'}, medium: {effort: 'medium'}, high: {effort: 'high'}, fast: {effort: 'low', tier: 'priority'}, medfast: {effort: 'medium', tier: 'priority'}, rh: {}};
 /** USD moi 1 trieu token, gia OpenAI 2026-12-24 (developers.openai.com/api/docs/pricing). */
 const PRICE = {in: 2, cached: 0.1, write: 2.5, out: 10};
 
@@ -33,12 +34,20 @@ globalThis.fetch = (async (url: any, init: any) => {
   if (!s) return realFetch(url, init);
   const viaRh = !String(url).includes('api.openai.com');
   // Chan duong con lai de moi cau hinh chi do dung mot duong
-  if (viaRh !== (s.arm === 'rh')) return new Response('{"error":{"message":"bench: chan"}}', {status: viaRh ? 502 : 400});
+  if (viaRh !== (s.arm === 'rh' || !!ARMS[s.arm].sonnet)) return new Response('{"error":{"message":"bench: chan"}}', {status: viaRh ? 502 : 400});
   const t0 = Date.now();
   if (viaRh) {
-    const r = await realFetch(url, init);
+    const {sonnet, effort} = ARMS[s.arm];
+    const b = JSON.parse(init.body);
+    const r = sonnet
+      ? await realFetch('https://llm.runninghub.ai/v1/chat/completions', {...init, body: JSON.stringify({...b, model: 'anthropic/claude-sonnet-5.5', reasoning_effort: effort, max_tokens: b.max_tokens + (effort === 'none' ? 0 : 6000)})})
+      : await realFetch(url, init);
     const text = await r.text();
-    s.calls.push({step: s.step, sec: (Date.now() - t0) / 1000, status: r.status, in: 0, cached: 0, write: 0, out: 0, think: 0, usd: 0});
+    const u = [...text.matchAll(/^data: *(\{.*"usage" *: *\{.*\})\s*$/gm)].map(m => JSON.parse(m[1]).usage).filter(Boolean).at(-1) ?? {};
+    const inp = u.prompt_tokens ?? 0;
+    const out = u.completion_tokens ?? 0;
+    // Tien quy theo gia goc cua hang (Sonnet 5.5 va Sol cung $2 / $10), khong phai gia RunningHub
+    s.calls.push({step: s.step, sec: (Date.now() - t0) / 1000, status: r.status, in: inp, cached: 0, write: 0, out, think: u.completion_tokens_details?.reasoning_tokens ?? 0, usd: (inp * PRICE.in + out * PRICE.out) / 1e6});
     return new Response(text, {status: r.status});
   }
   const arm = ARMS[s.arm];
@@ -105,6 +114,34 @@ async function song(arm: string, name: string) {
     console.log(`${arm.padEnd(7)} ${name.padEnd(9)} ${ok ? 'đạt' : 'KHÔNG'} ${rounds.length} lượt  phân tích ${an ? 'ok' : 'HỎNG'}  phối ${dir ? 'ok' : 'HỎNG'}  ${sec.toFixed(1)}s  $${s.calls.reduce((x, c) => x + c.usd, 0).toFixed(4)}`);
     return {arm, case: name, ok, rounds, score, sec, analysis: an?.analysis ?? null, lyrics: last ?? null, direction: dir?.direction ?? null, calls: s.calls};
   });
+}
+
+// --director <file ket qua>: chi phan tich va phoi nhac; hai model lam tren CUNG loi va phan tich (cau hinh medium trong file)
+if (process.argv[2] === '--director') {
+  const base = (JSON.parse(readFileSync(process.argv[3], 'utf-8')) as any[]).filter(x => x.arm === 'medium');
+  const one = (arm: string, x: any) => {
+    const s = {arm, step: 'analyze', calls: [] as Call[]};
+    return ctx.run(s, async () => {
+      const a = CASES[x.case];
+      const b = makeBrief(a);
+      const an = await analyzeStory(env, b);
+      s.step = 'direct';
+      const dir = await directMusic(env, directorInput(a, {...b, analysis: x.analysis}, x.lyrics.sections));
+      return {arm, case: x.case as string, analysis: an?.analysis ?? null, direction: dir?.direction ?? null, calls: s.calls};
+    });
+  };
+  const rows = await Promise.all(['low', 'sonnet'].flatMap(arm => base.map(x => one(arm, x))));
+  for (const arm of ['low', 'sonnet'])
+    for (const step of ['analyze', 'direct']) {
+      const mine = rows.filter(r => r.arm === arm);
+      const cs = mine.flatMap(r => r.calls).filter(c => c.step === step);
+      const t = cs.map(c => c.sec).sort((p, q) => p - q);
+      const bad = mine.filter(r => !(step === 'analyze' ? r.analysis : r.direction)).length;
+      console.log(arm.padEnd(7), step.padEnd(8), `giữa ${t[(t.length - 1) >> 1].toFixed(1)}s, max ${t[t.length - 1].toFixed(1)}s, $${(cs.reduce((p, c) => p + c.usd, 0) / cs.length).toFixed(4)}, hỏng ${bad}/${base.length}`);
+    }
+  mkdirSync('out/bench', {recursive: true});
+  writeFileSync('out/bench/director.json', JSON.stringify(rows, null, 1));
+  process.exit(0);
 }
 
 const arms = process.argv.slice(2).length ? process.argv.slice(2) : ['low', 'medium', 'fast'];

@@ -1,6 +1,6 @@
 # Phương án: chuyển toàn bộ LLM sang GPT-6.2 Sol, gọi thẳng OpenAI
 
-Ngày 2026-12-24. Chưa đổi gì trong app. Benchmark tốn $2.51 (chỉ LLM, không gọi Suno).
+Ngày 2026-12-24. Chưa đổi gì trong app. Benchmark Sol tốn $2.51; phần Sonnet khoảng $4 nếu tính theo giá gốc của hãng. Chỉ LLM, không gọi Suno.
 
 ## Tóm tắt
 
@@ -8,7 +8,7 @@ Ngày 2026-12-24. Chưa đổi gì trong app. Benchmark tốn $2.51 (chỉ LLM, 
 - **Đề xuất cho bước viết lời: mức suy nghĩ `medium`, chạy chế độ nhanh (`service_tier: priority`).** Các bước còn lại để `low`, giá thường.
 - Mỗi bài tốn khoảng **$0.09** tiền LLM, chờ khoảng **35 giây** trước khi gửi Suno.
 - Đường chính là OpenAI. RunningHub giữ làm dự phòng với **cùng model Sol**, nên lời không đổi chất khi chuyển đường.
-- **Chưa so được trực tiếp với Claude Sonnet 5.5** (đang phân tích truyện và phối nhạc): RunningHub LLM trả 502 với cả 3 model lúc đo.
+- **Đã so với Claude Sonnet 5.5** (đang đặt cho phân tích truyện và phối nhạc): xem mục "So với Claude Sonnet 5.5".
 
 ## Đang gọi LLM ở đâu
 
@@ -51,6 +51,33 @@ Một AI chấm độc lập (Claude) đọc 16 cặp lời cùng câu chuyện,
 
 Lời ở `low` hay lặp ý, ép vần và có câu cụt nghĩa dù vẫn qua bộ soát, vì bộ soát chỉ kiểm khung, thanh bằng trắc và xưng hô. Chưa có người nghe chấm.
 
+### So với Claude Sonnet 5.5
+
+Cổng `www.runninghub.ai/llm/v1` mà app đang dùng trả 502 cả từ máy cá nhân lẫn từ Cloudflare. Cổng cũ `llm.runninghub.ai/v1` chạy tốt từ máy cá nhân nhưng trả 403 cho Cloudflare, nên app không dùng được. Số liệu Sonnet dưới đây lấy qua cổng cũ.
+
+**Phân tích và phối nhạc**, 8 câu chuyện, hai model làm trên cùng một lời:
+
+| | Sol `low` | Sonnet 5.5 |
+|---|---|---|
+| Phân tích: chờ, giữa | 4 giây | 13 giây |
+| Phối nhạc: chờ, giữa | 5 giây | 15 giây |
+| Tiền hai bước, theo giá gốc | $0.007 | $0.021 |
+| Hỏng | 0/8 | 0/8 |
+| Chấm mù phân tích, số cặp thắng | 8 | 0 |
+| Chấm mù phối nhạc, số cặp thắng | 7 | 1 |
+
+**Viết lời**:
+
+| | Sol `medium` | Sonnet 5.5, token như app | Sonnet 5.5 `medium`, nới 12.000 token |
+|---|---|---|---|
+| Qua bộ soát sau tối đa 3 lượt | 16/16 | 1/16 | 0/8 |
+| Chờ cả bài, giữa | 67 giây | 190 giây | 342 giây |
+
+- Chấm mù 7 cặp lời (lấy bản tốt nhất trong hai lần của Sonnet, không xét khung và thanh): Sol thắng 7, trong đó 6 thắng rõ. Câu chuyện thứ tám không có lời nào của Sonnet để so.
+- Số viết lời của Sonnet **bị kéo xuống bởi cổng RunningHub**: app xin tắt suy nghĩ nhưng Sonnet vẫn suy nghĩ, nhiều lần dùng hết token mà chưa viết chữ nào. Những lượt viết xong bình thường vẫn thường lệch thanh bằng trắc giữa hai verse.
+- Prompt viết lời được chỉnh theo Sol từ đầu, nên phần này không phải thước đo chung về hai model.
+- Giá gốc hai model bằng nhau ($2 vào, $10 ra mỗi 1 triệu token). Anthropic đã xếp Sonnet 5.5 là bản cũ, bản hiện hành là 5.6 (chưa thử).
+
 ### Mốc để so
 
 - Bản live từ 11 đến 23/12: 17 đơn dùng AI viết lời, 5 đơn đạt ngay lượt đầu, 9 đơn phải viết 3 lượt. Prompt và bộ soát có đổi trong thời gian này nên chỉ xem là tham khảo.
@@ -67,7 +94,6 @@ Lời ở `low` hay lặp ý, ép vần và có câu cụt nghĩa dù vẫn qua 
 
 **Bước 2. Thử trên v1**
 - Chạy kiểm thử tự động, rồi tạo thật vài bài qua Suno để nghe. Ngắt từng đường để xem dự phòng có nhảy đúng không.
-- Khi RunningHub LLM sống lại: `npx tsx tools/bench_llm.ts rh low` để so với Sonnet trước khi bỏ hẳn.
 
 **Bước 3. Lên bản chính** sau khi v1 đã nghe ổn.
 
@@ -81,7 +107,7 @@ Quay lại cách cũ chỉ cần đổi bảng cấu hình ở `llm.ts`.
 
 ## Chưa kiểm chứng
 
-- Chất lượng phân tích và phối nhạc so với Sonnet 5.5.
+- Sonnet gọi thẳng Anthropic, và Sonnet 5.6.
 - Nghe bài hát thật từ lời `medium`: mới chấm trên chữ.
 - Kịch bản MV bằng GPT-6.2 Sol.
 - Tốc độ đo từ máy cá nhân, chưa đo từ Cloudflare.
