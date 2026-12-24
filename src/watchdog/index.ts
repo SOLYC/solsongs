@@ -1,7 +1,7 @@
 // Watchdog: moi phut thuc day, kiem tra nhung gi toi han, chi nhan vao nhom khi co chuyen.
 import {DurableObject} from 'cloudflare:workers';
-import {readBoard, type Board, type BoardEvent, type BoardItem, type HealthApi, type HealthCheck, type HealthGroup} from '../shared/health';
-import {hookSecret, tg} from './telegram';
+import {readBoard, type Board, type BoardEvent, type BoardItem, type HealthApi, type HealthCheck, type HealthGroup, type TroubleOrder} from '../shared/health';
+import {COMMANDS, hookSecret, tg} from './telegram';
 import {webChecks} from './web';
 
 type Env = {WATCH: DurableObjectNamespace<Watch>; TELEGRAM_BOT_TOKEN?: string; TELEGRAM_CHAT_ID?: string; V1: HealthApi};
@@ -60,6 +60,8 @@ type State = {
   /** Co nguoi vua goi /kiemtra. */
   asked?: boolean;
   forcedAt?: number;
+  /** Bang lenh da dang ky voi Telegram, de tu cap nhat khi them lenh. */
+  menu?: string;
 };
 
 const nextProbe = (now: number) => {
@@ -95,6 +97,34 @@ function board(s: State, now: number): Board {
     events: s.events,
   };
 }
+
+const clock = (t: number) => new Intl.DateTimeFormat('vi-VN', {timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', hourCycle: 'h23'}).format(t);
+const KIND: Record<TroubleOrder['kind'], string> = {failed: '🔴 Hỏng', stuck: '🟡 Kẹt', mail: '✉️ Chưa gửi được email'};
+const TROUBLE_MAX = 10;
+
+/** Cac lenh hoi thang worker web. */
+const ASK: Record<string, (t: Target, api: HealthApi, s: State) => Promise<string>> = {
+  async donloi(t, api) {
+    const all = await api.trouble();
+    if (!all.length) return `🟢 ${t.name}: không có đơn hỏng, đơn kẹt hay email chưa gửi.`;
+    return [`${t.name}: ${all.length >= 50 ? 'từ 50' : all.length} đơn cần xem`,
+      ...all.slice(0, TROUBLE_MAX).map(o => `${KIND[o.kind]} · ${o.why} · ${clock(o.at)}${o.redone ? ' · khách đã tạo lại' : ''}\n${t.origin}/admin#orders/${o.id}`),
+      ...(all.length > TROUBLE_MAX ? [`… và các đơn cũ hơn, xem trong ${t.origin}/admin#orders`] : [])].join('\n\n');
+  },
+  async homnay(t, api) {
+    const d = await api.today();
+    return [`📊 ${t.name} hôm nay`,
+      `Bài tạo: ${d.made} (xong ${d.ready}, hỏng ${d.failed}, đang chạy ${d.running})`,
+      `Thời gian làm trung bình: ${d.avgMs == null ? 'chưa có bài xong' : took(d.avgMs)}`,
+      `Đơn trả tiền: ${d.paid} · ${d.vnd.toLocaleString('vi-VN')}₫${d.simulated ? ' (thanh toán giả lập)' : ''}`,
+      `Tiền RunningHub làm bài: $${d.usd.toFixed(2)}`].join('\n');
+  },
+  async banmoi(t, api, s) {
+    const v = await api.version();
+    const tag = v.tag || s.tag;
+    return [`🚀 ${t.name} đang chạy: ${tag || 'bản không ghi tên'}`, `${v.tag || !s.tag ? 'Lên lúc' : 'Đổi key hoặc cấu hình lần cuối lúc'} ${v.at ? clock(Date.parse(v.at)) : 'không rõ'}`].join('\n');
+  },
+};
 
 const MARK = {bad: '🔴', warn: '🟡', retry: '⚪', wait: '⚪', ok: '🟢'};
 /** Tra loi /tinhtrang va /kiemtra. */
@@ -142,6 +172,9 @@ export class Watch extends DurableObject<Env> {
       await this.#save();
       return `${t.name}: đang kiểm tra toàn bộ, khoảng 1–2 phút có kết quả.`;
     }
+    if (Object.hasOwn(ASK, cmd)) {
+      return ASK[cmd](t, t.api(this.env), s).catch(() => `${t.name}: chưa đọc được, web không trả lời. Gõ /tinhtrang để xem.`);
+    }
     return null;
   }
 
@@ -176,6 +209,8 @@ export class Watch extends DurableObject<Env> {
       // Web dang sap thi bo qua: lan gui sau mang du ca phan nay
       if (JSON.stringify([s.last, s.events]) !== shown) await TARGETS[id].api(this.env).report(board(s, now)).catch(() => console.error('khong gui duoc bang tinh trang'));
       await this.#flush(TARGETS[id], s);
+      const menu = JSON.stringify(COMMANDS);
+      if (this.env.TELEGRAM_BOT_TOKEN && this.env.TELEGRAM_CHAT_ID && s.menu !== menu && (await tg(this.env.TELEGRAM_BOT_TOKEN, 'setMyCommands', {commands: COMMANDS, scope: {type: 'chat', chat_id: this.#chat(s)}})).ok) s.menu = menu;
       if (JSON.stringify(s) !== before) await this.#save();
     } finally {
       this.#busy = false;

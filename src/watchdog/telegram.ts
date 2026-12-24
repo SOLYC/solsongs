@@ -23,6 +23,9 @@ export async function hookSecret(token: string): Promise<string> {
 
 export const COMMANDS = [
   {command: 'tinhtrang', description: 'Mục nào đang lỗi'},
+  {command: 'donloi', description: 'Đơn hỏng, đơn kẹt, email chưa gửi được'},
+  {command: 'homnay', description: 'Số bài, số đơn trả tiền, chi phí hôm nay'},
   {command: 'sodu', description: 'Ví RunningHub còn bao nhiêu'},
+  {command: 'banmoi', description: 'Đang chạy bản nào, ai deploy'},
   {command: 'kiemtra', description: 'Kiểm tra lại toàn bộ ngay'},
 ];
