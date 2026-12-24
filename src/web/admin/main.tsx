@@ -92,7 +92,7 @@ function Shell({me, onLogout}: {me: Me; onLogout: () => void}) {
             : r.screen === 'claims' ? (r.id ? <Claim me={me} id={r.id} /> : <Claims me={me} query={r.query} />)
             : r.screen === 'reports' ? <Reports />
             : r.screen === 'privacy' ? <Privacy />
-            : r.screen === 'system' ? <System load={sys} />
+            : r.screen === 'system' ? <System me={me} load={sys} tab={r.id} />
             : r.screen === 'staff' ? <Staff />
             : r.screen === 'approvals' ? <Approvals />
             : <Audit query={r.query} />}

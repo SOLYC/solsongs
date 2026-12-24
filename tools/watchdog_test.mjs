@@ -59,7 +59,8 @@ async function fromDog(req) {
     const [, bot, method] = u.pathname.split('/');
     const b = await req.json();
     calls.push({bot, method, b});
-    if (method === 'getChat') return R.json({ok: true, result: {is_forum: w.forum}});
+    if (method === 'getMe') return R.json({ok: true, result: {username: 'solsong_bot'}});
+    if (method === 'getChat') return R.json({ok: true, result: {is_forum: w.forum, title: 'Solsong Alert'}});
     if (method === 'createForumTopic') return R.json({ok: true, result: {message_thread_id: 77}});
     if (method !== 'sendMessage') return R.json({ok: true, result: {}});
     if (w.moved && b.chat_id !== -100999) return R.json({ok: false, error_code: 400, parameters: {migrate_to_chat_id: -100999}}, {status: 400});
@@ -84,7 +85,8 @@ export class Health extends WorkerEntrypoint {
   async check(g) { await this.#w(); return this.env.REAL.check(g); }
   async shareCode() { await this.#w(); return this.env.REAL.shareCode(); }
   async trouble() { await this.#w(); return this.env.REAL.trouble(); }
-  async today() { await this.#w(); return this.env.REAL.today(); }
+  async day(n) { await this.#w(); return this.env.REAL.day(n); }
+  async plan() { await this.#w(); return this.env.REAL.plan(); }
   async probeStart() { return this.env.REAL.probeStart(); }
   async probeState(id) { return this.env.REAL.probeState(id); }
   async probeEnd() { return this.env.REAL.probeEnd(); }
@@ -138,6 +140,10 @@ const tick = async (min = 1) => {
   await dog.tick('v1', now);
   return chat.slice(n).join('\n---\n');
 };
+
+const BASE = {send: {bad: true, warn: true, ok: true, version: true, probe: true}, loud: {bad: true, warn: false, ok: false, version: false, probe: false}, remindBad: 6, remindWarn: 24, pulse: 0, daily: false, dailyAt: 8, quiet: false, quietFrom: 22, quietTo: 7, walletLow: 30, walletEmpty: 5, probe: true, probeAt: 7};
+const setup = (o = {}) => kv.put('health/settings', JSON.stringify({settings: {...BASE, ...o, send: {...BASE.send, ...o.send}, loud: {...BASE.loud, ...o.loud}}, saved: {by: 'Dung', at: 1}}));
+await setup();
 
 // ── Lan dau ──
 await add('song00000001', {share_code: 'abc123', unlocked_at: Date.now(), pick: '0', chosen: 0});
@@ -363,6 +369,109 @@ w.wallet = '90';
 ok('Telegram loi', (await tick(31)) === '');
 w.hook = 200;
 ok('gui bu tin', (await tick()).includes('🟢'));
+
+// ── Cai dat trong admin ──
+const at = (h, m = 0) => { const d = 864e5, v = 7 * 36e5; let x = Math.floor((now + v) / d) * d - v + h * 36e5 + m * MIN; if (x <= now) x += d; now = x; return tick(0); };
+ok('bang co ten nhom, ten bot', JSON.stringify((await shown()).bot) === JSON.stringify({ok: true, group: 'Solsong Alert', name: 'solsong_bot'}), (await shown()).bot);
+await setup({probe: false});
+await tick();
+await tick(31);
+b = await shown();
+ok('tat bai thu: bang noi ro', b.all.probe.note === 'đã tắt trong cài đặt bot' && b.groups.at(-1).every === 'đang tắt', b.all.probe);
+await at(7, 1);
+await tick();
+ok('tat bai thu: khong tao don', (await probe()).length === 0);
+await tick(60);
+await setup({probe: false, walletLow: 100});
+m = await tick();
+ok('doi nguong vi: kiem tra lai ngay', m.includes('🟡') && m.includes('còn $90.00, nên nạp thêm'), m);
+await setup({probe: false});
+ok('ha nguong: het canh bao', (await tick()).includes('🟢'));
+
+await setup({probe: false, send: {warn: false, ok: false, version: false}});
+w.wallet = '20';
+ok('tat tin vang: im', (await tick(31)) === '' && (await shown()).all.wallet.state === 'warn');
+w.version = 'ver-6';
+await tick();
+ok('tat tin ban moi: im', (await tick()) === '' && (await shown()).events.some(e => e.at === now && e.title.startsWith('Vừa đổi key')));
+w.wallet = '1';
+m = await tick(31);
+ok('tin loi van gui, co chuong', m.includes('🔴') && last().disable_notification === false, m);
+w.version = 'ver-7';
+await tick();
+m = await tick();
+ok('ban moi dang loi thi van gui', m.includes('🔑') && m.includes('🔴'), m);
+w.wallet = '90';
+ok('tat tin da on: im', (await tick(31)) === '');
+await setup({probe: false, send: {warn: false}});
+w.wallet = '20';
+await tick(31);
+w.wallet = '90';
+ok('khong bao vang thi khong bao het vang', (await tick(31)) === '');
+
+await setup({probe: false, remindBad: 1, loud: {ok: true}});
+await at(12);
+w.wallet = '1';
+await tick(31);
+ok('nhac lai moi 1 gio', (await tick(31)) === '' && (await tick(31)).includes('🔴'));
+await setup({probe: false, remindBad: 0, loud: {ok: true}});
+ok('khong nhac', (await tick(600)) === '' && (await tick(600)) === '');
+w.wallet = '90';
+ok('bat chuong tin da on', (await tick(31)).includes('🟢') && last().disable_notification === false);
+
+await setup({probe: false, quiet: true});
+await at(23);
+w.wallet = '1';
+m = await tick(31);
+ok('gio yen: tin loi khong chuong', m.includes('🔴') && last().disable_notification === true && !!last().reply_markup, m);
+ok('trong gio yen khong keu lai', (await tick(120)) === '');
+m = await at(7);
+ok('het gio yen thi keu lai', m.includes('🔴') && last().disable_notification === false, m);
+ok('chi keu lai mot lan', (await tick(5)) === '');
+w.wallet = '90';
+await tick(31);
+await at(23, 30);
+w.wallet = '1';
+await tick(31);
+await press(chat.length, -100999);
+ok('co nguoi nhan thi sang khong keu', !(await at(7)).includes('🔴') && !(await tick(5)).includes('🔴'));
+
+await setup({probe: false, daily: true, dailyAt: 9});
+await add('hqua00000001', {created_at: Date.now() - 864e5, ready_at: Date.now() - 864e5 + 200_000, owner_email: 'khach@x.vn'});
+await add('nay000000001', {stage: 'failed', error: 'SECRET_STORY', owner_email: 'khach@x.vn'});
+await at(8, 30);
+m = await at(9);
+ok('ban tin hang ngay', m.includes('☀️ v1.solsong.ai, bản tin ') && m.includes('16/18 mục đạt') && m.includes('🔴 Ví RunningHub: còn $1.00') && m.includes('Quân đang xử lý') && m.includes('Hôm qua: 1 bài (xong 1, hỏng 0), trung bình 3 phút 20 giây') && m.includes('Đơn cần xem: 1, gõ /donloi') && last().disable_notification === true, m);
+ok('ban tin mot ngay mot lan', !(await tick(1)).includes('☀️') && !(await tick(40)).includes('☀️'));
+await setup({probe: false, daily: true, dailyAt: 9});
+w.rpcDown = true;
+ok('web chet van co ban tin', (await at(9)).includes('Hôm qua: chưa đọc được số liệu'));
+w.rpcDown = false;
+await setup({probe: false, pulse: 1, daily: true, dailyAt: 9});
+m = await at(13);
+ok('tin moi gio', m.includes('🔴 v1.solsong.ai lúc 13:00 · 16/18 mục đạt') && m.includes('🔴 Ví RunningHub') && m.includes('Hôm nay: ') && last().disable_notification === true && !m.includes('☀️'), m);
+ok('moi gio mot tin', !(await tick(1)).includes('lúc 13:00') && !(await tick(40)).includes('lúc 13:00') && (await tick(20)).includes('lúc 14:00'));
+m = await at(9);
+ok('trung gio ban tin ngay: chi mot tin', m.includes('☀️') && !m.includes('lúc 9:00') && !(await tick(5)).includes('lúc 9:00'), m);
+await setup({probe: false, pulse: 6});
+await at(17);
+ok('chu ky 6 gio', !(await tick(10)).includes('lúc 17:00') && (await at(18)).includes('lúc 18:00'));
+await setup({probe: false});
+await at(9, 5);
+ok('tat ban tin', !chat.at(-1).includes('☀️'));
+await tick(31);
+
+await kv.put('health/test', JSON.stringify({at: 5, by: 'Dũng'}));
+m = await tick();
+ok('tin thu', m.includes('🔔 Tin thử từ trang quản trị (Dũng)') && last().disable_notification === false, m);
+ok('tin thu chi gui mot lan', !(await tick()).includes('🔔'));
+await setup({probe: true, probeAt: 15});
+await at(14);
+ok('doi gio bai thu: chua toi gio', (await probe()).length === 0);
+w.wallet = '90';
+await tick(31);
+await at(15);
+ok('doi gio bai thu: dung gio moi', (await probe()).length === 1);
 
 ok('bang khong lo email, loi goc', !/khach@|SECRET_STORY/.test(await kv.get('health/board')));
 ok('khong goi ra ngoai', outside.length === 0, outside);

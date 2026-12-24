@@ -384,20 +384,21 @@ CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm run deploy:watchdog  
 Worker riêng `solsongs-watchdog` (`src/watchdog/`, `wrangler.watchdog.jsonc`), tách khỏi web nên web sập vẫn báo được. Chạy mỗi phút.
 
 - **Báo ở đâu:** v1 báo trong `/admin`: dải đỏ/vàng ở trang chủ và trang **Tình trạng hệ thống** (`#system`, quyền R02: DH, QT, QV, VH, AD), mockup `mockups/tinh-trang-he-thong.html`. Watchdog lập bảng rồi gửi qua `Health.report`, web giữ trong KV `health/board`; im quá 15 phút thì admin báo mất tín hiệu. Web sập thì admin cũng không mở được, nên bản live cần thêm nhóm Telegram.
-- **Nhóm Telegram** (`src/watchdog/telegram.ts`): tin đỏ có chuông, tin khác gửi im lặng. Lệnh `/tinhtrang`, `/donloi`, `/homnay`, `/sodu`, `/banmoi`, `/kiemtra` (danh sách ở `COMMANDS`; thêm lệnh thì deploy watchdog, menu trong nhóm tự cập nhật). `/donloi`, `/homnay`, `/banmoi` hỏi thẳng worker web qua `Health`, nên deploy web trước; không trả email hay nội dung của khách. Nút **Tôi xử lý** ghi tên người nhận (hiện cả trong admin) và ngừng nhắc lại lỗi đó. Chỉ trả lời đúng nhóm đã nối; không deploy hay đổi key được từ nhóm. Telegram gọi vào `https://solsongs-watchdog.quan-dv.workers.dev/telegram`, có mã bí mật suy từ token. Nhóm bật Topics và bot là admin thì mỗi bản một chủ đề.
+- **Nhóm Telegram** (`src/watchdog/telegram.ts`): mặc định tin đỏ có chuông, tin khác gửi im lặng. Lệnh `/tinhtrang`, `/donloi`, `/homnay`, `/sodu`, `/banmoi`, `/kiemtra` (danh sách ở `COMMANDS`; thêm lệnh thì deploy watchdog, menu trong nhóm tự cập nhật). `/donloi`, `/homnay`, `/banmoi` hỏi thẳng worker web qua `Health`, nên deploy web trước; không trả email hay nội dung của khách. Nút **Tôi xử lý** ghi tên người nhận (hiện cả trong admin) và ngừng nhắc lại lỗi đó. Chỉ trả lời đúng nhóm đã nối; không deploy hay đổi key được từ nhóm. Telegram gọi vào `https://solsongs-watchdog.quan-dv.workers.dev/telegram`, có mã bí mật suy từ token. Nhóm bật Topics và bot là admin thì mỗi bản một chủ đề.
+- **Cài đặt bot** (`#system/bot`, mockup `mockups/cai-dat-bot.html`, kiểu và mặc định ở `src/shared/watchSettings.ts`): loại tin nào gửi, loại nào có chuông, bao lâu nhắc lại, tin tình trạng định kỳ (mặc định mỗi giờ), bản tin tổng kết ngày (8:00), giờ yên, ngưỡng ví, giờ tạo bài thử, nút gửi tin thử. Xem cần quyền R02, sửa cần R03 (QT, AD), mỗi lần sửa ghi nhật ký. Lưu ở KV `health/settings`; watchdog đọc mỗi phút qua `Health.plan`, web sập thì dùng bản đã nhớ. Tin lỗi không tắt được. Token và nhóm không nằm trong admin.
 - **Nối nhóm:** tạo bot ở @BotFather, thêm vào nhóm, chạy `npm run telegram` (nhập token ẩn, tự tìm nhóm, gửi tin thử rồi lưu secret `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`). Phải deploy watchdog trước.
 
 | Kiểm tra | Nhịp | Gồm |
 |---|---|---|
 | Từ ngoài như khách (`web.ts`) | 5 phút | trang chủ và file giao diện, đăng nhập, trang nghe và phát nhạc, thanh toán, trang quản trị |
 | Database, KV | 5 phút | đọc thử |
-| Key | 30 phút | Gmail (đăng nhập rồi thoát, không gửi thư), ví RunningHub (vàng dưới $30, đỏ dưới $5), Turnstile |
+| Key | 30 phút | Gmail (đăng nhập rồi thoát, không gửi thư), ví RunningHub (mặc định vàng dưới $30, đỏ dưới $5), Turnstile |
 | LLM | 30 phút | gọi thử một câu ngắn qua RunningHub và OpenAI. Chỉ RunningHub lỗi tạm thì báo vàng vì lời tự chuyển sang OpenAI |
 | Đơn | 30 phút | đơn hỏng trong 1 giờ (trừ nội dung bị từ chối), đơn chạy quá 30 phút, email bài xong gửi hỏng trong 7 ngày |
 | Modal | 6 giờ | 3 app còn sống, đúng token. Thưa vì mỗi lần gọi là đánh thức máy, tính tiền ~5 phút |
-| Bài hát thử | 7:00 mỗi ngày | tạo thật từ lời tới email (~$0,13), email về chính hộp thư gửi, xong thì xoá đơn. Ví cạn thì hoãn tới khi nạp |
+| Bài hát thử | mỗi ngày, mặc định 7:00 | tạo thật từ lời tới email (~$0,13), email về chính hộp thư gửi, xong thì xoá đơn. Ví cạn thì hoãn tới khi nạp |
 
-- **Báo khi nào:** lỗi lặp lại ở lần kiểm tra sau (~2 phút) mới báo; ví, đơn hỏng, bài thử thì báo ngay. Hết lỗi báo một lần. Còn lỗi thì nhắc lại sau 6 giờ (vàng: 1 ngày).
+- **Báo khi nào:** lỗi lặp lại ở lần kiểm tra sau (~2 phút) mới báo; ví, đơn hỏng, bài thử thì báo ngay. Hết lỗi báo một lần. Còn lỗi thì nhắc lại, mặc định sau 6 giờ (vàng: 1 ngày).
 - **Có bản mới hoặc đổi secret:** nhận ra qua `version_metadata` (binding `CF_VERSION`), kiểm tra hết ngay và nhắn kết quả. Tên người deploy và commit lấy từ tag do `tools/deploy.mjs` ghi, nên luôn deploy bằng `npm run deploy…`.
 - **Phần tự kiểm tra** nằm trong worker web: entrypoint `Health` (`src/worker/health.ts`), chỉ gọi được qua service binding, không có đường công khai, không trả khóa, email khách hay lỗi gốc.
 - **Trạng thái** lưu trong Durable Object `Watch`. Xem trực tiếp: `npx wrangler tail --config wrangler.watchdog.jsonc`.

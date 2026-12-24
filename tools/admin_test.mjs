@@ -306,12 +306,12 @@ await expect(post(DH, '/approvals', {kind: 'invite', target: 'x@staff.test', nam
 
 // ── 3. Ma tran quyen, viet tay theo thiet ke ──
 const READ = {
-  '/home': 'DH QT QV VH CS TC RT KT', '/orders': 'QV VH CS TC', '/pay': 'TC', '/claims': 'QV CS TC RT', '/reports': 'RT', '/privacy': 'RT', '/staff': 'QT', '/audit': 'KT QT', '/system': 'DH QT QV VH',
+  '/home': 'DH QT QV VH CS TC RT KT', '/orders': 'QV VH CS TC', '/pay': 'TC', '/claims': 'QV CS TC RT', '/reports': 'RT', '/privacy': 'RT', '/staff': 'QT', '/audit': 'KT QT', '/system': 'DH QT QV VH', '/system/bot': 'DH QT QV VH',
 };
 const one = {DH, QT, QV, VH, CS, TC: TC1, RT: RT1, KT};
 for (const [path, roles] of Object.entries(READ)) for (const [role, who] of Object.entries(one)) await expect(get(who, path), roles.split(' ').includes(role) ? 200 : 403, `${role} GET ${path}`);
 const WRITE = [
-  ['/orders/aaaa00000001/assign', {staffId: 'x'}, 'QV'], ['/orders/aaaa00000001/resend', {}, 'VH'], ['/pay/SSA4/query', {}, 'TC'], ['/refunds', {ref: 'SSA3', amount: 1, reason: 'x'}, 'TC'],
+  ['/system/bot/test', {}, 'QT'], ['/orders/aaaa00000001/assign', {staffId: 'x'}, 'QV'], ['/orders/aaaa00000001/resend', {}, 'VH'], ['/pay/SSA4/query', {}, 'TC'], ['/refunds', {ref: 'SSA3', amount: 1, reason: 'x'}, 'TC'],
   ['/claims/KN-261221-AAAA/take', {}, 'CS RT'], ['/claims/KN-261221-AAAA/assign', {}, 'QV'], ['/staff/nv_x', {action: 'lock'}, 'QT'], ['/approvals', {kind: 'invite', target: 'z@z.vn'}, 'QT'], ['/approvals', {kind: 'song_hide', target: 'aaaa00000008'}, 'RT'],
 ];
 gateway = '91';
@@ -321,8 +321,21 @@ ok(gatewayCalls.length === 0, 'Lượt bị từ chối không gọi cổng');
 // ── 3b. Tinh trang he thong ──
 const blobs = await mf.getKVNamespace('BLOBS');
 ok((await get(QT, '/system')).json.board === null && !(await get(QT, '/home')).json.alerts.some(a => a.go), 'Chưa có watchdog thì không báo gì');
+const bot0 = (await get(QT, '/system/bot')).json;
+ok(bot0.saved === null && bot0.settings.remindBad === 6 && bot0.settings.dailyAt === 8 && bot0.settings.pulse === 1 && bot0.settings.send.bad, 'Cài đặt bot mặc định');
+const put = (who, b) => call(who, 'PUT', '/system/bot', b);
+for (const [role, who] of Object.entries(one)) if (role !== 'QT') await expect(put(who, bot0.settings), 403, `${role} đổi cài đặt bot`);
+const mine = {...bot0.settings, send: {...bot0.settings.send, bad: false, ok: false}, remindBad: 3, quiet: true, walletLow: 50, la: 'BIMAT'};
+const saved = await put(QT, mine);
+ok(saved.status === 200 && saved.json.settings.send.bad === true && saved.json.settings.send.ok === false && saved.json.settings.remindBad === 3 && !('la' in saved.json.settings) && !!saved.json.saved.by, 'Lưu cài đặt bot, tin lỗi không tắt được', saved);
+ok(JSON.stringify((await get(QV, '/system/bot')).json) === JSON.stringify(saved.json), 'Người khác thấy cài đặt mới');
+for (const [b, why] of [[{}, 'rỗng'], [{...mine, remindBad: 5}, 'giờ nhắc lạ'], [{...mine, dailyAt: 24}, 'giờ 24'], [{...mine, pulse: 5}, 'chu kỳ lạ'], [{...mine, walletLow: 5, walletEmpty: 5}, 'ngưỡng ngược'], [{...mine, walletLow: null}, 'ngưỡng trống'], [{...mine, quietFrom: 7}, 'giờ yên trùng'], [{...mine, probe: 'x'}, 'công tắc lạ']]) await expect(put(QT, b), 400, `Cài đặt bot sai: ${why}`);
+const row = await db.prepare("SELECT reason FROM staff_audit WHERE perm = 'R03' AND result = 'allow' ORDER BY at DESC LIMIT 1").first();
+ok(row.reason.includes('gửi “Đã ổn lại” tắt') && row.reason.includes('nhắc lỗi (giờ) 6 → 3') && row.reason.includes('ví cần để ý ($) 30 → 50'), 'Nhật ký ghi đổi gì', row);
+await expect(post(QT, '/system/bot/test', {}), 200, 'Gửi tin thử');
+await expect(post(QT, '/system/bot/test', {}), 429, 'Gửi tin thử liên tiếp');
 const item = (key, label, state, note, since) => ({key, label, state, note, at: Date.now() - 12 * 60_000, since});
-const board = {at: Date.now() - 2 * 60_000, groups: [
+const board = {at: Date.now() - 2 * 60_000, bot: {ok: true, group: 'Solsong Alert', name: 'SolsongsAlert_bot'}, groups: [
   {name: 'Trang web, thử như khách', every: '5 phút một lần', items: [item('home', 'Trang chủ', 'ok'), item('login', 'Đăng nhập', 'retry', 'trả về 522', Date.now() - 6e4), item('listen', 'Trang nghe và phát nhạc', 'ok')]},
   {name: 'Dịch vụ và key', every: '30 phút một lần', items: [item('gmail', 'Gửi email (Gmail)', 'bad', 'Gmail từ chối đăng nhập (535), kiểm tra App Password', Date.now() - 36e5), item('wallet', 'Ví RunningHub', 'warn', 'còn $12.40, nên nạp thêm', Date.now() - 72e5), item('openai', 'Viết lời qua OpenAI', 'ok')]},
   {name: 'Tạo thử một bài hát', every: '7:00 mỗi ngày', items: [{key: 'probe', label: 'Tạo thử một bài hát', state: 'wait', note: 'chưa chạy lần nào', at: null}]},

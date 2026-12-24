@@ -229,3 +229,25 @@ html,body{margin:0}
 .admin .sum{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .admin .sum>b{font-size:18px}
 .admin .sum .upd{margin-left:auto}
+
+/* cai dat bot (mockups/cai-dat-bot.html) */
+.admin .tabs{align-self:flex-start}
+.admin .tabs .seg button{padding:6px 14px}
+.admin .set{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center;padding:11px 0;border-top:1px solid #f0e8da}
+.admin .set:first-of-type{border-top:0}
+.admin .set .t{font-weight:600}
+.admin .set .s,.admin .msgs .s,.admin .card>.s{font-size:12.5px;color:var(--muted)}
+.admin .set select,.admin .set input[type=number]{font:inherit;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:5px 9px;background:#fff;color:var(--ink)}
+.admin .set input[type=number]{width:76px;text-align:right}
+.admin .set .ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.admin .sw{appearance:none;width:36px;height:20px;border-radius:12px;background:#d5cdbd;position:relative;cursor:pointer;margin:0;flex:none}
+.admin .sw::after{content:'';position:absolute;width:16px;height:16px;border-radius:50%;background:#fff;top:2px;left:2px}
+.admin .sw:checked{background:var(--ok)}.admin .sw:checked::after{left:18px}
+.admin .sw:disabled{opacity:.5;cursor:not-allowed}
+.admin .msgs th:not(:first-child),.admin .msgs td:not(:first-child){text-align:center;width:84px;vertical-align:middle}
+.admin .save{position:sticky;bottom:0;display:flex;gap:10px;align-items:center;justify-content:flex-end;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 16px}
+.admin .save>span{margin-right:auto;font-size:13px;color:var(--warn);font-weight:600}
+@media (max-width:860px){
+  .admin .set:not(.one){grid-template-columns:1fr}
+  .admin .set:not(.one) .ctl{justify-content:flex-start}
+}

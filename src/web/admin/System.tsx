@@ -1,7 +1,8 @@
 import type {BoardItem, BoardState, SystemView} from '../../shared/health';
 import {readBoard} from '../../shared/health';
-import type {Tone} from '../../shared/admin';
-import {ago, B, Card, Empty, Err, Loading, type useLoad, when} from './ui';
+import type {Me, Tone} from '../../shared/admin';
+import {BotSettings} from './BotSettings';
+import {ago, B, Card, Empty, Err, go, Loading, Seg, type useLoad, when} from './ui';
 
 const LOOK: Record<BoardState, {tone: Tone; text: string}> = {
   ok: {tone: 'ok', text: 'Tốt'}, warn: {tone: 'warn', text: 'Để ý'}, bad: {tone: 'bad', text: 'Lỗi'}, retry: {tone: 'none', text: 'Đang thử lại'}, wait: {tone: 'none', text: 'Chưa chạy'},
@@ -20,7 +21,18 @@ function Row({i, lost}: {i: BoardItem; lost: boolean}) {
   );
 }
 
-export function System({load}: {load: ReturnType<typeof useLoad<SystemView>>}) {
+type Load = ReturnType<typeof useLoad<SystemView>>;
+export function System({me, load, tab}: {me: Me; load: Load; tab: string}) {
+  const bot = tab === 'bot';
+  return (
+    <>
+      <div className="tabs"><Seg value={bot ? 'bot' : 'now'} items={[['now', 'Tình trạng'], ['bot', 'Cài đặt bot']]} onPick={k => go(k === 'bot' ? 'system/bot' : 'system')} /></div>
+      {!bot || !load.data ? <Status load={load} /> : <BotSettings me={me} bot={load.data.board?.bot} />}
+    </>
+  );
+}
+
+function Status({load}: {load: Load}) {
   if (!load.data) return <Loading error={load.error} reload={load.reload} />;
   const b = load.data.board;
   if (!b) return <Card><Empty>Chưa có hệ thống tự kiểm tra nào theo dõi bản này.</Empty></Card>;

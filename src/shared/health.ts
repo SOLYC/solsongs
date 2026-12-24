@@ -1,4 +1,5 @@
 // Ket qua tu kiem tra cua worker, watchdog doc qua ket noi noi bo (service binding), khong co duong cong khai.
+import type {WatchPlan} from './watchSettings';
 
 /** data: database, KV · keys: Gmail, vi RunningHub, Turnstile · llm: goi thu AI · orders: don hong, email ket · modal: may dung video, doi giong. */
 export type HealthGroup = 'data' | 'keys' | 'llm' | 'orders' | 'modal';
@@ -24,7 +25,7 @@ export type ProbeState = {state: 'running' | 'ok' | 'failed'; step: string; note
 export type BoardState = 'ok' | 'warn' | 'bad' | 'retry' | 'wait';
 export type BoardItem = {key: string; label: string; state: BoardState; note?: string; at: number | null; /** Loi tu luc nao. */ since?: number; /** Nguoi nhan xu ly trong nhom Telegram. */ by?: string};
 export type BoardEvent = {at: number; tone: 'bad' | 'warn' | 'ok' | 'info'; title: string; note?: string};
-export type Board = {at: number; groups: {name: string; every: string; items: BoardItem[]}[]; events: BoardEvent[]};
+export type Board = {at: number; groups: {name: string; every: string; items: BoardItem[]}[]; events: BoardEvent[]; /** Nhom Telegram dang noi; khong co = chua noi. ok = lan goi gan nhat duoc. */ bot?: {ok: boolean; group: string; name: string}};
 
 /** Watchdog gui bang it nhat moi 5 phut; im lau hon the nay la co chuyen. */
 const SILENT_MS = 15 * 60_000;
@@ -45,8 +46,10 @@ export interface HealthApi {
   check(groups: HealthGroup[]): Promise<HealthCheck[]>;
   /** Don hong 24 gio, don ket, email bao bai xong hong 7 ngay; moi nhat truoc. */
   trouble(): Promise<TroubleOrder[]>;
-  /** So lieu tu 0 gio hom nay (gio VN), khong tinh bai thu cua watchdog. */
-  today(): Promise<DayStats>;
+  /** So lieu mot ngay (gio VN), `ago` ngay truoc; 0 = hom nay. Khong tinh bai thu cua watchdog. */
+  day(ago: number): Promise<DayStats>;
+  /** Cai dat bot dang luu trong /admin. */
+  plan(): Promise<WatchPlan>;
   /** Ma chia se cua mot bai dang mo duoc, de thu trang nghe. */
   shareCode(): Promise<string | null>;
   /** Bai hat thu moi ngay: tao that, gui email that ve chinh hop thu gui, xong thi xoa. */
