@@ -21,7 +21,10 @@ export type VersionInfo = {id: string; tag: string; at: string};
 /** Mot lan merge: ten va cac diem chinh trong PR. */
 export type ReleaseItem = {sha: string; kind: 'new' | 'fix' | 'other'; title: string; points: string[]};
 /** Cac lan merge gan nhat, moi nhat truoc; tools/deploy.mjs ghi luc deploy. */
-export type Release = {sha: string; repo: string; items: ReleaseItem[]};
+export type Release = {sha: string; repo: string; items: ReleaseItem[]; /** Ban chinh co ma nhanh nay chua nhan, tinh luc deploy. */ mainOnly?: ReleaseItem[]};
+
+/** Bang so sanh v1 voi ban chinh. */
+export type Compare = {url: string; /** Ngay ghi tren bang. */ updated: string; /** Bang dung voi ban code nay (<meta name="sha">). */ sha: string; groups: {name: string; rows: {name: string; main: string; v1: string}[]}[]};
 
 export type ProbeState = {state: 'running' | 'ok' | 'failed'; step: string; note?: string; ms: number};
 
@@ -49,6 +52,8 @@ export type DayStats = {made: number; ready: number; failed: number; running: nu
 export interface HealthApi {
   version(): Promise<VersionInfo>;
   release(): Promise<Release | null>;
+  /** null: khong co bang. */
+  compare(): Promise<Compare | null>;
   check(groups: HealthGroup[]): Promise<HealthCheck[]>;
   /** Don hong 24 gio, don ket, email bao bai xong hong 7 ngay; moi nhat truoc. */
   trouble(): Promise<TroubleOrder[]>;
