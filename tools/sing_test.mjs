@@ -22,6 +22,8 @@ const tasks = new Map();
 const submits = [];
 let wallet = Infinity; // so goc con du tien gui
 const joins = [];
+const SYNC = [[[2600, 0.61], [900, 0.23], [-40, 0.3]], [[0, 0.98], [0, 0.99], null], [[0, 0.98], [-120, 0.97], [-80, 0.76]]];
+let sync = SYNC;
 /** Clip gui sang may ghep; badPut: ten file -> 'loi' (1 lan) hoac so ms cham (1 lan). */
 const puts = [];
 const badPut = new Map();
@@ -70,7 +72,7 @@ async function outboundService(req) {
       joins.push(await req.json());
       return R.json({callId: 'c1'});
     }
-    if (u.pathname.endsWith('/result')) return R.json({status: 'done', size: MP4, parts: Math.ceil(MP4 / PART)});
+    if (u.pathname.endsWith('/result')) return R.json({status: 'done', size: MP4, parts: Math.ceil(MP4 / PART), sync});
     if (u.pathname.includes('/out/')) return new R(new Uint8Array(u.pathname.endsWith('/0') ? Math.min(MP4, PART) : 1000));
     return new R(new Uint8Array(2000));
   }
@@ -198,6 +200,47 @@ await api('ord00001', 'PUT', 'sing', {onShare: true});
 s = await (await get(`/api/s/${code}`)).json();
 ok('bat thi hien', s.sing?.start === p[0] && (await get(s.sing.url)).status === 200);
 ok('anh khong lo qua link chia se', (await get(`/api/sing/ord00001/photo?share=${code}`)).status === 403);
+
+// ── Trang Xuong video: chi email duoc duyet; prompt dung ban da gui ──
+{
+  const {createHash} = await import('node:crypto');
+  const login = async email => {
+    await db.prepare('INSERT INTO users (email, name, created_at, last_login_at, last_seen_at) VALUES (?, ?, 1, 1, ?)').bind(email, 'Thu', Date.now()).run();
+    await db.prepare('INSERT INTO sessions (token_hash, email, created_at, expires_at) VALUES (?, ?, 1, ?)').bind(createHash('sha256').update(`s-${email}`).digest('hex'), email, Date.now() + 1e6).run();
+    return {Cookie: `ss_sid=s-${email}`};
+  };
+  const yes = await login('duoc@thu.invalid');
+  const no = await login('khong@thu.invalid');
+  const lab = (u, headers) => mf.dispatchFetch(`https://v1.test/api/lab${u}`, {headers});
+  const paths = ['/videos', '/videos/ord00001', ...['photo', 'song', 'final', 'clip0'].map(k => `/media/ord00001/${k}`)];
+  const codes = async h => (await Promise.all(paths.map(async u => (await lab(u, h)).status))).join();
+  ok('lab: chua co danh sach thi khong ai vao', await codes(yes) === paths.map(() => 403).join(), await codes(yes));
+  await kv.put('lab/emails', 'khac@thu.invalid\n Duoc@thu.invalid \n');
+  ok('lab: chua dang nhap', await codes({}) === paths.map(() => 401).join());
+  ok('lab: token don khong thay duoc dang nhap', (await lab('/videos/ord00001', {'X-Order-Token': 'tokord00001'})).status === 401);
+  ok('lab: email la bi chan', await codes(no) === paths.map(() => 403).join());
+  ok('lab: me', (await (await lab('/me', no)).json()).user.allowed === false && (await (await lab('/me', {})).json()).user === null);
+  ok('lab: email duoc duyet', await codes(yes) === paths.map(() => 200).join(), await codes(yes));
+  const list = (await (await lab('/videos', yes)).json()).items;
+  ok('lab: danh sach', list.length === 1 && list[0].badge === '2 góc lệch' && list[0].tone === 'bad', JSON.stringify(list));
+  const one = await (await lab('/videos/ord00001', yes)).json();
+  ok('lab: prompt dung ban da gui', one.cams.every(c => c.promptExact && submits.some(b => b.prompt === c.prompt)) && new Set(one.cams.map(c => c.prompt)).size === 3);
+  ok('lab: so do, tien, thoi gian, ma task', one.cams.every((c, i) => JSON.stringify(c.sync) === JSON.stringify(SYNC[i]) && c.cost === 1 && c.tookMs >= 0 && tasks.has(c.task) && c.end - c.start <= c.secs), JSON.stringify(one.cams.map(c => ({...c, prompt: 0}))));
+  ok('lab: khong luu dem', (await lab('/videos/ord00001', yes)).headers.get('cache-control') === 'no-store');
+  const cr = await lab('/media/ord00001/clip1', {...yes, Range: 'bytes=10-19'});
+  ok('lab: clip Range', cr.status === 206 && cr.headers.get('content-range') === 'bytes 10-19/5000');
+  // Don cu: clip khong co kich thuoc, ma task, so do; prompt dung lai
+  const st = JSON.parse((await db.prepare("SELECT sing_video s FROM orders WHERE id = 'ord00001'").first()).s);
+  const cu = structuredClone(st);
+  for (const c of cu.shoot.cams) c.clip = {id: c.clip.id, parts: c.clip.parts};
+  await add('ordcu001');
+  for (const c of cu.shoot.cams) await kv.put(`singclip/ordcu001/${c.clip.id}/0`, new Uint8Array(777));
+  await db.prepare('UPDATE orders SET sing_video = ? WHERE id = ?').bind(JSON.stringify(cu), 'ordcu001').run();
+  const old = await (await lab('/videos/ordcu001', yes)).json();
+  ok('lab: don cu', old.badge === 'Chưa đo' && old.cams.every(c => !c.promptExact && c.prompt.includes('Audio 1')) && (await lab('/media/ordcu001/clip0', yes)).headers.get('content-length') === '777');
+  await db.prepare("DELETE FROM orders WHERE id = 'ordcu001'").run();
+  sync = null; // may ghep do loi: van ra video
+}
 
 // ── Quay lai 1 goc; gui clip di ghep: c0 qua cham (het gio luot nay), c1 loi 1 lan ──
 puts.length = 0;

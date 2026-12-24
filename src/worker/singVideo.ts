@@ -8,6 +8,7 @@ import type {Answers} from '../shared/catalog';
 import {CAMERAS, planCuts, planRange, SING_MAX_SEC, SING_MIN_SEC, SING_PHOTO_BYTES, SING_PHOTOS_MAX, SING_RESHOOTS, STUDIOS,
   type SingStage, type SingView} from '../shared/singVideo';
 import {askLlm} from './llm';
+import type {SyncWindow} from '../shared/singLab';
 import {canSync, syncResult} from './lyricSync';
 import {getRow, lyricsOf, sentTake, type Env, type OrderRow} from './pipeline';
 import {costOf, isBalanceError, isFailure, isSuccess, keepRaw, outputsOf, queryTask, RhError, submitHappyWan, uploadMedia} from './runninghub';
@@ -30,15 +31,16 @@ const CAM_TRIES = 3;
 const SUBMITS_MAX = 9;
 const PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
-type Clip = {id: string; parts: number};
-type Cam = {tries: number; task?: string; clip?: Clip; error?: string};
+/** Tu `size` tro di chi de xem lai o trang Xuong video (singLab.ts); clip quay truoc 2026-12-24 khong co. */
+type Clip = {id: string; parts: number; size?: number; task?: string; cost?: number; from?: number; to?: number; sync?: SyncWindow[]};
+type Cam = {tries: number; at?: number; task?: string; clip?: Clip; error?: string};
 type Shoot = {
   stage: SingStage; jobId: string; startedAt: number; take: string; dur: number; start: number; end: number; studio: string;
   /** Anh khach va mo ta trang phuc (dung chung cho 3 goc). `sheet`: chi don cu. */
   photo?: string; look?: string; sheet?: string;
   points?: number[]; secs?: number[]; cams: Cam[]; refs?: string[]; joinTries: number; sent?: string[]; sendTries?: number; callId?: string; size?: number; parts?: number; saved?: number; error?: string;
 };
-type State = {
+export type State = {
   /** Tang moi khi khach xoa: buoc dang chay cua ban cu bi bo. */
   gen: number;
   /** Con viec dang chay (cron tim theo chuoi nay). */
@@ -71,16 +73,18 @@ const fail = (m: string): never => {
   throw new Error(m);
 };
 const rid = (n: number) => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => (b % 36).toString(36)).join('');
-const key = {
+export const key = {
   photo: (o: string, id: string) => `singphoto/${o}/${id}`,
   sheet: (o: string, id: string) => `singsheet/${o}/${id}`,
   clip: (o: string, id: string, i: number) => `singclip/${o}/${id}/${i}`,
+  /** Prompt da gui cua mot lan quay; nam trong singclip/ de xoa cung clip. */
+  prompt: (o: string, task: string) => `singclip/${o}/prompt-${task}`,
   mp4: (o: string, job: string, i: number) => `singmp4/${o}/${job}/${i}`,
 };
 const shooting = (s: State) => !!s.shoot && s.shoot.stage !== 'ready' && s.shoot.stage !== 'failed';
 export const singConfigured = (env: Env) => !!(env.LIPSYNC_URL && env.SVC_TOKEN && env.RUNNINGHUB_API_KEY);
 
-function readState(row: OrderRow): State {
+export function readState(row: Pick<OrderRow, 'sing_video'>): State {
   if (row.sing_video) {
     try {
       return JSON.parse(row.sing_video) as State;
@@ -379,9 +383,9 @@ async function stepCams(env: Env, row: OrderRow, s: State, v: Shoot, save: Save,
         const r = await fetch(o.url);
         if (!r.ok) continue; // lan sau tai lai
         const bytes = await r.arrayBuffer();
-        const clip: Clip = {id: rid(16), parts: Math.ceil(bytes.byteLength / PART)};
+        const clip: Clip = {id: rid(16), parts: Math.ceil(bytes.byteLength / PART), size: bytes.byteLength, task: c.task, cost: costOf(res), from: c.at, to: Date.now()};
         for (let k = 0; k < clip.parts; k++) await env.BLOBS.put(key.clip(row.id, clip.id, k), bytes.slice(k * PART, (k + 1) * PART));
-        s.cost += costOf(res);
+        s.cost += clip.cost!;
         Object.assign(c, {clip, task: undefined, error: undefined});
         await save();
       } else if (isFailure(res.status)) {
@@ -405,7 +409,10 @@ async function stepCams(env: Env, row: OrderRow, s: State, v: Shoot, save: Save,
       const audio = await uploadMedia(api, await wav.arrayBuffer(), 'audio/wav', `a${i}.wav`);
       c.tries++;
       s.submits++;
-      c.task = await submitHappyWan(api, {prompt: cameraPrompt(i, v.photo ? {look: v.look} : null), images: v.refs, audio, seconds: v.secs![i]});
+      const prompt = cameraPrompt(i, v.photo ? {look: v.look} : null);
+      c.task = await submitHappyWan(api, {prompt, images: v.refs, audio, seconds: v.secs![i]});
+      c.at = Date.now();
+      await env.BLOBS.put(key.prompt(row.id, c.task), prompt).catch(() => {});
     } catch (e) {
       if (isBalanceError(e)) {
         // Vi het tien: lan gui nay khong tinh. Con goc dang quay thi cho no xong da, khong bo phi hinh da tra tien
@@ -453,8 +460,11 @@ async function stepJoin(env: Env, row: OrderRow, v: Shoot, save: Save, t0: numbe
   if (Date.now() - t0 > STEP_BUDGET_MS) return;
   const r = await modal(env, `/job/${v.jobId}/result?call=${encodeURIComponent(v.callId)}`);
   if (r.status === 202) return;
-  const d = (await r.json().catch(() => ({}))) as {size?: number; parts?: number; error?: string};
-  if (r.ok && d.size && d.parts) Object.assign(v, {stage: 'save', size: d.size, parts: d.parts, saved: 0});
+  const d = (await r.json().catch(() => ({}))) as {size?: number; parts?: number; sync?: SyncWindow[][] | null; error?: string};
+  if (r.ok && d.size && d.parts) {
+    Object.assign(v, {stage: 'save', size: d.size, parts: d.parts, saved: 0});
+    for (const [i, c] of v.cams.entries()) if (c.clip && d.sync?.[i]) c.clip.sync = d.sync[i];
+  }
   else if (v.joinTries++ < 1) Object.assign(v, {callId: undefined, sent: undefined});
   else throw new Error(`Ghép lỗi: ${String(d.error ?? r.status).slice(0, 250)}`);
 }
