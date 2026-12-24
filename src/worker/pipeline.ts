@@ -16,6 +16,7 @@ import {sendGmailSmtp} from './gmailSmtp';
 import {isTransientLlm, lyricsText} from './llm';
 import {analyzeStory, directMusic, directorOff, tagLyrics, type DirectInput, type Direction, type StoryAnalysis} from './director';
 import {costOf, isFailure, isSuccess, keepRaw, outputsOf, queryTask, submitSunoCustom} from './runninghub';
+import {putSong, SongRetry, songsOf} from './song';
 import {getVoiceJob, startVoiceJob, stepVoiceJob, svcConfigured} from './myVoice';
 
 export type Env = {
@@ -68,6 +69,8 @@ export type Env = {
   /** "Giong cua toi": endpoint doi giong Seed-VC tren Modal (tools/modal/svc_app.py) va token. Thieu thi bo qua buoc doi giong. */
   SVC_URL?: string;
   SVC_TOKEN?: string;
+  /** Modal app solsongs-slides: doi file nhac Suno sang mp3 (song.ts), dung chung SVC_TOKEN. */
+  SLIDES_URL?: string;
 };
 
 export type Brief = {
@@ -149,6 +152,7 @@ type Acoustic = {status: AcousticView['status']; task: string; submittedAt: numb
 
 const MAX_ROUNDS = 3; // 1 lan viet + toi da 2 lan sua
 const SUNO_TIMEOUT_MS = 15 * 60_000;
+const SONG_RETRY_MS = 30_000;
 /** Ep 2 phut (tham so duration cua Suno v6): chi con dung cho loi khach dan ngan. */
 const SONG_SECONDS = 120;
 /** Loi khach dan dai hon so cau nay thi khong ep 2 phut (Suno se hat qua nhanh hoac cat bot). */
@@ -544,6 +548,13 @@ async function stepLyrics(env: Env, row: Row) {
   });
 }
 
+/** Doi file nhac sang mp3 tam hong: hen 30 giay sau lam lai, toi da SUNO_TIMEOUT_MS tu luc gui Suno. Tra false khi khong nen cho nua. */
+async function songLater(env: Env, id: string, e: unknown, submittedAt: number): Promise<boolean> {
+  if (!(e instanceof SongRetry) || Date.now() - submittedAt > SUNO_TIMEOUT_MS) return false;
+  await env.DB.prepare('UPDATE orders SET busy_until = ? WHERE id = ?').bind(Date.now() + SONG_RETRY_MS, id).run();
+  return true;
+}
+
 async function stepProducer(env: Env, row: Row) {
   const res = await queryTask(env.RUNNINGHUB_API_KEY, row.rh_task_id!);
   await keepRaw(env.BLOBS, res);
@@ -554,19 +565,22 @@ async function stepProducer(env: Env, row: Row) {
     return;
   }
   // Link RunningHub chi song 24h: tai ve KV ngay
-  const audios = outputsOf(res, 'audio');
+  const audios = songsOf(res);
   const covers = outputsOf(res, 'image');
   if (!audios.length) throw new Error('Suno không trả file nhạc');
+  let songs: Uint8Array[];
+  try {
+    songs = await Promise.all(audios.map((x, i) => putSong(env, `audio/${row.id}/${i}`, x.url)));
+  } catch (e) {
+    if (await songLater(env, row.id, e, row.submitted_at ?? row.updated_at)) return;
+    throw e;
+  }
   const takes: Take[] = [];
   for (let i = 0; i < audios.length; i++) {
     const audioKey = `audio/${row.id}/${i}`;
-    await putUrl(env, audioKey, audios[i].url, audios[i].mime);
-    if (i < 2 && audios[i].mime.includes('mpeg')) {
-      const storedAudio = await env.BLOBS.get(audioKey, 'arrayBuffer');
-      if (storedAudio) {
-        const p = cutPreview(new Uint8Array(storedAudio), 40, PREVIEW_FROM);
-        await env.BLOBS.put(`preview/${row.id}/${i}`, p.bytes, {metadata: {contentType: 'audio/mpeg', from: PREVIEW_FROM, start: p.start, total: p.total}});
-      }
+    if (i < 2) {
+      const p = cutPreview(songs[i], 40, PREVIEW_FROM);
+      await env.BLOBS.put(`preview/${row.id}/${i}`, p.bytes, {metadata: {contentType: 'audio/mpeg', from: PREVIEW_FROM, start: p.start, total: p.total}});
     }
     let coverUrl: string | null = null;
     if (covers[i]) {
@@ -729,20 +743,14 @@ export async function advanceAcoustic(env: Env, id: string): Promise<void> {
       return;
     }
     // Suno luon ra 2 ban: chi giu ban dau
-    const [audio] = outputsOf(res, 'audio');
+    const [audio] = songsOf(res);
     if (!audio) {
       await finish({...ac, status: 'failed', error: 'Suno không trả file nhạc'});
       return;
     }
     const audioKey = `audio/${id}/acoustic`;
-    await putUrl(env, audioKey, audio.url, audio.mime);
-    if (audio.mime.includes('mpeg')) {
-      const storedAudio = await env.BLOBS.get(audioKey, 'arrayBuffer');
-      if (storedAudio) {
-        const p = cutPreview(new Uint8Array(storedAudio), 40, PREVIEW_FROM);
-        await env.BLOBS.put(`preview/${id}/acoustic`, p.bytes, {metadata: {contentType: 'audio/mpeg', from: PREVIEW_FROM, start: p.start, total: p.total}});
-      }
-    }
+    const p = cutPreview(await putSong(env, audioKey, audio.url), 40, PREVIEW_FROM);
+    await env.BLOBS.put(`preview/${id}/acoustic`, p.bytes, {metadata: {contentType: 'audio/mpeg', from: PREVIEW_FROM, start: p.start, total: p.total}});
     const [cover] = outputsOf(res, 'image');
     let coverUrl: string | null = null;
     if (cover) {
@@ -752,6 +760,7 @@ export async function advanceAcoustic(env: Env, id: string): Promise<void> {
     const take: Take = {audioUrl: `/api/media/${audioKey}`, coverUrl, durationSec: null};
     await finish({...ac, status: 'ready', take}, costOf(res));
   } catch (e) {
+    if (await songLater(env, id, e, ac.submittedAt)) return;
     await finish({...ac, status: 'failed', error: e instanceof Error ? e.message : String(e)});
   }
 }
@@ -877,14 +886,15 @@ export async function advanceRegen(env: Env, id: string): Promise<void> {
       else await env.DB.prepare('UPDATE orders SET busy_until = NULL WHERE id = ?').bind(id).run();
       return;
     }
-    const audios = outputsOf(res, 'audio');
+    const audios = songsOf(res);
     const covers = outputsOf(res, 'image');
     if (!audios.length) return void (await put({...cur, status: 'failed', error: 'Suno không trả file nhạc'}));
     const takes: Take[] = row.takes ? JSON.parse(row.takes) : [];
     const round = list.filter((r, j) => j < i && r.status === 'ready').length + 1;
+    const first = takes.length;
+    await Promise.all(audios.slice(0, 2).map((x, k) => putSong(env, `audio/${id}/${first + k}`, x.url)));
     for (let k = 0; k < Math.min(2, audios.length); k++) {
       const n = takes.length;
-      await putUrl(env, `audio/${id}/${n}`, audios[k].url, audios[k].mime);
       let coverUrl: string | null = null;
       if (covers[k]) {
         await putUrl(env, `cover/${id}/${n}`, covers[k].url, covers[k].mime);
@@ -894,6 +904,7 @@ export async function advanceRegen(env: Env, id: string): Promise<void> {
     }
     await put({...cur, status: 'ready'}, {takes, cost: costOf(res)});
   } catch (e) {
+    if (cur.status === 'running' && (await songLater(env, id, e, cur.submittedAt ?? now))) return;
     await put({...cur, status: 'failed', error: e instanceof Error ? e.message : String(e)});
   }
 }
