@@ -37,12 +37,15 @@ export function BotSettings({me, bot}: {me: Me; bot: Board['bot']}) {
       {!can(me, 'R03') && <div className="card"><div className="s">Vai trò của bạn chỉ xem được phần này.</div></div>}
       <Card title="Nhóm Telegram" extra={<B b={!bot ? {tone: 'none', text: 'Chưa nối'} : bot.ok ? {tone: 'ok', text: 'Đã nối'} : {tone: 'bad', text: 'Không gửi được'}} />}>
         <Line wrap t={bot?.group || 'Chưa có nhóm nào'} s={bot ? `Bot @${bot.name}. Đổi nhóm hoặc đổi token thì chạy lệnh npm run telegram.` : 'Chạy lệnh npm run telegram để nối bot vào nhóm.'}>
+          {bot?.link && <a className="btn" href={bot.link} target="_blank" rel="noreferrer">Mở nhóm</a>}
           <button className="btn" disabled={ro || !bot || test.busy || asked} onClick={() => void test.run(async () => {
             await api('/system/bot/test', {});
             setAsked(true);
             setTimeout(() => setAsked(false), 60_000);
           })}>Gửi tin thử</button>
         </Line>
+        {bot && !bot.link && <div className="note">Muốn có nút mở nhóm: vào nhóm trên Telegram, cho bot làm quản trị viên với quyền mời người dùng. Khoảng 10 phút sau nút tự hiện.</div>}
+        {bot?.link?.startsWith('https://t.me/+') && <div className="note">Người chưa ở trong nhóm bấm vào thì phải được quản trị viên nhóm duyệt.</div>}
         {asked && <div className="okmsg" role="status">{demo ? 'Bản thử: không gửi tin nào vào nhóm.' : 'Đã yêu cầu. Tin thử sẽ vào nhóm trong khoảng 1–2 phút.'}</div>}
         <Err text={test.error} />
       </Card>

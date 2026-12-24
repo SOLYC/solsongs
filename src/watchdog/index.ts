@@ -65,7 +65,7 @@ type State = {
   testAt?: number;
   /** Tin dinh ky da gui: "2026-12-24@14", co * la ban tin ngay. */
   report?: string;
-  bot?: {ok: boolean; group: string; name: string; at: number};
+  bot?: {ok: boolean; group: string; name: string; link?: string; at: number};
 };
 
 const VN = 7 * HOUR;
@@ -113,7 +113,7 @@ function board(s: State, now: number): Board {
       }),
     })),
     events: s.events,
-    ...(s.bot ? {bot: {ok: s.bot.ok, group: s.bot.group, name: s.bot.name}} : {}),
+    ...(s.bot ? {bot: {ok: s.bot.ok, group: s.bot.group, name: s.bot.name, link: s.bot.link}} : {}),
   };
 }
 
@@ -188,6 +188,7 @@ export class Watch extends DurableObject<Env> {
       s.forcedAt = now;
       s.asked = true;
       s.due = {};
+      if (s.bot) s.bot.at = 0;
       await this.#save();
       return `${t.name}: đang kiểm tra toàn bộ, khoảng 1–2 phút có kết quả.`;
     }
@@ -195,6 +196,19 @@ export class Watch extends DurableObject<Env> {
       return ASK[cmd](t, t.api(this.env), s).catch(() => `${t.name}: chưa đọc được, web không trả lời. Gõ /tinhtrang để xem.`);
     }
     return null;
+  }
+
+  /** Nhom thuong len nhom lon (vd vua cho bot lam admin): doi sang ma moi, link cu bo. */
+  async moved(chat: number, to: number) {
+    if (this.#mine(chat)) {
+      this.#move(this.#s, to);
+      await this.#save();
+    }
+  }
+  #move(s: State, to: number) {
+    s.chat = to;
+    s.thread = undefined;
+    if (s.bot) s.bot = {...s.bot, link: undefined, at: 0};
   }
 
   /** Bam nut nhan viec duoi mot tin bao loi. */
@@ -218,7 +232,7 @@ export class Watch extends DurableObject<Env> {
     try {
       const s = this.#s;
       const before = JSON.stringify(s);
-      const seen = () => JSON.stringify([s.last, s.events, s.bot?.ok, s.bot?.group, cfgOf(s).probe, cfgOf(s).probeAt]);
+      const seen = () => JSON.stringify([s.last, s.events, s.bot?.ok, s.bot?.group, s.bot?.link, cfgOf(s).probe, cfgOf(s).probeAt]);
       const shown = seen();
       const asked = s.asked;
       await this.#run(TARGETS[id], s, now);
@@ -283,13 +297,16 @@ export class Watch extends DurableObject<Env> {
     ].join('\n'));
   }
 
-  /** Ten nhom va ten bot, de hien trong /admin. */
+  /** Ten nhom, ten bot, link vao nhom, de hien trong /admin. */
   async #who(s: State, now: number) {
     const token = this.env.TELEGRAM_BOT_TOKEN;
     if (!token || !this.env.TELEGRAM_CHAT_ID) return void (s.bot = undefined);
-    if (s.bot && now - s.bot.at < (s.bot.ok ? DAY : 10 * MIN)) return;
+    if (s.bot && now - s.bot.at < (s.bot.ok && s.bot.link ? DAY : 10 * MIN)) return;
     const [me, chat] = await Promise.all([tg(token, 'getMe', {}), tg(token, 'getChat', {chat_id: this.#chat(s)})]);
-    s.bot = {ok: me.ok && chat.ok, group: chat.result?.title ?? s.bot?.group ?? '', name: me.result?.username ?? s.bot?.name ?? '', at: now};
+    let link = chat.result?.username ? `https://t.me/${chat.result.username}` : s.bot?.link;
+    // Nguoi bam link phai duoc admin nhom duyet: trang quan tri v1 ai cung mo duoc
+    if (!link && chat.ok) link = (await tg(token, 'createChatInviteLink', {chat_id: this.#chat(s), name: 'Trang quản trị Solsong', creates_join_request: true})).result?.invite_link;
+    s.bot = {link, ok: me.ok && chat.ok, group: chat.result?.title ?? s.bot?.group ?? '', name: me.result?.username ?? s.bot?.name ?? '', at: now};
   }
 
   async #run(t: Target, s: State, now: number) {
@@ -470,8 +487,7 @@ export class Watch extends DurableObject<Env> {
           ...(open.length ? {reply_markup: {inline_keyboard: [[{text: '✋ Tôi xử lý', callback_data: `take:${id}`}]]}} : {}),
         });
         if (r.parameters?.migrate_to_chat_id && r.parameters.migrate_to_chat_id !== s.chat) {
-          s.chat = r.parameters.migrate_to_chat_id;
-          s.thread = undefined;
+          this.#move(s, r.parameters.migrate_to_chat_id);
           continue;
         }
         if (s.bot) s.bot.ok = r.ok;
@@ -495,6 +511,10 @@ const same = (a: string, b: string) => a.length === b.length && [...a].reduce((d
 /** Telegram goi vao day khi co lenh hoac bam nut. */
 async function telegramUpdate(u: any, env: Env, token: string) {
   const watch = (id: string) => env.WATCH.get(env.WATCH.idFromName(id));
+  if (u.message?.migrate_to_chat_id) {
+    await Promise.all(Object.keys(TARGETS).map(id => watch(id).moved(u.message.chat.id, u.message.migrate_to_chat_id)));
+    return;
+  }
   const cmd = /^\/([a-z]+)(?:@\w+)?(?:\s|$)/.exec(u.message?.text ?? '')?.[1];
   if (cmd) {
     const chat = u.message.chat.id;
