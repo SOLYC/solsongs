@@ -21,6 +21,7 @@ export function BotSettings({me, bot}: {me: Me; bot: Board['bot']}) {
   if (!load.data) return <Loading error={load.error} reload={load.reload} />;
   const d = edit ?? load.data.settings;
   const ro = !can(me, 'R03') || save.busy;
+  const demo = !!load.data.demo;
   const dirty = !!edit && JSON.stringify(edit) !== JSON.stringify(load.data.settings);
   const set = (p: Partial<WatchSettings>) => setEdit({...d, ...p});
 
@@ -32,6 +33,7 @@ export function BotSettings({me, bot}: {me: Me; bot: Board['bot']}) {
 
   return (
     <>
+      {demo && <div className="card"><b>Bản thử</b><div className="s">Đổi ở đây chỉ để xem thử, bot thật trong nhóm Telegram không đổi theo.</div></div>}
       {!can(me, 'R03') && <div className="card"><div className="s">Vai trò của bạn chỉ xem được phần này.</div></div>}
       <Card title="Nhóm Telegram" extra={<B b={!bot ? {tone: 'none', text: 'Chưa nối'} : bot.ok ? {tone: 'ok', text: 'Đã nối'} : {tone: 'bad', text: 'Không gửi được'}} />}>
         <Line wrap t={bot?.group || 'Chưa có nhóm nào'} s={bot ? `Bot @${bot.name}. Đổi nhóm hoặc đổi token thì chạy lệnh npm run telegram.` : 'Chạy lệnh npm run telegram để nối bot vào nhóm.'}>
@@ -41,7 +43,7 @@ export function BotSettings({me, bot}: {me: Me; bot: Board['bot']}) {
             setTimeout(() => setAsked(false), 60_000);
           })}>Gửi tin thử</button>
         </Line>
-        {asked && <div className="okmsg" role="status">Đã yêu cầu. Tin thử sẽ vào nhóm trong khoảng 1–2 phút.</div>}
+        {asked && <div className="okmsg" role="status">{demo ? 'Bản thử: không gửi tin nào vào nhóm.' : 'Đã yêu cầu. Tin thử sẽ vào nhóm trong khoảng 1–2 phút.'}</div>}
         <Err text={test.error} />
       </Card>
       <Card title="Tin nào được gửi" src="Tắt chuông thì tin vẫn vào nhóm nhưng im lặng.">
@@ -72,7 +74,7 @@ export function BotSettings({me, bot}: {me: Me; bot: Board['bot']}) {
         <Line t="Ví RunningHub báo lỗi" s="Khi số dư dưới mức này">{usd('Ví báo lỗi, đô la', 'walletEmpty')}</Line>
         <Line wrap t="Tạo thử một bài mỗi ngày" s="Từ viết lời tới email, khoảng $0,13 mỗi lần.">{d.probe && pick('Giờ tạo bài thử', d.probeAt, HOURS, hour, n => set({probeAt: n}))}{sw('Tạo thử một bài mỗi ngày', d.probe, v => set({probe: v}))}</Line>
       </Card>
-      <div className="upd">{load.data.saved ? `Sửa lần cuối: ${load.data.saved.by}, ${when(load.data.saved.at)}. ` : 'Chưa ai sửa, đang dùng cài đặt mặc định. '}Thay đổi có hiệu lực trong khoảng 1–2 phút.</div>
+      <div className="upd">{load.data.saved ? `Sửa lần cuối: ${load.data.saved.by}, ${when(load.data.saved.at)}. ` : 'Chưa ai sửa, đang dùng cài đặt mặc định. '}{demo ? '' : 'Thay đổi có hiệu lực trong khoảng 1–2 phút.'}</div>
       {(dirty || save.error) && (
         <div className="save"><span>{save.error ? <Err text={save.error} /> : 'Có thay đổi chưa lưu'}</span>
           <button className="btn" disabled={save.busy} onClick={() => { setEdit(null); save.setError(''); }}>Bỏ</button>

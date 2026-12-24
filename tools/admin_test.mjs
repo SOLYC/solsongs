@@ -165,11 +165,11 @@ const DH = await login('dh@staff.test', 'DH');
     const d = await m.getD1Database('DB');
     for (const f of readdirSync('migrations').sort()) for (const s of statements(readFileSync(`migrations/${f}`, 'utf8'))) await d.prepare(s).run();
     for (const s of statements(bootstrapSql({qt: 'qt@staff.test|A', dh: 'dh@staff.test|B'}))) await d.prepare(s).run();
-    const send = async (path, body, cookie = '', host = 'v1.test', jwt = '') => {
-      const r = await m.dispatchFetch(`https://${host}/api/admin${path}`, {method: body ? 'POST' : 'GET', headers: {'X-Admin': '1', 'Content-Type': 'application/json', Cookie: cookie, ...(jwt ? {'Cf-Access-Jwt-Assertion': jwt} : {})}, body: body && JSON.stringify(body)});
+    const send = async (path, body, cookie = '', host = 'v1.test', jwt = '', method = body ? 'POST' : 'GET') => {
+      const r = await m.dispatchFetch(`https://${host}/api/admin${path}`, {method, headers: {'X-Admin': '1', 'Content-Type': 'application/json', Cookie: cookie, ...(jwt ? {'Cf-Access-Jwt-Assertion': jwt} : {})}, body: body && JSON.stringify(body)});
       return {status: r.status, json: await r.json(), cookie: r.headers.get('set-cookie')?.split(';')[0]};
     };
-    await run(send, d);
+    await run(send, d, m);
     await m.dispose();
   };
   for (const appEnv of ['staging', 'production']) {
@@ -241,7 +241,7 @@ const DH = await login('dh@staff.test', 'DH');
       }
     });
     // Dang nhap gia lap: chi v1; ban chinh du co bat nham bien van doi Access
-    await site({...full, ADMIN_LOGIN_MOCK: 'true'}, async (send, d) => {
+    await site({...full, ADMIN_LOGIN_MOCK: 'true'}, async (send, d, m) => {
       const inn = await send('/login/mock', {role: 'QT', person: 1});
       if (appEnv !== 'staging') {
         ok(inn.status === 403 && !inn.cookie, `${appEnv}: bật nhầm ADMIN_LOGIN_MOCK vẫn phải qua Access`, inn);
@@ -252,6 +252,13 @@ const DH = await login('dh@staff.test', 'DH');
       ok(inn.status === 200 && !!inn.cookie, 'v1 giả lập: chọn vai trò là vào', inn.json);
       ok((await send('/login/mock', {role: 'XX'})).status === 400, 'v1 giả lập: vai trò lạ bị từ chối');
       ok((await send('/me')).status === 401, 'v1 giả lập: chưa chọn vai trò thì vẫn chưa vào');
+      const bot = (await send('/system/bot', null, inn.cookie)).json;
+      const put = await send('/system/bot', {...bot.settings, pulse: 6, loud: {...bot.settings.loud, bad: false}}, inn.cookie, 'v1.test', '', 'PUT');
+      const again = (await send('/system/bot', null, inn.cookie)).json;
+      const ring = await send('/system/bot/test', {}, inn.cookie);
+      const box = await m.getKVNamespace('BLOBS');
+      ok(bot.demo === true && put.status === 200 && again.settings.pulse === 6 && again.demo === true && ring.status === 200, 'v1 giả lập: thử được cài đặt bot', {bot, put, again});
+      ok((await box.get('health/settings')) === null && (await box.get('health/test')) === null, 'v1 giả lập: không đụng cài đặt và tin của bot thật');
       const staff = (await send('/staff', null, inn.cookie)).json;
       ok(Array.isArray(staff) && staff.some(x => x.email === 'qt1@thu.invalid') && !JSON.stringify(staff).includes('@staff.test'), 'v1 giả lập: che email nhân viên thật', staff);
       const mk = await send('/approvals', {kind: 'invite', target: 'moi@khach.test', name: 'Người mới', role: 'CS', reason: 'thử lời mời'}, inn.cookie);
@@ -329,6 +336,7 @@ const mine = {...bot0.settings, send: {...bot0.settings.send, bad: false, ok: fa
 const saved = await put(QT, mine);
 ok(saved.status === 200 && saved.json.settings.send.bad === true && saved.json.settings.send.ok === false && saved.json.settings.remindBad === 3 && !('la' in saved.json.settings) && !!saved.json.saved.by, 'Lưu cài đặt bot, tin lỗi không tắt được', saved);
 ok(JSON.stringify((await get(QV, '/system/bot')).json) === JSON.stringify(saved.json), 'Người khác thấy cài đặt mới');
+ok(!('demo' in saved.json) && !!(await blobs.get('health/settings')), 'Đăng nhập thật thì lưu cho bot thật');
 for (const [b, why] of [[{}, 'rỗng'], [{...mine, remindBad: 5}, 'giờ nhắc lạ'], [{...mine, dailyAt: 24}, 'giờ 24'], [{...mine, pulse: 5}, 'chu kỳ lạ'], [{...mine, walletLow: 5, walletEmpty: 5}, 'ngưỡng ngược'], [{...mine, walletLow: null}, 'ngưỡng trống'], [{...mine, quietFrom: 7}, 'giờ yên trùng'], [{...mine, probe: 'x'}, 'công tắc lạ']]) await expect(put(QT, b), 400, `Cài đặt bot sai: ${why}`);
 const row = await db.prepare("SELECT reason FROM staff_audit WHERE perm = 'R03' AND result = 'allow' ORDER BY at DESC LIMIT 1").first();
 ok(row.reason.includes('gửi “Đã ổn lại” tắt') && row.reason.includes('nhắc lỗi (giờ) 6 → 3') && row.reason.includes('ví cần để ý ($) 30 → 50'), 'Nhật ký ghi đổi gì', row);

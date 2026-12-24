@@ -173,15 +173,18 @@ const BOARD_KEY = 'health/board';
 export const loadBoard = (env: Env) => env.BLOBS.get<Board>(BOARD_KEY, 'json');
 
 const SETTINGS_KEY = 'health/settings';
+/** Cai dat cua nguoi dang nhap gia lap: Health.plan khong bao gio doc khoa nay. */
+const DEMO_KEY = 'health/settings-demo';
 const TEST_KEY = 'health/test';
 /** Cai dat bot. Chua luu, hoac ban luu cu thieu truong moi, thi dien gia tri mac dinh. */
-export async function loadBot(env: Env): Promise<BotView> {
-  const r = await env.BLOBS.get<BotView>(SETTINGS_KEY, 'json');
-  if (!r) return {settings: DEFAULT_SETTINGS, saved: null};
+export async function loadBot(env: Env, demo = false): Promise<BotView> {
+  const r = await env.BLOBS.get<BotView>(demo ? DEMO_KEY : SETTINGS_KEY, 'json');
+  const tag = demo ? {demo} : {};
+  if (!r) return {settings: DEFAULT_SETTINGS, saved: null, ...tag};
   const s = parseSettings({...DEFAULT_SETTINGS, ...r.settings, send: {...DEFAULT_SETTINGS.send, ...r.settings?.send}, loud: {...DEFAULT_SETTINGS.loud, ...r.settings?.loud}});
-  return {settings: typeof s === 'string' ? DEFAULT_SETTINGS : s, saved: r.saved};
+  return {settings: typeof s === 'string' ? DEFAULT_SETTINGS : s, saved: r.saved, ...tag};
 }
-export const saveBot = (env: Env, v: BotView) => env.BLOBS.put(SETTINGS_KEY, JSON.stringify(v));
+export const saveBot = (env: Env, v: BotView) => env.BLOBS.put(v.demo ? DEMO_KEY : SETTINGS_KEY, JSON.stringify(v));
 export const lastBotTest = (env: Env) => env.BLOBS.get<NonNullable<WatchPlan['test']>>(TEST_KEY, 'json');
 export const askBotTest = (env: Env, by: string) => env.BLOBS.put(TEST_KEY, JSON.stringify({at: Date.now(), by}));
 
