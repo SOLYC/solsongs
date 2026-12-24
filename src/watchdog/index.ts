@@ -2,6 +2,7 @@
 import {DurableObject} from 'cloudflare:workers';
 import {readBoard, type Board, type BoardEvent, type BoardItem, type HealthApi, type HealthCheck, type HealthGroup, type TroubleOrder} from '../shared/health';
 import {DEFAULT_SETTINGS, inQuiet, type MsgKind, vnHour, type WatchPlan, type WatchSettings} from '../shared/watchSettings';
+import {type Fault, type Link, LLM, needsOrders, type Orders, redAlert, todos} from './alert';
 import {COMMANDS, hookSecret, tg} from './telegram';
 import {webChecks} from './web';
 
@@ -12,6 +13,9 @@ type Target = {name: string; origin: string; api: (env: Env) => HealthApi};
 const TARGETS: Record<string, Target> = {
   v1: {name: 'v1.solsong.ai', origin: 'https://v1.solsong.ai', api: env => env.V1},
 };
+
+/** Ten ban trong lenh doi key. */
+const siteId = (t: Target) => Object.keys(TARGETS).find(k => TARGETS[k] === t)!;
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -36,8 +40,8 @@ const GROUPS: {name: string; every: string; jobs: (Job | 'probe')[]}[] = [
 const PROBE_LABEL = 'Tạo thử một bài hát';
 
 type Bad = {job: Job | 'probe'; label: string; note: string; soft: boolean; fails: number; since: number; told: number | null; /** Tin nhan gan nhat noi ve loi nay. */ msg?: number; /** Nguoi nhan xu ly: thoi nhac lai. */ by?: string; /** Bao trong gio yen: het gio yen thi keu lai. */ hush?: boolean};
-/** loud: co chuong. keys: loi trong tin, de gan nut nhan viec. */
-type Msg = {text: string; loud?: boolean; keys?: string[]};
+/** loud: co chuong. keys: loi trong tin, de gan nut nhan viec. bold: cac dong in dam. links: nut mo trang. */
+type Msg = {text: string; loud?: boolean; keys?: string[]; bold?: string[]; links?: Link[]};
 type State = {
   version: string | null;
   tag: string;
@@ -85,14 +89,29 @@ const badEvent = (b: Bad, at: number): BoardEvent => ({at, tone: b.soft ? 'warn'
 const fixedEvent = (b: Bad, at: number): BoardEvent => ({at, tone: 'ok', title: `Đã ổn: ${b.label}`, note: `sau ${span(at - b.since)}`});
 
 /** Xep tin vao hang cho, theo cai dat: loai nao gui, loai nao co chuong, gio yen. */
-function push(s: State, now: number, kind: MsgKind | 'plain' | 'test', text: string, keys: string[] = []) {
+function push(s: State, now: number, kind: MsgKind | 'plain' | 'test', text: string, keys: string[] = [], more: Pick<Msg, 'bold' | 'links'> = {}) {
   const c = cfgOf(s);
   const listed = kind !== 'plain' && kind !== 'test';
   if (listed && !c.send[kind]) return;
   const loud = kind === 'test' || (listed && c.loud[kind]);
   const quiet = loud && inQuiet(c, now);
   if (quiet && kind === 'bad') for (const k of keys) if (!s.bad[k].soft) s.bad[k].hush = true;
-  s.outbox.push({text, keys, loud: loud && !quiet});
+  s.outbox.push({text, keys, loud: loud && !quiet, ...more});
+}
+
+const faults = (s: State, keys: string[]): Fault[] => keys.map(key => ({key, label: s.bad[key].label, note: s.bad[key].note, soft: s.bad[key].soft, since: s.bad[key].since}));
+const boardLink = (t: Target): Link => ({text: 'Mở trang tình trạng', url: `${t.origin}/admin#system`});
+/** Muc cua khach vua kiem tra va dang dat, de noi ro phan nao khong bi anh huong. */
+const FINE: Record<string, string> = {login: 'đăng nhập', listen: 'nghe bài', pay: 'thanh toán'};
+const fine = (s: State) => (s.bad.home || s.bad.db ? [] : (s.last.web?.checks ?? []).filter(c => c.ok && FINE[c.key] && !(c.key === 'login' && (s.bad.gmail || s.bad.turnstile)) && !c.note?.startsWith('chưa')).map(c => FINE[c.key]));
+/** Vi tri cac dong in dam trong tin, theo cach Telegram dem ky tu. */
+function boldAt(text: string, lines: string[] = []) {
+  let offset = 0;
+  return text.split('\n').flatMap(l => {
+    const e = lines.includes(l) ? [{type: 'bold', offset, length: l.length}] : [];
+    offset += l.length + 1;
+    return e;
+  });
 }
 
 function board(s: State, now: number): Board {
@@ -339,12 +358,39 @@ export class Watch extends DurableObject<Env> {
       b.hush = undefined;
     }
 
+    // Mot duong AI viet loi vua bao hong nang thi duong kia cung dang hong: gop vao mot tin
+    if (news.some(b => !b.soft && LLM.some(k => s.bad[k] === b))) for (const k of LLM) {
+      const b = s.bad[k];
+      if (!b || b.soft || b.told) continue;
+      b.told = now;
+      addEvent(s, badEvent(b, now));
+      news.push(b);
+    }
+
     const hard = news.filter(b => !b.soft);
     const soft = news.filter(b => b.soft);
     const keys = (l: Bad[]) => Object.keys(s.bad).filter(k => l.includes(s.bad[k]));
-    if (hard.length) push(s, now, 'bad', [`🔴 ${t.name} đang có lỗi`, ...hard.map(b => `• ${line(b.label, b.note)}${b.fails > 2 && now - b.since > HOUR ? ` (đã ${span(now - b.since)})` : ''}`)].join('\n'), keys(hard));
-    if (soft.length) push(s, now, 'warn', [`🟡 ${t.name} cần để ý`, ...soft.map(b => `• ${line(b.label, b.note)}`)].join('\n'), keys(soft));
+    if (hard.length) {
+      const l = faults(s, keys(hard));
+      const {text, bold, links} = redAlert({...t, id: siteId(t)}, l, fine(s), needsOrders(l) ? await this.#orders(api) : null, now, span);
+      push(s, now, 'bad', text, keys(hard), {bold, links: [...links, boardLink(t)]});
+    }
+    if (soft.length) {
+      const title = `🟡 ${t.name} cần để ý`;
+      const todo = todos(faults(s, keys(soft)), {...t, id: siteId(t)});
+      push(s, now, 'warn', [title, ...soft.map(b => `• ${line(b.label, b.note)}`), ...(todo.lines.length ? ['', 'Nên làm', ...todo.lines] : [])].join('\n'), keys(soft), {bold: [title, 'Nên làm'], links: [...todo.links, boardLink(t)]});
+    }
     this.#fixed(t, s, fixed, now);
+  }
+
+  /** So don de kem tin loi; web khong tra loi thi bo qua. */
+  async #orders(api: HealthApi): Promise<Orders> {
+    try {
+      const [day, list] = await Promise.all([api.day(0), api.trouble()]);
+      return {running: day.running, failed: list.filter(o => o.kind === 'failed' && o.at > Date.now() - HOUR && o.why !== 'nội dung bị từ chối').length};
+    } catch {
+      return null;
+    }
   }
 
   #fixed(t: Target, s: State, list: Bad[], now: number) {
@@ -392,7 +438,9 @@ export class Watch extends DurableObject<Env> {
     const {send} = cfgOf(s);
     const kind = keys.some(k => !s.bad[k].soft && !s.bad[k].by) ? 'bad' : !send.version && keys.some(k => s.bad[k].soft) ? 'warn' : 'version';
     if (!send.version) this.#fixed(t, s, gone, now);
-    push(s, now, kind, [what, bad.length ? `Kiểm tra: ${total - bad.length}/${total} mục đạt` : `✅ Kiểm tra: ${total}/${total} mục đạt`, ...bad].join('\n'), keys);
+    const todo = todos(faults(s, keys), {...t, id: siteId(t)});
+    push(s, now, kind, [what, bad.length ? `Kiểm tra: ${total - bad.length}/${total} mục đạt` : `✅ Kiểm tra: ${total}/${total} mục đạt`, ...bad, ...(todo.lines.length ? ['', 'Cần làm', ...todo.lines] : [])].join('\n'), keys,
+      {bold: [what, 'Cần làm'], links: keys.length ? [...todo.links, boardLink(t)] : []});
   }
 
   async #checks(t: Target, api: HealthApi, jobs: Job[]): Promise<Map<Job, HealthCheck[]>> {
@@ -469,7 +517,7 @@ export class Watch extends DurableObject<Env> {
 
   async #flush(t: Target, s: State) {
     const token = this.env.TELEGRAM_BOT_TOKEN;
-    const id = Object.keys(TARGETS).find(k => TARGETS[k] === t);
+    const id = siteId(t);
     while (s.outbox.length) {
       const m = s.outbox[0];
       console.log(m.text);
@@ -481,10 +529,13 @@ export class Watch extends DurableObject<Env> {
         }
         // Loi da het hoac da co nguoi nhan thi khoi gan nut
         const open = (m.keys ?? []).filter(k => s.bad[k] && !s.bad[k].by);
+        const text = m.text.slice(0, 4000);
+        const links = (m.links ?? []).map(l => [l]);
+        const rows = [...links, ...(open.length ? [[{text: '✋ Tôi xử lý', callback_data: `take:${id}`}]] : [])];
         const r = await tg(token, 'sendMessage', {
-          chat_id: this.#chat(s), text: m.text.slice(0, 4000), disable_notification: !m.loud, link_preview_options: {is_disabled: true},
+          chat_id: this.#chat(s), text, entities: boldAt(text, m.bold), disable_notification: !m.loud, link_preview_options: {is_disabled: true},
           ...(s.thread ? {message_thread_id: s.thread} : {}),
-          ...(open.length ? {reply_markup: {inline_keyboard: [[{text: '✋ Tôi xử lý', callback_data: `take:${id}`}]]}} : {}),
+          ...(rows.length ? {reply_markup: {inline_keyboard: rows}} : {}),
         });
         if (r.parameters?.migrate_to_chat_id && r.parameters.migrate_to_chat_id !== s.chat) {
           this.#move(s, r.parameters.migrate_to_chat_id);
@@ -530,8 +581,10 @@ async function telegramUpdate(u: any, env: Env, token: string) {
   if (!r) return;
   await Promise.all([
     tg(token, 'answerCallbackQuery', {callback_query_id: q.id, text: r.toast}),
-    // Sua tin thi nut tu mat
-    tg(token, 'editMessageText', {chat_id: q.message.chat.id, message_id: q.message.message_id, text: `${q.message.text ?? ''}${r.by ? `\n\n👤 ${r.by} đang xử lý` : '\n\n✔ Không còn hiệu lực'}`}),
+    // Giu chu dam va cac nut mo trang, chi bo nut nhan viec
+    tg(token, 'editMessageText', {chat_id: q.message.chat.id, message_id: q.message.message_id, entities: q.message.entities, link_preview_options: {is_disabled: true},
+      reply_markup: {inline_keyboard: (q.message.reply_markup?.inline_keyboard ?? []).filter((row: any[]) => row.every(b => b.url))},
+      text: `${q.message.text ?? ''}${r.by ? `\n\n👤 ${r.by} đang xử lý` : '\n\n✔ Không còn hiệu lực'}`}),
   ]);
 }
 

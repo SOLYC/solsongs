@@ -49,7 +49,8 @@ export async function chatOpenAI(
     if (r.ok) throw new LlmError(`OpenAI đứt giữa chừng: ${e instanceof Error ? e.message : e}`, 0);
     return {};
   });
-  if (!r.ok) throw new LlmError(`OpenAI ${r.status}: ${data.error?.message ?? 'không rõ'}`, r.status);
+  // Kem ma loi: cau chu cua OpenAI hay doi, ma `insufficient_quota` thi khong
+  if (!r.ok) throw new LlmError(`OpenAI ${r.status}${data.error?.type ? ` [${data.error.type}]` : ''}: ${data.error?.message ?? 'không rõ'}`, r.status);
   const c = data.choices?.[0];
   const text = String(c?.message?.content ?? '').trim();
   if (!text) throw new Error(c?.finish_reason === 'length' ? 'AI hết token trước khi trả lời' : 'AI không trả lời');
