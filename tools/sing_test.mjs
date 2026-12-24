@@ -229,6 +229,21 @@ ok('anh khong lo qua link chia se', (await get(`/api/sing/ord00001/photo?share=$
   ok('lab: khong luu dem', (await lab('/videos/ord00001', yes)).headers.get('cache-control') === 'no-store');
   const cr = await lab('/media/ord00001/clip1', {...yes, Range: 'bytes=10-19'});
   ok('lab: clip Range', cr.status === 206 && cr.headers.get('content-range') === 'bytes 10-19/5000');
+  // Link bi mat
+  const enter = key => mf.dispatchFetch('https://v1.test/api/lab/enter', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key})});
+  const K = 'k'.repeat(32);
+  ok('lab: chua dat ma thi link nao cung hong', (await enter(K)).status === 403 && (await enter('')).status === 403 && (await enter(undefined)).status === 403);
+  await kv.put('lab/key', 'ngan');
+  ok('lab: ma qua ngan coi nhu chua dat', (await enter('ngan')).status === 403);
+  await kv.put('lab/key', `${K}\n`);
+  ok('lab: sai ma', (await enter(`${K}x`)).status === 403 && await codes({Cookie: 'ss_lab=sai'}) === paths.map(() => 401).join());
+  const er = await enter(K);
+  const set = er.headers.get('set-cookie') ?? '';
+  const link = {Cookie: set.split(';')[0]};
+  ok('lab: dung ma', er.status === 200 && /HttpOnly/.test(set) && /Secure/.test(set) && /Path=\/api\/lab/.test(set), set.replace(K, ''));
+  ok('lab: vao bang link', await codes(link) === paths.map(() => 200).join() && (await (await lab('/me', link)).json()).user.link === true);
+  await kv.put('lab/key', 'm'.repeat(32));
+  ok('lab: doi ma thi link cu het tac dung', await codes(link) === paths.map(() => 401).join());
   // Don cu: clip khong co kich thuoc, ma task, so do; prompt dung lai
   const st = JSON.parse((await db.prepare("SELECT sing_video s FROM orders WHERE id = 'ord00001'").first()).s);
   const cu = structuredClone(st);

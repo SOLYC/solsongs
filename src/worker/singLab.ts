@@ -1,31 +1,52 @@
 // API trang "Xuong video" (/xuong-video): clip goc tung goc quay, prompt, anh va nhac da gui, do lech tieng. CHI XEM, khong doi du lieu.
 //
 // Day la cho DUY NHAT tra prompt quay ra ngoai worker, kem anh mat khach. Nen khong dung dang nhap quan tri (v1 dang gia lap):
-// phai dang nhap Solsong bang ma gui qua email, va email nam trong danh sach o KV `lab/emails` (moi email 1 dong). Khong co danh sach thi khong ai vao duoc.
+// vao bang link bi mat /xuong-video#k=<ma> (ma o KV `lab/key`, doi ma la link cu het tac dung),
+// hoac dang nhap Solsong bang email nam trong KV `lab/emails` (moi email 1 dong). Khong co ca hai thi khong ai vao duoc.
 import {Hono, type Context} from 'hono';
-import {getCookie} from 'hono/cookie';
+import {getCookie, setCookie} from 'hono/cookie';
 import {verdict, type LabCam, type LabItem, type LabVideo} from '../shared/singLab';
 import {CAMERAS} from '../shared/singVideo';
-import {normEmail, SESSION_COOKIE, sessionUser} from './auth';
+import {normEmail, SESSION_COOKIE, sessionUser, sha256} from './auth';
 import {getRow, type Env, type OrderRow} from './pipeline';
 import {cameraPrompt} from './singerPrompts';
 import {key, readState, type State} from './singVideo';
 import {PART, partsResponse} from './slideshow';
 
 const EMAILS = 'lab/emails';
+const KEY = 'lab/key';
+const KEY_COOKIE = 'ss_lab';
+const KEY_MIN = 24;
 type Ctx = Context<{Bindings: Env}>;
 export const lab = new Hono<{Bindings: Env}>();
 
+/** So hash de thoi gian so khong lo ma. Ma ngan hon 24 ky tu coi nhu chua dat. */
+async function keyOk(env: Env, k: unknown) {
+  if (typeof k !== 'string' || k.length < KEY_MIN || k.length > 100) return false;
+  const want = (await env.BLOBS.get(KEY, 'text'))?.trim();
+  return !!want && want.length >= KEY_MIN && (await sha256(k)) === (await sha256(want));
+}
+
 async function viewer(c: Ctx) {
+  if (await keyOk(c.env, getCookie(c, KEY_COOKIE))) return {email: '', name: '', allowed: true, link: true};
   const u = await sessionUser(c.env, getCookie(c, SESSION_COOKIE));
   if (!u || u.deleteAt) return null;
   const list = (await c.env.BLOBS.get(EMAILS, 'text')) ?? '';
-  return {email: u.email, name: u.name, allowed: list.split(/[\s,;]+/).filter(Boolean).map(normEmail).includes(normEmail(u.email))};
+  return {email: u.email, name: u.name, allowed: list.split(/[\s,;]+/).filter(Boolean).map(normEmail).includes(normEmail(u.email)), link: false};
 }
 
 lab.get('/me', async c => {
   c.header('Cache-Control', 'no-store');
   return c.json({user: await viewer(c)});
+});
+
+/** Mo link bi mat: doi ma trong link lay cookie, de anh va video khong phai mang ma tren URL. */
+lab.post('/enter', async c => {
+  const k = ((await c.req.json().catch(() => ({}))) as {key?: unknown}).key;
+  c.header('Cache-Control', 'no-store');
+  if (!(await keyOk(c.env, k))) return c.json({error: 'Link này không đúng hoặc đã được đổi. Xin lại link mới nhé.'}, 403);
+  setCookie(c, KEY_COOKIE, k as string, {path: '/api/lab', httpOnly: true, secure: true, sameSite: 'Lax', maxAge: 30 * 24 * 3600});
+  return c.json({ok: true});
 });
 
 lab.use('*', async (c, next) => {
