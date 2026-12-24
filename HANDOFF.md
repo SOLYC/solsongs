@@ -383,7 +383,9 @@ CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm run deploy:watchdog  
 
 Worker riêng `solsongs-watchdog` (`src/watchdog/`, `wrangler.watchdog.jsonc`), tách khỏi web nên web sập vẫn báo được. Chạy mỗi phút.
 
-- **Báo ở đâu:** v1 báo trong `/admin`: dải đỏ/vàng ở trang chủ và trang **Tình trạng hệ thống** (`#system`, quyền R02: DH, QT, QV, VH, AD), mockup `mockups/tinh-trang-he-thong.html`. Watchdog lập bảng rồi gửi qua `Health.report`, web giữ trong KV `health/board`; im quá 15 phút thì admin báo mất tín hiệu. Web sập thì admin cũng không mở được, nên bản live cần thêm nhóm chat (secret `ALERT_WEBHOOK`).
+- **Báo ở đâu:** v1 báo trong `/admin`: dải đỏ/vàng ở trang chủ và trang **Tình trạng hệ thống** (`#system`, quyền R02: DH, QT, QV, VH, AD), mockup `mockups/tinh-trang-he-thong.html`. Watchdog lập bảng rồi gửi qua `Health.report`, web giữ trong KV `health/board`; im quá 15 phút thì admin báo mất tín hiệu. Web sập thì admin cũng không mở được, nên bản live cần thêm nhóm Telegram.
+- **Nhóm Telegram** (`src/watchdog/telegram.ts`): tin đỏ có chuông, tin khác gửi im lặng. Lệnh `/tinhtrang`, `/sodu`, `/kiemtra`. Nút **Tôi xử lý** ghi tên người nhận (hiện cả trong admin) và ngừng nhắc lại lỗi đó. Chỉ trả lời đúng nhóm đã nối; không deploy hay đổi key được từ nhóm. Telegram gọi vào `https://solsongs-watchdog.quan-dv.workers.dev/telegram`, có mã bí mật suy từ token. Nhóm bật Topics và bot là admin thì mỗi bản một chủ đề.
+- **Nối nhóm:** tạo bot ở @BotFather, thêm vào nhóm, chạy `npm run telegram` (nhập token ẩn, tự tìm nhóm, gửi tin thử rồi lưu secret `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`). Phải deploy watchdog trước.
 
 | Kiểm tra | Nhịp | Gồm |
 |---|---|---|
@@ -399,14 +401,14 @@ Worker riêng `solsongs-watchdog` (`src/watchdog/`, `wrangler.watchdog.jsonc`), 
 - **Có bản mới hoặc đổi secret:** nhận ra qua `version_metadata` (binding `CF_VERSION`), kiểm tra hết ngay và nhắn kết quả. Tên người deploy và commit lấy từ tag do `tools/deploy.mjs` ghi, nên luôn deploy bằng `npm run deploy…`.
 - **Phần tự kiểm tra** nằm trong worker web: entrypoint `Health` (`src/worker/health.ts`), chỉ gọi được qua service binding, không có đường công khai, không trả khóa, email khách hay lỗi gốc.
 - **Trạng thái** lưu trong Durable Object `Watch`. Xem trực tiếp: `npx wrangler tail --config wrangler.watchdog.jsonc`.
-- **Cài lần đầu:** deploy worker web trước (phải có `Health`), rồi `npm run deploy:watchdog`. Muốn báo vào nhóm chat: `npm run key -- ALERT_WEBHOOK watchdog` (dán link webhook của nhóm; hỗ trợ Google Chat, Slack, Discord, Lark, Telegram). Không có webhook thì chỉ báo trong admin và log.
+- **Cài lần đầu:** deploy worker web trước (phải có `Health`), rồi `npm run deploy:watchdog`. Chưa nối Telegram thì chỉ báo trong admin và log.
 - **Thêm solsong.ai:** `main` có `Health` và đã deploy, thêm binding `LIVE` trong `wrangler.watchdog.jsonc` và một dòng trong `TARGETS`.
 - **Không phát hiện được:** Cloudflare sập toàn bộ (watchdog cũng nằm ở đó); số dư OpenAI và Modal (không có API cho key thường), chỉ biết khi đã cạn.
 - Test: `node tools/watchdog_test.mjs` (Miniflare, dịch vụ giả, không tốn tiền).
 
 ### Đổi key
 
-Luôn dùng `npm run key -- <TÊN_KEY> <v1|live|watchdog>`: nhập key ẩn, **thử key mới trước**, chạy được mới ghi đè key cũ. Thử được: `SMTP_GMAIL_APP_PASSWORD`, `RUNNINGHUB_API_KEY`, `OPENAI_API_KEY`, `TURNSTILE_SECRET`, `ALERT_WEBHOOK`. Không gõ thẳng `wrangler secret put` cho các key này.
+Luôn dùng `npm run key -- <TÊN_KEY> <v1|live>`: nhập key ẩn, **thử key mới trước**, chạy được mới ghi đè key cũ. Thử được: `SMTP_GMAIL_APP_PASSWORD`, `RUNNINGHUB_API_KEY`, `OPENAI_API_KEY`, `TURNSTILE_SECRET`. Không gõ thẳng `wrangler secret put` cho các key này.
 
 ## Công cụ (`tools/`)
 

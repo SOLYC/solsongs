@@ -1,10 +1,10 @@
 // Watchdog: moi phut thuc day, kiem tra nhung gi toi han, chi nhan vao nhom khi co chuyen.
 import {DurableObject} from 'cloudflare:workers';
-import type {Board, BoardEvent, BoardItem, HealthApi, HealthCheck, HealthGroup} from '../shared/health';
-import {post} from './chat';
+import {readBoard, type Board, type BoardEvent, type BoardItem, type HealthApi, type HealthCheck, type HealthGroup} from '../shared/health';
+import {hookSecret, tg} from './telegram';
 import {webChecks} from './web';
 
-type Env = {WATCH: DurableObjectNamespace<Watch>; ALERT_WEBHOOK?: string; V1: HealthApi};
+type Env = {WATCH: DurableObjectNamespace<Watch>; TELEGRAM_BOT_TOKEN?: string; TELEGRAM_CHAT_ID?: string; V1: HealthApi};
 type Target = {name: string; origin: string; api: (env: Env) => HealthApi};
 
 /** Cac ban dang theo doi. Them live: {name: 'solsong.ai', origin: 'https://solsong.ai', api: env => env.LIVE}. */
@@ -37,7 +37,9 @@ const GROUPS: {name: string; every: string; jobs: (Job | 'probe')[]}[] = [
 ];
 const PROBE_LABEL = 'Tạo thử một bài hát';
 
-type Bad = {job: Job | 'probe'; label: string; note: string; soft: boolean; fails: number; since: number; told: number | null};
+type Bad = {job: Job | 'probe'; label: string; note: string; soft: boolean; fails: number; since: number; told: number | null; /** Tin nhan gan nhat noi ve loi nay. */ msg?: number; /** Nguoi nhan xu ly: thoi nhac lai. */ by?: string};
+/** loud: co chuong. keys: loi trong tin, de gan nut nhan viec. */
+type Msg = {text: string; loud?: boolean; keys?: string[]};
 type State = {
   version: string | null;
   tag: string;
@@ -47,10 +49,17 @@ type State = {
   bad: Record<string, Bad>;
   probe: {due: number; id: string | null; startedAt: number};
   /** Tin chua gui duoc. */
-  outbox: string[];
+  outbox: Msg[];
   /** Ket qua gan nhat cua tung nhom, va dien bien 30 ngay, cho trang /admin. */
   last: Partial<Record<Job | 'probe', {at: number; checks: HealthCheck[]}>>;
   events: BoardEvent[];
+  /** Nhom da doi ma (nhom thuong len nhom lon). */
+  chat?: number;
+  /** Chu de rieng cua ban nay trong nhom; 0 = nhom khong chia chu de. */
+  thread?: number;
+  /** Co nguoi vua goi /kiemtra. */
+  asked?: boolean;
+  forcedAt?: number;
 };
 
 const nextProbe = (now: number) => {
@@ -72,7 +81,7 @@ function board(s: State, now: number): Board {
   const item = (at: number, c: HealthCheck): BoardItem => {
     const b = s.bad[c.key];
     if (c.ok || !b) return {key: c.key, label: c.label, state: 'ok', note: c.note, at};
-    return {key: c.key, label: c.label, state: b.told ? (b.soft ? 'warn' : 'bad') : 'retry', note: c.note, at, since: b.since};
+    return {key: c.key, label: c.label, state: b.told ? (b.soft ? 'warn' : 'bad') : 'retry', note: c.note, at, since: b.since, by: b.by};
   };
   return {
     at: now,
@@ -87,22 +96,87 @@ function board(s: State, now: number): Board {
   };
 }
 
+const MARK = {bad: '🔴', warn: '🟡', retry: '⚪', wait: '⚪', ok: '🟢'};
+/** Tra loi /tinhtrang va /kiemtra. */
+function summary(t: Target, b: Board, now: number): string {
+  const {lost, bad, warn} = readBoard(b, now);
+  const items = b.groups.flatMap(g => g.items);
+  if (!items.some(i => i.at)) return `${t.name}: chưa kiểm tra lần nào.`;
+  const off = [...bad, ...warn, ...items.filter(i => i.state === 'retry')];
+  const head = lost ? `⚪ ${t.name}: không có kết quả mới từ ${span(now - b.at)} trước` : off.length ? `${MARK[off[0].state]} ${t.name}: ${bad.length} lỗi, ${warn.length} cần để ý` : `🟢 ${t.name}: mọi thứ đang chạy`;
+  return [head, ...off.map(i => `${MARK[i.state]} ${line(i.label, i.note)}${i.state === 'retry' ? ' (đang thử lại)' : ''}${i.by ? ` · ${i.by} đang xử lý` : ''}`)].join('\n');
+}
+
 export class Watch extends DurableObject<Env> {
   #busy = false;
+  /** Mot ban trang thai duy nhat trong bo nho: lenh tu nhom va luot kiem tra cung sua tren do. */
+  #s!: State;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    void ctx.blockConcurrencyWhile(async () => {
+      this.#s = {version: null, tag: '', pending: null, due: {}, bad: {}, probe: {due: nextProbe(Date.now()), id: null, startedAt: 0}, outbox: [], last: {}, events: [], ...(await ctx.storage.get<State>('s'))};
+    });
+  }
+
+  #save = () => this.ctx.storage.put('s', this.#s);
+  #mine = (chat: number) => String(chat) === String(this.#s.chat ?? this.env.TELEGRAM_CHAT_ID);
+
+  /** Lenh go trong nhom. null: khong phai nhom cua minh, im lang. */
+  async command(id: string, chat: number, cmd: string): Promise<string | null> {
+    if (!this.#mine(chat)) return null;
+    const t = TARGETS[id];
+    const s = this.#s;
+    const now = Date.now();
+    if (cmd === 'tinhtrang') return summary(t, board(s, Math.max(0, ...Object.values(s.last).map(l => l.at))), now);
+    if (cmd === 'sodu') {
+      const l = s.last.keys;
+      const w = l?.checks.find(c => c.key === 'wallet');
+      return w ? `${t.name}: ví RunningHub ${w.note ?? 'không rõ'} (${span(now - l!.at)} trước)` : `${t.name}: chưa đọc được số dư.`;
+    }
+    if (cmd === 'kiemtra') {
+      if (now - (s.forcedAt ?? 0) < 2 * MIN) return `${t.name}: vừa kiểm tra xong, chờ khoảng 2 phút rồi gọi lại.`;
+      s.forcedAt = now;
+      s.asked = true;
+      s.due = {};
+      await this.#save();
+      return `${t.name}: đang kiểm tra toàn bộ, khoảng 1–2 phút có kết quả.`;
+    }
+    return null;
+  }
+
+  /** Bam nut nhan viec duoi mot tin bao loi. */
+  async take(chat: number, msg: number, name: string): Promise<{toast: string; by?: string} | null> {
+    if (!this.#mine(chat)) return null;
+    const s = this.#s;
+    const list = Object.values(s.bad).filter(b => b.msg === msg);
+    if (!list.length) return {toast: 'Lỗi này đã hết hoặc đã có tin mới hơn.'};
+    const taken = list.find(b => b.by)?.by;
+    if (taken) return {toast: `${taken} đang xử lý rồi.`, by: taken};
+    for (const b of list) b.by = name;
+    addEvent(s, {at: Date.now(), tone: 'info', title: `${name} nhận xử lý`, note: list.map(b => b.label).join(', ')});
+    await this.#save();
+    return {toast: 'Đã ghi nhận, sẽ không nhắc lại nữa.', by: name};
+  }
 
   async tick(id: string, now = Date.now()): Promise<void> {
     // Lan truoc con dang cho may cham: bo qua phut nay
     if (this.#busy) return;
     this.#busy = true;
     try {
-      const s: State = (await this.ctx.storage.get<State>('s')) ?? {version: null, tag: '', pending: null, due: {}, bad: {}, probe: {due: nextProbe(now), id: null, startedAt: 0}, outbox: [], last: {}, events: []};
+      const s = this.#s;
       const before = JSON.stringify(s);
       const shown = JSON.stringify([s.last, s.events]);
+      const asked = s.asked;
       await this.#run(TARGETS[id], s, now);
+      if (asked) {
+        s.asked = false;
+        s.outbox.push({text: summary(TARGETS[id], board(s, now), now)});
+      }
       // Web dang sap thi bo qua: lan gui sau mang du ca phan nay
       if (JSON.stringify([s.last, s.events]) !== shown) await TARGETS[id].api(this.env).report(board(s, now)).catch(() => console.error('khong gui duoc bang tinh trang'));
-      await this.#flush(s);
-      if (JSON.stringify(s) !== before) await this.ctx.storage.put('s', s);
+      await this.#flush(TARGETS[id], s);
+      if (JSON.stringify(s) !== before) await this.#save();
     } finally {
       this.#busy = false;
     }
@@ -129,9 +203,10 @@ export class Watch extends DurableObject<Env> {
 
     const hard = news.filter(b => !b.soft);
     const soft = news.filter(b => b.soft);
-    if (hard.length) s.outbox.push([`🔴 ${t.name} đang có lỗi`, ...hard.map(b => `• ${line(b.label, b.note)}${b.fails > 2 && now - b.since > HOUR ? ` (đã ${span(now - b.since)})` : ''}`)].join('\n'));
-    if (soft.length) s.outbox.push([`🟡 ${t.name} cần để ý`, ...soft.map(b => `• ${line(b.label, b.note)}`)].join('\n'));
-    if (fixed.length) s.outbox.push([`🟢 ${t.name} đã ổn lại`, ...fixed.map(b => `• ${b.label} (sau ${span(now - b.since)})`)].join('\n'));
+    const keys = (l: Bad[]) => Object.keys(s.bad).filter(k => l.includes(s.bad[k]));
+    if (hard.length) s.outbox.push({loud: true, keys: keys(hard), text: [`🔴 ${t.name} đang có lỗi`, ...hard.map(b => `• ${line(b.label, b.note)}${b.fails > 2 && now - b.since > HOUR ? ` (đã ${span(now - b.since)})` : ''}`)].join('\n')});
+    if (soft.length) s.outbox.push({keys: keys(soft), text: [`🟡 ${t.name} cần để ý`, ...soft.map(b => `• ${line(b.label, b.note)}`)].join('\n')});
+    if (fixed.length) s.outbox.push({text: [`🟢 ${t.name} đã ổn lại`, ...fixed.map(b => `• ${b.label} (sau ${span(now - b.since)})`)].join('\n')});
   }
 
   /** Vua deploy hoac vua doi secret: kiem tra het ngay va bao ket qua, du tot hay xau. */
@@ -153,7 +228,7 @@ export class Watch extends DurableObject<Env> {
       for (const c of checks) {
         total++;
         if (c.ok) continue;
-        s.bad[c.key] = {job, label: c.label, note: c.note ?? '', soft: !!c.soft, fails: 2, since: old[c.key]?.since ?? now, told: now};
+        s.bad[c.key] = {job, label: c.label, note: c.note ?? '', soft: !!c.soft, fails: 2, since: old[c.key]?.since ?? now, told: now, by: old[c.key]?.by};
         bad.push(`${c.soft ? '🟡' : '🔴'} ${line(c.label, c.note)}`);
       }
     }
@@ -167,7 +242,8 @@ export class Watch extends DurableObject<Env> {
     const what = first ? `👀 Bắt đầu theo dõi ${t.name}` : v.tag && v.tag !== s.tag ? `🚀 ${t.name} vừa lên bản mới: ${v.tag}` : `🔑 ${t.name} vừa đổi key, đổi cấu hình hoặc deploy lại`;
     s.version = v.id;
     s.tag = v.tag || s.tag;
-    s.outbox.push([what, bad.length ? `Kiểm tra: ${total - bad.length}/${total} mục đạt` : `✅ Kiểm tra: ${total}/${total} mục đạt`, ...bad].join('\n'));
+    const keys = Object.keys(s.bad).filter(k => s.bad[k].job !== 'probe');
+    s.outbox.push({loud: keys.some(k => !s.bad[k].soft && !s.bad[k].by), keys, text: [what, bad.length ? `Kiểm tra: ${total - bad.length}/${total} mục đạt` : `✅ Kiểm tra: ${total}/${total} mục đạt`, ...bad].join('\n')});
   }
 
   async #checks(t: Target, api: HealthApi, jobs: Job[]): Promise<Map<Job, HealthCheck[]>> {
@@ -190,11 +266,12 @@ export class Watch extends DurableObject<Env> {
     for (const c of checks) {
       if (c.ok) continue;
       const old = s.bad[c.key];
-      const b: Bad = {job, label: c.label, note: c.note ?? '', soft: !!c.soft, fails: (old?.fails ?? 0) + 1, since: old?.since ?? now, told: old?.told ?? null};
+      const b: Bad = {job, label: c.label, note: c.note ?? '', soft: !!c.soft, fails: (old?.fails ?? 0) + 1, since: old?.since ?? now, told: old?.told ?? null, msg: old?.msg, by: old?.by};
       s.bad[c.key] = b;
       const worse = !!old?.told && old.soft && !b.soft;
+      if (worse) b.by = undefined;
       if (b.fails < 2 && !c.now) unsure = true;
-      else if (!b.told || worse || now - b.told >= (b.soft ? DAY : REMIND)) {
+      else if (!b.told || worse || (!b.by && now - b.told >= (b.soft ? DAY : REMIND))) {
         if (!b.told || worse) addEvent(s, badEvent(b, now));
         b.told = now;
         news.push(b);
@@ -235,24 +312,88 @@ export class Watch extends DurableObject<Env> {
     if (r?.state === 'ok') {
       await end(null, `xong sau ${took(r.ms)}`);
       addEvent(s, {at: now, tone: 'ok', title: 'Bài hát thử xong', note: `${took(r.ms)}, đã nhận email`});
-      s.outbox.push(`🎵 ${t.name}: bài hát thử hôm nay xong sau ${took(r.ms)}, đã nhận email.`);
+      s.outbox.push({text: `🎵 ${t.name}: bài hát thử hôm nay xong sau ${took(r.ms)}, đã nhận email.`});
     } else if (r?.state === 'failed') await end(`hỏng ở bước “${r.step}”${r.note ? `, ${r.note}` : ''}`);
     else if (now - p.startedAt > PROBE_MAX) await end(`quá ${PROBE_MAX / MIN} phút chưa xong${r ? `, kẹt ở bước “${r.step}”` : ''}`);
   }
 
-  async #flush(s: State) {
-    const hook = this.env.ALERT_WEBHOOK;
+  async #flush(t: Target, s: State) {
+    const token = this.env.TELEGRAM_BOT_TOKEN;
+    const id = Object.keys(TARGETS).find(k => TARGETS[k] === t);
     while (s.outbox.length) {
-      console.log(s.outbox[0]);
-      if (hook && !(await post(hook, s.outbox[0]))) break;
+      const m = s.outbox[0];
+      console.log(m.text);
+      if (token && this.env.TELEGRAM_CHAT_ID) {
+        // Nhom co chia chu de va bot duoc tao chu de: moi ban mot chu de rieng
+        if (s.thread === undefined) {
+          const chat = await tg(token, 'getChat', {chat_id: this.#chat(s)});
+          s.thread = chat.result?.is_forum ? ((await tg(token, 'createForumTopic', {chat_id: this.#chat(s), name: t.name})).result?.message_thread_id ?? 0) : 0;
+        }
+        // Loi da het hoac da co nguoi nhan thi khoi gan nut
+        const open = (m.keys ?? []).filter(k => s.bad[k] && !s.bad[k].by);
+        const r = await tg(token, 'sendMessage', {
+          chat_id: this.#chat(s), text: m.text.slice(0, 4000), disable_notification: !m.loud, link_preview_options: {is_disabled: true},
+          ...(s.thread ? {message_thread_id: s.thread} : {}),
+          ...(open.length ? {reply_markup: {inline_keyboard: [[{text: '✋ Tôi xử lý', callback_data: `take:${id}`}]]}} : {}),
+        });
+        if (r.parameters?.migrate_to_chat_id && r.parameters.migrate_to_chat_id !== s.chat) {
+          s.chat = r.parameters.migrate_to_chat_id;
+          s.thread = undefined;
+          continue;
+        }
+        if (!r.ok) {
+          // Chu de bi xoa: lan sau gui vao nhom chung
+          if (r.error_code === 400 && s.thread) s.thread = 0;
+          break;
+        }
+        for (const k of open) if (s.bad[k]) s.bad[k].msg = r.result.message_id;
+      }
       s.outbox.shift();
     }
     s.outbox = s.outbox.slice(-20);
   }
+
+  #chat = (s: State) => s.chat ?? this.env.TELEGRAM_CHAT_ID;
+}
+
+const same = (a: string, b: string) => a.length === b.length && [...a].reduce((d, ch, i) => d | (ch.charCodeAt(0) ^ b.charCodeAt(i)), 0) === 0;
+
+/** Telegram goi vao day khi co lenh hoac bam nut. */
+async function telegramUpdate(u: any, env: Env, token: string) {
+  const watch = (id: string) => env.WATCH.get(env.WATCH.idFromName(id));
+  const cmd = /^\/([a-z]+)(?:@\w+)?(?:\s|$)/.exec(u.message?.text ?? '')?.[1];
+  if (cmd) {
+    const chat = u.message.chat.id;
+    const out = (await Promise.all(Object.keys(TARGETS).map(id => watch(id).command(id, chat, cmd)))).filter(Boolean);
+    if (out.length) await tg(token, 'sendMessage', {chat_id: chat, text: out.join('\n\n').slice(0, 4000), ...(u.message.is_topic_message ? {message_thread_id: u.message.message_thread_id} : {})});
+    return;
+  }
+  const q = u.callback_query;
+  const id = /^take:(\w+)$/.exec(q?.data ?? '')?.[1];
+  if (!q?.message || !id || !Object.hasOwn(TARGETS, id)) return;
+  const name = [q.from.first_name, q.from.last_name].filter(Boolean).join(' ').slice(0, 40) || 'Ai đó';
+  const r = await watch(id).take(q.message.chat.id, q.message.message_id, name);
+  if (!r) return;
+  await Promise.all([
+    tg(token, 'answerCallbackQuery', {callback_query_id: q.id, text: r.toast}),
+    // Sua tin thi nut tu mat
+    tg(token, 'editMessageText', {chat_id: q.message.chat.id, message_id: q.message.message_id, text: `${q.message.text ?? ''}${r.by ? `\n\n👤 ${r.by} đang xử lý` : '\n\n✔ Không còn hiệu lực'}`}),
+  ]);
 }
 
 export default {
   async scheduled(_: ScheduledController, env: Env, ctx: ExecutionContext) {
     for (const id of Object.keys(TARGETS)) ctx.waitUntil(env.WATCH.get(env.WATCH.idFromName(id)).tick(id));
+  },
+
+  /** Chi mo cho Telegram; moi thu khac 404. */
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const token = env.TELEGRAM_BOT_TOKEN;
+    const no = new Response(null, {status: 404});
+    if (!token || req.method !== 'POST' || new URL(req.url).pathname !== '/telegram') return no;
+    if (!same(req.headers.get('X-Telegram-Bot-Api-Secret-Token') ?? '', await hookSecret(token))) return no;
+    // Luon tra 200: tra loi thi Telegram gui lai mai
+    await req.json().then(u => telegramUpdate(u, env, token)).catch(() => console.error('telegram: tin khong xu ly duoc'));
+    return new Response('ok');
   },
 };

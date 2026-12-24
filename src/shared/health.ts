@@ -22,7 +22,7 @@ export type ProbeState = {state: 'running' | 'ok' | 'failed'; step: string; note
 // ── Bang tinh trang: watchdog lap, worker web giu trong KV, trang /admin hien ──
 /** retry: vua loi mot lan, dang thu lai de xac nhan · wait: chua chay lan nao. */
 export type BoardState = 'ok' | 'warn' | 'bad' | 'retry' | 'wait';
-export type BoardItem = {key: string; label: string; state: BoardState; note?: string; at: number | null; /** Loi tu luc nao. */ since?: number};
+export type BoardItem = {key: string; label: string; state: BoardState; note?: string; at: number | null; /** Loi tu luc nao. */ since?: number; /** Nguoi nhan xu ly trong nhom Telegram. */ by?: string};
 export type BoardEvent = {at: number; tone: 'bad' | 'warn' | 'ok' | 'info'; title: string; note?: string};
 export type Board = {at: number; groups: {name: string; every: string; items: BoardItem[]}[]; events: BoardEvent[]};
 
