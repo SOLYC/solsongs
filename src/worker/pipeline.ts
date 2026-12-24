@@ -453,7 +453,7 @@ async function save(env: Env, id: string, f: Partial<Row>) {
 export async function advance(env: Env, id: string): Promise<void> {
   const row = await getRow(env, id);
   if (!row || (row.stage !== 'lyrics' && row.stage !== 'producer' && row.stage !== 'voice')) return;
-  if (!(await lock(env, id, row.stage === 'lyrics' ? 240_000 : 90_000))) return;
+  if (!(await lock(env, id, row.stage === 'lyrics' ? 300_000 : 90_000))) return;
   try {
     if (row.stage === 'lyrics') await stepLyrics(env, row);
     else if (row.stage === 'voice') await stepVoice(env, row);
@@ -865,7 +865,7 @@ export async function advanceRegen(env: Env, id: string): Promise<void> {
   const cur = list[i];
   const now = Date.now();
   const locked = await env.DB.prepare('UPDATE orders SET busy_until = ? WHERE id = ? AND (busy_until IS NULL OR busy_until < ?)')
-    .bind(now + (cur.status === 'lyrics' ? 240_000 : 90_000), id, now)
+    .bind(now + (cur.status === 'lyrics' ? 300_000 : 90_000), id, now)
     .run();
   if (locked.meta.changes !== 1) return;
   const put = async (next: Regen, extra: {takes?: Take[]; cost?: number; tokens?: number} = {}) => {

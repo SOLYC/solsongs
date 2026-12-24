@@ -91,16 +91,16 @@ const GROUPS: Record<HealthGroup, (env: Env) => Promise<HealthCheck>[]> = {
     const why = (p: Promise<unknown>) => p.then(() => '', reason);
     const openai = env.OPENAI_API_KEY ? why(viaOpenAI(env, 'probe', ask)) : null;
     const rh = why(viaRunningHub(env, 'probe', ask));
+    // Hong mot duong thi khach van tao duoc bai: canh bao. Hong ca hai moi la loi
     return [
-      one('openai', 'AI viết lời (OpenAI)', async () => {
+      one('rh-llm', 'AI viết lời (RunningHub)', async () => {
+        const [bad, oaBad] = await Promise.all([rh, openai ?? 'x']);
+        if (bad) return {ok: false, soft: !oaBad, note: `${bad}, ${oaBad ? 'dự phòng OpenAI cũng hỏng, khách không tạo được bài' : 'bài mới đang tự chuyển sang OpenAI, tốn hơn'}`};
+      }, 45),
+      one('openai', 'AI viết lời dự phòng (OpenAI)', async () => {
         if (!openai) return missing('key OpenAI');
         const [bad, rhBad] = await Promise.all([openai, rh]);
-        if (bad) return {ok: false, note: `${bad}, ${rhBad ? 'đường dự phòng RunningHub cũng hỏng, khách không tạo được bài' : 'bài mới đang tự chuyển sang RunningHub'}`};
-      }, 45),
-      one('rh-llm', 'AI viết lời dự phòng (RunningHub)', async () => {
-        const [bad, oaBad] = await Promise.all([rh, openai ?? 'x']);
-        // OpenAI con chay thi khach khong bi anh huong: chi canh bao
-        if (bad) return {ok: false, soft: !oaBad, note: oaBad ? bad : `${bad}, OpenAI vẫn chạy nhưng đang không có dự phòng`};
+        if (bad) return {ok: false, soft: !rhBad, note: rhBad ? bad : `${bad}, RunningHub vẫn chạy nhưng đang không có dự phòng`};
       }, 45),
     ];
   },

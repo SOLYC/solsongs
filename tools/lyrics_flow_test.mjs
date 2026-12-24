@@ -18,7 +18,7 @@ let rh = 200;
 let llm = [];
 const suno = [];
 const answer = b => {
-  if (b.service_tier) return LYRICS;
+  if (b.reasoning_effort === 'medium') return LYRICS;
   return /music director/i.test(b.messages[0].content)
     ? {style: 'soft piano, strings, slow groove, warm bass', vocal: 'warm', bpm: 72, exclude: [], arrangement: {verse: 'soft piano'}}
     : {narrator: 'con', recipient: 'mẹ', emotion: 'nhớ', details: ['đạp xe'], message: 'thương mẹ'};
@@ -32,8 +32,8 @@ async function outboundService(req) {
   }
   if (u.pathname.endsWith('/chat/completions')) {
     llm.push('rh');
-    const text = JSON.stringify(b.reasoning_effort === 'medium' ? LYRICS : answer(b));
-    return rh === 200 ? new R(`data: ${JSON.stringify({choices: [{delta: {content: text}, finish_reason: 'stop'}]})}\n\ndata: [DONE]\n\n`) : new R('<html>502</html>', {status: rh});
+    const text = JSON.stringify(answer(b));
+    return rh === 200 ? new R(`data: ${JSON.stringify({choices: [{delta: {content: text}, finish_reason: 'stop'}], usage: {prompt_tokens: 10, completion_tokens: 5}})}\n\ndata: [DONE]\n\n`) : new R('<html>502</html>', {status: rh});
   }
   if (u.pathname.includes('suno')) {
     suno.push(b);
@@ -80,7 +80,7 @@ const finish = async id => {
 
 await add('new00001');
 await call('new00001');
-ok('chi goi OpenAI', llm.length >= 2 && llm.every(x => x === 'oa'), llm.join());
+ok('chi goi RunningHub', llm.length >= 2 && llm.every(x => x === 'rh'), llm.join());
 let o = await finish('new00001');
 ok('toi buoc thu am', o.stage === 'producer' && o.round >= 1 && o.llm_tokens > 0 && suno.length === 1, `${o.stage} ${o.error}`);
 ok('co phan tich va phoi nhac', JSON.parse(o.brief).analysis.message === 'thương mẹ' && suno[0].prompt.includes('soft piano') && suno[0].tags.includes('slow groove'));
@@ -89,12 +89,12 @@ await add('old00001', {writer: 'claude'});
 o = await finish('old00001');
 ok('don cu ghi nguoi viet khac van chay', o.stage === 'producer', o.error);
 
-openai = 503;
+rh = 502;
 await add('rh000001');
 o = await finish('rh000001');
-ok('OpenAI hong: RunningHub lam tiep', o.stage === 'producer' && llm.includes('rh'), `${o.stage} ${llm}`);
+ok('RunningHub hong: OpenAI lam tiep', o.stage === 'producer' && llm.includes('oa'), `${o.stage} ${llm}`);
 
-rh = 502;
+openai = 503;
 await add('down0001');
 await call('down0001');
 o = await row('down0001');
@@ -111,7 +111,7 @@ await new Promise(r => setTimeout(r, 400));
 ok('khong viet trong waitUntil', llm.length === 0 && JSON.parse((await row('regen001')).regens)[0].status === 'lyrics', llm.join());
 await call('regen001');
 const g = JSON.parse((await row('regen001')).regens)[0];
-ok('lan hoi tiep viet loi va gui Suno', g.status === 'running' && suno.length === before + 1 && llm.includes('oa'), JSON.stringify(g).slice(0, 200));
+ok('lan hoi tiep viet loi va gui Suno', g.status === 'running' && suno.length === before + 1 && llm.length > 0, JSON.stringify(g).slice(0, 200));
 
 await mf.dispose();
 console.log(bad.length ? `${pass} đạt, ${bad.length} hỏng:\n${bad.join('\n')}` : `Đạt cả ${pass} kiểm tra`);
