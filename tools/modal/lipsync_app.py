@@ -8,7 +8,8 @@ Secret:  dùng chung `solsongs-svc` (SVC_TOKEN); worker gửi `Authorization: Be
   POST   /job/{job}/cut            {"points": [s, a, b, e]} -> a0.wav, a1.wav, a2.wav (mỗi đoạn dài tròn giây)
   GET    /job/{job}/file/{name}    lấy a0.wav…
   POST   /job/{job}/join           {"points": [...], "dur": độ dài bài} -> {"callId"}
-  GET    /job/{job}/result?call=   202 running | 500 failed | 200 {"size", "parts"}
+  GET    /job/{job}/result?call=   202 running | 500 failed | 200 {"size", "parts", "sync"}
+                                   sync: mỗi góc một danh sách [ms lệch, độ khớp 0-1] | null (im lặng) theo từng 4 giây
   GET    /job/{job}/out/{i}        phần i (16 MB) của out.mp4
   DELETE /job/{job}
 """
@@ -22,7 +23,7 @@ VOL = '/vol'
 image = (
     modal.Image.debian_slim(python_version='3.11')
     .apt_install('ffmpeg', 'curl')
-    .pip_install('fastapi[standard]')
+    .pip_install('fastapi[standard]', 'numpy')
     .run_commands("mkdir -p /fonts && curl -fsSL -o /fonts/f.ttf https://github.com/google/fonts/raw/main/ofl/bevietnampro/BeVietnamPro-Bold.ttf")
 )
 app = modal.App('solsongs-lipsync', image=image)
@@ -84,6 +85,39 @@ def join_clips(d, points, dur, font='/fonts/f.ttf'):
           '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', '-metadata', 'comment=AI-generated video, Solsong', f'{d}/out.mp4'])
 
 
+def measure_sync(d, points):
+    """So tiếng model trả về trong từng clip với đúng đoạn bài gốc. Model có lúc tự hát lại, khi đó miệng khớp với tiếng khác."""
+    import subprocess
+    import numpy as np
+    sr, win, reach = 8000, 4, 3
+
+    def pcm(args):
+        p = subprocess.run(['ffmpeg', '-v', 'error', *args, '-ac', '1', '-ar', str(sr), '-f', 's16le', '-'], capture_output=True)
+        return np.frombuffer(p.stdout, dtype=np.int16).astype(np.float64)
+
+    song = pcm(['-i', f'{d}/song.mp3'])
+    out = []
+    for i in range(3):
+        x = pcm(['-i', f'{d}/c{i}.mp4', '-t', f'{points[i + 1] - points[i]:.3f}'])
+        rows = []
+        for t in range(0, len(x) // sr - win + 1, win):
+            a = x[t * sr:(t + win) * sr]
+            at = int(round((points[i] + t) * sr))
+            lo = max(0, at - reach * sr)
+            b = song[lo:at + (win + reach) * sr]
+            if len(b) < len(a) or np.sqrt(np.mean(a ** 2)) < 60:
+                rows.append(None)
+                continue
+            n = 1 << int(np.ceil(np.log2(len(a) + len(b))))
+            c = np.fft.irfft(np.fft.rfft(b, n) * np.conj(np.fft.rfft(a, n)), n)[:len(b) - len(a) + 1]
+            e = np.concatenate([[0], np.cumsum(b ** 2)])
+            r = c / (np.sqrt((e[len(a):] - e[:-len(a)]) * np.sum(a ** 2)) + 1e-9)
+            k = int(np.argmax(r))
+            rows.append([int(round((lo + k - at) * 1000 / sr)), round(float(r[k]), 2)])
+        out.append(rows)
+    return out
+
+
 @app.function(cpu=4.0, memory=4096, timeout=900, max_containers=4, volumes={VOL: vol})
 def join(job: str, points: list, dur: float) -> dict:
     import os
@@ -92,7 +126,12 @@ def join(job: str, points: list, dur: float) -> dict:
     join_clips(d, points, dur)
     vol.commit()
     size = os.path.getsize(f'{d}/out.mp4')
-    return {'size': size, 'parts': (size + PART - 1) // PART}
+    try:
+        sync = measure_sync(d, points)
+    except Exception as e:  # đo lỗi thì thôi, không bỏ video đã ghép
+        print('measure_sync', e)
+        sync = None
+    return {'size': size, 'parts': (size + PART - 1) // PART, 'sync': sync}
 
 
 @app.function(cpu=2.0, volumes={VOL: vol}, secrets=[modal.Secret.from_name('solsongs-svc')], max_containers=4,
