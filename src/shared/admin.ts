@@ -21,6 +21,7 @@ export const ROLES: Record<Role, {label: string; dept: string; scope: string}> =
  *  AD khong ghi o day: scopeOf cho AD moi quyen, ke ca quyen U ma khong can uy quyen. Luat hai nguoi so theo id nhan vien nen AD van khong tu duyet duoc viec minh lap. */
 export const PERMS = {
   R01: {label: 'Mở trang chủ vai trò', roles: {DH: 'T', QT: 'T', QV: 'T', VH: 'T', CS: 'T', TC: 'T', RT: 'T', KT: 'T'}},
+  R02: {label: 'Xem tình trạng hệ thống', roles: {DH: 'T', QT: 'T', QV: 'T', VH: 'T'}},
   O02: {label: 'Tra cứu đơn và quyền lợi', roles: {QV: 'B', VH: 'H', CS: 'H', TC: 'H'}},
   O03: {label: 'Phân công', roles: {QV: 'B'}},
   O09: {label: 'Gửi lại thông báo giao', roles: {VH: 'H'}},
@@ -73,7 +74,7 @@ export type HomeBlock = {
   rows?: {id: string; text: string; at: number}[];
   go?: string;
 };
-export type HomeView = {tasks: HomeTask[]; taskTotal: number; blocks: HomeBlock[]; alerts: {tone: 'p2' | 'stale'; tag: string; text: string}[]; at: number};
+export type HomeView = {tasks: HomeTask[]; taskTotal: number; blocks: HomeBlock[]; alerts: {tone: 'p1' | 'p2' | 'stale'; tag: string; text: string; go?: string}[]; at: number};
 
 // ── Don ──
 export type OrderListRow = {id: string; createdAt: number; customer: string; products: string[]; pay: Badge; make: Badge | null; deliver: Badge; waitingSince: number | null; assignee: string | null};

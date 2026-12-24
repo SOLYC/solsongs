@@ -2,7 +2,7 @@
 import {WorkerEntrypoint} from 'cloudflare:workers';
 import {pickAddress, walkAddress} from '../shared/address';
 import {EMPTY_ANSWERS, type Answers} from '../shared/catalog';
-import type {HealthApi, HealthCheck, HealthGroup, ProbeState, VersionInfo} from '../shared/health';
+import type {Board, HealthApi, HealthCheck, HealthGroup, ProbeState, VersionInfo} from '../shared/health';
 import {checkGmailLogin} from './gmailSmtp';
 import {isTransientLlm, LYRICS_FALLBACK_MODEL} from './llm';
 import {chatOpenAI} from './openai';
@@ -114,18 +114,21 @@ const GROUPS: Record<HealthGroup, (env: Env) => Promise<HealthCheck>[]> = {
         if (w !== 'nội dung bị từ chối') why.set(w, (why.get(w) ?? 0) + 1);
       }
       if (why.size) return {ok: false, now: true, note: `trong 1 giờ qua: ${[...why].map(([w, n]) => `${n} đơn ${w}`).join(', ')}`};
+      return {note: 'không có trong 1 giờ qua'};
     }),
     one('stuck', 'Đơn kẹt', async () => {
       const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE stage IN ('lyrics','producer','voice') AND created_at < ? AND COALESCE(owner_email, '') != ?")
         .bind(Date.now() - 30 * MIN, PROBE_OWNER)
         .first<{n: number}>();
       if (r?.n) return {ok: false, now: true, note: `${r.n} đơn chạy quá 30 phút chưa xong`};
+      return {note: 'không có'};
     }),
     one('mail-stuck', 'Email báo bài xong', async () => {
       const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE stage = 'ready' AND email_status IN ('failed','unconfigured') AND created_at > ? AND COALESCE(owner_email, '') != ?")
         .bind(Date.now() - 7 * 1440 * MIN, PROBE_OWNER)
         .first<{n: number}>();
       if (r?.n) return {ok: false, now: true, note: `${r.n} khách trong 7 ngày qua chưa nhận được, phải gửi lại bằng tay`};
+      return {note: 'gửi đủ trong 7 ngày qua'};
     }),
   ],
 
@@ -163,6 +166,9 @@ export function probeAnswers(email: string): Answers {
   };
 }
 
+const BOARD_KEY = 'health/board';
+export const loadBoard = (env: Env) => env.BLOBS.get<Board>(BOARD_KEY, 'json');
+
 export class Health extends WorkerEntrypoint<Env> implements HealthApi {
   async version(): Promise<VersionInfo> {
     const v = this.env.CF_VERSION;
@@ -171,6 +177,10 @@ export class Health extends WorkerEntrypoint<Env> implements HealthApi {
 
   async check(groups: HealthGroup[]): Promise<HealthCheck[]> {
     return Promise.all(groups.flatMap(g => GROUPS[g]?.(this.env) ?? []));
+  }
+
+  async report(board: Board) {
+    await this.env.BLOBS.put(BOARD_KEY, JSON.stringify(board));
   }
 
   async shareCode() {

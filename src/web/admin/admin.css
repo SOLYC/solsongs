@@ -215,3 +215,17 @@ html,body{margin:0}
   .admin .kv dd{margin-bottom:8px}
   .admin .form>*{margin-bottom:6px}
 }
+
+/* .err (hop bao loi) co padding, khong de dinh vao cham dien bien */
+.admin .tl .dot.err{padding:0}
+.admin .nav a .n{margin-left:6px}
+
+/* tinh trang he thong (mockups/tinh-trang-he-thong.html) */
+.admin .sys td:first-child{width:92px}
+.admin .sys tr:not(.grp) td:last-child,.admin .sys th:last-child{text-align:right;white-space:nowrap;color:var(--muted);font-size:12px}
+.admin .sys .grp td{background:var(--cream);font-size:11.5px;font-weight:600;color:var(--muted);padding:5px 8px}
+.admin .sys .nt{color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}
+.admin .sys tr.bad .nt{color:var(--bad)}.admin .sys tr.warn .nt{color:var(--warn)}
+.admin .sum{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.admin .sum>b{font-size:18px}
+.admin .sum .upd{margin-left:auto}

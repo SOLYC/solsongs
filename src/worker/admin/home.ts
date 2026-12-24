@@ -2,6 +2,8 @@
 import type {HomeBlock, HomeTask, HomeView, Role} from '../../shared/admin';
 import {REFUND_LABEL} from '../../shared/admin';
 import {paymentConfig} from '../payment';
+import {readBoard} from '../../shared/health';
+import {loadBoard} from '../health';
 import type {Env} from '../pipeline';
 import {claimBadge} from './claims';
 import {type Ctx, has, need, type Staff} from './guard';
@@ -208,11 +210,21 @@ export async function homeView(c: Ctx) {
   await need(c, 'R01', 'Mở trang chủ');
   const s = c.get('staff');
   const env = c.env;
-  const [part, burst] = await Promise.all([
+  const [part, burst, board] = await Promise.all([
     BUILD[s.role](env, s, periodDays(c.req.query('days'))),
     one<{n: number}>(env, `SELECT COUNT(*) AS n FROM orders o WHERE ${FAILED} AND o.updated_at > ?`, Date.now() - HOUR),
+    has(s, 'R02') ? loadBoard(env) : null,
   ]);
   const alerts: HomeView['alerts'] = [];
+  if (board) {
+    const {lost, bad, warn} = readBoard(board);
+    const say = (l: typeof bad) => l.map(i => (i.note ? `${i.label}: ${i.note}` : i.label)).join('. ');
+    if (lost) alerts.push({tone: 'p2', tag: 'Để ý', text: 'Hệ thống tự kiểm tra đang không báo về.', go: 'system'});
+    else {
+      if (bad.length) alerts.push({tone: 'p1', tag: 'Lỗi', text: say(bad), go: 'system'});
+      if (warn.length) alerts.push({tone: 'p2', tag: 'Để ý', text: say(warn), go: 'system'});
+    }
+  }
   if (burst.n >= 3 && ['AD', 'QV', 'VH', 'CS', 'DH'].includes(s.role)) alerts.push({tone: 'p2', tag: 'P2', text: `${burst.n} đơn tạo bài bị lỗi trong 1 giờ qua.`});
   if (['AD', 'TC', 'QV', 'DH'].includes(s.role)) {
     const pay = paymentConfig(env as unknown as Record<string, unknown>);

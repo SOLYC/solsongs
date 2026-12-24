@@ -74,6 +74,7 @@ export class Health extends WorkerEntrypoint {
   async probeStart() { return this.env.REAL.probeStart(); }
   async probeState(id) { return this.env.REAL.probeState(id); }
   async probeEnd() { return this.env.REAL.probeEnd(); }
+  async report(b) { await this.#w(); return this.env.REAL.report(b); }
 }
 export default {fetch() { return new Response('') }}`;
 const v1Script = readFileSync(`${OUT}/v1/index.js`, 'utf8')
@@ -134,19 +135,33 @@ ok('bat dau theo doi, tat ca dat', /Bắt đầu theo dõi v1\.solsong\.ai/.test
 ok('yen thi khong nhan', (await tick(31)) === '' && (await tick(400)) === '');
 ok('khong gui thu nao khi thu Gmail', mails === 0);
 
+const shown = async () => {
+  const b = await kv.get('health/board', 'json');
+  return {...b, all: Object.fromEntries(b.groups.flatMap(g => g.items).map(i => [i.key, i]))};
+};
+let b = await shown();
+ok('bang trong admin du 19 muc', Object.keys(b.all).length === 19 && b.groups.length === 5 && b.all.wallet.note === 'còn $80.50' && b.all.probe.state === 'wait', b);
+ok('ghi moc bat dau', b.events.length === 1 && b.events[0].title === 'Bắt đầu theo dõi');
+
 // ── Loi 1 lan bo qua, 2 lan moi bao, het thi bao on ──
 w.siteDown = true;
 ok('loi lan dau chua bao', (await tick(6)) === '');
+b = await shown();
+ok('admin hien dang thu lai', b.all.home.state === 'retry' && b.events.length === 1, b.all.home);
 w.siteDown = false;
 ok('loi thoang qua khong bao gi ca', (await tick(3)) === '' && (await tick(6)) === '');
 w.siteDown = true;
 await tick(6);
 m = await tick(3);
 ok('web sap thi bao', m.includes('🔴 v1.solsong.ai đang có lỗi') && m.includes('Trang chủ: trả về 522') && m.includes('Đăng nhập'), m);
+b = await shown();
+ok('admin hien loi', b.all.home.state === 'bad' && b.all.home.since < b.at && b.events.some(e => e.title === 'Lỗi: Trang chủ'), b.all.home);
 ok('khong nhac lai lien tuc', (await tick(6)) === '' && (await tick(31)) === '');
 ok('6 gio nhac lai', (await tick(361)).includes('🔴'));
 w.siteDown = false;
 m = await tick(6);
+b = await shown();
+ok('nhac lai khong ghi trung dien bien', b.all.home.state === 'ok' && b.events.filter(e => e.title === 'Lỗi: Trang chủ').length === 1 && b.events[0].title.startsWith('Đã ổn'), b.events);
 ok('bao da on', m.includes('🟢') && m.includes('Trang chủ (sau'), m);
 w.js = 'text/html';
 await tick(6);
@@ -165,6 +180,7 @@ ok('Gmail on lai', (await tick(31)).includes('Gửi email (Gmail) (sau'));
 w.wallet = '12.4';
 m = await tick(31);
 ok('vi sap het: bao vang ngay', m.includes('🟡') && m.includes('còn $12.40, nên nạp thêm'), m);
+ok('admin hien vi vang', (await shown()).all.wallet.state === 'warn');
 ok('vang thi khong nhac lai trong ngay', (await tick(400)) === '');
 w.wallet = '0.31';
 m = await tick(31);
@@ -236,6 +252,8 @@ await db.prepare("UPDATE orders SET stage = 'ready', lyrics = '{}', ready_at = c
 await kv.put(`audio/${p.id}/0`, new Uint8Array(300_000));
 m = await tick();
 ok('bai thu xong', m.includes('🎵') && m.includes('3 phút 12 giây'), m);
+b = await shown();
+ok('admin hien bai thu', b.all.probe.state === 'ok' && b.all.probe.note === 'xong sau 3 phút 12 giây' && b.events.some(e => e.title.includes('abc1234')), b.all.probe);
 ok('don dep sach', (await probe()).length === 0 && !(await kv.get(`audio/${p.id}/0`)) && !!(await kv.get('audio/song00000001/0')));
 ok('moi ngay 1 bai', (await tick(60)) !== undefined && (await probe()).length === 0);
 now = new Date(now).setUTCHours(24, 0, 0, 0);
@@ -264,6 +282,7 @@ ok('webhook loi', (await tick(31)) === '');
 w.hook = 200;
 ok('gui bu tin', (await tick()).includes('🟢'));
 
+ok('bang khong lo email, loi goc', !/khach@|SECRET_STORY/.test(await kv.get('health/board')));
 ok('khong goi ra ngoai', outside.length === 0, outside);
 ok('trang web khong mo cua tu kiem tra', (await (await mf.getWorker('songreel-staging')).fetch('https://v1.solsong.ai/api/health')).status === 404);
 if (process.argv.includes('--show')) console.log(chat.join('\n\n'));

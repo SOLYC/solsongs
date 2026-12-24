@@ -1,11 +1,13 @@
 // API /api/admin/*. Moi route sau buoc dang nhap deu qua phien nhan vien; tung API tu kiem quyen bang need().
 import {Hono} from 'hono';
 import {isRole, permsOf, ROLES, type Me} from '../../shared/admin';
+import type {SystemView} from '../../shared/health';
+import {loadBoard} from '../health';
 import type {Env} from '../pipeline';
 import {logoutStaff, mockPerson, mockStaffLogin, requestStaffCode, sessionStaff, startStaffLogin, verifyStaffCode, verifyStaffTotp} from './auth';
 import {assignClaim, claimAction, claimDetail, claimFile, listClaims, takeClaim} from './claims';
 import {accessEmail, accessRequired, mockLogin} from './access';
-import {AdminError, audit, auditStmt, body, maskEmail, type Staff, staffSmtp, testRolesOn} from './guard';
+import {AdminError, audit, auditStmt, body, maskEmail, need, type Staff, staffSmtp, testRolesOn} from './guard';
 import {homeView} from './home';
 import {assignOrder, listOrders, orderDetail, resendEmail} from './orders';
 import {confirmRefund, createRefund, decideRefund, editRefund, payView, queryDr, sendRefund} from './payments';
@@ -84,6 +86,10 @@ admin.post('/me/role', async c => {
   return c.json({ok: true});
 });
 admin.get('/home', homeView);
+admin.get('/system', async c => {
+  await need(c, 'R02', 'Xem tình trạng hệ thống');
+  return c.json({board: await loadBoard(c.env)} satisfies SystemView);
+});
 
 admin.get('/orders', listOrders);
 admin.get('/orders/:id', orderDetail);

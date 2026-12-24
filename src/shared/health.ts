@@ -19,6 +19,23 @@ export type VersionInfo = {id: string; tag: string; at: string};
 
 export type ProbeState = {state: 'running' | 'ok' | 'failed'; step: string; note?: string; ms: number};
 
+// ── Bang tinh trang: watchdog lap, worker web giu trong KV, trang /admin hien ──
+/** retry: vua loi mot lan, dang thu lai de xac nhan · wait: chua chay lan nao. */
+export type BoardState = 'ok' | 'warn' | 'bad' | 'retry' | 'wait';
+export type BoardItem = {key: string; label: string; state: BoardState; note?: string; at: number | null; /** Loi tu luc nao. */ since?: number};
+export type BoardEvent = {at: number; tone: 'bad' | 'warn' | 'ok' | 'info'; title: string; note?: string};
+export type Board = {at: number; groups: {name: string; every: string; items: BoardItem[]}[]; events: BoardEvent[]};
+
+/** Watchdog gui bang it nhat moi 5 phut; im lau hon the nay la co chuyen. */
+const SILENT_MS = 15 * 60_000;
+export function readBoard(b: Board, now = Date.now()) {
+  const items = b.groups.flatMap(g => g.items);
+  return {lost: now - b.at > SILENT_MS, bad: items.filter(i => i.state === 'bad'), warn: items.filter(i => i.state === 'warn')};
+}
+
+/** board = null: ban nay chua co watchdog theo doi. */
+export type SystemView = {board: Board | null};
+
 export interface HealthApi {
   version(): Promise<VersionInfo>;
   check(groups: HealthGroup[]): Promise<HealthCheck[]>;
@@ -28,4 +45,6 @@ export interface HealthApi {
   probeStart(): Promise<string>;
   probeState(id: string): Promise<ProbeState>;
   probeEnd(): Promise<void>;
+  /** Nhan bang tinh trang de hien trong /admin. */
+  report(board: Board): Promise<void>;
 }

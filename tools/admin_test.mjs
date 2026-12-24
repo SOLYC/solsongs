@@ -306,7 +306,7 @@ await expect(post(DH, '/approvals', {kind: 'invite', target: 'x@staff.test', nam
 
 // ── 3. Ma tran quyen, viet tay theo thiet ke ──
 const READ = {
-  '/home': 'DH QT QV VH CS TC RT KT', '/orders': 'QV VH CS TC', '/pay': 'TC', '/claims': 'QV CS TC RT', '/reports': 'RT', '/privacy': 'RT', '/staff': 'QT', '/audit': 'KT QT',
+  '/home': 'DH QT QV VH CS TC RT KT', '/orders': 'QV VH CS TC', '/pay': 'TC', '/claims': 'QV CS TC RT', '/reports': 'RT', '/privacy': 'RT', '/staff': 'QT', '/audit': 'KT QT', '/system': 'DH QT QV VH',
 };
 const one = {DH, QT, QV, VH, CS, TC: TC1, RT: RT1, KT};
 for (const [path, roles] of Object.entries(READ)) for (const [role, who] of Object.entries(one)) await expect(get(who, path), roles.split(' ').includes(role) ? 200 : 403, `${role} GET ${path}`);
@@ -317,6 +317,22 @@ const WRITE = [
 gateway = '91';
 for (const [path, b, roles] of WRITE) for (const [role, who] of Object.entries(one)) if (!roles.split(' ').includes(role)) await expect(post(who, path, b), 403, `${role} POST ${path}`);
 ok(gatewayCalls.length === 0, 'Lượt bị từ chối không gọi cổng');
+
+// ── 3b. Tinh trang he thong ──
+const blobs = await mf.getKVNamespace('BLOBS');
+ok((await get(QT, '/system')).json.board === null && !(await get(QT, '/home')).json.alerts.some(a => a.go), 'Chưa có watchdog thì không báo gì');
+const item = (key, label, state, note, since) => ({key, label, state, note, at: Date.now() - 12 * 60_000, since});
+const board = {at: Date.now() - 2 * 60_000, groups: [
+  {name: 'Trang web, thử như khách', every: '5 phút một lần', items: [item('home', 'Trang chủ', 'ok'), item('login', 'Đăng nhập', 'retry', 'trả về 522', Date.now() - 6e4), item('listen', 'Trang nghe và phát nhạc', 'ok')]},
+  {name: 'Dịch vụ và key', every: '30 phút một lần', items: [item('gmail', 'Gửi email (Gmail)', 'bad', 'Gmail từ chối đăng nhập (535), kiểm tra App Password', Date.now() - 36e5), item('wallet', 'Ví RunningHub', 'warn', 'còn $12.40, nên nạp thêm', Date.now() - 72e5), item('openai', 'Viết lời qua OpenAI', 'ok')]},
+  {name: 'Tạo thử một bài hát', every: '7:00 mỗi ngày', items: [{key: 'probe', label: 'Tạo thử một bài hát', state: 'wait', note: 'chưa chạy lần nào', at: null}]},
+], events: [{at: Date.now() - 36e5, tone: 'bad', title: 'Lỗi: Gửi email (Gmail)', note: 'Gmail từ chối đăng nhập (535)'}, {at: Date.now() - 37e5, tone: 'info', title: 'Lên bản mới: 4693742 Joo Nguyen: Merge main into v1', note: 'Kiểm tra: 18/18 mục đạt'}, {at: Date.now() - 9e6, tone: 'ok', title: 'Đã ổn: Trang chủ', note: 'sau 6 phút'}]};
+await blobs.put('health/board', JSON.stringify({...board, at: Date.now() - 60 * 60_000}));
+ok((await get(QT, '/home')).json.alerts.filter(a => a.go).map(a => a.text).join() === 'Hệ thống tự kiểm tra đang không báo về.', 'Watchdog im lâu thì báo mất tín hiệu');
+await blobs.put('health/board', JSON.stringify(board));
+const sysAlerts = (await get(VH, '/home')).json.alerts.filter(a => a.go);
+ok(sysAlerts.length === 2 && sysAlerts[0].tone === 'p1' && sysAlerts[0].text.includes('Gmail từ chối') && sysAlerts[1].text.includes('$12.40') && !JSON.stringify(sysAlerts).includes('522'), 'Trang chủ có dải lỗi và để ý, bỏ mục đang thử lại', sysAlerts);
+ok(!(await get(CS, '/home')).json.alerts.some(a => a.go), 'Vai trò không có quyền thì không thấy');
 
 // ── 4. Don ──
 const list = (await get(QV, '/orders?f=undelivered')).json;

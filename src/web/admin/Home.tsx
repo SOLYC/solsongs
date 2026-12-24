@@ -32,7 +32,7 @@ export function Home({days}: {days: string}) {
   if (!data) return <Loading error={error} reload={reload} />;
   return (
     <>
-      {!!data.alerts.length && <div className="alerts">{data.alerts.map(a => <div key={a.text} className={`alert ${a.tone}`}><span className="tag">{a.tag}</span>{a.text}</div>)}</div>}
+      {!!data.alerts.length && <div className="alerts">{data.alerts.map(a => <div key={a.text} className={`alert ${a.tone}`}><span className="tag">{a.tag}</span>{a.text}{a.go && <a href={`#${a.go}`}>Xem</a>}</div>)}</div>}
       <div className="card">
         <h2>Việc của tôi <span className="b info">{data.taskTotal}</span></h2>
         <div className="src">Sắp theo mức ảnh hưởng rồi việc chờ lâu nhất.</div>

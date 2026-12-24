@@ -9,7 +9,9 @@ import {Order, Orders} from './Orders';
 import {Pay} from './Pay';
 import {Privacy, Reports} from './Rights';
 import {Approvals, Audit, Staff} from './Staff';
-import {api, can, Err, go, Logo, Seg} from './ui';
+import {System} from './System';
+import {readBoard, type SystemView} from '../../shared/health';
+import {api, can, Err, go, Logo, Seg, useLoad} from './ui';
 
 const NAV: {key: string; label: string; any: Perm[]}[] = [
   {key: 'home', label: 'Trang chủ', any: ['R01']},
@@ -18,6 +20,7 @@ const NAV: {key: string; label: string; any: Perm[]}[] = [
   {key: 'claims', label: 'Khiếu nại', any: ['C01', 'C05']},
   {key: 'reports', label: 'Báo cáo bài hát', any: ['C08']},
   {key: 'privacy', label: 'Dữ liệu cá nhân', any: ['C06']},
+  {key: 'system', label: 'Tình trạng hệ thống', any: ['R02']},
   {key: 'staff', label: 'Nhân sự', any: ['A01']},
   {key: 'approvals', label: 'Duyệt quyền', any: ['A02', 'A03']},
   {key: 'audit', label: 'Nhật ký', any: ['A05']},
@@ -41,6 +44,13 @@ function Shell({me, onLogout}: {me: Me; onLogout: () => void}) {
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
+  const sys = useLoad<SystemView>(can(me, 'R02') ? '/system' : null);
+  useEffect(() => {
+    const t = setInterval(() => void sys.reload(), 60_000);
+    return () => clearInterval(t);
+  }, [sys.reload]);
+  const health = sys.data?.board && readBoard(sys.data.board);
+  const mark = !health ? null : health.lost ? <span className="n" aria-label="không có tín hiệu">?</span> : health.bad.length ? <span className="n r" aria-label={`${health.bad.length} lỗi`}>{health.bad.length}</span> : null;
   const nav = NAV.filter(n => n.any.some(p => can(me, p)));
   const cur = nav.find(n => n.key === r.screen);
   const searchable = can(me, 'O02') || can(me, 'C01');
@@ -56,7 +66,7 @@ function Shell({me, onLogout}: {me: Me; onLogout: () => void}) {
     <div className="shell">
       <aside className="side">
         <Logo />
-        <nav className="nav">{nav.map(n => <a key={n.key} href={`#${n.key}`} className={n.key === cur?.key ? 'on' : ''} aria-current={n.key === cur?.key ? 'page' : undefined}>{n.label}</a>)}</nav>
+        <nav className="nav">{nav.map(n => <a key={n.key} href={`#${n.key}`} className={n.key === cur?.key ? 'on' : ''} aria-current={n.key === cur?.key ? 'page' : undefined}>{n.label}{n.key === 'system' && mark}</a>)}</nav>
         <div className="me"><b>{me.name}</b><span>{ROLES[me.role].label} · {ROLES[me.role].dept}</span>
           {me.canSwitchRole && (
             <label className="tryrole">Bản thử: đổi vai trò
@@ -82,6 +92,7 @@ function Shell({me, onLogout}: {me: Me; onLogout: () => void}) {
             : r.screen === 'claims' ? (r.id ? <Claim me={me} id={r.id} /> : <Claims me={me} query={r.query} />)
             : r.screen === 'reports' ? <Reports />
             : r.screen === 'privacy' ? <Privacy />
+            : r.screen === 'system' ? <System load={sys} />
             : r.screen === 'staff' ? <Staff />
             : r.screen === 'approvals' ? <Approvals />
             : <Audit query={r.query} />}
