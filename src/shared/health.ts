@@ -18,6 +18,11 @@ export type HealthCheck = {
 
 export type VersionInfo = {id: string; tag: string; at: string};
 
+/** Mot lan merge: ten va cac diem chinh trong PR. */
+export type ReleaseItem = {sha: string; kind: 'new' | 'fix' | 'other'; title: string; points: string[]};
+/** Cac lan merge gan nhat, moi nhat truoc; tools/deploy.mjs ghi luc deploy. */
+export type Release = {sha: string; repo: string; items: ReleaseItem[]};
+
 export type ProbeState = {state: 'running' | 'ok' | 'failed'; step: string; note?: string; ms: number};
 
 // ── Bang tinh trang: watchdog lap, worker web giu trong KV, trang /admin hien ──
@@ -43,6 +48,7 @@ export type DayStats = {made: number; ready: number; failed: number; running: nu
 
 export interface HealthApi {
   version(): Promise<VersionInfo>;
+  release(): Promise<Release | null>;
   check(groups: HealthGroup[]): Promise<HealthCheck[]>;
   /** Don hong 24 gio, don ket, email bao bai xong hong 7 ngay; moi nhat truoc. */
   trouble(): Promise<TroubleOrder[]>;

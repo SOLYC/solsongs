@@ -2,7 +2,7 @@
 import {WorkerEntrypoint} from 'cloudflare:workers';
 import {pickAddress, walkAddress} from '../shared/address';
 import {EMPTY_ANSWERS, type Answers} from '../shared/catalog';
-import type {Board, DayStats, HealthApi, HealthCheck, HealthGroup, ProbeState, TroubleOrder, VersionInfo} from '../shared/health';
+import type {Board, DayStats, HealthApi, HealthCheck, HealthGroup, ProbeState, Release, TroubleOrder, VersionInfo} from '../shared/health';
 import {type BotView, DEFAULT_SETTINGS, parseSettings, type WatchPlan} from '../shared/watchSettings';
 import {checkGmailLogin} from './gmailSmtp';
 import {viaOpenAI, viaRunningHub} from './llm';
@@ -192,6 +192,10 @@ export class Health extends WorkerEntrypoint<Env> implements HealthApi {
   async version(): Promise<VersionInfo> {
     const v = this.env.CF_VERSION;
     return {id: v?.id ?? '', tag: v?.tag ?? '', at: v?.timestamp ?? ''};
+  }
+
+  async release(): Promise<Release | null> {
+    return this.env.BLOBS.get<Release>('release/notes', 'json');
   }
 
   async check(groups: HealthGroup[]): Promise<HealthCheck[]> {

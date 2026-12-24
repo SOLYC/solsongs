@@ -40,7 +40,7 @@ const RULES: Record<string, Rule> = {
   },
   openai: {
     head: 'khách không tạo được bài mới', hit: 'Bài mới cần AI viết lời: không chạy',
-    todo: (n, s) => (EMPTY.test(n) ? {text: 'Nạp ví OpenAI (có tiền là tự chạy lại)', link: TOPUP_OPENAI} : BAD_KEY.test(n) ? newKey('OPENAI_API_KEY', s)
+    todo: (n, s) => (EMPTY.test(n) ? {text: 'Nạp ví OpenAI (có tiền là tạo bài lại được ngay)', link: TOPUP_OPENAI} : BAD_KEY.test(n) ? newKey('OPENAI_API_KEY', s)
       : {text: 'Xem OpenAI có sự cố không, thường tự hết sau ít phút', link: {text: 'Tình trạng OpenAI', url: 'https://status.openai.com'}}),
   },
   wallet: {
