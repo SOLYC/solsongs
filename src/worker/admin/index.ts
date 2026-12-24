@@ -2,7 +2,8 @@
 import {Hono} from 'hono';
 import {isRole, permsOf, ROLES, type Me} from '../../shared/admin';
 import type {SystemView} from '../../shared/health';
-import {loadBoard} from '../health';
+import {type BotView, MSG_KINDS, parseSettings, type WatchSettings} from '../../shared/watchSettings';
+import {askBotTest, lastBotTest, loadBoard, loadBot, saveBot} from '../health';
 import type {Env} from '../pipeline';
 import {logoutStaff, mockPerson, mockStaffLogin, requestStaffCode, sessionStaff, startStaffLogin, verifyStaffCode, verifyStaffTotp} from './auth';
 import {assignClaim, claimAction, claimDetail, claimFile, listClaims, takeClaim} from './claims';
@@ -89,6 +90,39 @@ admin.get('/home', homeView);
 admin.get('/system', async c => {
   await need(c, 'R02', 'Xem tình trạng hệ thống');
   return c.json({board: await loadBoard(c.env)} satisfies SystemView);
+});
+/** Doi gi, cho nhat ky: "remindBad 6 → 3, chuông Lỗi bật → tắt". */
+function changes(a: WatchSettings, b: WatchSettings): string {
+  const v = (x: unknown) => (typeof x === 'boolean' ? (x ? 'bật' : 'tắt') : String(x));
+  const NAME: Record<Exclude<keyof WatchSettings, 'send' | 'loud'>, string> = {
+    remindBad: 'nhắc lỗi (giờ)', remindWarn: 'nhắc cần để ý (giờ)', pulse: 'tin định kỳ (giờ)', daily: 'bản tin', dailyAt: 'giờ bản tin', quiet: 'giờ yên', quietFrom: 'giờ yên từ', quietTo: 'giờ yên đến',
+    walletLow: 'ví cần để ý ($)', walletEmpty: 'ví báo lỗi ($)', probe: 'bài thử', probeAt: 'giờ bài thử',
+  };
+  const out: string[] = [];
+  for (const {key, label} of MSG_KINDS) for (const [f, name] of [['send', 'gửi'], ['loud', 'chuông']] as const) if (a[f][key] !== b[f][key]) out.push(`${name} “${label}” ${v(b[f][key])}`);
+  for (const k of Object.keys(NAME) as (keyof typeof NAME)[]) if (a[k] !== b[k]) out.push(`${NAME[k]} ${v(a[k])} → ${v(b[k])}`);
+  return out.join(', ');
+}
+admin.get('/system/bot', async c => {
+  await need(c, 'R02', 'Xem cài đặt bot');
+  return c.json((await loadBot(c.env)) satisfies BotView);
+});
+admin.put('/system/bot', async c => {
+  await need(c, 'R03', 'Đổi cài đặt bot');
+  const settings = parseSettings(await body(c));
+  if (typeof settings === 'string') throw new AdminError(settings);
+  const what = changes((await loadBot(c.env)).settings, settings);
+  await audit(c, {perm: 'R03', action: 'Đổi cài đặt bot', reason: what || 'không đổi gì'});
+  const view: BotView = {settings, saved: {by: c.get('staff').name, at: Date.now()}};
+  await saveBot(c.env, view);
+  return c.json(view);
+});
+admin.post('/system/bot/test', async c => {
+  await need(c, 'R03', 'Gửi tin thử');
+  if (Date.now() - ((await lastBotTest(c.env))?.at ?? 0) < 60_000) throw new AdminError('Vừa gửi một tin thử, chờ 1 phút rồi gửi lại.', 429);
+  await audit(c, {perm: 'R03', action: 'Gửi tin thử vào nhóm Telegram'});
+  await askBotTest(c.env, c.get('staff').name);
+  return c.json({ok: true});
 });
 
 admin.get('/orders', listOrders);

@@ -22,6 +22,7 @@ export const ROLES: Record<Role, {label: string; dept: string; scope: string}> =
 export const PERMS = {
   R01: {label: 'Mở trang chủ vai trò', roles: {DH: 'T', QT: 'T', QV: 'T', VH: 'T', CS: 'T', TC: 'T', RT: 'T', KT: 'T'}},
   R02: {label: 'Xem tình trạng hệ thống', roles: {DH: 'T', QT: 'T', QV: 'T', VH: 'T'}},
+  R03: {label: 'Đổi cài đặt bot cảnh báo', roles: {QT: 'B'}},
   O02: {label: 'Tra cứu đơn và quyền lợi', roles: {QV: 'B', VH: 'H', CS: 'H', TC: 'H'}},
   O03: {label: 'Phân công', roles: {QV: 'B'}},
   O09: {label: 'Gửi lại thông báo giao', roles: {VH: 'H'}},

@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cài đặt bot · mockup</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>/* Trang quan tri: chep tu mockups/admin.html da duyet, moi rule nam duoi .admin. Phan "app" o cuoi file. */
+html,body{margin:0}
+.admin,.admin *,.admin *::before,.admin *::after{box-sizing:border-box}
+.admin [hidden]{display:none!important}
+.admin{--night:#141a2b;--night2:#1d2540;--ink:#1d2a44;--muted:#6f7486;--line:#e6dccb;--card:#fffdf9;--cream:#fbf6ee;--gold:#FFC63D;--violet:#7A5AF8;--ok:#1f9d63;--okbg:#e3f5ec;--warn:#b86a00;--warnbg:#fff1d6;--bad:#c8364e;--badbg:#fde6ea;--info:#4a5bd4;--infobg:#e9ecff;--none:#8a8f9e;--nonebg:#eeeae3;font-family:'Be Vietnam Pro',system-ui,Arial,sans-serif;font-size:14px;line-height:1.5;color:#1d2a44;background:#f4efe6;min-height:100vh}
+
+/* layout */
+.admin .shell{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+.admin .side{background:var(--night);color:#c9cfe0;padding:18px 12px;display:flex;flex-direction:column;gap:4px}
+.admin .logo{display:flex;align-items:center;gap:9px;color:#fff;font-weight:700;font-size:16px;padding:2px 8px 16px}
+.admin .logo i{display:inline-flex;gap:2px;align-items:center}
+.admin .logo i span{width:3px;border-radius:2px;background:var(--gold)}
+.admin .logo small{font-weight:500;color:#8f97b3;font-size:12px;margin-left:2px}
+.admin .nav-h{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#6c7594;padding:12px 10px 4px}
+.admin .nav a{display:flex;align-items:center;justify-content:space-between;padding:7px 10px;border-radius:8px;color:#c9cfe0;text-decoration:none;cursor:pointer}
+.admin .nav a:hover{background:var(--night2)}
+.admin .nav a.on{background:#2a3352;color:#fff}
+.admin .nav a .n{font-size:11.5px;background:#3a4466;color:#fff;border-radius:10px;padding:0 7px}
+.admin .nav a .n.r{background:var(--bad)}
+.admin .side .me{margin-top:auto;border-top:1px solid #2a3352;padding:12px 8px 0;font-size:12.5px}
+.admin .side .me b{color:#fff;display:block}
+.admin .side .me .tryrole{display:block;margin-top:8px;color:#ffd27a;font-size:11.5px}
+.admin .side .me .tryrole select{display:block;width:100%;margin-top:4px;font:inherit;font-size:12px;background:#1b2238;color:#fff;border:1px solid #3a4466;border-radius:6px;padding:3px 6px}
+.admin .side .me button{margin-top:8px;font:inherit;font-size:12px;background:none;border:1px solid #3a4466;color:#c9cfe0;border-radius:6px;padding:3px 9px;cursor:pointer}
+
+.admin .main{min-width:0;display:flex;flex-direction:column}
+.admin .top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 24px;background:var(--card);border-bottom:1px solid var(--line)}
+.admin .top h1{font-size:17px;margin:0;margin-right:auto}
+.admin .chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;border:1px solid var(--line);border-radius:20px;padding:2px 10px;background:#fff;color:var(--muted)}
+.admin .chip b{color:var(--ink);font-weight:600}
+.admin .chip.env{background:var(--warnbg);border-color:#f2d59a;color:var(--warn)}
+.admin .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.admin .seg button{font:inherit;font-size:12.5px;border:0;background:#fff;padding:4px 10px;cursor:pointer;color:var(--muted)}
+.admin .seg button.on{background:var(--ink);color:#fff}
+.admin .search{display:flex;gap:6px}
+.admin .search input{font:inherit;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:5px 10px;width:230px;background:#fff}
+.admin .upd{font-size:12px;color:var(--muted)}
+
+.admin .content{padding:18px 24px 40px;display:flex;flex-direction:column;gap:16px}
+.admin .alerts{display:flex;flex-direction:column;gap:6px}
+.admin .alert{display:flex;gap:10px;align-items:center;border-radius:10px;padding:9px 14px;font-size:13px;border:1px solid}
+.admin .alert.p1{background:var(--badbg);border-color:#f3b4c0;color:#7d1f30}
+.admin .alert.p2{background:var(--warnbg);border-color:#f2d59a;color:#6b4300}
+.admin .alert.stale{background:var(--nonebg);border-color:#ddd5c6;color:#555}
+.admin .alert .tag{font-weight:700;font-size:11.5px;border-radius:5px;padding:1px 6px;background:rgba(0,0,0,.08)}
+.admin .alert a{margin-left:auto;color:inherit;font-weight:600;white-space:nowrap;cursor:pointer;text-decoration:underline}
+
+.admin .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.admin .card h2{font-size:14px;margin:0 0 2px;display:flex;align-items:center;gap:8px}
+.admin .card h2 .code{font-size:11px;color:var(--muted);font-weight:600;background:var(--cream);border:1px solid var(--line);border-radius:5px;padding:0 5px}
+.admin .card .src{font-size:11.5px;color:var(--muted);margin-bottom:10px}
+.admin .card .more{font-size:12.5px;font-weight:600;color:var(--info);cursor:pointer;text-decoration:none}
+
+.admin .grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.admin .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:4px 0 10px}
+.admin .kpi{min-width:0}
+.admin .kpi .v{font-size:22px;overflow-wrap:anywhere;font-weight:700;line-height:1.2}
+.admin .kpi .l{font-size:12px;color:var(--muted)}
+.admin .kpi .d{font-size:11.5px}
+.admin .up{color:var(--ok)}.admin .down{color:var(--bad)}
+
+.admin .nosrc{border:1px dashed #cfc5b2;background:repeating-linear-gradient(-45deg,#faf6ef,#faf6ef 8px,#f5efe4 8px,#f5efe4 16px);border-radius:10px;padding:14px;color:var(--muted);font-size:12.5px}
+.admin .nosrc b{display:block;color:#555;font-size:13px;margin-bottom:2px}
+
+/* tasks */
+.admin .tasks{display:flex;flex-direction:column}
+.admin .task{display:grid;grid-template-columns:auto 1fr auto auto;gap:12px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.admin .task:first-child{border-top:0}
+.admin .task .t{font-weight:600}
+.admin .task .s{font-size:12px;color:var(--muted)}
+.admin .due{font-size:12px;font-weight:600;white-space:nowrap}
+.admin .due.late{color:var(--bad)}.admin .due.soon{color:var(--warn)}
+
+/* badges */
+.admin .b{display:inline-block;font-size:11.5px;font-weight:600;border-radius:6px;padding:1px 7px;white-space:nowrap}
+.admin .b.ok{background:var(--okbg);color:var(--ok)}
+.admin .b.warn{background:var(--warnbg);color:var(--warn)}
+.admin .b.bad{background:var(--badbg);color:var(--bad)}
+.admin .b.info{background:var(--infobg);color:var(--info)}
+.admin .b.none{background:var(--nonebg);color:#666}
+
+/* tables */
+.admin .tbl{width:100%;border-collapse:collapse;font-size:13px}
+.admin .tbl th{text-align:left;font-size:11.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.admin .tbl td{padding:8px;border-bottom:1px solid #f0e8da;vertical-align:top}
+.admin .tbl tr.click{cursor:pointer}
+.admin .tbl tr.click:hover td{background:#fbf6ec}
+.admin .mono{font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+.admin .num{text-align:right;font-variant-numeric:tabular-nums}
+.admin .filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.admin .filters select,.admin .filters input{font:inherit;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:5px 9px;background:#fff}
+.admin .pager{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--muted);margin-top:10px}
+
+/* buttons */
+.admin .btn{font:inherit;font-size:13px;font-weight:600;border-radius:8px;padding:6px 13px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+.admin .btn.pri{background:var(--ink);border-color:var(--ink);color:#fff}
+.admin .btn.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.admin .btn.bad{background:#fff;border-color:#f3b4c0;color:var(--bad)}
+.admin .btn:disabled{opacity:.45;cursor:not-allowed}
+.admin .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+
+/* bars */
+.admin .bars{display:flex;align-items:flex-end;gap:5px;height:90px;padding-top:6px}
+.admin .bars div{flex:1;background:#d9cff8;border-radius:4px 4px 0 0;position:relative}
+.admin .bars div.cur{background:var(--violet)}
+.admin .bars-x{display:flex;gap:5px;font-size:10.5px;color:var(--muted)}
+.admin .bars-x span{flex:1;text-align:center}
+.admin .meter{height:8px;border-radius:5px;background:#eee5d6;overflow:hidden}
+.admin .meter i{display:block;height:100%;background:var(--violet)}
+.admin .stack{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:6px 0}
+.admin .stack i{display:block;height:100%}
+.admin .legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted)}
+.admin .legend span::before{content:'';display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;background:var(--c)}
+
+/* order detail */
+.admin .detail{display:grid;grid-template-columns:1.4fr 1fr;gap:16px;align-items:start}
+.admin .kv{display:grid;grid-template-columns:150px 1fr;gap:6px 12px;font-size:13px}
+.admin .kv dt{color:var(--muted)}
+.admin .kv dd{margin:0}
+.admin .states{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px}
+.admin .state{border:1px solid var(--line);border-radius:10px;padding:6px 11px;background:#fff;font-size:12px}
+.admin .state b{display:block;font-size:13px}
+.admin .tl{list-style:none;margin:0;padding:0;position:relative}
+.admin .tl li{display:grid;grid-template-columns:92px 16px 1fr;gap:8px;padding:5px 0;font-size:13px}
+.admin .tl .tm{color:var(--muted);font-size:12px;text-align:right}
+.admin .tl .dot{width:10px;height:10px;border-radius:50%;margin-top:5px;background:#c9bfae}
+.admin .tl .dot.sys{background:var(--info)}.admin .tl .dot.pay{background:var(--ok)}.admin .tl .dot.staff{background:var(--gold)}.admin .tl .dot.err{background:var(--bad)}
+.admin .tl .who{font-size:11.5px;color:var(--muted)}
+.admin .files td,.admin .files th{text-align:center}
+.admin .files td:first-child,.admin .files th:first-child{text-align:left}
+.admin .back{font-size:13px;color:var(--info);cursor:pointer;font-weight:600}
+.admin .note{font-size:12px;color:var(--muted);margin-top:8px}
+.admin .masked{color:var(--muted)}
+
+/* refund flow */
+.admin .steps{display:flex;gap:0;margin:8px 0 14px}
+.admin .steps div{flex:1;text-align:center;font-size:12px;color:var(--muted);position:relative;padding-top:20px}
+.admin .steps div::before{content:'';position:absolute;top:5px;left:50%;width:12px;height:12px;border-radius:50%;background:#d8cfbf;transform:translateX(-50%)}
+.admin .steps div::after{content:'';position:absolute;top:10px;left:calc(50% + 8px);right:calc(-50% + 8px);height:2px;background:#d8cfbf}
+.admin .steps div:last-child::after{display:none}
+.admin .steps div.done::before,.admin .steps div.done::after{background:var(--ok)}
+.admin .steps div.cur{color:var(--ink);font-weight:600}
+.admin .steps div.cur::before{background:var(--gold);box-shadow:0 0 0 4px #fff0c4}
+.admin .form{display:grid;grid-template-columns:150px 1fr;gap:10px 12px;align-items:center;font-size:13px}
+.admin .form input,.admin .form select,.admin .form textarea{font:inherit;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:6px 9px;background:#fff;width:100%}
+.admin .form textarea{min-height:60px}
+.admin .callout{border-radius:10px;padding:10px 13px;font-size:12.5px;background:var(--infobg);color:#2c3a8f}
+.admin .callout.warn{background:var(--warnbg);color:#6b4300}
+.admin .callout.bad{background:var(--badbg);color:#7d1f30}
+
+/* login */
+.admin .login{min-height:100vh;display:grid;place-items:center;background:var(--night);padding:30px}
+.admin .lbox{width:380px;max-width:100%;background:var(--card);border-radius:16px;padding:28px 26px}
+.admin .lbox h1{font-size:19px;margin:12px 0 4px}
+.admin .lbox p{color:var(--muted);font-size:13px;margin:0 0 16px}
+.admin .lbox label{display:block;font-size:12.5px;font-weight:600;margin:12px 0 5px}
+.admin .lbox input,.admin .lbox select{font:inherit;width:100%;border:1px solid var(--line);border-radius:9px;padding:9px 11px;background:#fff}
+.admin .lbox input.otp{letter-spacing:.5em;text-align:center;font-size:18px;font-weight:600}
+.admin .lbox .btn{width:100%;margin-top:16px;padding:9px}
+.admin .lsteps{display:flex;gap:6px;font-size:11.5px;color:var(--muted)}
+.admin .lsteps span{flex:1;border-top:3px solid #e6dccb;padding-top:5px}
+.admin .lsteps span.on{border-color:var(--gold);color:var(--ink);font-weight:600}
+.admin .lfoot{font-size:11.5px;color:var(--muted);margin-top:14px;text-align:center}
+
+@media (max-width:1180px){
+  .admin .detail{grid-template-columns:1fr}
+}
+@media (max-width:860px){
+  .admin .shell{grid-template-columns:1fr}
+  .admin .side{flex-direction:row;flex-wrap:wrap;padding:10px}
+  .admin .side .nav-h,.admin .side .me{display:none}
+  .admin .nav{display:flex;flex-wrap:wrap;gap:4px}
+  .admin .detail{grid-template-columns:1fr}
+  .admin .search input{width:150px}
+  .admin .content{padding:14px}
+  .admin .top{padding:10px 14px}
+}
+
+/* ── app: khong co trong mockup ── */
+.admin .side{position:sticky;top:0;height:100vh;overflow-y:auto}
+.admin .btn{white-space:nowrap}
+.admin .back,.admin a.link{text-decoration:none}
+.admin .back:hover,.admin a.link:hover{text-decoration:underline}
+.admin .lbox .logo{color:var(--ink);padding:0}
+.admin .tw{overflow-x:auto}
+.admin .col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.admin .detail>*{min-width:0}
+.admin .detail.even{grid-template-columns:1fr 1fr}
+.admin .link{font:inherit;background:none;border:0;padding:0;color:var(--info);font-weight:600;cursor:pointer;text-align:left}
+.admin .err{border-radius:10px;padding:9px 13px;font-size:13px;background:var(--badbg);color:#7d1f30}
+.admin .okmsg{border-radius:10px;padding:9px 13px;font-size:13px;background:var(--okbg);color:#14633f}
+.admin .empty{padding:22px 8px;text-align:center;color:var(--muted);font-size:13px}
+.admin .pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+.admin .kv dd{overflow-wrap:anywhere}
+.admin .seg button:disabled{opacity:.5}
+.admin .filters .seg{flex-wrap:wrap}
+.admin .qr{display:block;width:190px;height:190px;margin:6px auto;background:#fff;border-radius:8px}
+.admin .secret{font-family:ui-monospace,Consolas,monospace;font-size:12px;text-align:center;overflow-wrap:anywhere;color:var(--muted)}
+.admin .thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.admin a.btn{text-decoration:none;display:inline-block}
+.admin .tbl tr.sel td{background:#fbf6ec}
+.admin :focus-visible{outline:2px solid var(--violet);outline-offset:2px}
+@media (max-width:1180px){
+  .admin .detail.even{grid-template-columns:1fr}
+}
+@media (max-width:860px){
+  .admin .shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
+  .admin .side{position:static;height:auto}
+  .admin .side .logo{padding:2px 8px 6px}
+  .admin .side .me{display:flex;gap:8px;align-items:center;margin:0 0 0 auto;border:0;padding:0}
+  .admin .side .me b,.admin .side .me span,.admin .side .me br{display:none}
+  .admin .side .me button{margin:0}
+  .admin .task{grid-template-columns:auto 1fr;gap:6px 10px}
+  .admin .kv,.admin .form{grid-template-columns:1fr;gap:2px}
+  .admin .kv dd{margin-bottom:8px}
+  .admin .form>*{margin-bottom:6px}
+}
+
+/* ── moi trong mockup nay ── */
+.admin .sys td:first-child{width:92px}
+.admin .sys tr:not(.grp) td:last-child,.admin .sys th:last-child{text-align:right;white-space:nowrap;color:var(--muted);font-size:12px}
+.admin .sys .grp td{background:var(--cream);font-size:11.5px;font-weight:600;color:var(--muted);padding:5px 8px}
+.admin .sys .nt{color:var(--muted);font-size:12.5px}
+.admin .sys tr.bad .nt{color:var(--bad)}.admin .sys tr.warn .nt{color:var(--warn)}
+.admin .sum{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.admin .sum b{font-size:18px}
+.admin .sum .upd{margin-left:auto}
+.admin .hist li{grid-template-columns:92px 16px 1fr}
+/* thanh doi tinh huong cua mockup, khong co trong app */
+.demo{position:sticky;top:0;z-index:9;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 14px;background:#ffe9a8;font:13px 'Be Vietnam Pro',system-ui;color:#4a3a00}
+.demo button{font:inherit;border:1px solid #d9b94c;background:#fff;border-radius:6px;padding:3px 10px;cursor:pointer}.demo button.on{background:#4a3a00;color:#fff}
+.demo i{width:1px;height:18px;background:#d9b94c}
+
+/* ── moi trong mockup nay ── */
+.admin .tabs{align-self:flex-start}
+.admin .tabs button{padding:6px 14px}
+.admin .set{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center;padding:11px 0;border-top:1px solid #f0e8da}
+.admin .set:first-of-type{border-top:0}
+.admin .set .t{font-weight:600}
+.admin .set .s{font-size:12.5px;color:var(--muted)}
+.admin .set select,.admin .set input[type=number]{font:inherit;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:5px 9px;background:#fff;color:var(--ink)}
+.admin .set input[type=number]{width:76px;text-align:right}
+.admin .set .ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.admin .sw{appearance:none;width:36px;height:20px;border-radius:12px;background:#d5cdbd;position:relative;cursor:pointer;margin:0;flex:none}
+.admin .sw::after{content:'';position:absolute;width:16px;height:16px;border-radius:50%;background:#fff;top:2px;left:2px}
+.admin .sw:checked{background:var(--ok)}.admin .sw:checked::after{left:18px}
+.admin .sw:disabled{opacity:.5;cursor:not-allowed}
+.admin .msgs th:not(:first-child),.admin .msgs td:not(:first-child){text-align:center;width:84px;vertical-align:middle}
+.admin .msgs .s{font-size:12.5px;color:var(--muted)}
+.admin .save{position:sticky;bottom:0;display:flex;gap:10px;align-items:center;justify-content:flex-end;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 16px}
+.admin .save span{margin-right:auto;font-size:13px;color:var(--warn);font-weight:600}
+.admin .tele{background:#e7eef3;border-radius:10px;padding:12px;font-size:13px}
+.admin .tele p{margin:0;background:#fff;border-radius:10px;padding:9px 12px;white-space:pre-line;max-width:420px}
+@media (max-width:860px){.admin .set{grid-template-columns:1fr}.admin .set.one{grid-template-columns:minmax(0,1fr) auto}.admin .set .ctl{justify-content:flex-start}}
+</style></head><body>
+<div class="demo">Mockup, xem thử: <span id="s1"></span></div>
+<div class="admin" id="app"></div>
+<script>
+let role='ad',dirty=false,sent=false;
+const D={
+ msgs:[['Lỗi','Khách đang bị ảnh hưởng. Luôn gửi, không tắt được.',1,1,'lock'],['Cần để ý','Vẫn chạy, nhưng nên xem.',1,0],['Đã ổn lại','Lỗi đã hết, kèm thời gian lỗi.',1,0],['Lên bản mới, đổi key','Ai deploy bản nào, kiểm tra đạt mấy mục.',1,0],['Bài hát thử xong','Mỗi ngày một tin.',1,0]],
+ bad:'6 giờ',warn:'1 ngày',pulse:'Mỗi giờ',daily:true,dailyAt:'08:00',quiet:false,from:'22:00',to:'07:00',low:30,out:5,probe:true,probeAt:'07:00'};
+const hours=[...Array(24).keys()].map(h=>String(h).padStart(2,'0')+':00');
+const ch=f=>{f();dirty=true;sent=false;draw()};
+function draw(){
+ const ro=role==='view',dis=ro?'disabled':'';
+ const sel=(k,o)=>`<select ${dis} onchange="ch(()=>D['${k}']=this.value)">${o.map(x=>`<option ${x===D[k]?'selected':''}>${x}</option>`).join('')}</select>`;
+ const sw=(on,f,d)=>`<input type="checkbox" class="sw" ${on?'checked':''} ${dis||(d?'disabled':'')} onchange="ch(()=>{${f}})">`;
+ const set=(t,s,c,one)=>`<div class="set ${one?'one':''}"><div><div class="t">${t}</div><div class="s">${s}</div></div><div class="ctl">${c}</div></div>`;
+ const nav=['Trang chủ','Đơn hàng','VNPAY & hoàn tiền','Khiếu nại','Báo cáo bài hát','Dữ liệu cá nhân','Tình trạng hệ thống','Nhân sự','Duyệt quyền','Nhật ký'];
+ app.innerHTML=`<div class="shell"><aside class="side"><div class="logo"><i><span style="height:8px"></span><span style="height:16px"></span><span style="height:11px"></span></i>Solsong<small>Quản trị</small></div><nav class="nav">${nav.map(l=>`<a class="${l==='Tình trạng hệ thống'?'on':''}">${l}</a>`).join('')}</nav><div class="me"><b>Nguyễn Văn A</b>${ro?'Nhân viên vận hành':'Quản trị cao nhất'}</div></aside>
+ <div class="main"><div class="top"><h1>Tình trạng hệ thống</h1><span class="chip env">Bản thử v1</span></div><div class="content">
+ <div class="seg tabs"><button>Tình trạng</button><button class="on">Cài đặt bot</button></div>
+ ${ro?'<div class="card"><div class="src" style="margin:0">Vai trò của bạn chỉ xem được phần này.</div></div>':''}
+ <div class="card"><h2>Nhóm Telegram <span class="b ok">Đã nối</span></h2>
+  ${set('Solsong Alert','Bot @SolsongsAlert_bot. Đổi nhóm hoặc đổi token thì chạy lệnh npm run telegram.',`${sent?'<span class="b ok">Đã gửi</span>':''}<button class="btn" ${dis} onclick="sent=true;draw()">Gửi tin thử</button>`)}</div>
+ <div class="card"><h2>Tin nào được gửi</h2><div class="src">Tắt chuông thì tin vẫn vào nhóm nhưng im lặng.</div><div class="tw"><table class="tbl msgs"><thead><tr><th>Loại tin</th><th>Gửi</th><th>Chuông</th></tr></thead><tbody>${D.msgs.map(([t,s,a,b,l],i)=>`<tr><td><b>${t}</b><div class="s">${s}</div></td><td>${sw(a,`D.msgs[${i}][2]=+this.checked`,l)}</td><td>${sw(a&&b,`D.msgs[${i}][3]=+this.checked`,!a)}</td></tr>`).join('')}</tbody></table></div></div>
+ <div class="card"><h2>Nhắc lại khi chưa ai nhận</h2><div class="src">Có người bấm “Tôi xử lý” thì bot ngừng nhắc lỗi đó.</div>
+  ${set('Lỗi','Nhắc lại sau mỗi',sel('bad',['1 giờ','3 giờ','6 giờ','12 giờ','Không nhắc']),1)}
+  ${set('Cần để ý','Nhắc lại sau mỗi',sel('warn',['12 giờ','1 ngày','3 ngày','Không nhắc']),1)}</div>
+ <div class="card"><h2>Tin định kỳ</h2><div class="src">Gửi cả khi không có lỗi, để biết bot vẫn đang chạy. Không kêu chuông.</div>
+  ${set('Tin tình trạng','Gồm mục đang lỗi, số bài và đơn hôm nay, số dư ví.',sel('pulse',['Mỗi giờ','Mỗi 3 giờ','Mỗi 6 giờ','Mỗi 12 giờ','Tắt']),1)}
+  ${set('Bản tin tổng kết ngày','Gồm tình trạng, số bài và đơn hôm qua, số dư ví.',sw(D.daily,'D.daily=this.checked'),1)}
+  ${D.daily?set('Giờ gửi','Giờ Việt Nam',sel('dailyAt',hours),1)+`<div class="tele"><p>☀️ v1.solsong.ai, sáng 25/12
+Tình trạng: 19/19 mục đạt
+Hôm qua: 24 bài (xong 23, hỏng 1), trung bình 3 phút 40 giây
+Đơn trả tiền: 9 · 2.232.000₫
+Ví RunningHub: còn $78.20
+Đơn cần xem: 1, gõ /donloi</p></div>`:''}</div>
+ <div class="card"><h2>Giờ yên</h2>
+  ${set('Không kêu chuông ban đêm','Tin vẫn vào nhóm. Lỗi xảy ra trong giờ này sẽ kêu lại khi hết giờ yên nếu chưa ai nhận.',sw(D.quiet,'D.quiet=this.checked'),1)}
+  ${D.quiet?set('Khung giờ','Giờ Việt Nam',sel('from',hours)+'đến'+sel('to',hours)):''}</div>
+ <div class="card"><h2>Ngưỡng và bài hát thử</h2>
+  ${set('Ví RunningHub cần để ý','Khi số dư dưới mức này',`$<input type="number" value="${D.low}" ${dis} onchange="ch(()=>D.low=+this.value)">`,1)}
+  ${set('Ví RunningHub báo lỗi','Khi số dư dưới mức này',`$<input type="number" value="${D.out}" ${dis} onchange="ch(()=>D.out=+this.value)">`,1)}
+  ${set('Tạo thử một bài mỗi ngày','Từ viết lời tới email, khoảng $0,13 mỗi lần.',(D.probe?sel('probeAt',hours):'')+sw(D.probe,'D.probe=this.checked'))}</div>
+ <div class="src" style="font-size:12px;color:var(--muted)">Sửa lần cuối: Nguyễn Văn A, 24/12 11:52. Có hiệu lực trong khoảng 1 phút.</div>
+ ${dirty&&!ro?'<div class="save"><span>Có thay đổi chưa lưu</span><button class="btn" onclick="location.reload()">Bỏ</button><button class="btn pri" onclick="dirty=false;draw()">Lưu</button></div>':''}
+ </div></div></div>`;
+ s1.innerHTML=[['ad','Người được sửa'],['view','Người chỉ xem']].map(([k,l])=>`<button class="${k===role?'on':''}" onclick="role='${k}';draw()">${l}</button>`).join(' ');
+}
+draw();
+</script></body></html>

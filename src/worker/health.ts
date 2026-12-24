@@ -3,6 +3,7 @@ import {WorkerEntrypoint} from 'cloudflare:workers';
 import {pickAddress, walkAddress} from '../shared/address';
 import {EMPTY_ANSWERS, type Answers} from '../shared/catalog';
 import type {Board, DayStats, HealthApi, HealthCheck, HealthGroup, ProbeState, TroubleOrder, VersionInfo} from '../shared/health';
+import {type BotView, DEFAULT_SETTINGS, parseSettings, type WatchPlan} from '../shared/watchSettings';
 import {checkGmailLogin} from './gmailSmtp';
 import {isTransientLlm, LYRICS_FALLBACK_MODEL} from './llm';
 import {chatOpenAI} from './openai';
@@ -14,8 +15,6 @@ import {chatText, isBalanceError, LlmError, walletUsd} from './runninghub';
 /** Chu cua bai hat thu: khong phai tai khoan that, de loc khoi thong ke va xoa dung bai. */
 export const PROBE_OWNER = 'watchdog@solsong.invalid';
 const PROBE_MODEL = 'openai/gpt-6.2-sol';
-const WALLET_LOW = 30;
-const WALLET_EMPTY = 5;
 const MIN = 60_000;
 const DAY = 1440 * MIN;
 /** Don chay lau hon the nay la ket. */
@@ -72,10 +71,10 @@ const GROUPS: Record<HealthGroup, (env: Env) => Promise<HealthCheck>[]> = {
       await checkGmailLogin(user, env.SMTP_GMAIL_APP_PASSWORD);
     }),
     one('wallet', 'Ví RunningHub', async () => {
-      const usd = await walletUsd(env.RUNNINGHUB_API_KEY);
+      const [usd, {settings: c}] = await Promise.all([walletUsd(env.RUNNINGHUB_API_KEY), loadBot(env)]);
       const left = `còn $${usd.toFixed(2)}`;
-      if (usd < WALLET_EMPTY) return {ok: false, now: true, note: `${left}, khách sắp hoặc đã không tạo được bài`};
-      if (usd < WALLET_LOW) return {ok: false, soft: true, now: true, note: `${left}, nên nạp thêm`};
+      if (usd < c.walletEmpty) return {ok: false, now: true, note: `${left}, khách sắp hoặc đã không tạo được bài`};
+      if (usd < c.walletLow) return {ok: false, soft: true, now: true, note: `${left}, nên nạp thêm`};
       return {note: left};
     }),
     one('turnstile', 'Chống bot (Turnstile)', async () => {
@@ -173,6 +172,19 @@ export function probeAnswers(email: string): Answers {
 const BOARD_KEY = 'health/board';
 export const loadBoard = (env: Env) => env.BLOBS.get<Board>(BOARD_KEY, 'json');
 
+const SETTINGS_KEY = 'health/settings';
+const TEST_KEY = 'health/test';
+/** Cai dat bot. Chua luu, hoac ban luu cu thieu truong moi, thi dien gia tri mac dinh. */
+export async function loadBot(env: Env): Promise<BotView> {
+  const r = await env.BLOBS.get<BotView>(SETTINGS_KEY, 'json');
+  if (!r) return {settings: DEFAULT_SETTINGS, saved: null};
+  const s = parseSettings({...DEFAULT_SETTINGS, ...r.settings, send: {...DEFAULT_SETTINGS.send, ...r.settings?.send}, loud: {...DEFAULT_SETTINGS.loud, ...r.settings?.loud}});
+  return {settings: typeof s === 'string' ? DEFAULT_SETTINGS : s, saved: r.saved};
+}
+export const saveBot = (env: Env, v: BotView) => env.BLOBS.put(SETTINGS_KEY, JSON.stringify(v));
+export const lastBotTest = (env: Env) => env.BLOBS.get<NonNullable<WatchPlan['test']>>(TEST_KEY, 'json');
+export const askBotTest = (env: Env, by: string) => env.BLOBS.put(TEST_KEY, JSON.stringify({at: Date.now(), by}));
+
 export class Health extends WorkerEntrypoint<Env> implements HealthApi {
   async version(): Promise<VersionInfo> {
     const v = this.env.CF_VERSION;
@@ -201,16 +213,22 @@ export class Health extends WorkerEntrypoint<Env> implements HealthApi {
       : {id: r.id, kind: 'stuck', why: r.stage === 'lyrics' ? 'viết lời' : r.stage === 'voice' ? 'đổi giọng' : 'tạo nhạc', at: r.created_at});
   }
 
-  async today(): Promise<DayStats> {
+  async plan(): Promise<WatchPlan> {
+    const [{settings}, test] = await Promise.all([loadBot(this.env), lastBotTest(this.env)]);
+    return {settings, test};
+  }
+
+  async day(ago: number): Promise<DayStats> {
     const vn = 7 * 60 * MIN;
-    const from = Math.floor((Date.now() + vn) / DAY) * DAY - vn;
+    const from = (Math.floor((Date.now() + vn) / DAY) - ago) * DAY - vn;
+    const to = from + DAY;
     const [o, p] = await Promise.all([
       this.env.DB.prepare(
         `SELECT COUNT(*) AS made, COALESCE(SUM(ready_at IS NOT NULL), 0) AS ready, COALESCE(SUM(stage = 'failed'), 0) AS failed,
            COALESCE(SUM(stage IN ('lyrics','producer','voice')), 0) AS running, AVG(ready_at - created_at) AS avgMs, COALESCE(SUM(cost_usd), 0) AS usd
-         FROM orders WHERE created_at >= ? AND COALESCE(owner_email, '') != ?`,
-      ).bind(from, PROBE_OWNER).first<Omit<DayStats, 'paid' | 'vnd' | 'simulated'>>(),
-      this.env.DB.prepare('SELECT COUNT(DISTINCT order_id) AS paid, COALESCE(SUM(amount_vnd), 0) AS vnd FROM payment_attempts WHERE paid_at >= ?').bind(from).first<{paid: number; vnd: number}>(),
+         FROM orders WHERE created_at >= ? AND created_at < ? AND COALESCE(owner_email, '') != ?`,
+      ).bind(from, to, PROBE_OWNER).first<Omit<DayStats, 'paid' | 'vnd' | 'simulated'>>(),
+      this.env.DB.prepare('SELECT COUNT(DISTINCT order_id) AS paid, COALESCE(SUM(amount_vnd), 0) AS vnd FROM payment_attempts WHERE paid_at >= ? AND paid_at < ?').bind(from, to).first<{paid: number; vnd: number}>(),
     ]);
     return {...o!, ...p!, simulated: paymentConfig(this.env as unknown as Record<string, unknown>).simulated};
   }
