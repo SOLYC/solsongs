@@ -10,6 +10,7 @@ Worker đẩy file lên (không cần worker có URL công khai, chạy được
                                      200 {"status": "done", "size", "parts", "stats"}
   GET    /job/{job}/out/{i}       -> phần i (16 MB) của out.mp4
   DELETE /job/{job}               -> xoá thư mục job
+  POST   /mp3                     body = bytes một bài hát định dạng bất kỳ -> bytes mp3 (422 nếu file hỏng)
 File nằm trên Volume `solsongs-slides`, job xoá sau khi worker chép xong (hoặc sau 2 ngày khi dọn).
 """
 from pathlib import Path
@@ -60,6 +61,21 @@ def render(job: str) -> dict:
     return {'size': size, 'parts': (size + PART - 1) // PART, 'stats': stats}
 
 
+@app.function(cpu=2.0, timeout=120, max_containers=8)
+def to_mp3(data: bytes) -> bytes | None:
+    """Đổi bài hát sang mp3 192k. None: ffmpeg không đọc được file."""
+    import subprocess
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        Path(f'{d}/in').write_bytes(data)
+        r = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', f'{d}/in', '-map', '0:a:0', '-map_metadata', '-1',
+                            '-c:a', 'libmp3lame', '-b:a', '192k', f'{d}/out.mp3'], capture_output=True, timeout=90)
+        if r.returncode:
+            print(r.stderr.decode(errors='replace')[-500:])
+            return None
+        return Path(f'{d}/out.mp3').read_bytes()
+
+
 @app.function(volumes={VOL: vol}, secrets=[modal.Secret.from_name('solsongs-svc')], max_containers=4)
 @modal.asgi_app()
 def api():
@@ -93,6 +109,17 @@ def api():
             p = f'{root}/{name}'
             if time.time() - os.path.getmtime(p) > 2 * 86400:
                 shutil.rmtree(p, ignore_errors=True)
+
+    @web.post('/mp3')
+    async def mp3(request: Request, authorization: str | None = Header(None)):
+        check(authorization)
+        body = await request.body()
+        if len(body) > MAX_FILE:
+            raise HTTPException(413, 'file quá lớn')
+        out = await to_mp3.remote.aio(body) if body else None
+        if not out:
+            raise HTTPException(422, 'không đọc được file nhạc')
+        return Response(content=out, media_type='audio/mpeg')
 
     @web.put('/job/{job}/file/{name}')
     async def put_file(job: str, name: str, request: Request, authorization: str | None = Header(None)):

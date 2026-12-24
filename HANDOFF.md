@@ -56,6 +56,7 @@ Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI vi�
   - Endpoint và tham số chỉ lấy từ `model-registry.public.json` của kit, không tự đặt. Base URL giữ `https://www.runninghub.ai/openapi/v2` (key chạy trên `.ai`).
   - File cục bộ (ảnh khách) upload qua `/media/upload/binary` rồi mới dùng URL. `FAILED` và `CANCEL` đều là lỗi. Chỉ thử lại lỗi mạng, 429, 5xx. Response cuối lưu KV `rhraw/<taskId>` 30 ngày.
   - Registry còn liệt kê `seedance-v1.5-pro` nhưng gọi thật báo "đã ngừng dịch vụ" (2026-11-23).
+  - **Suno có lúc trả Opus trong `.mp4`** dù đã gửi `audioFormat: mp3` (từ tối 2026-12-24). `src/worker/song.ts` nhìn nội dung file, không phải mp3 thì gửi Modal đổi (`POST /mp3` của `solsongs-slides`, 5 đến 30 giây, dùng `SLIDES_URL` + `SVC_TOKEN`). Modal hỏng thì đơn chờ, thử lại mỗi 30 giây, tối đa 15 phút. Mang sang bản nào thì bản đó phải có `SLIDES_URL`, và deploy app Modal trước worker.
 
 ## Pipeline (`src/worker/pipeline.ts`)
 

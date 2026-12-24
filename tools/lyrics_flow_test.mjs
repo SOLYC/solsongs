@@ -1,4 +1,5 @@
-// Kiem tra tron luong viet loi trong Miniflare: don moi, dich vu AI hong roi song lai, don cu ghi nguoi viet khac, viet loi moi.
+// Kiem tra tron luong tao bai trong Miniflare: don moi, dich vu AI hong roi song lai, don cu ghi nguoi viet khac, viet loi moi,
+// Suno tra file khong phai mp3.
 // OpenAI va RunningHub la ban gia, khong ton tien.     node tools/lyrics_flow_test.mjs
 import {execSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -17,6 +18,13 @@ let openai = 200;
 let rh = 200;
 let llm = [];
 const suno = [];
+// File nhac gia: 2000 khung MPEG layer III 128k (52 giay), va file .mp4 (Opus) nhu RunningHub co luc tra
+const MP3 = new Uint8Array(417 * 2000);
+for (let i = 0; i < MP3.length; i += 417) MP3.set([0xff, 0xfb, 0x90, 0x64], i);
+const MP4 = new TextEncoder().encode('\0\0\0\x1cftypisom Opus');
+const done = {};
+let modal = 200;
+let converted = 0;
 const answer = b => {
   if (b.reasoning_effort === 'medium') return LYRICS;
   return /music director/i.test(b.messages[0].content)
@@ -39,13 +47,22 @@ async function outboundService(req) {
     suno.push(b);
     return R.json({taskId: `s${suno.length}`});
   }
-  if (u.pathname.endsWith('/query')) return R.json({taskId: b.taskId, status: 'RUNNING'});
+  if (u.pathname.endsWith('/query')) {
+    const ext = done[b.taskId];
+    if (!ext) return R.json({taskId: b.taskId, status: 'RUNNING'});
+    return R.json({taskId: b.taskId, status: 'SUCCESS', results: [1, 2].map(n => ({url: `https://file.test/${n}.${ext}`, outputType: ext}))});
+  }
+  if (u.host === 'file.test') return new R(u.pathname.endsWith('.mp3') ? MP3 : MP4);
+  if (u.host === 'slides.test' && u.pathname === '/mp3') {
+    converted++;
+    return req.headers.get('authorization') === 'Bearer svc' && modal === 200 ? new R(MP3) : new R('x', {status: modal === 200 ? 401 : modal});
+  }
   return new R('blocked', {status: 599});
 }
 const mf = new Miniflare(convertV4MiniflareOptions({
   modules: true, script: readFileSync(`${OUT}/index.js`, 'utf8'), compatibilityDate: '2026-11-01', port: 0, d1Databases: {DB: 'lyrics-test'}, kvNamespaces: ['BLOBS'],
   serviceBindings: {ASSETS: () => new R('x')},
-  bindings: {APP_ENV: 'staging', APP_BASE_URL: 'https://v1.test', RUNNINGHUB_API_KEY: 'k', OPENAI_API_KEY: 'o'},
+  bindings: {APP_ENV: 'staging', APP_BASE_URL: 'https://v1.test', RUNNINGHUB_API_KEY: 'k', OPENAI_API_KEY: 'o', SLIDES_URL: 'https://slides.test', SVC_TOKEN: 'svc'},
   outboundService,
 }));
 const db = await mf.getD1Database('DB');
@@ -112,6 +129,58 @@ ok('khong viet trong waitUntil', llm.length === 0 && JSON.parse((await row('rege
 await call('regen001');
 const g = JSON.parse((await row('regen001')).regens)[0];
 ok('lan hoi tiep viet loi va gui Suno', g.status === 'running' && suno.length === before + 1 && llm.length > 0, JSON.stringify(g).slice(0, 200));
+
+// Suno tra file: mp3 dung luon, dinh dang khac thi doi qua Modal
+const kv = await mf.getKVNamespace('BLOBS');
+const waiting = {stage: 'producer', lyrics: JSON.stringify(LYRICS), title: 'T', submitted_at: Date.now()};
+const isMp3 = async key => {
+  const v = await kv.getWithMetadata(key, 'arrayBuffer');
+  return !!v.value && new Uint8Array(v.value)[0] === 0xff && v.metadata.contentType === 'audio/mpeg';
+};
+done.t1 = 'mp3';
+await add('song0001', {...waiting, rh_task_id: 't1'});
+await call('song0001');
+o = await row('song0001');
+ok('mp3: xong, khong goi Modal', o.stage === 'ready' && converted === 0 && (await isMp3('audio/song0001/1')) && (await isMp3('preview/song0001/0')), `${o.stage} ${o.error}`);
+
+done.t2 = 'mp4';
+modal = 503;
+await add('song0002', {...waiting, rh_task_id: 't2'});
+await call('song0002');
+o = await row('song0002');
+ok('Modal hong: cho, don khong hong', o.stage === 'producer' && o.busy_until > Date.now() + 20_000 && !o.error, `${o.stage} ${o.error}`);
+modal = 200;
+await db.prepare("UPDATE orders SET busy_until = NULL WHERE id = 'song0002'").run();
+await call('song0002');
+o = await row('song0002');
+ok('mp4: doi sang mp3 ca hai ban', o.stage === 'ready' && JSON.parse(o.takes).length === 2 && (await isMp3('audio/song0002/0')) && (await isMp3('audio/song0002/1')) && (await isMp3('preview/song0002/1')), `${o.stage} ${o.error}`);
+
+modal = 503;
+await add('song0003', {...waiting, rh_task_id: 't2', submitted_at: Date.now() - 16 * 60_000});
+await call('song0003');
+o = await row('song0003');
+ok('Modal hong qua 15 phut: bao loi', o.stage === 'failed' && /503/.test(o.error), `${o.stage} ${o.error}`);
+modal = 422;
+await add('song0004', {...waiting, rh_task_id: 't2'});
+await call('song0004');
+o = await row('song0004');
+ok('file hong that: bao loi ngay', o.stage === 'failed' && /hỏng/.test(o.error), `${o.stage} ${o.error}`);
+
+done[g.task] = 'mp4';
+modal = 503;
+await call('regen001');
+o = await row('regen001');
+ok('tao lai, Modal hong: van cho', JSON.parse(o.regens)[0].status === 'running' && o.busy_until > Date.now(), o.regens);
+modal = 200;
+await db.prepare("UPDATE orders SET busy_until = NULL WHERE id = 'regen001'").run();
+await call('regen001');
+o = await row('regen001');
+ok('tao lai: them hai ban mp3', JSON.parse(o.regens)[0].status === 'ready' && JSON.parse(o.takes).length === 3 && (await isMp3('audio/regen001/2')), o.regens);
+
+await add('acous001', {stage: 'ready', takes: '[{"audioUrl":"/a","coverUrl":null}]', acoustic: JSON.stringify({status: 'running', task: 't2', submittedAt: Date.now()})});
+await call('acous001');
+o = await row('acous001');
+ok('ban acoustic: doi sang mp3', JSON.parse(o.acoustic).status === 'ready' && (await isMp3('audio/acous001/acoustic')) && (await isMp3('preview/acous001/acoustic')), o.acoustic);
 
 await mf.dispose();
 console.log(bad.length ? `${pass} đạt, ${bad.length} hỏng:\n${bad.join('\n')}` : `Đạt cả ${pass} kiểm tra`);
