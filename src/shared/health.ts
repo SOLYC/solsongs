@@ -25,7 +25,7 @@ export type ProbeState = {state: 'running' | 'ok' | 'failed'; step: string; note
 export type BoardState = 'ok' | 'warn' | 'bad' | 'retry' | 'wait';
 export type BoardItem = {key: string; label: string; state: BoardState; note?: string; at: number | null; /** Loi tu luc nao. */ since?: number; /** Nguoi nhan xu ly trong nhom Telegram. */ by?: string};
 export type BoardEvent = {at: number; tone: 'bad' | 'warn' | 'ok' | 'info'; title: string; note?: string};
-export type Board = {at: number; groups: {name: string; every: string; items: BoardItem[]}[]; events: BoardEvent[]; /** Nhom Telegram dang noi; khong co = chua noi. ok = lan goi gan nhat duoc. */ bot?: {ok: boolean; group: string; name: string}};
+export type Board = {at: number; groups: {name: string; every: string; items: BoardItem[]}[]; events: BoardEvent[]; /** Nhom Telegram dang noi; khong co = chua noi. ok = lan goi gan nhat duoc. */ bot?: {ok: boolean; group: string; name: string; /** Link vao nhom; thieu = bot chua co quyen tao link moi. */ link?: string}};
 
 /** Watchdog gui bang it nhat moi 5 phut; im lau hon the nay la co chuyen. */
 const SILENT_MS = 15 * 60_000;

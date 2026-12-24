@@ -37,7 +37,7 @@ const smtp = net.createServer(s => {
 await new Promise(r => smtp.listen(0, '127.0.0.1', r));
 
 // ── The gioi ben ngoai ──
-const w = {version: 'ver-1', tag: '', rpcDown: false, wallet: '80.5', openai: 200, llm: 200, modal: 404, modalHtml: false, siteDown: false, js: 'text/javascript', hook: 200, forum: false, moved: false};
+const w = {version: 'ver-1', tag: '', rpcDown: false, wallet: '80.5', openai: 200, llm: 200, modal: 404, modalHtml: false, siteDown: false, js: 'text/javascript', hook: 200, forum: false, moved: false, boss: false};
 const chat = [];
 const calls = [];
 const TOKEN = '123:abcdefghijklmnopqrstuvwxyz0123456789';
@@ -61,6 +61,7 @@ async function fromDog(req) {
     calls.push({bot, method, b});
     if (method === 'getMe') return R.json({ok: true, result: {username: 'solsong_bot'}});
     if (method === 'getChat') return R.json({ok: true, result: {is_forum: w.forum, title: 'Solsong Alert'}});
+    if (method === 'createChatInviteLink') return w.boss ? R.json({ok: true, result: {invite_link: `https://t.me/+moi${b.chat_id}`}}) : R.json({ok: false, error_code: 400}, {status: 400});
     if (method === 'createForumTopic') return R.json({ok: true, result: {message_thread_id: 77}});
     if (method !== 'sendMessage') return R.json({ok: true, result: {}});
     if (w.moved && b.chat_id !== -100999) return R.json({ok: false, error_code: 400, parameters: {migrate_to_chat_id: -100999}}, {status: 400});
@@ -372,7 +373,19 @@ ok('gui bu tin', (await tick()).includes('🟢'));
 
 // ── Cai dat trong admin ──
 const at = (h, m = 0) => { const d = 864e5, v = 7 * 36e5; let x = Math.floor((now + v) / d) * d - v + h * 36e5 + m * MIN; if (x <= now) x += d; now = x; return tick(0); };
-ok('bang co ten nhom, ten bot', JSON.stringify((await shown()).bot) === JSON.stringify({ok: true, group: 'Solsong Alert', name: 'solsong_bot'}), (await shown()).bot);
+ok('bang co ten nhom, ten bot; chua la admin thi khong co link', JSON.stringify((await shown()).bot) === JSON.stringify({ok: true, group: 'Solsong Alert', name: 'solsong_bot'}), (await shown()).bot);
+w.boss = true;
+await tick(11);
+ok('bot la admin: co link phai duyet', (await shown()).bot.link === 'https://t.me/+moi-100999' && calls.some(c => c.method === 'createChatInviteLink' && c.b.creates_join_request === true), (await shown()).bot);
+const links = () => calls.filter(c => c.method === 'createChatInviteLink').length;
+let made = links();
+await tick(1441);
+ok('khong tao link moi moi ngay', links() === made);
+await update({message: {chat: {id: -999}, migrate_to_chat_id: -1}});
+await update({message: {chat: {id: -100999}, migrate_to_chat_id: -100777}});
+await tick();
+ok('nhom len nhom lon: doi ma va link', (await shown()).bot.link === 'https://t.me/+moi-100777' && (await say('/sodu', -100777)).calls.length === 1 && (await say('/sodu', -100999)).calls.length === 0, (await shown()).bot);
+await update({message: {chat: {id: -100777}, migrate_to_chat_id: -100999}});
 await setup({probe: false});
 await tick();
 await tick(31);
