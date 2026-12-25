@@ -130,7 +130,7 @@ export function normalizeSelection(input: unknown, takeCount: number, alreadyOwn
   return due.map(id => ({id, title: PRODUCT_TITLE[id], unitAmount: PRICE[id], quantity: 1}));
 }
 
-/** Gia thu cong live: 5.000d moi san pham (muc toi thieu cua VNPAY), chi cho email trong secret PAYMENT_TEST_EMAILS (cach nhau dau phay). */
+/** Gia thu cong live: 5.000d moi san pham, chi cho email trong secret PAYMENT_TEST_EMAILS (cach nhau dau phay). */
 export const TEST_UNIT_AMOUNT = 5000;
 export function withTestPrice(env: {PAYMENT_TEST_EMAILS?: string}, email: string | null | undefined, items: PaymentProduct[]): PaymentProduct[] {
   const list = (env.PAYMENT_TEST_EMAILS ?? '').split(',').map(e => e.trim().toLowerCase()).filter(Boolean);
