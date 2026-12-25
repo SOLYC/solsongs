@@ -52,12 +52,13 @@ async function mediaSignature(ownerToken: string, key: string, expires: number):
   const cryptoKey = await crypto.subtle.importKey('raw', encoder.encode(ownerToken), {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']);
   return hex(new Uint8Array(await crypto.subtle.sign('HMAC', cryptoKey, encoder.encode(`${key}\n${expires}`))));
 }
+/** `signedKey`: khoa ky khi khac duong dan (bat buoc voi file ngoai /api/media, vd nhac nen karaoke). Khong co khoa thi tra nguyen link. */
 async function signedMediaUrl(env: Env, row: OrderRow, path: string | null, signedKey?: string): Promise<string | null> {
   if (!path) return null;
-  const match = /^\/api\/media\/([A-Za-z0-9_/-]+)$/.exec(path);
-  if (!match) return path;
+  const key = signedKey ?? /^\/api\/media\/([A-Za-z0-9_/-]+)$/.exec(path)?.[1];
+  if (!key) return path;
   const expires = Date.now() + MEDIA_URL_TTL_MS;
-  const sig = await mediaSignature(row.owner_token, signedKey ?? match[1], expires);
+  const sig = await mediaSignature(row.owner_token, key, expires);
   return `${path}?expires=${expires}&sig=${sig}`;
 }
 async function ownerView(env: Env, row: OrderRow) {
