@@ -305,6 +305,19 @@ await timing();
 await new Promise(r => setTimeout(r, 300));
 ok('du 3 dot thi thoi', stems === n);
 
+// Karaoke: link nhac nen tra cho trang phai tai duoc ngay (nut Beat WAV va video karaoke dung chung link nay)
+await add('kara0001', {stage: 'ready', owner_email: 'a@b.test', unlocked_at: Date.now(), karaoke_paid: 1, lyrics: JSON.stringify(LYRICS), title: 'T', takes: '[{"audioUrl":"/a","coverUrl":null}]', chosen: 0, pick: '0'});
+for (const [i, part] of [[1, 2, 3], [4, 5]].entries()) await kv.put(`beatpart/kara0001/0/${i}`, new Uint8Array(part));
+await kv.put('beat/kara0001/0', JSON.stringify({status: 'ready', startedAt: 1, tries: 1, costUsd: 0, parts: 2, bytes: 5}));
+const head = {'X-Order-Token': 'tokkara0001', Cookie: 'ss_sid=phien'};
+const kara = await (await mf.dispatchFetch('https://v1.test/api/orders/kara0001/karaoke?take=0', {headers: head})).json();
+const beat = await mf.dispatchFetch(`https://v1.test${kara.beatUrl}`);
+const wav = Buffer.from(await beat.arrayBuffer());
+ok('karaoke: tai duoc nhac nen bang link da ky', kara.status === 'ready' && beat.status === 200 && wav.equals(Buffer.from([1, 2, 3, 4, 5])), `${beat.status} ${kara.beatUrl}`);
+const status = async u => (await mf.dispatchFetch(`https://v1.test${u}`)).status;
+ok('karaoke: khong co chu ky, sai chu ky, chu ky cua ban khac thi chan', (await status('/api/karaoke/kara0001/0/beat.wav')) === 403
+  && (await status(String(kara.beatUrl).replace(/sig=../, 'sig=zz'))) === 403 && (await status(String(kara.beatUrl).replace('/0/beat', '/1/beat'))) === 403);
+
 await mf.dispose();
 console.log(bad.length ? `${pass} đạt, ${bad.length} hỏng:\n${bad.join('\n')}` : `Đạt cả ${pass} kiểm tra`);
 process.exit(bad.length ? 1 : 0);
