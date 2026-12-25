@@ -22,7 +22,8 @@ export const CAMERAS = ['Chính diện', 'Nghiêng trái', 'Cận mặt'] as con
 /** Goc may cua doan thu i: ba goc luan phien. */
 export const angleOf = (i: number) => i % CAMERAS.length;
 
-export type SingStage = 'timing' | 'prep' | 'shoot' | 'join' | 'save' | 'ready' | 'failed';
+/** review: may nghi lech mieng, cho nhan vien xem truoc khi giao (khach thay la 'save' kem checking). */
+export type SingStage = 'timing' | 'prep' | 'shoot' | 'join' | 'save' | 'review' | 'ready' | 'failed';
 export type SingView = {
   photoUrl: string | null;
   /** Da xac nhan 2 o ve nguoi trong anh dang dung. */
@@ -30,7 +31,7 @@ export type SingView = {
   studio: string;
   range: {start: number; end: number} | null;
   /** cams: trang thai 3 goc may (moi goc gom nhieu doan); shot: phan da quay xong, 0-1. */
-  shoot: {stage: SingStage; cams: ('wait' | 'run' | 'done')[]; shot: number; retrying: boolean; startedAt: number; error: string | null} | null;
+  shoot: {stage: SingStage; cams: ('wait' | 'run' | 'done')[]; shot: number; retrying: boolean; /** Dang duoc nhan vien xem lai truoc khi giao. */ checking?: boolean; startedAt: number; error: string | null} | null;
   video: {url: string; downloadUrl: string; dur: number; size: number; height: number} | null;
   reshootsLeft: number;
   onShare: boolean;

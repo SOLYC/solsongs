@@ -4,7 +4,7 @@ import {type Delegation, delegable, isRole, type Perm, type Role, type Scope, sc
 import type {Env} from '../pipeline';
 
 export type Staff = {id: string; email: string; name: string; role: Role; delegations: Delegation[]; tester?: boolean};
-export type Ctx = Context<{Bindings: Env; Variables: {staff: Staff; accessEmail: string | null}}>;
+export type Ctx = Context<{Bindings: Env; Variables: {staff: Staff; accessEmail: string | null; mailSet: boolean}}>;
 /** Email dang nhap phai la email Cloudflare Access da xac thuc (accessEmail = null chi o may dev). */
 export function sameIdentity(c: Ctx, email: string): void {
   const a = c.get('accessEmail');
@@ -92,6 +92,22 @@ export async function staffNames(env: Env): Promise<Map<string, string>> {
 }
 export async function staffOf(env: Env, roles: Role[]): Promise<{id: string; name: string}[]> {
   return (await env.DB.prepare(`SELECT id, name FROM staff WHERE status = 'active' AND role IN (${roles.map(() => '?').join(',')}) ORDER BY name`).bind(...roles).all<{id: string; name: string}>()).results;
+}
+
+/** 25/12/2026 11:20, gio Viet Nam. */
+export const vnTime = (t: number) => {
+  const d = new Date(t + 7 * 3600_000).toISOString();
+  return `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)} ${d.slice(11, 16)}`;
+};
+/** Tep CSV mo duoc bang Excel (UTF-8 co BOM). O bat dau bang = + - @ them dau nhay de Excel khong chay cong thuc. */
+export function csv(c: Ctx, name: string, head: string[], rows: (string | number)[][]) {
+  const cell = (v: string | number) => {
+    const s = typeof v === 'number' ? String(v) : /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const text = '\ufeff' + [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n');
+  const day = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+  return new Response(text, {headers: {'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="solsong-${name}-${day}.csv"`, 'X-Content-Type-Options': 'nosniff'}});
 }
 
 export const smtp = (env: Env) => {

@@ -18,9 +18,9 @@ export function claimBadge(r: {status: string; waiting_on: string | null; assign
   return r.assignee ? {tone: 'info', text: 'Đang xử lý'} : {tone: 'warn', text: 'Chưa nhận'};
 }
 
-/** Vu viec trong pham vi: AD va QV thay het (khong noi dung), CS/RT thay hang cho cua phong va viec cua minh, TC chi viec dang cho TC. */
+/** Vu viec trong pham vi: AD, QV va DH thay het (khong noi dung), CS/RT thay hang cho cua phong va viec cua minh, TC chi viec dang cho TC. */
 function scopeSql(s: Staff): {sql: string; args: string[]} {
-  if (s.role === 'QV' || s.role === 'AD') return {sql: '1', args: []};
+  if (s.role === 'QV' || s.role === 'AD' || s.role === 'DH') return {sql: '1', args: []};
   if (s.role === 'CS' || s.role === 'RT') return {sql: '(team = ? AND (assignee IS NULL OR assignee = ?))', args: [s.role, s.id]};
   if (s.role === 'TC') return {sql: "(waiting_on = 'TC' AND status != 'closed')", args: []};
   return {sql: '0', args: []};

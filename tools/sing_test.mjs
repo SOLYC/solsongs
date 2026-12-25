@@ -172,6 +172,19 @@ ok('chua co video thi khong bat chia se', (await api('ord00001', 'PUT', 'sing', 
 camFails = 1;
 const two = await Promise.all([0, 0].map(() => api('ord00001', 'POST', 'sing/shoot', {start: 10.5, dur: 180})));
 ok('bam dup chi 1 lan duoc nhan', two.map(x => x.status).sort().join() === '200,409', two.map(x => x.status).join());
+// May do thay tieng lech: giu lai cho nguoi duyet, khach chua thay video; qua 24 gio khong ai duyet thi tu giao
+v = await until('ord00001', x => x.shoot?.checking);
+ok('nghi lech thi giu lai', v.shoot.checking && v.shoot.stage === 'save' && v.video === null && !v.shoot.error, JSON.stringify(v.shoot));
+{
+  const row = async () => JSON.parse((await db.prepare("SELECT sing_video s FROM orders WHERE id = 'ord00001'").first()).s);
+  const w = await mf.getWorker();
+  await w.scheduled({cron: '* * * * *'});
+  const s = await row();
+  ok('chua qua 24 gio thi van giu, chua gui email', s.shoot.stage === 'review' && !s.emailed && !s.active && s.shoot.review.cams.every(i => i % 3 !== 1) && s.shoot.review.cams.length > 0, JSON.stringify(s.shoot.review));
+  s.shoot.review.at -= 25 * 3600_000;
+  await db.prepare("UPDATE orders SET sing_video = ? WHERE id = 'ord00001'").bind(JSON.stringify(s)).run();
+  await w.scheduled({cron: '* * * * *'});
+}
 v = await until('ord00001', x => x.shoot?.stage === 'ready');
 ok('quay xong', v.shoot?.stage === 'ready' && !!v.video, JSON.stringify(v.shoot));
 const N = joins[0].points.length - 1;

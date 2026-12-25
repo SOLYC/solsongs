@@ -15,6 +15,7 @@ import {songReadyEmail} from './email';
 import {sendGmailSmtp} from './gmailSmtp';
 import {askLlm, isTransientLlm} from './llm';
 import {analyzeStory, directMusic, directorOff, tagLyrics, type DirectInput, type Direction, type StoryAnalysis} from './director';
+import {logSpend} from './spend';
 import {isBalanceError, costOf, isFailure, isSuccess, keepRaw, outputsOf, queryTask, submitSunoCustom} from './runninghub';
 import {putSong, SongRetry, songsOf} from './song';
 import {getVoiceJob, startVoiceJob, stepVoiceJob, svcConfigured} from './myVoice';
@@ -603,6 +604,7 @@ async function stepProducer(env: Env, row: Row) {
   const mine = (JSON.parse(row.answers) as Answers).studio?.mine;
   const next: Stage = mine && svcConfigured(env) ? 'voice' : 'ready';
   await save(env, row.id, {stage: next, takes: JSON.stringify(takes), cost_usd: row.cost_usd + costOf(res), ...(next === 'voice' ? {submitted_at: Date.now()} : {ready_at: Date.now()})});
+  await logSpend(env, 'runninghub', 'song', costOf(res));
   if (next === 'ready') await deliverReadyEmail(env, row.id);
 }
 
@@ -807,6 +809,7 @@ export async function advanceAcoustic(env: Env, id: string): Promise<void> {
     }
     const take: Take = {audioUrl: `/api/media/${audioKey}`, coverUrl, durationSec: null};
     await finish({...ac, status: 'ready', take}, costOf(res));
+    await logSpend(env, 'runninghub', 'acoustic', costOf(res));
   } catch (e) {
     if (await songLater(env, id, e, ac.submittedAt)) return;
     await finish({...ac, status: 'failed', error: e instanceof Error ? e.message : String(e)});
@@ -951,6 +954,7 @@ export async function advanceRegen(env: Env, id: string): Promise<void> {
       takes.push({audioUrl: `/api/media/audio/${id}/${n}`, coverUrl, durationSec: null, round});
     }
     await put({...cur, status: 'ready'}, {takes, cost: costOf(res)});
+    await logSpend(env, 'runninghub', 'regen', costOf(res));
   } catch (e) {
     if (cur.status === 'running' && (await songLater(env, id, e, cur.submittedAt ?? now))) return;
     await put({...cur, status: 'failed', error: e instanceof Error ? e.message : String(e)});

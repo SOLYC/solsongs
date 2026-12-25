@@ -9,6 +9,7 @@
 // Chay nhieu luot (task tach giong la bat dong bo): moi luot goi lyricSync() tien them 1 buoc, trang thai luu KV.
 import {alignLyrics, type LyricLine, type TimedLine, type TimedWord} from './align';
 import {transcribeWords} from './openai';
+import {logSpend, WHISPER_USD_PER_MIN} from './spend';
 import type {Env} from './pipeline';
 import {costOf, isFailure, isSuccess, queryTask, submit, uploadMedia} from './runninghub';
 import {voiceFromWav} from './voice';
@@ -222,6 +223,7 @@ export async function lyricSync(env: Env, orderId: string, take: string, lines: 
     }
     zipUrl = (res.results ?? []).map(r => r.url || r.outputUrl).find(Boolean) ?? null;
     note('tách giọng', 'runninghub', !!zipUrl, `${zipUrl ? '' : 'không trả file, '}${STEM_RH}, task ${s.task}`, s.startedAt);
+    await logSpend(env, 'runninghub', 'stem', costOf(res));
     s = {...s, costUsd: costOf(res), ...(zipUrl ? {zipUrl, zipAt: Date.now(), stemBy: STEM_RH} : {})};
   }
   if (s.processTries >= MAX_PROCESS_TRIES) return done(s, null, null, 'Xử lý giọng tách lỗi nhiều lần');
@@ -238,6 +240,7 @@ export async function lyricSync(env: Env, orderId: string, take: string, lines: 
       env.OPENAI_API_KEY ? transcribeWords(env.OPENAI_API_KEY, wav.buffer as ArrayBuffer, 'audio/wav', hint) : Promise.reject(new Error('không có key')),
       env.AI ? cloudflareWords(env.AI, wav) : Promise.reject(new Error('không có binding AI')),
     ]);
+    if (oa.status === 'fulfilled') await logSpend(env, 'openai', 'whisper', (duration / 60) * WHISPER_USD_PER_MIN);
     // Nang luong giong tach: chinh moc dau cau va tung chu (Whisper tra moc som, xem voice.ts)
     const voice = voiceFromWav(wav);
     const tOa = oa.status === 'fulfilled' ? alignLyrics(lines, oa.value, duration, voice) : null;
