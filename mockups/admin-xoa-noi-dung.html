@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Xoá bài hát và video · mockup</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>/* Trang quan tri: chep tu mockups/admin.html da duyet, moi rule nam duoi .admin. Phan "app" o cuoi file. */
+html,body{margin:0}
+.admin,.admin *,.admin *::before,.admin *::after{box-sizing:border-box}
+.admin [hidden]{display:none!important}
+.admin{--night:#141a2b;--night2:#1d2540;--ink:#1d2a44;--muted:#6f7486;--line:#e6dccb;--card:#fffdf9;--cream:#fbf6ee;--gold:#FFC63D;--violet:#7A5AF8;--ok:#1f9d63;--okbg:#e3f5ec;--warn:#b86a00;--warnbg:#fff1d6;--bad:#c8364e;--badbg:#fde6ea;--info:#4a5bd4;--infobg:#e9ecff;--none:#8a8f9e;--nonebg:#eeeae3;font-family:'Be Vietnam Pro',system-ui,Arial,sans-serif;font-size:14px;line-height:1.5;color:#1d2a44;background:#f4efe6;min-height:100vh}
+
+/* layout */
+.admin .shell{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+.admin .side{background:var(--night);color:#c9cfe0;padding:18px 12px;display:flex;flex-direction:column;gap:4px}
+.admin .logo{display:flex;align-items:center;gap:9px;color:#fff;font-weight:700;font-size:16px;padding:2px 8px 16px}
+.admin .logo i{display:inline-flex;gap:2px;align-items:center}
+.admin .logo i span{width:3px;border-radius:2px;background:var(--gold)}
+.admin .logo small{font-weight:500;color:#8f97b3;font-size:12px;margin-left:2px}
+.admin .nav-h{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#6c7594;padding:12px 10px 4px}
+.admin .nav a{display:flex;align-items:center;justify-content:space-between;padding:7px 10px;border-radius:8px;color:#c9cfe0;text-decoration:none;cursor:pointer}
+.admin .nav a:hover{background:var(--night2)}
+.admin .nav a.on{background:#2a3352;color:#fff}
+.admin .nav a .n{font-size:11.5px;background:#3a4466;color:#fff;border-radius:10px;padding:0 7px}
+.admin .nav a .n.r{background:var(--bad)}
+.admin .side .me{margin-top:auto;border-top:1px solid #2a3352;padding:12px 8px 0;font-size:12.5px}
+.admin .side .me b{color:#fff;display:block}
+.admin .side .me .tryrole{display:block;margin-top:8px;color:#ffd27a;font-size:11.5px}
+.admin .side .me .tryrole select{display:block;width:100%;margin-top:4px;font:inherit;font-size:12px;background:#1b2238;color:#fff;border:1px solid #3a4466;border-radius:6px;padding:3px 6px}
+.admin .side .me button{margin-top:8px;font:inherit;font-size:12px;background:none;border:1px solid #3a4466;color:#c9cfe0;border-radius:6px;padding:3px 9px;cursor:pointer}
+
+.admin .main{min-width:0;display:flex;flex-direction:column}
+.admin .top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 24px;background:var(--card);border-bottom:1px solid var(--line)}
+.admin .top h1{font-size:17px;margin:0;margin-right:auto}
+.admin .chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;border:1px solid var(--line);border-radius:20px;padding:2px 10px;background:#fff;color:var(--muted)}
+.admin .chip b{color:var(--ink);font-weight:600}
+.admin .chip.env{background:var(--warnbg);border-color:#f2d59a;color:var(--warn)}
+.admin .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.admin .seg button{font:inherit;font-size:12.5px;border:0;background:#fff;padding:4px 10px;cursor:pointer;color:var(--muted)}
+.admin .seg button.on{background:var(--ink);color:#fff}
+.admin .search{display:flex;gap:6px}
+.admin .search input{font:inherit;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:5px 10px;width:230px;background:#fff}
+.admin .upd{font-size:12px;color:var(--muted)}
+
+.admin .content{padding:18px 24px 40px;display:flex;flex-direction:column;gap:16px}
+.admin .alerts{display:flex;flex-direction:column;gap:6px}
+.admin .alert{display:flex;gap:10px;align-items:center;border-radius:10px;padding:9px 14px;font-size:13px;border:1px solid}
+.admin .alert.p1{background:var(--badbg);border-color:#f3b4c0;color:#7d1f30}
+.admin .alert.p2{background:var(--warnbg);border-color:#f2d59a;color:#6b4300}
+.admin .alert.stale{background:var(--nonebg);border-color:#ddd5c6;color:#555}
+.admin .alert .tag{font-weight:700;font-size:11.5px;border-radius:5px;padding:1px 6px;background:rgba(0,0,0,.08)}
+.admin .alert a{margin-left:auto;color:inherit;font-weight:600;white-space:nowrap;cursor:pointer;text-decoration:underline}
+
+.admin .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.admin .card h2{font-size:14px;margin:0 0 2px;display:flex;align-items:center;gap:8px}
+.admin .card h2 .code{font-size:11px;color:var(--muted);font-weight:600;background:var(--cream);border:1px solid var(--line);border-radius:5px;padding:0 5px}
+.admin .card .src{font-size:11.5px;color:var(--muted);margin-bottom:10px}
+.admin .card .more{font-size:12.5px;font-weight:600;color:var(--info);cursor:pointer;text-decoration:none}
+
+.admin .grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.admin .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:4px 0 10px}
+.admin .kpi{min-width:0}
+.admin .kpi .v{font-size:22px;overflow-wrap:anywhere;font-weight:700;line-height:1.2}
+.admin .kpi .l{font-size:12px;color:var(--muted)}
+.admin .kpi .d{font-size:11.5px}
+.admin .up{color:var(--ok)}.admin .down{color:var(--bad)}
+
+.admin .nosrc{border:1px dashed #cfc5b2;background:repeating-linear-gradient(-45deg,#faf6ef,#faf6ef 8px,#f5efe4 8px,#f5efe4 16px);border-radius:10px;padding:14px;color:var(--muted);font-size:12.5px}
+.admin .nosrc b{display:block;color:#555;font-size:13px;margin-bottom:2px}
+
+/* tasks */
+.admin .tasks{display:flex;flex-direction:column}
+.admin .task{display:grid;grid-template-columns:auto 1fr auto auto;gap:12px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.admin .task:first-child{border-top:0}
+.admin .task .t{font-weight:600}
+.admin .task .s{font-size:12px;color:var(--muted)}
+.admin .due{font-size:12px;font-weight:600;white-space:nowrap}
+.admin .due.late{color:var(--bad)}.admin .due.soon{color:var(--warn)}
+
+/* badges */
+.admin .b{display:inline-block;font-size:11.5px;font-weight:600;border-radius:6px;padding:1px 7px;white-space:nowrap}
+.admin .b.ok{background:var(--okbg);color:var(--ok)}
+.admin .b.warn{background:var(--warnbg);color:var(--warn)}
+.admin .b.bad{background:var(--badbg);color:var(--bad)}
+.admin .b.info{background:var(--infobg);color:var(--info)}
+.admin .b.none{background:var(--nonebg);color:#666}
+
+/* tables */
+.admin .tbl{width:100%;border-collapse:collapse;font-size:13px}
+.admin .tbl th{text-align:left;font-size:11.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.admin .tbl td{padding:8px;border-bottom:1px solid #f0e8da;vertical-align:top}
+.admin .tbl tr.click{cursor:pointer}
+.admin .tbl tr.click:hover td{background:#fbf6ec}
+.admin .mono{font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+.admin .num{text-align:right;font-variant-numeric:tabular-nums}
+.admin .filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.admin .filters select,.admin .filters input{font:inherit;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:5px 9px;background:#fff}
+.admin .pager{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--muted);margin-top:10px}
+
+/* buttons */
+.admin .btn{font:inherit;font-size:13px;font-weight:600;border-radius:8px;padding:6px 13px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+.admin .btn.pri{background:var(--ink);border-color:var(--ink);color:#fff}
+.admin .btn.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.admin .btn.bad{background:#fff;border-color:#f3b4c0;color:var(--bad)}
+.admin .btn:disabled{opacity:.45;cursor:not-allowed}
+.admin .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+
+/* bars */
+.admin .bars{display:flex;align-items:flex-end;gap:5px;height:90px;padding-top:6px}
+.admin .bars div{flex:1;background:#d9cff8;border-radius:4px 4px 0 0;position:relative}
+.admin .bars div.cur{background:var(--violet)}
+.admin .bars-x{display:flex;gap:5px;font-size:10.5px;color:var(--muted)}
+.admin .bars-x span{flex:1;text-align:center}
+.admin .meter{height:8px;border-radius:5px;background:#eee5d6;overflow:hidden}
+.admin .meter i{display:block;height:100%;background:var(--violet)}
+.admin .stack{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:6px 0}
+.admin .stack i{display:block;height:100%}
+.admin .legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted)}
+.admin .legend span::before{content:'';display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;background:var(--c)}
+
+/* order detail */
+.admin .detail{display:grid;grid-template-columns:1.4fr 1fr;gap:16px;align-items:start}
+.admin .kv{display:grid;grid-template-columns:150px 1fr;gap:6px 12px;font-size:13px}
+.admin .kv dt{color:var(--muted)}
+.admin .kv dd{margin:0}
+.admin .states{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px}
+.admin .state{border:1px solid var(--line);border-radius:10px;padding:6px 11px;background:#fff;font-size:12px}
+.admin .state b{display:block;font-size:13px}
+.admin .tl{list-style:none;margin:0;padding:0;position:relative}
+.admin .tl li{display:grid;grid-template-columns:92px 16px 1fr;gap:8px;padding:5px 0;font-size:13px}
+.admin .tl .tm{color:var(--muted);font-size:12px;text-align:right}
+.admin .tl .dot{width:10px;height:10px;border-radius:50%;margin-top:5px;background:#c9bfae}
+.admin .tl .dot.sys{background:var(--info)}.admin .tl .dot.pay{background:var(--ok)}.admin .tl .dot.staff{background:var(--gold)}.admin .tl .dot.err{background:var(--bad)}
+.admin .tl .who{font-size:11.5px;color:var(--muted)}
+.admin .files td,.admin .files th{text-align:center}
+.admin .files td:first-child,.admin .files th:first-child{text-align:left}
+.admin .back{font-size:13px;color:var(--info);cursor:pointer;font-weight:600}
+.admin .note{font-size:12px;color:var(--muted);margin-top:8px}
+.admin .masked{color:var(--muted)}
+
+/* refund flow */
+.admin .steps{display:flex;gap:0;margin:8px 0 14px}
+.admin .steps div{flex:1;text-align:center;font-size:12px;color:var(--muted);position:relative;padding-top:20px}
+.admin .steps div::before{content:'';position:absolute;top:5px;left:50%;width:12px;height:12px;border-radius:50%;background:#d8cfbf;transform:translateX(-50%)}
+.admin .steps div::after{content:'';position:absolute;top:10px;left:calc(50% + 8px);right:calc(-50% + 8px);height:2px;background:#d8cfbf}
+.admin .steps div:last-child::after{display:none}
+.admin .steps div.done::before,.admin .steps div.done::after{background:var(--ok)}
+.admin .steps div.cur{color:var(--ink);font-weight:600}
+.admin .steps div.cur::before{background:var(--gold);box-shadow:0 0 0 4px #fff0c4}
+.admin .form{display:grid;grid-template-columns:150px 1fr;gap:10px 12px;align-items:center;font-size:13px}
+.admin .form input,.admin .form select,.admin .form textarea{font:inherit;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:6px 9px;background:#fff;width:100%}
+.admin .form textarea{min-height:60px}
+.admin .callout{border-radius:10px;padding:10px 13px;font-size:12.5px;background:var(--infobg);color:#2c3a8f}
+.admin .callout.warn{background:var(--warnbg);color:#6b4300}
+.admin .callout.bad{background:var(--badbg);color:#7d1f30}
+
+/* login */
+.admin .login{min-height:100vh;display:grid;place-items:center;background:var(--night);padding:30px}
+.admin .lbox{width:380px;max-width:100%;background:var(--card);border-radius:16px;padding:28px 26px}
+.admin .lbox h1{font-size:19px;margin:12px 0 4px}
+.admin .lbox p{color:var(--muted);font-size:13px;margin:0 0 16px}
+.admin .lbox label{display:block;font-size:12.5px;font-weight:600;margin:12px 0 5px}
+.admin .lbox input,.admin .lbox select{font:inherit;width:100%;border:1px solid var(--line);border-radius:9px;padding:9px 11px;background:#fff}
+.admin .lbox input.otp{letter-spacing:.5em;text-align:center;font-size:18px;font-weight:600}
+.admin .lbox .btn{width:100%;margin-top:16px;padding:9px}
+.admin .lsteps{display:flex;gap:6px;font-size:11.5px;color:var(--muted)}
+.admin .lsteps span{flex:1;border-top:3px solid #e6dccb;padding-top:5px}
+.admin .lsteps span.on{border-color:var(--gold);color:var(--ink);font-weight:600}
+.admin .lfoot{font-size:11.5px;color:var(--muted);margin-top:14px;text-align:center}
+
+@media (max-width:1180px){
+  .admin .detail{grid-template-columns:1fr}
+}
+@media (max-width:860px){
+  .admin .shell{grid-template-columns:1fr}
+  .admin .side{flex-direction:row;flex-wrap:wrap;padding:10px}
+  .admin .side .nav-h,.admin .side .me{display:none}
+  .admin .nav{display:flex;flex-wrap:wrap;gap:4px}
+  .admin .detail{grid-template-columns:1fr}
+  .admin .search input{width:150px}
+  .admin .content{padding:14px}
+  .admin .top{padding:10px 14px}
+}
+
+/* ── app: khong co trong mockup ── */
+.admin .side{position:sticky;top:0;height:100vh;overflow-y:auto}
+.admin .btn{white-space:nowrap}
+.admin .back,.admin a.link{text-decoration:none}
+.admin .back:hover,.admin a.link:hover{text-decoration:underline}
+.admin .lbox .logo{color:var(--ink);padding:0}
+.admin .tw{overflow-x:auto}
+.admin .col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.admin .detail>*{min-width:0}
+.admin .detail.even{grid-template-columns:1fr 1fr}
+.admin .link{font:inherit;background:none;border:0;padding:0;color:var(--info);font-weight:600;cursor:pointer;text-align:left}
+.admin .err{border-radius:10px;padding:9px 13px;font-size:13px;background:var(--badbg);color:#7d1f30}
+.admin .okmsg{border-radius:10px;padding:9px 13px;font-size:13px;background:var(--okbg);color:#14633f}
+.admin .empty{padding:22px 8px;text-align:center;color:var(--muted);font-size:13px}
+.admin .pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+.admin .kv dd{overflow-wrap:anywhere}
+.admin .seg button:disabled{opacity:.5}
+.admin .filters .seg{flex-wrap:wrap}
+.admin .qr{display:block;width:190px;height:190px;margin:6px auto;background:#fff;border-radius:8px}
+.admin .secret{font-family:ui-monospace,Consolas,monospace;font-size:12px;text-align:center;overflow-wrap:anywhere;color:var(--muted)}
+.admin .thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.admin a.btn{text-decoration:none;display:inline-block}
+.admin .tbl tr.sel td{background:#fbf6ec}
+.admin :focus-visible{outline:2px solid var(--violet);outline-offset:2px}
+@media (max-width:1180px){
+  .admin .detail.even{grid-template-columns:1fr}
+}
+@media (max-width:860px){
+  .admin .shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
+  .admin .side{position:static;height:auto}
+  .admin .side .logo{padding:2px 8px 6px}
+  .admin .side .me{display:flex;gap:8px;align-items:center;margin:0 0 0 auto;border:0;padding:0}
+  .admin .side .me b,.admin .side .me span,.admin .side .me br{display:none}
+  .admin .side .me button{margin:0}
+  .admin .task{grid-template-columns:auto 1fr;gap:6px 10px}
+  .admin .kv,.admin .form{grid-template-columns:1fr;gap:2px}
+  .admin .kv dd{margin-bottom:8px}
+  .admin .form>*{margin-bottom:6px}
+}
+
+/* .err (hop bao loi) co padding, khong de dinh vao cham dien bien */
+.admin .tl .dot.err{padding:0}
+.admin .nav a .n{margin-left:6px}
+
+/* tinh trang he thong (mockups/tinh-trang-he-thong.html) */
+.admin .sys td:first-child{width:92px}
+.admin .sys tr:not(.grp) td:last-child,.admin .sys th:last-child{text-align:right;white-space:nowrap;color:var(--muted);font-size:12px}
+.admin .sys .grp td{background:var(--cream);font-size:11.5px;font-weight:600;color:var(--muted);padding:5px 8px}
+.admin .sys .nt{color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}
+.admin .sys tr.bad .nt{color:var(--bad)}.admin .sys tr.warn .nt{color:var(--warn)}
+.admin .sum{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.admin .sum>b{font-size:18px}
+.admin .sum .upd{margin-left:auto}
+
+/* cai dat bot (mockups/cai-dat-bot.html) */
+.admin .tabs{align-self:flex-start}
+.admin .tabs .seg button{padding:6px 14px}
+.admin .set{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center;padding:11px 0;border-top:1px solid #f0e8da}
+.admin .set:first-of-type{border-top:0}
+.admin .set .t{font-weight:600}
+.admin .set .s,.admin .msgs .s,.admin .card>.s{font-size:12.5px;color:var(--muted)}
+.admin .set select,.admin .set input[type=number]{font:inherit;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:5px 9px;background:#fff;color:var(--ink)}
+.admin .set input[type=number]{width:76px;text-align:right}
+.admin .set .ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.admin .sw{appearance:none;width:36px;height:20px;border-radius:12px;background:#d5cdbd;position:relative;cursor:pointer;margin:0;flex:none}
+.admin .sw::after{content:'';position:absolute;width:16px;height:16px;border-radius:50%;background:#fff;top:2px;left:2px}
+.admin .sw:checked{background:var(--ok)}.admin .sw:checked::after{left:18px}
+.admin .sw:disabled{opacity:.5;cursor:not-allowed}
+.admin .msgs th:not(:first-child),.admin .msgs td:not(:first-child){text-align:center;width:84px;vertical-align:middle}
+.admin .save{position:sticky;bottom:0;display:flex;gap:10px;align-items:center;justify-content:flex-end;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 16px}
+.admin .save>span{margin-right:auto;font-size:13px;color:var(--warn);font-weight:600}
+@media (max-width:860px){
+  .admin .set:not(.one){grid-template-columns:1fr}
+  .admin .set:not(.one) .ctl{justify-content:flex-start}
+}
+
+/* admin day du (mockups/admin-day-du.html) */
+.admin .nav a{justify-content:flex-start;gap:9px}
+.admin .nav a .n{margin-left:auto}
+.admin .nav a .no{font-size:11.5px;color:#7f88a8;width:17px;flex:none;font-variant-numeric:tabular-nums}
+.admin .tbl th.num{text-align:right}
+.admin .filters input.wide{width:270px;max-width:100%}
+.admin .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.admin .card h3{font-size:13px;margin:14px 0 6px}
+.admin .sech{font-size:15px;margin:6px 0 -4px}
+.admin .hb{display:grid;grid-template-columns:150px minmax(0,1fr) 110px;gap:6px 12px;align-items:center;font-size:13px;margin-top:8px}
+.admin .hb .num{white-space:nowrap}
+.admin .board{display:grid;grid-template-columns:repeat(5,minmax(170px,1fr));gap:12px;overflow-x:auto}
+.admin .lane{background:var(--cream);border:1px solid var(--line);border-radius:12px;padding:10px;min-width:0}
+.admin .lane h3{margin:0 0 8px;font-size:13px;display:flex;justify-content:space-between}
+.admin .job{display:block;width:100%;text-align:left;font:inherit;color:inherit;background:#fff;border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin-top:8px;font-size:12.5px;cursor:pointer}
+.admin .job .b{white-space:normal}
+.admin .job .mono{display:block}
+.admin .job .mt{display:block;color:var(--muted);font-size:12px;margin-top:3px}
+.admin .job .mt.late{color:var(--bad)}
+.admin .tabs .seg{flex-wrap:wrap}
+.admin .tabs .seg a{font-size:12.5px;background:#fff;padding:6px 14px;color:var(--muted);text-decoration:none}
+.admin .tabs .seg a.on{background:var(--ink);color:#fff}
+.admin .held{display:block;width:100%;max-width:640px;aspect-ratio:16/9;background:#000;border-radius:10px;margin-top:10px}
+.admin .mtx th:not(:first-child),.admin .mtx td:not(:first-child){text-align:center}
+@media (max-width:1180px){.admin .two{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:860px){
+  .admin .hb{grid-template-columns:105px minmax(0,1fr) auto}
+  .admin .nav a .no{display:none}
+}
+
+.mk{padding:8px 16px;background:#2B1E3F;color:#fff;font:13px 'Be Vietnam Pro',system-ui,sans-serif}
+.admin .pickbar{position:sticky;bottom:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--ink);color:#fff;border-radius:12px;padding:10px 14px;margin-top:12px}
+.admin input[type=checkbox].pk{width:17px;height:17px;accent-color:var(--ink)}
+.admin dialog{border:0;border-radius:14px;padding:18px 20px;max-width:460px;width:calc(100vw - 48px);color:inherit;font:inherit}.admin dialog::backdrop{background:rgba(20,15,35,.45)}
+.admin dialog h2{margin:0 0 8px}.admin dialog label.op{display:flex;gap:9px;align-items:flex-start;padding:7px 0;cursor:pointer}
+</style></head><body><div class="mk">Mockup, dữ liệu ví dụ. Nút bấm thử được.</div><div class="admin"><div class="content" style="max-width:1120px;margin:0 auto" id="app"></div>
+<dialog id="dlg"></dialog></div>
+<script>
+const R=[['a1c09f27','25/12 14:02','Bài + video bạn hát','Chưa mua','none',0],['7be31d08','25/12 11:40','Bài','Chưa mua','none',0],['c40f8a55','24/12 21:15','Bài','Lỗi','bad',0],['19ed7730','24/12 18:03','Bài + video bạn hát','Đã giao','ok',648000],['e5528b1c','23/12 09:27','Bài','Đã giao','ok',149000]].map(r=>({id:r[0],at:r[1],what:r[2],st:r[3],tone:r[4],paid:r[5],bin:null}));
+let tab='list',sel=new Set(),msg='';const $=s=>document.querySelector(s),vnd=n=>n?n.toLocaleString('vi-VN')+'₫':'—';
+function draw(){const live=R.filter(r=>!r.bin),bin=R.filter(r=>r.bin);
+$('#app').innerHTML=`<div class="tabs"><div class="seg"><a href="#" onclick="tab='list';msg='';draw();return false" class="${tab=='list'?'on':''}">Đơn hàng</a><a href="#" onclick="tab='bin';msg='';draw();return false" class="${tab=='bin'?'on':''}">Đã xoá (${bin.length})</a></div></div>${msg?`<div class="okmsg" role="status">${msg}</div>`:''}`+
+(tab=='list'?`<div class="card"><div class="tw"><table class="tbl"><thead><tr><th><input class="pk" type="checkbox" aria-label="Chọn tất cả" ${live.length&&sel.size==live.length?'checked':''} onchange="sel=new Set(this.checked?R.filter(r=>!r.bin).map(r=>r.id):[]);draw()"></th><th>Mã đơn</th><th>Tạo lúc</th><th>Nội dung</th><th>Trạng thái</th><th class="num">Đã trả</th></tr></thead><tbody>${live.map(r=>`<tr class="${sel.has(r.id)?'sel':''}"><td><input class="pk" type="checkbox" aria-label="Chọn ${r.id}" ${sel.has(r.id)?'checked':''} onchange="this.checked?sel.add('${r.id}'):sel.delete('${r.id}');draw()"></td><td class="mono">${r.id}</td><td>${r.at}</td><td>${r.what}</td><td><span class="b ${r.tone}">${r.st}</span></td><td class="num">${vnd(r.paid)}</td></tr>`).join('')}</tbody></table></div>${sel.size?`<div class="pickbar"><b>Đã chọn ${sel.size} đơn</b><button class="btn bad" onclick="ask()">Xoá</button><button class="btn" onclick="sel.clear();draw()">Bỏ chọn</button></div>`:'<div class="note">Tick các đơn muốn xoá. Trong trang chi tiết đơn cũng có nút Xoá cho riêng đơn đó.</div>'}</div>`
+:`<div class="card"><h2>Đã xoá, còn khôi phục được</h2>${bin.length?`<div class="tw"><table class="tbl"><thead><tr><th>Mã đơn</th><th>Đã xoá</th><th>Người xoá</th><th>Xoá hẳn sau</th><th></th></tr></thead><tbody>${bin.map(r=>`<tr><td class="mono">${r.id}</td><td>${r.bin}</td><td>Quản trị cao nhất</td><td>7 ngày</td><td><button class="btn" onclick="back('${r.id}')">Khôi phục</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Chưa xoá gì.</div>'}<div class="note">Quá 7 ngày máy xoá hẳn tệp nhạc, video, ảnh và lời, không lấy lại được. Dòng thu tiền vẫn giữ cho kế toán.</div></div>`)}
+function ask(){const l=R.filter(r=>sel.has(r.id)),p=l.filter(r=>r.paid),v=l.some(r=>r.what.includes('video'));$('#dlg').innerHTML=`<h2>Xoá ${l.length} đơn?</h2>${v?'<label class="op"><input type="radio" name="w" checked><span><b>Cả bài hát và video</b></span></label><label class="op"><input type="radio" name="w" value="v"><span><b>Chỉ video</b><br><span class="note">Giữ lại bài hát</span></span></label>':''}${p.length?`<div class="callout bad"><b>${p.length} đơn khách đã trả tiền.</b> Xoá xong khách không nghe, không tải được nữa.<label class="op"><input type="checkbox" id="ok"><span>Tôi vẫn muốn xoá cả các đơn này</span></label></div>`:''}<div class="form" style="grid-template-columns:1fr;margin-top:10px"><input id="why" placeholder="Lý do (không ghi thông tin khách)" aria-label="Lý do"></div><div class="note">Link nghe tắt ngay. Trong 7 ngày vẫn khôi phục được. Nhật ký ghi lại ai xoá.</div><div class="row" style="margin-top:12px"><button class="btn bad" id="go">Xoá</button><button class="btn" onclick="dlg.close()">Thôi</button></div>`;
+const c=()=>{$('#go').disabled=$('#why').value.trim().length<5||($('#ok')&&!$('#ok').checked)};c();$('#why').oninput=c;if($('#ok'))$('#ok').onchange=c;
+$('#go').onclick=()=>{const only=$('#dlg input[value=v]')?.checked;l.forEach(r=>{if(!only)r.bin='vừa xong';else if(r.what.includes('video'))r.what='Bài'});msg=only?'Đã xoá video, giữ lại bài hát.':`Đã xoá ${l.length} đơn. Khôi phục được ở mục Đã xoá trong 7 ngày.`;sel.clear();dlg.close();draw()};$('#dlg').showModal()}
+function back(id){R.find(r=>r.id==id).bin=null;msg='Đã khôi phục '+id+'.';draw()}
+draw();
+</script></body></html>
