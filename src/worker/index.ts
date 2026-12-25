@@ -20,7 +20,7 @@ import {songReadyEmail} from './email';
 import {storyTimeline} from './mvStory';
 import {sharePage} from './sharePreview';
 import {hasSample, SAMPLE_MAX_BYTES, saveSample, svcConfigured} from './myVoice';
-import {amountOf, createVnpayUrl, generateVnpayQr, normalizeSelection, paymentConfig, paymentIdFromOrderInfo, paymentOrderInfo, paymentRef, providerPaid, verifyVnpay, type ProductId, videoBlocked, videoEnabled} from './payment';
+import {amountOf, createVnpayUrl, generateVnpayQr, normalizeSelection, paymentConfig, paymentIdFromOrderInfo, paymentOrderInfo, paymentRef, providerPaid, verifyVnpay, withTestPrice, type ProductId, videoBlocked, videoEnabled} from './payment';
 import {ipnIpAllowed, logVnpay} from './vnpayGuard';
 import {createAttempt, findPayment, hasEntitlement, ownedProducts, paymentItemsByAttempt, paymentStatus, settlePayment} from './paymentRepository';
 import {admin} from './admin';
@@ -561,6 +561,8 @@ app.post('/api/payments/vnpay/create', async c => {
   try { items = normalizeSelection({chosen: body.chosen, products: body.products}, takes.length, owned); }
   catch (e) { return c.json({error: e instanceof Error ? e.message : 'Lựa chọn không hợp lệ.'}, 400); }
   if (videoBlocked(c.env, items)) return c.json({error: 'Video sắp ra mắt, hiện chưa mua được.'}, 409);
+  // Gia thu: theo email da dang nhap (da xac minh bang ma), khong theo du lieu khach gui len
+  if (c.env.PAYMENT_TEST_EMAILS) items = withTestPrice(c.env, (await me(c))?.email, items);
   const amount = amountOf(items);
   if (body.bankCode !== undefined && body.bankCode !== null && body.bankCode !== 'VNPAYQR') return c.json({error: 'Phương thức thanh toán không hợp lệ.'}, 400);
   const idempotencyKey = c.req.header('Idempotency-Key')?.trim() ?? '';

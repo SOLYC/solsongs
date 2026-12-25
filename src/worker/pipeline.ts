@@ -56,6 +56,8 @@ export type Env = {
   VNPAY_PAYMENT_URL?: string;
   VNPAY_RETURN_URL?: string;
   VNPAY_IPN_URL?: string;
+  /** Email duoc tra gia thu 5.000d (secret, cach nhau dau phay). Xoa secret nay khi thu xong. */
+  PAYMENT_TEST_EMAILS?: string;
   /** API tra soat/hoan tien cua cong live, do VNPAY xac nhan. Thieu thi /admin khong tra soat, khong hoan qua cong. */
   VNPAY_QUERY_URL?: string;
   VNPAY_PAYMENT_EXPIRY_MINUTES?: string;
