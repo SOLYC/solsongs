@@ -1,11 +1,11 @@
 // Bench ca chuoi LLM cua mot bai (phan tich -> viet loi -> phoi nhac) bang dung code cua worker, khong goi Suno.
 // Chay: npx tsx tools/bench_llm.ts [cau hinh ...]     Ket qua: out/bench/llm-<stamp>.json
-//   app                   duong du phong cua app: GPT-6.2 Sol goi thang OpenAI, cau hinh trong src/worker/llm.ts
-//   saver                 duong chinh cua app, qua cong llm.runninghub.ai (goi duoc tu may ca nhan)
+//   app                   duong chinh cua app: GPT-6.2 Sol goi thang OpenAI, cau hinh trong src/worker/llm.ts
+//   saver                 duong du phong cua app, qua cong llm.runninghub.ai (goi duoc tu may ca nhan)
 //   low | medium | high   GPT-6.2 Sol goi thang OpenAI, muc suy nghi tuong ung
 //   fast | medfast        nhu low | medium, them service_tier=priority (gia gap doi)
 //   sonnet | sonnetmed    Claude Sonnet 5.5 ca 3 buoc, qua cong cu llm.runninghub.ai (chi goi duoc tu may ca nhan), khong suy nghi | medium
-//   rh                    duong chinh cua app, qua dung cong www ma app dung
+//   rh                    duong du phong cua app, qua dung cong www ma app dung
 // Ton tien that: khoang $0.03 moi bai (fast gap doi).
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';

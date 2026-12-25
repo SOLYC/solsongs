@@ -1,17 +1,19 @@
 // Moi viec can LLM deu goi qua day (askLlm). Mot model duy nhat: GPT-6.2 Sol.
-// Duong chinh la RunningHub ban saver (re bang 35% gia goc); hong thi goi thang OpenAI, van cung model.
+// Duong chinh la OpenAI goi thang (tam thoi, tu 2026-12-25, vi cong LLM cua RunningHub tra 502/504);
+// hong thi sang RunningHub ban saver (re bang 35% gia goc), van cung model. Doi lai: MAIN = 'runninghub'.
 // Do dac va ly do: docs/research/llm-sol.md
 import {chatOpenAI} from './openai';
 import {chatText, LlmError, type LlmUsage} from './runninghub';
 import type {Env} from './pipeline';
 
+const MAIN: 'openai' | 'runninghub' = 'openai';
 const OPENAI_MODEL = 'gpt-6.2-sol';
 /** Ban saver chi nhan kieu stream (chatText luon stream). */
 const RH_MODEL = 'openai/gpt-6.2-sol-saver';
 
 /**
  * effort: muc suy nghi. fast: che do nhanh, chi OpenAI co (gia gap doi). sec: qua chung nay giay thi bo, doi duong
- * (rhSec: han rieng cho RunningHub, cham hon). openaiFirst: goi OpenAI truoc.
+ * (rhSec: han rieng cho RunningHub, cham hon). openaiFirst: luon goi OpenAI truoc, ke ca khi MAIN la RunningHub.
  * maxTokens tinh ca phan suy nghi.
  */
 type Task = {effort: 'low' | 'medium'; fast?: boolean; sec: number; rhSec?: number; openaiFirst?: boolean; maxTokens: number};
@@ -61,7 +63,7 @@ export const viaRunningHub = (env: Env, task: LlmTask, ask: LlmAsk) => {
 export async function askLlm(env: Env, task: LlmTask, ask: LlmAsk): Promise<LlmReply> {
   if (!env.OPENAI_API_KEY) return viaRunningHub(env, task, ask);
   const t: Task = TASKS[task];
-  const [main, backup, name] = t.openaiFirst ? [viaOpenAI, viaRunningHub, 'RunningHub'] : [viaRunningHub, viaOpenAI, 'OpenAI'];
+  const [main, backup, name] = MAIN === 'openai' || t.openaiFirst ? [viaOpenAI, viaRunningHub, 'RunningHub'] : [viaRunningHub, viaOpenAI, 'OpenAI'];
   try {
     return await main(env, task, ask);
   } catch (first) {

@@ -95,14 +95,14 @@ const GROUPS: Record<HealthGroup, (env: Env) => Promise<HealthCheck>[]> = {
     const rh = why(viaRunningHub(env, 'probe', ask));
     // Hong mot duong thi khach van tao duoc bai: canh bao. Hong ca hai moi la loi
     return [
-      one('rh-llm', 'AI viết lời (RunningHub)', async () => {
+      one('rh-llm', 'AI viết lời dự phòng (RunningHub)', async () => {
         const [bad, oaBad] = await Promise.all([rh, openai ?? 'x']);
-        if (bad) return {ok: false, soft: !oaBad, now: bad === EMPTY, note: `${bad}, ${oaBad ? 'dự phòng OpenAI cũng hỏng, khách không tạo được bài' : 'bài mới đang tự chuyển sang OpenAI, tốn hơn'}`};
+        if (bad) return {ok: false, soft: !oaBad, now: bad === EMPTY, note: `${bad}, ${oaBad ? 'OpenAI cũng hỏng, khách không tạo được bài' : 'OpenAI vẫn chạy nhưng đang không có dự phòng'}`};
       }, 45),
-      one('openai', 'AI viết lời dự phòng (OpenAI)', async () => {
+      one('openai', 'AI viết lời (OpenAI)', async () => {
         if (!openai) return missing('key OpenAI');
         const [bad, rhBad] = await Promise.all([openai, rh]);
-        if (bad) return {ok: false, soft: !rhBad, now: bad === EMPTY, note: rhBad ? bad : `${bad}, RunningHub vẫn chạy nhưng đang không có dự phòng`};
+        if (bad) return {ok: false, soft: !rhBad, now: bad === EMPTY, note: rhBad ? bad : `${bad}, bài mới đang tự chuyển sang RunningHub, chậm hơn`};
       }, 45),
     ];
   },

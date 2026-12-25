@@ -97,7 +97,7 @@ const finish = async id => {
 
 await add('new00001');
 await call('new00001');
-ok('chi goi RunningHub', llm.length >= 2 && llm.every(x => x === 'rh'), llm.join());
+ok('chi goi OpenAI', llm.length >= 2 && llm.every(x => x === 'oa'), llm.join());
 let o = await finish('new00001');
 ok('toi buoc thu am', o.stage === 'producer' && o.round >= 1 && o.llm_tokens > 0 && suno.length === 1, `${o.stage} ${o.error}`);
 ok('co phan tich va phoi nhac', JSON.parse(o.brief).analysis.message === 'thương mẹ' && suno[0].prompt.includes('soft piano') && suno[0].tags.includes('slow groove'));
@@ -106,12 +106,12 @@ await add('old00001', {writer: 'claude'});
 o = await finish('old00001');
 ok('don cu ghi nguoi viet khac van chay', o.stage === 'producer', o.error);
 
-rh = 502;
-await add('rh000001');
-o = await finish('rh000001');
-ok('RunningHub hong: OpenAI lam tiep', o.stage === 'producer' && llm.includes('oa'), `${o.stage} ${llm}`);
-
 openai = 503;
+await add('oa000001');
+o = await finish('oa000001');
+ok('OpenAI hong: RunningHub lam tiep', o.stage === 'producer' && llm.includes('rh'), `${o.stage} ${llm}`);
+
+rh = 502;
 await add('down0001');
 await call('down0001');
 o = await row('down0001');
