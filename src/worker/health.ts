@@ -11,6 +11,7 @@ import {paymentConfig} from './payment';
 import {createOrder, type Env, getRow, validateAnswers} from './pipeline';
 import {deletePrefix, ORDER_PREFIXES} from './privacy';
 import {isBalanceError, LlmError, walletUsd} from './runninghub';
+import {lastShort} from './wallet';
 
 /** Chu cua bai hat thu: khong phai tai khoan that, de loc khoi thong ke va xoa dung bai. */
 export const PROBE_OWNER = 'watchdog@solsong.invalid';
@@ -18,6 +19,9 @@ const MIN = 60_000;
 const DAY = 1440 * MIN;
 /** Don chay lau hon the nay la ket. */
 const STUCK = 30 * MIN;
+
+/** Duoi muc nay thi ngay ca bai hat cung sap khong tao duoc. */
+export const SONG_MIN_USD = 2;
 
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -71,9 +75,11 @@ const GROUPS: Record<HealthGroup, (env: Env) => Promise<HealthCheck>[]> = {
       await checkGmailLogin(user, env.SMTP_GMAIL_APP_PASSWORD);
     }),
     one('wallet', 'Ví RunningHub', async () => {
-      const [usd, {settings: c}] = await Promise.all([walletUsd(env.RUNNINGHUB_API_KEY), loadBot(env)]);
+      const [usd, {settings: c}, short] = await Promise.all([walletUsd(env.RUNNINGHUB_API_KEY), loadBot(env), lastShort(env)]);
       const left = `còn $${usd.toFixed(2)}`;
-      if (usd < c.walletEmpty) return {ok: false, now: true, note: `${left}, khách sắp hoặc đã không tạo được bài`};
+      if (usd < SONG_MIN_USD) return {ok: false, now: true, note: `${left}, khách sắp hoặc đã không tạo được bài`};
+      if (short && usd < short.need) return {ok: false, now: true, note: `${left}, vừa phải dừng một video bạn hát vì cần khoảng $${Math.ceil(short.need)}`};
+      if (usd < c.walletEmpty) return {ok: false, now: true, note: `${left}, sắp không đủ quay video bạn hát`};
       if (usd < c.walletLow) return {ok: false, soft: true, now: true, note: `${left}, nên nạp thêm`};
       return {note: left};
     }),
@@ -118,6 +124,13 @@ const GROUPS: Record<HealthGroup, (env: Env) => Promise<HealthCheck>[]> = {
         if (w !== 'nội dung bị từ chối') why.set(w, (why.get(w) ?? 0) + 1);
       }
       if (why.size) return {ok: false, now: true, note: `trong 1 giờ qua: ${[...why].map(([w, n]) => `${n} đơn ${w}`).join(', ')}`};
+      return {note: 'không có trong 1 giờ qua'};
+    }),
+    one('sing-failed', 'Video bạn hát quay hỏng', async () => {
+      const {results} = await env.DB.prepare(`SELECT json_extract(sing_video, '$.shoot.error') AS error FROM orders WHERE sing_video LIKE '%"failedAt":%' AND json_extract(sing_video, '$.shoot.stage') = 'failed' AND json_extract(sing_video, '$.shoot.failedAt') > ? LIMIT 200`)
+        .bind(Date.now() - 60 * MIN)
+        .all<{error: string | null}>();
+      if (results.length) return {ok: false, now: true, note: `trong 1 giờ qua: ${results.length} video, ${[...new Set(results.map(r => reason(r.error ?? '')))].join(', ')}`};
       return {note: 'không có trong 1 giờ qua'};
     }),
     one('stuck', 'Đơn kẹt', async () => {
@@ -226,8 +239,8 @@ export class Health extends WorkerEntrypoint<Env> implements HealthApi {
   }
 
   async plan(): Promise<WatchPlan> {
-    const [{settings}, test] = await Promise.all([loadBot(this.env), lastBotTest(this.env)]);
-    return {settings, test};
+    const [{settings}, test, short] = await Promise.all([loadBot(this.env), lastBotTest(this.env), lastShort(this.env)]);
+    return {settings, test, short: short?.at ?? 0};
   }
 
   async day(ago: number): Promise<DayStats> {

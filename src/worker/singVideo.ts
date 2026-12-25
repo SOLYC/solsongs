@@ -16,6 +16,7 @@ import {costOf, isBalanceError, isBusyError, isFailure, isSuccess, keepRaw, outp
 import {cameraPrompt, FACE_CHECK_PROMPT, FACE_CHECK_SYSTEM, h3Prompt} from './singerPrompts';
 import {PART, partsResponse, sendVideoReady, type Signer} from './slideshow';
 import {kickSync, songTiming} from './timing';
+import {canAfford, markShort} from './wallet';
 
 const LOCK_MS = 90_000;
 const STEP_BUDGET_MS = 25_000;
@@ -30,6 +31,8 @@ const SHOOT_TIMEOUT_MS = 90 * 60_000;
 const CAM_TRIES = 3;
 /** Tong so lan gui quay cua ca don (chan ton tien khi loi lap lai). */
 const submitsMax = (v?: Shoot) => (v?.model === 'h3' ? 30 : 9);
+/** Gia model moi giay (USD), chi de uoc tinh truoc khi quay. */
+const USD_PER_SEC = {h3: 0.12, happywan: 0.13};
 const PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 /** Tu `size` tro di chi de xem lai o trang Xuong video (singLab.ts); clip quay truoc 2026-12-24 khong co. */
@@ -42,6 +45,8 @@ type Shoot = {
   /** Anh khach va mo ta trang phuc (dung chung cho 3 goc). `sheet`: chi don cu. */
   photo?: string; look?: string; sheet?: string;
   points?: number[]; secs?: number[]; cams: Cam[]; refs?: string[]; joinTries: number; sent?: string[]; sendTries?: number; callId?: string; size?: number; height?: number; parts?: number; saved?: number; error?: string;
+  /** Luc bao loi, de watchdog dem video hong gan day. */
+  failedAt?: number;
 };
 /** Prompt cua clip thu i, dung cho ca luc quay va trang Xuong video. */
 export const promptOf = (v: Shoot, i: number) => (v.model === 'h3' ? h3Prompt(angleOf(i), v.look) : cameraPrompt(i, v.photo ? {look: v.look} : null));
@@ -213,7 +218,27 @@ export async function updateSing(env: Env, row: OrderRow, body: {studio?: unknow
   });
 }
 
+/** Tien con phai tra cho cac clip chua co hinh. Chua chia doan thi tinh theo ca doan hat, du ra vai giay lam tron. */
+function moneyLeft(v: Pick<Shoot, 'model' | 'points' | 'start' | 'end' | 'cams'>): number {
+  const p = v.points;
+  const secs = p ? p.slice(1).reduce((n, x, i) => n + (v.cams[i]?.clip ? 0 : Math.ceil(x - p[i] - 0.01)), 0) : Math.ceil(v.end - v.start) + 5;
+  return secs * USD_PER_SEC[v.model ?? 'happywan'];
+}
+/** Vi phai du cho ca video nay va cac video dang quay do (model chi tru tien khi clip xong). */
+async function checkMoney(env: Env, id: string, need: number) {
+  const {results} = await env.DB.prepare(`SELECT sing_video FROM orders WHERE sing_video LIKE '%"active":true%' AND id != ?`).bind(id).all<Pick<OrderRow, 'sing_video'>>();
+  const others = results.reduce((n, r) => {
+    const v = readState(r).shoot;
+    return n + (v ? moneyLeft(v) : 0);
+  }, 0);
+  if (!(await canAfford(env, need + others))) throw new SingError(RESTING, 503);
+}
+const RESTING = 'Phòng quay đang tạm nghỉ. Bạn chưa mất lượt nào, thử lại sau ít giờ nhé.';
 const outOfMoney = (v?: Shoot) => !!v?.error && isBalanceError(new Error(v.error));
+
+/** Lan truoc quay do cung ban nhac, doan, anh va phong thu: giu duoc cac clip da xong. */
+const sameShoot = (p: Shoot | undefined, o: {take: string; start: number; photo?: string; studio: string}) =>
+  p?.model === 'h3' && !!p.points && p.take === o.take && p.start === o.start && p.photo === o.photo && p.studio === o.studio;
 
 export async function startShoot(env: Env, row: OrderRow, body: {start?: unknown; dur?: unknown}) {
   if (!singConfigured(env)) throw new SingError('Tính năng đang bảo trì, bạn thử lại sau nhé.', 503);
@@ -223,6 +248,12 @@ export async function startShoot(env: Env, row: OrderRow, body: {start?: unknown
   const take = sentTake(row);
   const timing = await songTiming(env, row.id, take, dur, lyricsOf(row, take), () => {});
   const range = planRange(timing.lines, dur, from);
+  const now = readState(row);
+  const studio = now.studio ?? occasionOf(row);
+  if (now.photo && now.consentAt && !shooting(now)) {
+    const kept = sameShoot(now.shoot, {take, start: range.start, photo: now.photo, studio}) ? now.shoot! : null;
+    await checkMoney(env, row.id, moneyLeft(kept ?? {model: 'h3', ...range, points: [range.start, ...planCuts(timing.lines, range.start, range.end), range.end], cams: []}));
+  }
   await mutate(env, row.id, s => {
     editable(s);
     // Ban dau vi het tien van bi tinh luot: tra lai cho don cu
@@ -231,7 +262,7 @@ export async function startShoot(env: Env, row: OrderRow, body: {start?: unknown
     if (s.submits >= submitsMax({model: 'h3'} as Shoot)) throw new SingError('Đã thử quay quá nhiều lần. Bạn liên hệ Solsong để được hỗ trợ nhé.', 409);
     // Lan truoc loi giua chung, cung doan va phong thu: giu cac goc da quay xong
     const p = s.shoot;
-    const same = p?.model === 'h3' && !!p.points && p.take === take && p.start === range.start && p.photo === s.photo && p.studio === (s.studio ?? occasionOf(row));
+    const same = sameShoot(p, {take, start: range.start, photo: s.photo, studio: s.studio ?? occasionOf(row)});
     s.shoot = {
       model: 'h3', stage: 'timing', jobId: rid(20), startedAt: Date.now(), take, dur, ...range, studio: s.studio ?? occasionOf(row), photo: s.photo, look: s.look,
       points: same ? p!.points : undefined, cams: same ? p!.cams.map(c => ({tries: 0, clip: c.clip})) : [], joinTries: 0,
@@ -244,6 +275,10 @@ export async function startShoot(env: Env, row: OrderRow, body: {start?: unknown
 export async function reshoot(env: Env, row: OrderRow, cam: number) {
   if (!singConfigured(env)) throw new SingError('Tính năng đang bảo trì, bạn thử lại sau nhé.', 503);
   if (!Number.isInteger(cam) || cam < 0 || cam > 2) throw new SingError('Góc máy không hợp lệ.');
+  const now = readState(row);
+  if (now.file && now.shoot?.points && !shooting(now)) {
+    await checkMoney(env, row.id, moneyLeft({...now.shoot, cams: now.shoot.cams.map((c, i) => (angleOf(i) === cam ? {tries: 0} : c))}));
+  }
   await mutate(env, row.id, s => {
     const p = s.shoot;
     if (s.deleted || !s.file || !p?.points || shooting(s)) throw new SingError('Chưa quay lại được lúc này.', 409);
@@ -253,7 +288,7 @@ export async function reshoot(env: Env, row: OrderRow, cam: number) {
       s.reshoots++;
     }
     if (s.submits >= submitsMax(p)) throw new SingError('Đã thử quay quá nhiều lần. Bạn liên hệ Solsong để được hỗ trợ nhé.', 409);
-    s.shoot = {...p, stage: 'timing', jobId: rid(20), startedAt: Date.now(), refs: undefined, callId: undefined, joinTries: 0, sent: undefined, sendTries: undefined, saved: undefined, error: undefined,
+    s.shoot = {...p, stage: 'timing', jobId: rid(20), startedAt: Date.now(), refs: undefined, callId: undefined, joinTries: 0, sent: undefined, sendTries: undefined, saved: undefined, error: undefined, failedAt: undefined,
       cams: p.cams.map((c, i) => ({tries: 0, clip: angleOf(i) === cam ? undefined : c.clip}))};
   });
 }
@@ -365,9 +400,12 @@ async function stepShoot(env: Env, row: OrderRow, s: State, v: Shoot, save: Save
     if (e instanceof Gone) throw e;
     v.error = msg(e);
     v.stage = 'failed';
+    v.failedAt = Date.now();
+    if (isBalanceError(e)) await markShort(env, moneyLeft(v)).catch(() => {});
   }
   if (shooting(s) && Date.now() - v.startedAt > SHOOT_TIMEOUT_MS) {
     v.stage = 'failed';
+    v.failedAt = Date.now();
     v.error ??= 'Quá thời gian';
   }
 }
@@ -529,7 +567,7 @@ export async function singView(row: OrderRow, sign: Signer): Promise<SingView> {
       }),
       shot: v.cams.length ? v.cams.filter(c => c.clip).length / v.cams.length : 0,
       retrying: v.stage === 'shoot' && v.cams.some(c => c.tries > 1 || (!!c.error && !c.clip)),
-      error: v.stage !== 'failed' ? null : outOfMoney(v) ? 'Phòng quay đang tạm nghỉ. Bạn chưa mất lượt nào, thử lại sau ít giờ nhé.' : 'Chưa quay được video lần này. Bấm thử lại, bạn không mất thêm tiền.',
+      error: v.stage !== 'failed' ? null : outOfMoney(v) ? RESTING : 'Chưa quay được video lần này. Bấm thử lại, bạn không mất thêm tiền.',
     } : null,
     video: s.file && video ? {url: video, downloadUrl: `${video}&dl=1`, dur: s.file.dur, size: s.file.size, height: s.file.height ?? 720} : null,
     reshootsLeft: Math.max(0, SING_RESHOOTS - s.reshoots),

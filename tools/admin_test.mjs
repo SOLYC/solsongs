@@ -339,7 +339,7 @@ ok(JSON.stringify((await get(QV, '/system/bot')).json) === JSON.stringify(saved.
 ok(!('demo' in saved.json) && !!(await blobs.get('health/settings')), 'Đăng nhập thật thì lưu cho bot thật');
 for (const [b, why] of [[{}, 'rỗng'], [{...mine, remindBad: 5}, 'giờ nhắc lạ'], [{...mine, dailyAt: 24}, 'giờ 24'], [{...mine, pulse: 5}, 'chu kỳ lạ'], [{...mine, walletLow: 5, walletEmpty: 5}, 'ngưỡng ngược'], [{...mine, walletLow: null}, 'ngưỡng trống'], [{...mine, quietFrom: 7}, 'giờ yên trùng'], [{...mine, probe: 'x'}, 'công tắc lạ']]) await expect(put(QT, b), 400, `Cài đặt bot sai: ${why}`);
 const row = await db.prepare("SELECT reason FROM staff_audit WHERE perm = 'R03' AND result = 'allow' ORDER BY at DESC LIMIT 1").first();
-ok(row.reason.includes('gửi “Đã ổn lại” tắt') && row.reason.includes('nhắc lỗi (giờ) 6 → 3') && row.reason.includes('ví cần để ý ($) 30 → 50'), 'Nhật ký ghi đổi gì', row);
+ok(row.reason.includes('gửi “Đã ổn lại” tắt') && row.reason.includes('nhắc lỗi (giờ) 6 → 3') && row.reason.includes('ví cần để ý ($) 45 → 50'), 'Nhật ký ghi đổi gì', row);
 await expect(post(QT, '/system/bot/test', {}), 200, 'Gửi tin thử');
 await expect(post(QT, '/system/bot/test', {}), 429, 'Gửi tin thử liên tiếp');
 const item = (key, label, state, note, since) => ({key, label, state, note, at: Date.now() - 12 * 60_000, since});
