@@ -11,8 +11,9 @@
   // Mo workers.dev cho Telegram goi vao /telegram (co ma bi mat); duong khac tra 404
   "workers_dev": true, "preview_urls": false,
   // Secret TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID: dat bang `npm run telegram`. Chua dat thi chi bao trong /admin.
-  // Them ban live: them binding o day va mot dong trong TARGETS (src/watchdog/index.ts).
+  // Them mot ban: them binding o day va mot dong trong TARGETS (src/watchdog/index.ts). Ban do phai co entrypoint Health va da deploy truoc.
   "services": [
+    {"binding": "LIVE", "service": "songreel-poc", "entrypoint": "Health"},
     {"binding": "V1", "service": "songreel-staging", "entrypoint": "Health"}
   ],
   "durable_objects": {"bindings": [{"name": "WATCH", "class_name": "Watch"}]},
