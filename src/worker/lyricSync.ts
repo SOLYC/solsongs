@@ -33,7 +33,26 @@ export async function submitStem(env: Env, orderId: string, take: string): Promi
   return submit(env.RUNNINGHUB_API_KEY, 'mureka-ai/stem-song', {url, model: 'audio-separation-1'});
 }
 
+/** Nhat ky do moc loi, luu cung trang thai va in ra log cua Worker. Xem bang `node tools/sync_log.mjs <don>`. */
+type SyncLog = {
+  at: number;
+  step: 'gửi tách giọng' | 'tách giọng' | 'nghe lời' | 'xử lý' | 'kết quả';
+  /** Ben lam buoc nay. */
+  by: 'runninghub' | 'modal' | 'openai' | 'cloudflare' | 'karaoke' | 'app';
+  ok: boolean;
+  info: string;
+  sec?: number;
+};
+const MAX_LOG = 60;
+
+/** Ten cong cu tach giong, ghi vao `stemBy`. Karaoke cung tach bang RunningHub. */
+const STEM_RH = 'RunningHub mureka-ai/stem-song (audio-separation-1)';
+const STEM_MODAL = 'Modal Demucs (htdemucs)';
+
 type SyncState = {
+  log?: SyncLog[];
+  /** Ban nay da tach giong bang gi. Trong: chua tach duoc. */
+  stemBy?: string;
   status: 'stem' | 'done';
   task?: string;
   startedAt: number;
@@ -67,6 +86,12 @@ async function save(env: Env, k: string, s: SyncState) {
   await env.BLOBS.put(k, JSON.stringify(s), {expirationTtl: TTL_SEC, metadata: {status: s.status}});
 }
 
+function entry(orderId: string, take: string, step: SyncLog['step'], by: SyncLog['by'], ok: boolean, info: string, since?: number): SyncLog {
+  const e: SyncLog = {at: Date.now(), step, by, ok, info: info.slice(0, 300), ...(since ? {sec: Math.round((Date.now() - since) / 100) / 10} : {})};
+  console[ok ? 'log' : 'warn'](JSON.stringify({log: 'lyric-sync', order: orderId, take, ...e}));
+  return e;
+}
+
 /** Lan do truoc hong va da qua luc cho: coi nhu chua do. */
 const stale = (s: SyncState) => s.status === 'done' && !s.lines && (s.rounds ?? 0) < MAX_ROUNDS && Date.now() - (s.failedAt ?? 0) > RETRY_AFTER_MS;
 
@@ -93,7 +118,8 @@ export async function adoptStemZip(env: Env, orderId: string, take: string, zipU
   const s = await env.BLOBS.get<SyncState>(k, 'json');
   if ((s?.status === 'done' && s.lines) || (s?.zipUrl && s.status === 'stem')) return;
   const base: SyncState = {status: 'stem', startedAt: Date.now(), processTries: 0, costUsd: 0, source: null, note: '', lines: null};
-  await save(env, k, {...base, ...(s?.status === 'stem' ? s : {}), status: 'stem', zipUrl, zipAt: Date.now()});
+  const log = [...(s?.log ?? []), entry(orderId, take, 'tách giọng', 'karaoke', true, `dùng chung bản tách của karaoke, ${STEM_RH}`)].slice(-MAX_LOG);
+  await save(env, k, {...base, ...(s?.status === 'stem' ? s : {}), status: 'stem', zipUrl, zipAt: Date.now(), stemBy: STEM_RH, log});
 }
 
 /** Link zip tach giong con dung duoc (RunningHub giu 24 gio, chua 20 gio cho chac). */
@@ -107,20 +133,27 @@ export async function lyricSync(env: Env, orderId: string, take: string, lines: 
   const k = key(orderId, take);
   let s = await env.BLOBS.get<SyncState>(k, 'json');
   const rounds = s?.rounds ?? 0;
+  // Giu nhat ky qua ca cac dot do lai
+  const log = s?.log ?? [];
+  const note = (...a: [SyncLog['step'], SyncLog['by'], boolean, string, number?]) => log.push(entry(orderId, take, ...a));
+  const put = (st: SyncState) => save(env, k, {...st, log: log.slice(-MAX_LOG)});
   if (s && stale(s)) s = null;
   if (s?.status === 'done') return {state: 'done', timed: s.lines, note: s.note, source: s.source};
-  const done = async (st: SyncState, timed: TimedLine[] | null, source: string | null, note: string): Promise<SyncResult> => {
-    await save(env, k, {...st, status: 'done', lines: timed, source, note, ...(timed ? {} : {failedAt: Date.now(), rounds: rounds + 1})});
-    return {state: 'done', timed, note, source};
+  const done = async (st: SyncState, timed: TimedLine[] | null, source: string | null, why: string): Promise<SyncResult> => {
+    note('kết quả', 'app', !!timed, timed ? `tách bằng ${st.stemBy ?? 'không rõ'}, dùng mốc của ${source} (${why})` : `đợt ${rounds + 1}/${MAX_ROUNDS} hỏng, dùng mốc ước lượng: ${why}`, st.startedAt);
+    await put({...st, status: 'done', lines: timed, source, note: why, ...(timed ? {} : {failedAt: Date.now(), rounds: rounds + 1})});
+    return {state: 'done', timed, note: why, source};
   };
   const blank: SyncState = {status: 'stem', startedAt: Date.now(), processTries: 0, costUsd: 0, source: null, note: '', lines: null, rounds};
   /** RunningHub khong tach duoc: tach tren Modal. */
   const toModal = async (st: SyncState, why: string): Promise<SyncResult> => {
     try {
       const call = await modalStem(env, orderId, take);
-      await save(env, k, {...st, task: undefined, zipUrl: undefined, call, callAt: Date.now(), processTries: 0, note: why});
+      note('gửi tách giọng', 'modal', true, `${STEM_MODAL}, việc ${call}`);
+      await put({...st, task: undefined, zipUrl: undefined, stemBy: undefined, call, callAt: Date.now(), processTries: 0, note: why});
       return {state: 'running'};
     } catch (e) {
+      note('gửi tách giọng', 'modal', false, msg(e));
       return done(st, null, null, `${why}; Modal: ${msg(e)}`);
     }
   };
@@ -130,9 +163,11 @@ export async function lyricSync(env: Env, orderId: string, take: string, lines: 
   if (!s) {
     try {
       const task = await submitStem(env, orderId, take);
-      await save(env, k, {...blank, task});
+      note('gửi tách giọng', 'runninghub', true, `lần 1, task ${task}`);
+      await put({...blank, task});
       return {state: 'running'};
     } catch (e) {
+      note('gửi tách giọng', 'runninghub', false, `lần 1: ${msg(e)}`);
       return toModal(blank, `Tách giọng lỗi: ${msg(e)}`);
     }
   }
@@ -142,41 +177,63 @@ export async function lyricSync(env: Env, orderId: string, take: string, lines: 
   let zipUrl = s.zipUrl && Date.now() - (s.zipAt ?? 0) < 20 * 3600_000 ? s.zipUrl : null;
   let modalWav: Uint8Array | null = null;
   if (!zipUrl && s.call) {
-    const r = await modalStemResult(env, s.call).catch(() => 'running' as const);
-    if (r === 'running') return Date.now() - (s.callAt ?? 0) > STEM_TIMEOUT_MS ? done(s, null, null, `${s.note}; Modal tách giọng quá lâu`) : {state: 'running'};
-    if (r === 'failed') return done(s, null, null, `${s.note}; Modal tách giọng lỗi`);
+    let pollError = '';
+    const r = await modalStemResult(env, s.call).catch(e => {
+      pollError = msg(e);
+      return 'running' as const;
+    });
+    if (r === 'running') {
+      const late = Date.now() - (s.callAt ?? 0) > STEM_TIMEOUT_MS;
+      if (late) note('tách giọng', 'modal', false, `quá ${STEM_TIMEOUT_MS / 60_000} phút${pollError ? `, hỏi kết quả lỗi: ${pollError}` : ''}, việc ${s.call}`, s.callAt);
+      else if (pollError) console.warn(JSON.stringify({log: 'lyric-sync', order: orderId, take, step: 'tách giọng', by: 'modal', ok: false, info: `hỏi kết quả lỗi, thử lại sau: ${pollError}`}));
+      return late ? done(s, null, null, `${s.note}; Modal tách giọng quá lâu`) : {state: 'running'};
+    }
+    if ('failed' in r) {
+      note('tách giọng', 'modal', false, `${r.failed}, việc ${s.call}`, s.callAt);
+      return done(s, null, null, `${s.note}; Modal tách giọng lỗi`);
+    }
     modalWav = r;
+    s = {...s, stemBy: STEM_MODAL};
+    if (!s.processTries) note('tách giọng', 'modal', true, `${STEM_MODAL}, việc ${s.call}`, s.callAt);
   } else if (!zipUrl) {
     const res = await queryTask(env.RUNNINGHUB_API_KEY, s.task!);
     if (isFailure(res.status)) {
+      note('tách giọng', 'runninghub', false, `lần ${s.stemTries ?? 1}: ${res.errorMessage || res.status}, task ${s.task}`, s.startedAt);
       // RunningHub hay bao qua tai: gui lai 1 lan truoc khi chiu dung moc uoc luong
       if ((s.stemTries ?? 1) < MAX_STEM_TRIES) {
         try {
           const task = await submitStem(env, orderId, take);
-          await save(env, k, {...s, task, startedAt: Date.now(), stemTries: (s.stemTries ?? 1) + 1});
+          note('gửi tách giọng', 'runninghub', true, `lần ${(s.stemTries ?? 1) + 1}, task ${task}`);
+          await put({...s, task, startedAt: Date.now(), stemTries: (s.stemTries ?? 1) + 1});
           return {state: 'running'};
-        } catch {
-          /* roi xuong Modal */
+        } catch (e) {
+          // roi xuong Modal
+          note('gửi tách giọng', 'runninghub', false, `lần ${(s.stemTries ?? 1) + 1}: ${msg(e)}`);
         }
       }
       return toModal(s, `Tách giọng lỗi: ${res.errorMessage || res.status}`);
     }
     if (!isSuccess(res.status)) {
-      if (Date.now() - s.startedAt > STEM_TIMEOUT_MS) return toModal(s, 'Tách giọng quá lâu');
+      if (Date.now() - s.startedAt > STEM_TIMEOUT_MS) {
+        note('tách giọng', 'runninghub', false, `quá ${STEM_TIMEOUT_MS / 60_000} phút, task ${s.task}`, s.startedAt);
+        return toModal(s, 'Tách giọng quá lâu');
+      }
       return {state: 'running'};
     }
     zipUrl = (res.results ?? []).map(r => r.url || r.outputUrl).find(Boolean) ?? null;
-    s = {...s, costUsd: costOf(res), ...(zipUrl ? {zipUrl, zipAt: Date.now()} : {})};
+    note('tách giọng', 'runninghub', !!zipUrl, `${zipUrl ? '' : 'không trả file, '}${STEM_RH}, task ${s.task}`, s.startedAt);
+    s = {...s, costUsd: costOf(res), ...(zipUrl ? {zipUrl, zipAt: Date.now(), stemBy: STEM_RH} : {})};
   }
   if (s.processTries >= MAX_PROCESS_TRIES) return done(s, null, null, 'Xử lý giọng tách lỗi nhiều lần');
   s = {...s, processTries: s.processTries + 1};
-  await save(env, k, s);
+  await put(s);
 
   // 3. Lay giong, cho 2 ben nghe
   try {
     const wav = modalWav ?? toWhisperWav(await vocalsOf(zipUrl));
     const duration = (wav.length - 44) / 2 / 16000;
     const hint = lines.map(l => l.text).join('\n');
+    const t0 = Date.now();
     const [oa, cf] = await Promise.allSettled([
       env.OPENAI_API_KEY ? transcribeWords(env.OPENAI_API_KEY, wav.buffer as ArrayBuffer, 'audio/wav', hint) : Promise.reject(new Error('không có key')),
       env.AI ? cloudflareWords(env.AI, wav) : Promise.reject(new Error('không có binding AI')),
@@ -188,14 +245,19 @@ export async function lyricSync(env: Env, orderId: string, take: string, lines: 
     const count = (t: TimedLine[] | null) => (t ? t.filter(l => l.measured).length : 0);
     const nOa = count(tOa);
     const nCf = count(tCf);
+    const heard = (by: 'openai' | 'cloudflare', r: typeof oa, n: number) =>
+      note('nghe lời', by, r.status === 'fulfilled' && n > 0, r.status === 'fulfilled' ? `nghe được ${r.value.length} chữ, khớp ${n}/${lines.length} câu` : msg(r.reason), t0);
+    heard('openai', oa, nOa);
+    heard('cloudflare', cf, nCf);
     const parts = [...(modalWav ? ['tách bằng Modal'] : []), `OpenAI ${oa.status === 'fulfilled' ? `${nOa}/${lines.length}` : 'lỗi'}`, `Cloudflare ${cf.status === 'fulfilled' ? `${nCf}/${lines.length}` : 'lỗi'}`];
     if (!nOa && !nCf) return done(s, null, null, `Không khớp được lời (${parts.join(', ')})`);
     // Bang nhau thi uu tien OpenAI (co loi bai lam goi y, chu dung hon)
     return nOa >= nCf ? done(s, tOa, 'openai', parts.join(', ')) : done(s, tCf, 'cloudflare', parts.join(', '));
   } catch (e) {
-    const note = `Xử lý giọng tách lỗi: ${msg(e)}`;
-    if (s.processTries >= MAX_PROCESS_TRIES) return done(s, null, null, note);
-    await save(env, k, {...s, note});
+    const why = `Xử lý giọng tách lỗi: ${msg(e)}`;
+    note('xử lý', 'app', false, `lần ${s.processTries}/${MAX_PROCESS_TRIES}: ${msg(e)}`);
+    if (s.processTries >= MAX_PROCESS_TRIES) return done(s, null, null, why);
+    await put({...s, note: why});
     return {state: 'running'};
   }
 }
@@ -214,16 +276,16 @@ const modalApi = (env: Env, path: string, init: RequestInit = {}) => {
 async function modalStem(env: Env, orderId: string, take: string): Promise<string> {
   const song = await env.BLOBS.get(`audio/${orderId}/${take}`, 'arrayBuffer');
   if (!song) throw new Error('Không tìm thấy file nhạc');
-  const r = await modalApi(env, '/stem', {method: 'POST', body: song});
+  const r = await modalApi(env, `/stem?ref=${encodeURIComponent(`${orderId}/${take}`)}`, {method: 'POST', body: song});
   const data = (await r.json().catch(() => ({}))) as {callId?: string};
   if (!r.ok || !data.callId) throw new Error(`lỗi ${r.status}`);
   return data.callId;
 }
 /** WAV 16 kHz mono, header 44 byte (cung dang voi toWhisperWav). */
-async function modalStemResult(env: Env, call: string): Promise<Uint8Array | 'running' | 'failed'> {
+async function modalStemResult(env: Env, call: string): Promise<Uint8Array | 'running' | {failed: string}> {
   const r = await modalApi(env, `/stem/${encodeURIComponent(call)}`);
   if (r.status === 202) return 'running';
-  if (r.status === 422 || r.status === 404) return 'failed';
+  if (r.status === 422 || r.status === 404) return {failed: `${r.status} ${((await r.json().catch(() => ({}))) as {detail?: string}).detail ?? ''}`.trim()};
   if (!r.ok) throw new Error(`lỗi ${r.status}`);
   return new Uint8Array(await r.arrayBuffer());
 }
@@ -236,7 +298,7 @@ export async function sweepSync(env: Env, linesOf: (orderId: string, take: strin
     open.map(async x => {
       const [, orderId, take] = x.name.split('/');
       const lines = await linesOf(orderId, take);
-      if (lines) await lyricSync(env, orderId, take, lines).catch(() => {});
+      if (lines) await lyricSync(env, orderId, take, lines).catch(e => void entry(orderId, take, 'xử lý', 'app', false, `cron: ${msg(e)}`));
     }),
   );
 }

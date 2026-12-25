@@ -282,6 +282,9 @@ await tick();
 y = await sync();
 t = await timing();
 ok('Modal xong: moc do that', y.source === 'openai' && t.measured === true && Math.abs(t.lines[0].start - 2) < 0.5, `${y.note} ${JSON.stringify(t).slice(0, 200)}`);
+const has = (step, by, good) => y.log.some(l => l.step === step && l.by === by && l.ok === good && l.info);
+ok('nhat ky do: du tung buoc, tung ben', has('tách giọng', 'runninghub', false) && has('gửi tách giọng', 'modal', true) && has('tách giọng', 'modal', true) && has('nghe lời', 'openai', true) && y.log.at(-1).step === 'kết quả' && y.log.at(-1).ok, JSON.stringify(y.log));
+ok('ghi ro tach bang gi', y.stemBy?.includes('Demucs') && y.log.at(-1).info.includes('Demucs'), y.stemBy);
 
 // Ban tung do hong (don cu): mo lai sau 30 phut thi do lai, khong dung uoc luong mai
 await kv.delete('timing/mixed001/0');
@@ -296,6 +299,7 @@ await timing();
 await new Promise(r => setTimeout(r, 2500));
 y = await sync();
 ok('hong ca hai: dem dot', y.status === 'done' && y.rounds === 3, JSON.stringify(y));
+ok('nhat ky hong: ghi ben nao loi gi', has('gửi tách giọng', 'runninghub', false) && y.log.some(l => l.by === 'modal' && !l.ok && l.info.includes('503')), JSON.stringify(y.log));
 const n = stems;
 await timing();
 await new Promise(r => setTimeout(r, 300));

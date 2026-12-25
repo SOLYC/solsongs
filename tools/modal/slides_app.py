@@ -11,7 +11,7 @@ Worker đẩy file lên (không cần worker có URL công khai, chạy được
   GET    /job/{job}/out/{i}       -> phần i (16 MB) của out.mp4
   DELETE /job/{job}               -> xoá thư mục job
   POST   /mp3                     body = bytes một bài hát định dạng bất kỳ -> bytes mp3 (422 nếu file hỏng)
-  POST   /stem                    body = bytes bài hát -> {"callId"}: tách giọng hát (dự phòng khi RunningHub bận)
+  POST   /stem?ref=đơn/bản        body = bytes bài hát -> {"callId"}: tách giọng hát (dự phòng khi RunningHub bận)
   GET    /stem/{call}             -> 202 | 200 WAV 16 kHz mono, header 44 byte | 422 tách lỗi
 File nằm trên Volume `solsongs-slides`, job xoá sau khi worker chép xong (hoặc sau 2 ngày khi dọn).
 """
@@ -94,8 +94,14 @@ def to_mp3(data: bytes) -> bytes | None:
 
 
 @app.function(image=stem_image, gpu='T4', timeout=300, max_containers=4)
-def to_vocals(data: bytes) -> bytes | None:
-    """Giọng hát tách bằng Demucs, WAV 16 kHz mono cho Whisper. None: không đọc được file."""
+def to_vocals(data: bytes, ref: str = '') -> bytes | None:
+    """Giọng hát tách bằng Demucs, WAV 16 kHz mono cho Whisper. None: không đọc được file. `ref`: đơn/bản, chỉ để ghi log."""
+    import time
+    t0 = time.time()
+
+    def log(m):
+        print(f'stem {ref or "?"} {time.time() - t0:.1f}s {m}', flush=True)
+    log(f'nhận {len(data)} byte')
     import io
     import subprocess
     import tempfile
@@ -109,7 +115,7 @@ def to_vocals(data: bytes) -> bytes | None:
     def ff(*args):
         r = subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', *args], stdin=subprocess.DEVNULL, capture_output=True, timeout=90)
         if r.returncode:
-            print(r.stderr.decode(errors='replace')[-500:])
+            log('ffmpeg lỗi: ' + r.stderr.decode(errors='replace')[-500:])
         return r.returncode == 0
 
     with tempfile.TemporaryDirectory() as d:
@@ -118,12 +124,15 @@ def to_vocals(data: bytes) -> bytes | None:
             return None
         x = torch.from_numpy(np.fromfile(f'{d}/song.f32', np.float32).reshape(-1, 2).T.copy())
         if x.shape[1] < 44100:
+            log('bài ngắn hơn 1 giây')
             return None
+        log(f'đọc xong, bài {x.shape[1] / 44100:.0f}s, cuda={torch.cuda.is_available()}')
         model = get_model('htdemucs').eval()
         mean, std = x.mean(), x.std() + 1e-8
         with torch.no_grad():
             out = apply_model(model, ((x - mean) / std)[None], device='cuda', split=True, overlap=0.25)[0]
         voice = out[model.sources.index('vocals')] * std + mean
+        log('tách xong')
         voice.cpu().numpy().T.astype(np.float32).tofile(f'{d}/voice.f32')
         if not ff('-f', 'f32le', '-ar', '44100', '-ac', '2', '-i', f'{d}/voice.f32', '-f', 's16le', '-ar', '16000', '-ac', '1', f'{d}/voice.pcm'):
             raise RuntimeError('ffmpeg không ghi được giọng tách')
@@ -134,6 +143,7 @@ def to_vocals(data: bytes) -> bytes | None:
         w.setsampwidth(2)
         w.setframerate(16000)
         w.writeframes(pcm)
+    log('xong')
     return buf.getvalue()
 
 
@@ -183,12 +193,14 @@ def api():
         return Response(content=out, media_type='audio/mpeg')
 
     @web.post('/stem')
-    async def stem(request: Request, authorization: str | None = Header(None)):
+    async def stem(request: Request, ref: str = '', authorization: str | None = Header(None)):
         check(authorization)
         body = await request.body()
         if not body or len(body) > MAX_FILE:
             raise HTTPException(413 if body else 422, 'file không hợp lệ')
-        call = await to_vocals.spawn.aio(body)
+        ref = re.sub(r'[^A-Za-z0-9_/-]', '', ref)[:80]
+        call = await to_vocals.spawn.aio(body, ref)
+        print(f'stem {ref} gửi việc {call.object_id}', flush=True)
         return {'callId': call.object_id}
 
     @web.get('/stem/{call}')
@@ -201,8 +213,8 @@ def api():
         except TimeoutError:
             return JSONResponse({'status': 'running'}, 202)
         except Exception as e:
-            print('stem', repr(e)[:300])
-            raise HTTPException(422, 'tách giọng lỗi')
+            print(f'stem {call} lỗi', repr(e)[:300], flush=True)
+            raise HTTPException(422, f'tách giọng lỗi: {repr(e)[:200]}')
         if not out:
             raise HTTPException(422, 'không đọc được file nhạc')
         return Response(content=out, media_type='audio/wav')
