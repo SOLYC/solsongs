@@ -26,8 +26,16 @@ Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI vi�
   - Sau deploy, cron tự thu bản acoustic cho đơn đã mua mà chưa có (ngày 25/12 có 1 đơn).
   - Watchdog và bot Telegram theo dõi cả hai bản (xem mục Watchdog). Deploy watchdog sau khi bản chính đã lên bản có entrypoint `Health`.
   - Merge xong thì merge `main` ngược về `v1`.
+- **VNPAY tiền thật trên solsong.ai (2026-12-25, nhánh `feat/vnpay-live`):** `APP_ENV=production` + `VNPAY_ENV=production` + mã `SOLSONG1` + `https://pay.vnpay.vn/vpcpay.html`. Lệch một thứ thì `CONFIG_REQUIRED`. v1 vẫn giả lập, local vẫn sandbox.
+  - Trình tự lên bản chính: `npx wrangler d1 migrations apply songreel --remote` (`0025` thêm cột `payment_attempts.gateway`: `sandbox`/`live`), đặt `VNPAY_HASH_SECRET` là khoá live, rồi `npm run deploy` ngay. Thiếu migration thì không tạo được giao dịch.
+  - Bản live chỉ mở khoá khi nhận IPN (Return URL không chốt đơn), nên VNPAY phải khai IPN `https://solsong.ai/api/payments/vnpay/ipn` cho `SOLSONG1` trước khi bán.
+  - QR trên bản live chuyển hướng sang cổng VNPAY, không gọi `genqr`.
+  - **Giá bài hát đang là 5.000đ cho mọi khách để thử cổng live (2026-12-25), giá gốc 149.000đ.** Trả lại giá: `PRICES.song` trong `src/shared/catalog.ts` và số tiền trong `src/content/policies/*.md`, rồi deploy.
+  - Giá thử 5.000đ mỗi sản phẩm: chỉ cho email đăng nhập nằm trong secret `PAYMENT_TEST_EMAILS`; khách khác trả giá thường. Thử xong: `npx wrangler secret delete PAYMENT_TEST_EMAILS`.
+  - Tra soát và hoàn tiền qua cổng cần `VNPAY_QUERY_URL` (đang chờ VNPAY xác nhận địa chỉ); chưa có thì `/admin` báo chưa cấu hình.
+  - Báo cáo doanh thu trong `/admin` chưa lọc theo `gateway`: đơn trả thử trước ngày chạy thật vẫn được cộng vào.
 - **Thanh toán trên v1 là giả lập** (`PAYMENT_MOCK_ENABLED=true`, 2026-12-22): bấm thanh toán là mở khoá, không qua VNPAY, không cần `VNPAY_HASH_SECRET`; sổ ghi mã giao dịch `GIALAP…`. Chỉ có tác dụng khi `APP_ENV=staging`, nên solsong.ai không bị ảnh hưởng. Bản acoustic và tạo lại vẫn tốn tiền Suno thật. Bỏ cờ này thì v1 quay về cổng sandbox như dòng dưới.
-- VNPAY trên bản thử: `APP_ENV=staging` cùng `VNPAY_ENV=test` được `paymentConfig` coi là môi trường `test` (ghi `payment_attempts.environment = 'test'`, không cần migration). `VNPAY_ENV` khác `test`, `APP_ENV` lạ (kể cả `production`) hoặc URL cổng không phải sandbox vẫn báo `CONFIG_REQUIRED`. Kiểm tra: `node tools/payment_env_test.mjs` (Miniflare, secret giả, chặn mọi request ra ngoài). Chưa thử với cổng sandbox thật trên v1: cần deploy và đặt `VNPAY_HASH_SECRET`; IPN của mã `SOLYCTT1` chỉ trỏ về một worker nên v1 chốt đơn qua Return URL.
+- VNPAY trên bản thử: `APP_ENV=staging` cùng `VNPAY_ENV=test` được `paymentConfig` coi là môi trường `test` (ghi `payment_attempts.environment = 'test'`, không cần migration). `VNPAY_ENV` khác `test`, `APP_ENV` lạ hoặc URL cổng không phải sandbox vẫn báo `CONFIG_REQUIRED`. Kiểm tra: `node tools/payment_env_test.mjs` (Miniflare, secret giả, chặn mọi request ra ngoài). Chưa thử với cổng sandbox thật trên v1: cần deploy và đặt `VNPAY_HASH_SECRET`; IPN của mã `SOLYCTT1` chỉ trỏ về một worker nên v1 chốt đơn qua Return URL.
 - 2026-12-21: solsong.ai về bản 19/12 (PR #57) cộng sửa chữ 20/12 và sửa link (version `9c10d53c`). Video ảnh kỷ niệm (#58), trang báo cáo (#59), Music Director (#60) chỉ có ở v1. Worker `songreel-v2` (bản 04/12) không còn gắn tên miền.
 
 ## Bỏ mã truy cập, đóng Xưởng MV (2026-12-22)
@@ -284,7 +292,7 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
   - v1 giả lập: che tên bài, ảnh bìa, không mở nghe hay xem; xoá và khôi phục thử được, không bao giờ xoá hẳn (`purge_at` NULL).
 - **Chưa làm:** sự cố, số người xem trang, kết kỳ, báo cáo AI, chọn kỳ tuỳ ý. Khối chưa có nguồn ghi "Chưa có nguồn". Lịch giờ làm việc chưa chốt nên hạn khiếu nại tính giờ đồng hồ.
 - **0021 và các view:** admin đọc `payment_items_all`, `entitlements_all` do `0021_sing_video.sql` tạo. Phần thanh toán của khách trên `main` vẫn dùng bảng gốc, trên `v1` thì dùng các view này.
-- **Chỉ có ở v1, không có trên `main`:** nút báo cáo cho người nghe (trên `main` hàng chờ "Báo cáo bài hát" vì thế trống, bài bị gỡ chỉ báo không tìm thấy), thanh toán giả lập, đăng nhập giả lập, trang `admin-huong-dan.html`.
+- **Chỉ có ở v1, không có trên `main`:** nút báo cáo cho người nghe (trên `main` hàng chờ "Báo cáo bài hát" vì thế trống, bài bị gỡ chỉ báo không tìm thấy), thanh toán giả lập, đăng nhập giả lập. Trang `admin-huong-dan.html` có trong code của cả hai nhánh nhưng `tools/deploy.mjs` bỏ nó khỏi gói khi deploy bản chính, vì `workers.dev` không có Access chặn.
 - **Chưa kiểm chứng:** gửi email thật (lời mời, trả lời khách), đăng nhập thật qua Access rồi TOTP, hoàn tiền với VNPAY sandbox thật.
 - **Thanh toán giả lập (v1):** giao dịch mã `GIALAP…` hiện "Giao dịch giả lập (bản thử)", không tra soát, không hoàn.
 

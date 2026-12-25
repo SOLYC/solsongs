@@ -3,7 +3,7 @@
 //   node tools/payment_env_test.mjs
 import assert from 'node:assert/strict';
 import {execSync} from 'node:child_process';
-import {createHmac} from 'node:crypto';
+import {createHash, createHmac} from 'node:crypto';
 import {readdirSync, readFileSync} from 'node:fs';
 import {build} from 'esbuild';
 import {convertV4MiniflareOptions, Miniflare, Response as MfResponse} from 'miniflare';
@@ -40,7 +40,19 @@ for (const appEnv of ['local', 'test', 'staging', 'production', 'STAGING', '', u
     if (ok) check(`${name} ledger`, r.environment, LEDGER[appEnv]);
   }
 }
-check('main vars', [paymentConfig(main).status, paymentConfig(main).environment], ['READY', 'test']);
+// Ban chinh: cong live, tien that
+check('main vars', [main.APP_ENV, main.VNPAY_ENV, main.VNPAY_TMN_CODE, main.VNPAY_PAYMENT_URL], ['production', 'production', 'SOLSONG1', 'https://pay.vnpay.vn/vpcpay.html']);
+check('main config', [paymentConfig(main).status, paymentConfig(main).gateway, paymentConfig(main).queryUrl], ['READY', 'live', '']);
+check('staging gateway', paymentConfig(staging).gateway, 'sandbox');
+for (const [name, o] of [
+  ['sandbox url', {VNPAY_PAYMENT_URL: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html'}],
+  ['no url', {VNPAY_PAYMENT_URL: undefined}],
+  ['look-alike url', {VNPAY_PAYMENT_URL: 'https://pay.vnpay.vn.evil.com/vpcpay.html'}],
+  ['APP_ENV test', {APP_ENV: 'test'}], ['APP_ENV local', {APP_ENV: 'local'}], ['VNPAY_ENV test', {VNPAY_ENV: 'test'}],
+  ['no secret', {VNPAY_HASH_SECRET: undefined}],
+]) check(`live, ${name}`, paymentConfig({...main, ...o}).status, 'CONFIG_REQUIRED');
+check('live query url', paymentConfig({...main, VNPAY_QUERY_URL: 'https://merchant.vnpay.vn/x'}).queryUrl, 'https://merchant.vnpay.vn/x');
+check('live query url, other host', paymentConfig({...main, VNPAY_QUERY_URL: 'https://vnpay.vn.evil.com/x'}).queryUrl, '');
 for (const [name, o, status] of [
   ['live gateway', {VNPAY_PAYMENT_URL: 'https://pay.vnpay.vn/vpcpay.html'}, 'CONFIG_REQUIRED'],
   ['no secret', {VNPAY_HASH_SECRET: undefined}, 'CONFIG_REQUIRED'],
@@ -70,6 +82,7 @@ async function prepare(mf) {
 const mf = start({...staging, PAYMENT_MOCK_ENABLED: 'false'});
 const {VNPAY_HASH_SECRET: _secret, ...noSecret} = staging;
 const live = start(main); // bien cua ban chinh: video chua mo ban
+const tester = start({...main, PAYMENT_TEST_EMAILS: 'Thu@test.vn, khac@test.vn'});
 const sim = start(noSecret); // dung nhu v1: co gia lap, khong co secret VNPAY
 try {
   const db = await prepare(mf);
@@ -133,14 +146,68 @@ try {
     method: 'POST', headers: {'Content-Type': 'application/json', 'X-Order-Token': 'tok', 'Idempotency-Key': `payment-env-live-${String(++n).padStart(4, '0')}`},
     body: JSON.stringify({orderId: 'o1', chosen: 0, products}),
   });
-  check('live readiness', await (await lcall('/api/payments/readiness')).json(), {status: 'READY', enabled: true, provider: 'vnpay', environment: 'test', simulated: false, videoOpen: false});
+  check('live readiness', await (await lcall('/api/payments/readiness')).json(), {status: 'READY', enabled: true, provider: 'vnpay', environment: 'production', simulated: false, videoOpen: false});
   for (const products of [['song', 'sing'], ['song', 'slideshow'], ['song', 'karaoke', 'slideshow', 'sing']]) check(`live refuses ${products}`, (await lbuy(products)).status, 409);
   check('live, nothing written', (await ldb.prepare('SELECT COUNT(*) AS n FROM payment_attempts').first()).n, 0);
   check('live still sells the rest', (await lbuy(['song', 'download', 'acoustic', 'karaoke'])).status, 200);
   await ldb.prepare("UPDATE orders SET unlocked_at = 1").run();
   check('live refuses a video add-on', (await lbuy(['song', 'sing'])).status, 409);
+
+  // ── 5. Ban chinh thu tien that: chi IPN tu IP live cua VNPAY moi mo khoa ──
+  await ldb.prepare('DELETE FROM payment_items').run();
+  await ldb.prepare('DELETE FROM payment_attempts').run();
+  await ldb.prepare('UPDATE orders SET unlocked_at = NULL').run();
+  const lreq = key => lcall('/api/payments/vnpay/create', {
+    method: 'POST', headers: {'Content-Type': 'application/json', 'X-Order-Token': 'tok', 'Idempotency-Key': key},
+    body: JSON.stringify({orderId: 'o1', chosen: 0, products: ['song'], bankCode: 'VNPAYQR'}),
+  });
+  const lp = await (await lreq('payment-env-live-qr01')).json();
+  const lu = new URL(lp.paymentUrl);
+  check('live url', [lu.origin + lu.pathname, lu.searchParams.get('vnp_TmnCode'), lu.searchParams.get('vnp_Command'), lu.searchParams.get('vnp_ReturnUrl')], ['https://pay.vnpay.vn/vpcpay.html', 'SOLSONG1', 'pay', 'https://solsong.ai/api/payments/vnpay/return']);
+  check('live qr goes to the gateway', [lp.qrMode, lp.qrContent, lu.searchParams.get('vnp_BankCode')], ['redirect_fallback', undefined, 'VNPAYQR']);
+  const lrow = () => ldb.prepare('SELECT gateway, status, tmn_code FROM payment_attempts WHERE payment_id = ?').bind(lp.paymentId).first();
+  check('live ledger', await lrow(), {gateway: 'live', status: 'PENDING', tmn_code: 'SOLSONG1'});
+  const lq = o => sign(new URLSearchParams(Object.entries({
+    vnp_TmnCode: 'SOLSONG1', vnp_TxnRef: lp.txnRef, vnp_Amount: lu.searchParams.get('vnp_Amount'), vnp_OrderInfo: lu.searchParams.get('vnp_OrderInfo'),
+    vnp_ResponseCode: '00', vnp_TransactionStatus: '00', vnp_TransactionNo: '456', ...o,
+  }).sort(([a], [b]) => (a < b ? -1 : 1))).toString());
+  const ipn = async (q, ip) => { const x = await lcall(`/api/payments/vnpay/ipn?${q}`, {headers: {'CF-Connecting-IP': ip}}); return [x.status, (await x.json()).RspCode]; };
+  check('live return does not unlock', [(await lcall(`/api/payments/vnpay/return?${lq()}`)).status, (await lrow()).status], [303, 'PENDING']);
+  check('live ipn from a sandbox ip', await ipn(lq(), '58.187.148.92'), [403, '99']);
+  check('live ipn, bad signature', await ipn(lq().replace(/.{128}$/, '0'.repeat(128)), '113.52.45.78'), [200, '97']);
+  check('live ipn, sandbox terminal', await ipn(lq({vnp_TmnCode: 'SOLYCTT1'}), '113.52.45.78'), [200, '97']);
+  check('live ipn, wrong amount', await ipn(lq({vnp_Amount: '100'}), '113.52.45.78'), [200, '04']);
+  check('live still locked', (await ldb.prepare('SELECT unlocked_at FROM orders').first()).unlocked_at, null);
+  check('live ipn', await ipn(lq(), '113.52.45.78'), [200, '00']);
+  check('live ipn replay', await ipn(lq(), '113.52.45.78'), [200, '02']);
+  check('live paid', [(await lrow()).status, !!(await ldb.prepare('SELECT unlocked_at FROM orders').first()).unlocked_at], ['PAID', true]);
+  // Lan thu cu tu thoi sandbox khong duoc dung lai
+  await ldb.prepare('UPDATE orders SET unlocked_at = NULL').run();
+  await ldb.prepare('DELETE FROM entitlements').run();
+  await ldb.prepare(`INSERT INTO payment_attempts(payment_id, order_id, provider, environment, tmn_code, txn_ref, idempotency_key, amount_vnd, chosen, status, created_at, expires_at) VALUES ('old', 'o1', 'vnpay', 'test', 'SOLYCTT1', 'SSOLD', 'payment-env-live-old1', 149000, 0, 'PENDING', 1, ?)`).bind(Date.now() + 9e5).run();
+  check('old rows default to sandbox', (await ldb.prepare("SELECT gateway FROM payment_attempts WHERE payment_id = 'old'").first()).gateway, 'sandbox');
+  check('sandbox attempt is not reused', (await lreq('payment-env-live-old1')).status, 409);
+
+  // ── 6. Gia thu 5.000d: chi email trong PAYMENT_TEST_EMAILS, theo phien dang nhap ──
+  const tdb = await prepare(tester);
+  for (const [email, sid] of [['thu@test.vn', 'sid-thu'], ['khach@test.vn', 'sid-khach']]) {
+    await tdb.prepare('INSERT INTO users(email, name, created_at) VALUES (?, ?, 1)').bind(email, 'Ten').run();
+    await tdb.prepare('INSERT INTO sessions(token_hash, email, created_at, expires_at) VALUES (?, ?, 1, ?)').bind(createHash('sha256').update(sid).digest('hex'), email, Date.now() + 9e6).run();
+  }
+  let k = 0;
+  const price = async (sid, products = ['song']) => {
+    const x = await (await tester.dispatchFetch('https://solsong.ai/api/payments/vnpay/create', {
+      method: 'POST', headers: {'Content-Type': 'application/json', 'X-Order-Token': 'tok', 'Idempotency-Key': `payment-env-price-${String(++k).padStart(3, '0')}`, ...(sid ? {Cookie: `ss_sid=${sid}`} : {})},
+      body: JSON.stringify({orderId: 'o1', chosen: 0, products, email: 'thu@test.vn'}),
+    })).json();
+    return [x.amountVnd, new URL(x.paymentUrl).searchParams.get('vnp_Amount')];
+  };
+  check('test price', await price('sid-thu'), [5000, '500000']);
+  check('test price, two products', await price('sid-thu', ['song', 'karaoke']), [10000, '1000000']);
+  check('other customer pays full', await price('sid-khach', ['song', 'karaoke']), [54000, '5400000']);
+  check('not signed in pays full', await price(null, ['song', 'karaoke']), [54000, '5400000']);
   check('no outside requests', outside, []);
 } finally {
-  await Promise.all([mf.dispose(), sim.dispose(), live.dispose()]);
+  await Promise.all([mf.dispose(), sim.dispose(), live.dispose(), tester.dispose()]);
 }
 console.log(`${passed} checks passed`);

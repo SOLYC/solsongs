@@ -20,7 +20,7 @@ import {songReadyEmail} from './email';
 import {storyTimeline} from './mvStory';
 import {sharePage} from './sharePreview';
 import {hasSample, SAMPLE_MAX_BYTES, saveSample, svcConfigured} from './myVoice';
-import {amountOf, createVnpayUrl, generateVnpayQr, normalizeSelection, paymentConfig, paymentIdFromOrderInfo, paymentOrderInfo, paymentRef, providerPaid, verifyVnpay, type ProductId, videoBlocked, videoEnabled} from './payment';
+import {amountOf, createVnpayUrl, generateVnpayQr, normalizeSelection, paymentConfig, paymentIdFromOrderInfo, paymentOrderInfo, paymentRef, providerPaid, verifyVnpay, withTestPrice, type ProductId, videoBlocked, videoEnabled} from './payment';
 import {ipnIpAllowed, logVnpay} from './vnpayGuard';
 import {createAttempt, findPayment, hasEntitlement, ownedProducts, paymentItemsByAttempt, paymentStatus, settlePayment} from './paymentRepository';
 import {admin} from './admin';
@@ -561,6 +561,8 @@ app.post('/api/payments/vnpay/create', async c => {
   try { items = normalizeSelection({chosen: body.chosen, products: body.products}, takes.length, owned); }
   catch (e) { return c.json({error: e instanceof Error ? e.message : 'Lựa chọn không hợp lệ.'}, 400); }
   if (videoBlocked(c.env, items)) return c.json({error: 'Video sắp ra mắt, hiện chưa mua được.'}, 409);
+  // Gia thu: theo email da dang nhap (da xac minh bang ma), khong theo du lieu khach gui len
+  if (c.env.PAYMENT_TEST_EMAILS) items = withTestPrice(c.env, (await me(c))?.email, items);
   const amount = amountOf(items);
   if (body.bankCode !== undefined && body.bankCode !== null && body.bankCode !== 'VNPAYQR') return c.json({error: 'Phương thức thanh toán không hợp lệ.'}, 400);
   const idempotencyKey = c.req.header('Idempotency-Key')?.trim() ?? '';
@@ -570,11 +572,13 @@ app.post('/api/payments/vnpay/create', async c => {
   const txnRef = paymentRef();
   const expiryMinutes = Math.min(60, Math.max(5, Number(c.env.VNPAY_PAYMENT_EXPIRY_MINUTES ?? 15) || 15));
   const attempt = await createAttempt(c.env.DB, {
-    paymentId, orderId: order.id, environment: readiness.environment, tmnCode: readiness.tmnCode,
+    paymentId, orderId: order.id, environment: readiness.environment, gateway: readiness.gateway, tmnCode: readiness.tmnCode,
     txnRef, idempotencyKey, amount, chosen: body.chosen, now, expiresAt: now + expiryMinutes * 60_000,
     items: items.map(i => ({id: i.id, title: i.title, amount: i.unitAmount})),
   });
   if (!attempt) return c.json({error: 'Không thể tạo giao dịch.'}, 500);
+  // Lan thu cu tao truoc khi doi ma ket noi (sandbox sang live): khong dung lai
+  if (attempt.tmn_code !== readiness.tmnCode) return c.json({error: 'Giao dịch không còn hiệu lực, hãy tạo lần thử mới.'}, 409);
   const snapItems = await paymentItemsByAttempt(c.env.DB, attempt.payment_id);
   if (attempt.amount_vnd !== amount || attempt.chosen !== body.chosen || snapItems.length !== items.length || snapItems.some(i => !items.some(x => x.id === i.product_id && x.unitAmount === i.unit_amount_vnd))) return c.json({error: 'Idempotency-Key đã được dùng cho lựa chọn khác.'}, 409);
   if (!['CREATED', 'PENDING'].includes(attempt.status) || attempt.expires_at <= now) return c.json({error: 'Giao dịch không còn hiệu lực, hãy tạo lần thử mới.'}, 409);
@@ -600,7 +604,10 @@ app.post('/api/payments/vnpay/create', async c => {
   let qrContent: string | undefined;
   let qrMode: 'merchant_hosted' | 'redirect_fallback' | undefined;
   let qrFallbackReason: string | undefined;
-  if (body.bankCode === 'VNPAYQR') {
+  if (body.bankCode === 'VNPAYQR' && readiness.gateway === 'live') {
+    // Ma live dang ky kieu chuyen huong: mo thang cong VNPAY o man quet QR, khong goi genqr
+    qrMode = 'redirect_fallback';
+  } else if (body.bankCode === 'VNPAYQR') {
     const qr = await generateVnpayQr(config, {
       paymentRef: attempt.txn_ref, amountVnd: attempt.amount_vnd, orderInfo: paymentOrderInfo(attempt.payment_id),
       ipAddress, now: new Date(now), expiresInMinutes: expiryMinutes,

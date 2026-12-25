@@ -137,7 +137,7 @@ const toShoot = async id => {
 await add('ord00001');
 ok('chua mua thi chan', (await api('ord00001', 'GET', 'sing')).status === 403);
 let r = await buy('ord00001', ['song', 'slideshow', 'sing']);
-ok('mua gia lap', r.status === 200 && (await r.json()).amountVnd === 149000 + 99000 + 499000);
+ok('mua gia lap', r.status === 200 && (await r.json()).amountVnd === 5000 + 99000 + 499000);
 ok('so tien va quyen', (await db.prepare('SELECT count(*) n FROM payment_items_all').first()).n === 3 && (await db.prepare('SELECT count(*) n FROM entitlements_all').first()).n === 3);
 ok('san pham moi nam o bang ext', (await db.prepare('SELECT product_id p FROM entitlements_ext').all()).results.map(x => x.p).join() === 'sing');
 ok('mua lai bi chan', (await buy('ord00001', ['sing'])).status === 400);
@@ -222,6 +222,24 @@ await api('ord00001', 'PUT', 'sing', {onShare: true});
 s = await (await get(`/api/s/${code}`)).json();
 ok('bat thi hien', s.sing?.start === p[0] && (await get(s.sing.url)).status === 200);
 ok('anh khong lo qua link chia se', (await get(`/api/sing/ord00001/photo?share=${code}`)).status === 403);
+
+// ── Anh bia o trang nghe va album chia se: link trong API phai mo duoc, thieu ma chia se thi khong ──
+{
+  const before = (await db.prepare("SELECT takes FROM orders WHERE id = 'ord00001'").first()).takes;
+  const cover = '/api/media/cover/ord00001/0';
+  await db.prepare("UPDATE orders SET takes = ? WHERE id = 'ord00001'").bind(JSON.stringify(JSON.parse(before).map(t => ({...t, coverUrl: cover})))).run();
+  for (const n of ['0', '1']) await kv.put(`cover/ord00001/${n}`, 'jpg', {metadata: {contentType: 'image/jpeg'}});
+  await db.prepare("INSERT INTO albums (code, created_at, updated_at, edit_token, order_ids) VALUES ('albumcov', 1, 1, 'x', '[\"ord00001\"]')").run();
+  const share = (await (await get(`/api/s/${code}`)).json()).coverUrl;
+  const track = (await (await get('/api/a/albumcov')).json()).tracks[0]?.coverUrl;
+  ok('anh bia trang nghe', !!share && (await get(share)).status === 200, share);
+  ok('anh bia trong album', !!track && (await get(track)).status === 200, track);
+  ok('anh bia thieu ma chia se', (await get(cover)).status === 403);
+  const html = await (await get(`/s/${code}`)).text();
+  ok('khong lap ma chia se o og:image', !/share=[^"]*share=/.test(html));
+  await db.prepare("DELETE FROM albums WHERE code = 'albumcov'").run();
+  await db.prepare("UPDATE orders SET takes = ? WHERE id = 'ord00001'").bind(before).run();
+}
 
 // ── Trang Xuong video: chi email duoc duyet; prompt dung ban da gui ──
 {
