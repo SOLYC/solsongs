@@ -3,10 +3,11 @@ import {type Badge, DUE_MIN, KIND, type OrderDetail, type OrderList, type OrderL
 import {type Answers, GENRES, OCCASIONS, type Take, VOICES} from '../../shared/catalog';
 import {STUDIO_STYLES, STUDIO_VOICES} from '../../shared/studio';
 import {mockLogin} from './access';
-import {cancelOrder, deliverReadyEmail, getRow, type Env, MAX_RERUNS, type OrderRow, regensMax, rerunOrder, sentTake} from '../pipeline';
+import {anyRow, cancelOrder, deliverReadyEmail, getRow, type Env, MAX_RERUNS, type OrderRow, regensMax, rerunOrder, sentTake} from '../pipeline';
 import {sendVideoReady} from '../slideshow';
 import {AdminError, audit, body, type Ctx, csv, has, HIDDEN, maskEmail, need, oneLine, refuse, type Staff, staffOf, vnTime} from './guard';
 import {claimBadge} from './claims';
+import {songInfo} from './trash';
 import {PRODUCT_LABEL, paymentRows, proposeRefund} from './payments';
 
 /** Khoan thu con hieu luc (chua hoan het). */
@@ -75,9 +76,9 @@ export type Raw = {
   id: string; created_at: number; stage: string; error: string | null; owner_email: string | null; unlocked_at: number | null;
   ac: string | null; paid_at: number | null; pays: string | null; ents: string | null; bought: string | null; undelivered: number; missing: number; assignee: string | null;
   video: number; due: number | null; sing: string | null; sing_file: number; paid_vnd: number;
-  cancelled_at: number | null; cancel_reason: string | null; redo_at: number | null; redo_note: string | null; replaced_by: string | null; reruns: number; rerun_at: number | null; bonus_regens: number;
+  cancelled_at: number | null; cancel_reason: string | null; redo_at: number | null; redo_note: string | null; replaced_by: string | null; reruns: number; rerun_at: number | null; bonus_regens: number; trashed: number;
 };
-export const COLS = `o.id, o.created_at, o.stage, o.error, o.owner_email, o.unlocked_at, o.cancelled_at, o.cancel_reason, o.redo_at, o.redo_note, o.replaced_by, o.reruns, o.rerun_at, o.bonus_regens, json_extract(o.acoustic, '$.status') AS ac,
+export const COLS = `o.id, o.created_at, o.stage, o.error, o.owner_email, o.unlocked_at, o.cancelled_at, o.cancel_reason, o.redo_at, o.redo_note, o.replaced_by, o.reruns, o.rerun_at, o.bonus_regens, EXISTS (SELECT 1 FROM trash t WHERE t.order_id = o.id AND t.what = 'all' AND t.restored_at IS NULL) AS trashed, json_extract(o.acoustic, '$.status') AS ac,
   (SELECT MIN(p.paid_at) FROM payment_attempts p WHERE p.order_id = o.id AND p.status IN ${LIVE}) AS paid_at,
   (SELECT group_concat(p.status) FROM payment_attempts p WHERE p.order_id = o.id) AS pays,
   (SELECT group_concat(e.product_id) FROM entitlements_all e WHERE e.order_id = o.id) AS ents,
@@ -98,14 +99,15 @@ function payBadge(r: Raw): Badge {
   if (st.length) return {tone: 'none', text: 'Chưa thu được'};
   return r.unlocked_at ? {tone: 'none', text: 'Mở khoá trước khi có cổng'} : {tone: 'none', text: 'Chưa trả'};
 }
+const goneText = (r: Raw) => (r.trashed ? 'Đã xoá' : 'Khách đã xoá');
 function makeBadge(r: Raw): Badge {
   if (r.cancelled_at) return {tone: 'none', text: 'Đã huỷ'};
   if (r.stage === 'failed') return {tone: 'bad', text: errorClass(r.error)};
   if (r.stage === 'ready') return {tone: 'ok', text: 'Xong'};
-  return {tone: 'info', text: ({lyrics: 'Đang viết lời', producer: 'Đang thu', voice: 'Đang đổi giọng', deleted: 'Khách đã xoá'} as Record<string, string>)[r.stage] ?? r.stage};
+  return {tone: 'info', text: ({lyrics: 'Đang viết lời', producer: 'Đang thu', voice: 'Đang đổi giọng', deleted: goneText(r)} as Record<string, string>)[r.stage] ?? r.stage};
 }
 function deliverBadge(r: Raw): Badge {
-  if (r.stage === 'deleted') return {tone: 'none', text: 'Khách đã xoá'};
+  if (r.stage === 'deleted') return {tone: 'none', text: goneText(r)};
   if (r.cancelled_at) return r.undelivered ? {tone: 'warn', text: 'Đã huỷ, chưa hoàn tiền'} : {tone: 'none', text: 'Đã huỷ'};
   if (r.undelivered) {
     if (r.missing) return {tone: 'bad', text: 'Đã trả, thiếu quyền'};
@@ -116,7 +118,7 @@ function deliverBadge(r: Raw): Badge {
 }
 /** Mot trang thai cho danh sach: viec gap nhat truoc. */
 export function stateBadge(r: Raw): Badge {
-  if (r.stage === 'deleted') return {tone: 'none', text: 'Khách đã xoá'};
+  if (r.stage === 'deleted') return {tone: 'none', text: goneText(r)};
   const pay = payBadge(r);
   if (pay.text === 'Cần đối soát' || pay.text === 'Đang hoàn') return pay;
   if (r.cancelled_at) return {tone: 'none', text: 'Đã huỷ'};
@@ -177,7 +179,8 @@ export async function listOrders(c: Ctx) {
     c.env.DB.prepare(`SELECT COUNT(*) AS n FROM orders o WHERE ${cond}`).bind(...args).first<{n: number}>(),
     seesAll(s) ? staffOf(c.env, ['VH']) : [],
   ]);
-  return c.json({rows: rows.results.map(r => toRow(r, s)), total: count?.n ?? 0, page, pageSize: PAGE, staff} satisfies OrderList);
+  const songs = has(s, 'O11') ? await songInfo(c.env, rows.results.map(r => r.id)) : null;
+  return c.json({rows: rows.results.map(r => ({...toRow(r, s), ...(songs ? {song: songs.get(r.id)} : {})})), total: count?.n ?? 0, page, pageSize: PAGE, staff} satisfies OrderList);
 }
 
 const CSV_MAX = 5000;
@@ -217,12 +220,12 @@ async function buildDetail(c: Ctx, raw: Raw): Promise<OrderDetail> {
   const s = c.get('staff');
   const env = c.env;
   const finance = s.role === 'TC';
-  const row = (await getRow(env, raw.id))!;
+  const row = (await anyRow(env, raw.id))!;
   const [pays, ents, claims, trail, terms, asg, mailTo] = await Promise.all([
     paymentRows(env, 'p.order_id = ?', [raw.id]),
     env.DB.prepare('SELECT product_id, granted_at FROM entitlements_all WHERE order_id = ?').bind(raw.id).all<{product_id: string; granted_at: number}>(),
     env.DB.prepare('SELECT id, issue, status, waiting_on, assignee FROM claims WHERE order_id = ? ORDER BY created_at DESC LIMIT 20').bind(raw.id).all<{id: string; issue: string; status: string; waiting_on: string | null; assignee: string | null}>(),
-    env.DB.prepare("SELECT at, staff_name, role, action FROM staff_audit WHERE target = ? AND result = 'allow' AND perm IN ('O03','O09','O10','M02','M03','M04','U02') ORDER BY at DESC LIMIT 30").bind(raw.id).all<{at: number; staff_name: string; role: string; action: string}>(),
+    env.DB.prepare("SELECT at, staff_name, role, action FROM staff_audit WHERE target = ? AND result = 'allow' AND perm IN ('O03','O09','O10','M02','M03','M04','U02','O11') ORDER BY at DESC LIMIT 30").bind(raw.id).all<{at: number; staff_name: string; role: string; action: string}>(),
     row.owner_email ? env.DB.prepare('SELECT terms_version FROM users WHERE email = ?').bind(row.owner_email).first<{terms_version: string | null}>() : null,
     env.DB.prepare('SELECT note FROM order_assignments WHERE order_id = ?').bind(raw.id).first<{note: string | null}>(),
     has(s, 'O09') ? Promise.resolve(verifiedAddress(row)) : null,
@@ -270,8 +273,9 @@ async function buildDetail(c: Ctx, raw: Raw): Promise<OrderDetail> {
 
   return {
     ...toRow(raw, s),
+    ...(has(s, 'O11') ? {song: (await songInfo(env, [raw.id])).get(raw.id)} : {}),
     states: [
-      {label: 'Đơn', value: raw.stage === 'deleted' ? 'Khách đã xoá nội dung' : toRow(raw, s).products.join(' + ') || 'Chưa mua gói nào', tone: 'none'},
+      {label: 'Đơn', value: raw.stage === 'deleted' ? `${goneText(raw)} nội dung` : toRow(raw, s).products.join(' + ') || 'Chưa mua gói nào', tone: 'none'},
       {label: 'Thanh toán', value: got ? `Đã thu ${got.toLocaleString('vi-VN')}₫` : payBadge(raw).text, tone: payBadge(raw).tone},
       {label: 'Quyền lợi', value: missing.length ? `Thiếu: ${missing.join(', ')}` : owned.size || row.unlocked_at ? 'Đã cấp đủ' : 'Chưa cấp', tone: missing.length ? 'bad' : owned.size ? 'ok' : 'none'},
       {label: 'Hoàn', value: refundState ? (refundText[refundState.status] ?? refundState.status) : 'Chưa có yêu cầu', tone: 'none'},
@@ -284,7 +288,7 @@ async function buildDetail(c: Ctx, raw: Raw): Promise<OrderDetail> {
     cancelled: raw.cancelled_at ? {at: raw.cancelled_at, reason: raw.cancel_reason ?? ''} : null,
     can: {
       rerun: has(s, 'M03') && canRerun(raw), gift: has(s, 'M04') && canGift(raw), cancel: has(s, 'O10') && !noCancel(raw), redoDone: has(s, 'M03') && !!raw.redo_at,
-      assign: has(s, 'O03'), resend: !!mailTo && row.stage === 'ready', reveal: has(s, 'U02') && !finance && raw.stage !== 'deleted',
+      assign: has(s, 'O03'), resend: !!mailTo && row.stage === 'ready', reveal: has(s, 'U02') && !finance && raw.stage !== 'deleted', trash: has(s, 'O11') && raw.stage !== 'deleted',
     },
     staff: has(s, 'O03') ? await staffOf(env, ['VH']) : [],
   };
@@ -301,6 +305,7 @@ const HIDDEN_TEST = 'Đã che trên bản thử';
 /** Mo ten nguoi nhan va cau chuyen khach viet. Moi lan mo ghi nhat ky; nhat ky khong chua noi dung. */
 export async function revealOrder(c: Ctx) {
   const raw = await scoped(c, 'U02', 'Mở nội dung khách nhập');
+  if (raw.stage === 'deleted') throw new AdminError('Đơn này đã xoá.', 409);
   const row = (await getRow(c.env, raw.id))!;
   const a = parse<Partial<Answers>>(row.answers, {});
   await audit(c, {perm: 'U02', action: 'Mở nội dung khách nhập', target: raw.id});
@@ -331,7 +336,7 @@ const RESEND_GAP_MS = 10 * 60_000;
 export async function resendEmail(c: Ctx) {
   const raw = await scoped(c, 'O09', 'Gửi lại email giao');
   if (mockLogin(c.env)) throw new AdminError('Bản thử không gửi email cho khách.', 409);
-  const row = (await getRow(c.env, raw.id))!;
+  const row = (await anyRow(c.env, raw.id))!;
   if (row.stage !== 'ready') throw new AdminError('Bài chưa xong nên chưa có email để gửi.', 409);
   if (!verifiedAddress(row)) throw new AdminError('Đơn này không có email đã xác minh.', 409);
   const now = Date.now();
@@ -353,13 +358,13 @@ export const canGift = (r: Pick<Raw, 'stage' | 'unlocked_at' | 'bonus_regens'>) 
 /** Ly do khong huy duoc, null: huy duoc. */
 function noCancel(r: Raw): string | null {
   if (r.cancelled_at) return 'Đơn này đã huỷ rồi.';
-  if (r.stage === 'deleted') return 'Khách đã xoá đơn này.';
+  if (r.stage === 'deleted') return 'Đơn này đã xoá.';
   if (r.replaced_by) return 'Khách đã tạo đơn khác thay đơn này.';
   if (r.sing && !['ready', 'failed'].includes(r.sing)) return 'Đơn đang quay video, chờ quay xong rồi huỷ.';
   if (r.paid_at && !r.undelivered) return 'Đơn đã giao đủ. Cần trả tiền cho khách thì lập đề nghị hoàn ở Tài chính.';
   return null;
 }
-async function reasonOf(c: Ctx) {
+export async function reasonOf(c: Ctx) {
   const reason = oneLine((await body(c)).reason, 200);
   if (reason.length < 5) throw new AdminError('Ghi lý do, ít nhất 5 ký tự.');
   if (/[^\s@]+@[^\s@]+/.test(reason)) throw new AdminError('Lý do được lưu vào nhật ký, đừng ghi email của khách.');

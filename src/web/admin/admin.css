@@ -281,3 +281,28 @@ html,body{margin:0}
   .admin .hb{grid-template-columns:105px minmax(0,1fr) auto}
   .admin .nav a .no{display:none}
 }
+
+/* Nhan ra bai, xoa va thung rac */
+.admin .pk{width:17px;height:17px;accent-color:var(--ink);margin:0;cursor:pointer}
+.admin .it{display:flex;gap:11px;align-items:center;min-width:220px;text-align:left}
+.admin button.see1{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer}
+.admin button.see1:hover b{text-decoration:underline}
+.admin .it b,.admin .it .note{display:block;margin:0}
+.admin .th{position:relative;flex:none;width:52px;height:52px;border-radius:9px;overflow:hidden;background:var(--nonebg);display:grid;place-items:center;font-size:11px;line-height:1.25;color:#6b6b6b;text-align:center}
+.admin .th img{width:100%;height:100%;object-fit:cover}
+.admin .th i{position:absolute;right:3px;bottom:3px;font-style:normal;font-weight:600;font-size:10px;background:rgba(20,15,35,.8);color:#fff;border-radius:4px;padding:1px 4px}
+.admin .pickbar{position:sticky;bottom:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--ink);color:#fff;border-radius:12px;padding:10px 14px;margin-top:12px}
+.admin dialog{border:0;border-radius:14px;padding:0;max-width:460px;width:calc(100vw - 48px);max-height:calc(100dvh - 32px);overflow:auto;color:inherit;font:inherit;background:#fff}
+.admin dialog::backdrop{background:rgba(20,15,35,.45)}
+.admin dialog .in{padding:18px 20px}
+.admin dialog h2{margin:0 0 8px}
+.admin dialog .op{display:flex;gap:9px;align-items:flex-start;padding:7px 0;cursor:pointer}
+.admin dialog .op .note{display:block;margin:0}
+.admin dialog .strip{display:flex;flex-direction:column;gap:8px;max-height:176px;overflow:auto;margin:4px 0 10px}
+.admin dialog .strip .it{min-width:0}
+.admin dialog .strip .th{width:40px;height:40px;font-size:9px}
+.admin dialog .see{display:grid;grid-template-columns:120px 1fr;gap:14px}
+.admin dialog .see>.th{width:120px;height:120px}
+.admin dialog audio{width:100%;height:36px;margin:3px 0 8px}
+.admin dialog video{width:100%;max-height:300px;border-radius:10px;background:#000}
+@media (max-width:480px){.admin dialog .see{grid-template-columns:1fr}.admin dialog .see>.th{width:96px;height:96px}}

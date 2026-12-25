@@ -7,7 +7,7 @@ export type Section = {key: string; label: string; leaves: Leaf[]};
 export const SECTIONS: Section[] = [
   {key: 'home', label: 'Tổng quan', leaves: [{key: 'home', label: 'Tổng quan', any: ['R01']}]},
   {key: 'users', label: 'Người dùng', leaves: [{key: 'users', label: 'Khách hàng', any: ['U01']}, {key: 'staff', label: 'Nhân sự nội bộ', any: ['A01']}, {key: 'privacy', label: 'Dữ liệu cá nhân', any: ['C06']}]},
-  {key: 'orders', label: 'Đơn hàng', leaves: [{key: 'orders', label: 'Đơn hàng', any: ['O02']}]},
+  {key: 'orders', label: 'Đơn hàng', leaves: [{key: 'orders', label: 'Đơn hàng', any: ['O02']}, {key: 'trash', label: 'Đã xoá', any: ['O11']}]},
   {key: 'make', label: 'Sản xuất bài hát & video', leaves: [{key: 'make', label: 'Đang sản xuất', any: ['M01']}, {key: 'review', label: 'Kiểm duyệt', any: ['M02']}, {key: 'files', label: 'Phiên bản và tệp', any: ['M01']}]},
   {key: 'cs', label: 'Chăm sóc khách hàng', leaves: [{key: 'claims', label: 'Yêu cầu hỗ trợ', any: ['C01', 'C05']}, {key: 'reports', label: 'Báo cáo bài hát', any: ['C08']}, {key: 'perf', label: 'Hiệu suất', any: ['C10']}]},
   {key: 'money', label: 'Tài chính & chi phí', leaves: [{key: 'money', label: 'Kết quả', any: ['F08']}, {key: 'pay', label: 'Giao dịch và hoàn tiền', any: ['F02']}, {key: 'bills', label: 'Chi phí', any: ['F08']}, {key: 'recon', label: 'Đối soát', any: ['F02']}]},

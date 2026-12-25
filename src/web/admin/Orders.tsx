@@ -1,5 +1,6 @@
 import {useState} from 'react';
-import {KIND, type Me, type OrderDetail, type OrderList} from '../../shared/admin';
+import {KIND, type Me, type OrderDetail, type OrderList, type OrderListRow} from '../../shared/admin';
+import {type Pick, Preview, Remove, Song} from './Trash';
 import {ago, api, B, can, Card, Empty, Err, go, KV, Loading, useAction, useLoad, vnd, when} from './ui';
 
 const PRODUCTS = [['song', 'Cơ bản'], ['download', 'Tải chất lượng cao'], ['acoustic', 'Acoustic'], ['karaoke', 'Karaoke'], ['slideshow', 'Video ảnh'], ['sing', 'Video bạn hát']];
@@ -7,6 +8,15 @@ const PAY = [['PAID', 'Đã thu'], ['PENDING', 'Chờ cổng'], ['FAILED', 'Th�
 
 export function Orders({me, query}: {me: Me; query: URLSearchParams}) {
   const {data, error, reload} = useLoad<OrderList>(`/orders?${query}`);
+  // Quan tri cao nhat: nhan ra bai, chon nhieu don de xoa
+  const full = can(me, 'O11');
+  const [sel, setSel] = useState<Map<string, Pick>>(new Map());
+  const [see, setSee] = useState<OrderListRow | null>(null);
+  const [remove, setRemove] = useState<Pick[] | null>(null);
+  const [msg, setMsg] = useState('');
+  const pick = (o: OrderListRow): Pick => ({id: o.id, song: o.song!, paid: o.paid});
+  const usable = data?.rows.filter(o => o.song && o.state.text !== 'Đã xoá' && o.state.text !== 'Khách đã xoá') ?? [];
+  const toggle = (rows: OrderListRow[], on: boolean) => setSel(s => { const n = new Map(s); for (const o of rows) if (on) n.set(o.id, pick(o)); else n.delete(o.id); return n; });
   const set = (k: string, v: string) => {
     const q = new URLSearchParams(query);
     if (v) q.set(k, v);
@@ -18,6 +28,8 @@ export function Orders({me, query}: {me: Me; query: URLSearchParams}) {
   const page = data?.page ?? 0;
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   return (
+    <>
+    {msg && <div className="okmsg" role="status">{msg}</div>}
     <div className="card">
       <div className="filters">
         {q ? <span>Kết quả cho <span className="mono">{q}</span> <button className="link" onClick={() => go('orders')}>Bỏ tìm</button></span> : (
@@ -40,11 +52,12 @@ export function Orders({me, query}: {me: Me; query: URLSearchParams}) {
         <>
           <div className="tw">
             <table className="tbl">
-              <thead><tr><th>Mã đơn</th><th>Tạo lúc</th><th>Khách</th><th>Loại</th><th>Trạng thái</th><th className="num">Đã trả</th><th>Phụ trách</th>{me.role !== 'TC' && <th>Hạn giao</th>}</tr></thead>
+              <thead><tr>{full && <th><input className="pk" type="checkbox" aria-label="Chọn tất cả trong trang" checked={!!usable.length && usable.every(o => sel.has(o.id))} onChange={e => toggle(usable, e.target.checked)} /></th>}<th>{full ? 'Bài hát' : 'Mã đơn'}</th><th>Tạo lúc</th><th>Khách</th><th>Loại</th><th>Trạng thái</th><th className="num">Đã trả</th><th>Phụ trách</th>{me.role !== 'TC' && <th>Hạn giao</th>}</tr></thead>
               <tbody>
                 {data.rows.map(o => (
                   <tr key={o.id} className="click" onClick={() => go(`orders/${o.id}`)}>
-                    <td><a className="link mono" href={`#orders/${o.id}`} onClick={e => e.stopPropagation()}>{o.id}</a></td><td>{when(o.createdAt)}</td><td className="masked">{o.customer}</td><td><B b={KIND[o.kind]} />{!!o.products.length && <div className="note" style={{margin: '2px 0 0'}}>{o.products.join(', ')}</div>}</td>
+                    {full && <td onClick={e => e.stopPropagation()}>{usable.includes(o) && <input className="pk" type="checkbox" aria-label={`Chọn ${o.id}`} checked={sel.has(o.id)} onChange={e => toggle([o], e.target.checked)} />}</td>}
+                    <td>{o.song && usable.includes(o) && <button type="button" className="see1" title="Nghe và xem bài" onClick={e => { e.stopPropagation(); setSee(o); }}><Song id={o.id} song={o.song} /></button>}<a className="link mono" href={`#orders/${o.id}`} onClick={e => e.stopPropagation()}>{o.id}</a></td><td>{when(o.createdAt)}</td><td className="masked">{o.customer}</td><td><B b={KIND[o.kind]} />{!!o.products.length && <div className="note" style={{margin: '2px 0 0'}}>{o.products.join(', ')}</div>}</td>
                     <td><B b={o.state} /></td><td className="num">{o.paid ? vnd(o.paid) : '—'}</td><td>{o.assignee ?? '—'}</td>{me.role !== 'TC' && <td><Due at={o.dueAt} /></td>}
                   </tr>
                 ))}
@@ -52,9 +65,14 @@ export function Orders({me, query}: {me: Me; query: URLSearchParams}) {
             </table>
           </div>
           <div className="pager"><span>Trang {page + 1} / {pages}</span><div className="row"><button className="btn" disabled={!page} onClick={() => set('page', String(page - 1))}>‹ Trước</button><button className="btn" disabled={page + 1 >= pages} onClick={() => set('page', String(page + 1))}>Sau ›</button></div></div>
+          {full && !sel.size && <div className="note">Bấm vào bài để nghe và xem trước khi xoá. Tick các đơn muốn xoá.</div>}
         </>
       )}
+      {!!sel.size && <div className="pickbar"><b>Đã chọn {sel.size} đơn</b><button className="btn bad" disabled={sel.size > 50} onClick={() => { setMsg(''); setRemove([...sel.values()]); }}>Xoá</button><button className="btn" onClick={() => setSel(new Map())}>Bỏ chọn</button>{sel.size > 50 && <span>Mỗi lần xoá tối đa 50 đơn.</span>}</div>}
     </div>
+    {see && <Preview o={{...pick(see), createdAt: see.createdAt}} onClose={() => setSee(null)} onDelete={() => { setMsg(''); setRemove([pick(see)]); setSee(null); }} />}
+    {remove && <Remove list={remove} onClose={() => setRemove(null)} onDone={m => { setMsg(m); setRemove(null); setSel(new Map()); void reload(); window.scrollTo(0, 0); }} />}
+    </>
   );
 }
 
@@ -109,6 +127,7 @@ export function Order({me, id}: {me: Me; id: string}) {
   const [who, setWho] = useState('');
   const [note, setNote] = useState('');
   const [msg, setMsg] = useState('');
+  const [remove, setRemove] = useState(false);
   const back = <a className="back" href="#orders">‹ Danh sách đơn</a>;
   if (!o) return <>{back}<Loading error={error} reload={reload} /></>;
   const post = (path: string, body: unknown, done: string) => act.run(async () => {
@@ -120,11 +139,16 @@ export function Order({me, id}: {me: Me; id: string}) {
     <>
       <div className="row" style={{justifyContent: 'space-between'}}>
         {back}
-        {o.can.resend && <button className="btn" disabled={act.busy} onClick={() => post('resend', {}, 'Đã xếp gửi lại email giao. Kết quả ở mục Email giao bài.')}>Gửi lại email giao</button>}
+        <div className="row">
+          {o.can.resend && <button className="btn" disabled={act.busy} onClick={() => post('resend', {}, 'Đã xếp gửi lại email giao. Kết quả ở mục Email giao bài.')}>Gửi lại email giao</button>}
+          {o.can.trash && <button className="btn bad" disabled={act.busy} onClick={() => { setMsg(''); setRemove(true); }}>Xoá nội dung</button>}
+        </div>
       </div>
+      {remove && o.song && <Remove list={[{id: o.id, song: o.song, paid: o.paid}]} onClose={() => setRemove(false)} onDone={m => { setMsg(m); setRemove(false); void reload(); }} />}
       <Err text={act.error} />
       {msg && <div className="okmsg" role="status">{msg}</div>}
       <div className="card">
+        {o.song && o.can.trash && <div style={{marginBottom: 10}}><Song id={o.id} song={o.song} /></div>}
         <h2><span className="mono" style={{fontSize: 16}}>{o.id}</span> <B b={KIND[o.kind]} /> <B b={o.deliver} /></h2>
         <div className="states">{o.states.map(s => <div className="state" key={s.label}>{s.label}<b style={s.tone === 'none' ? undefined : {color: `var(--${s.tone})`}}>{s.value}</b></div>)}{o.dueAt && <div className="state">Hạn giao<b><Due at={o.dueAt} /></b></div>}</div>
         <div className="note">Bốn trạng thái độc lập. Khoản thu chỉ đổi khi VNPAY xác nhận.</div>

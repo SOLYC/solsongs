@@ -296,6 +296,16 @@ const DH = await login('dh@staff.test', 'DH');
       ok(shown.every(x => x.status === 200) && !/TENTHAT|0909999888|NHANTHAT|CHUYENTHAT|that@khach/.test(JSON.stringify(shown)) && shown[4].json[0].videoUrl === null, 'v1 giả lập: che tên, liên hệ, nội dung khách', shown.map(x => x.json));
       ok((await send('/customers/search', {q: 'that@khach.test'}, cs.cookie)).status === 409, 'v1 giả lập: không dò được email khách');
       ok((await send('/review/thu-mail/video', null, vh.cookie)).status === 409 && (await send('/review/thu-mail', {how: 'reshoot'}, vh.cookie)).status === 409, 'v1 giả lập: không mở video khách, không cho quay lại tốn tiền');
+      // Xoa: thu duoc, nhung che ten va khong tu xoa han
+      await d.prepare("INSERT INTO orders (id, created_at, updated_at, stage, writer, answers, brief, title, takes, owner_email) VALUES ('thu-xoa', 1, 1, 'ready', 'sol', '{}', '{}', 'TENBAITHAT', '[{\"coverUrl\":\"/api/media/cover/thu-xoa/0\"}]', 'that@khach.test')").run();
+      const ad = await send('/login/mock', {role: 'AD', person: 1});
+      const lo = await send('/orders?q=thu-xoa', null, ad.cookie);
+      ok(lo.status === 200 && lo.json.rows[0].song.title === 'Đã che trên bản thử' && !lo.json.rows[0].song.cover && !lo.json.rows[0].song.playable, 'v1 giả lập: che tên bài, ảnh bìa', lo.json);
+      ok((await send('/orders/thu-xoa/audio/0', null, ad.cookie)).status === 409 && (await send('/orders/thu-xoa/cover', null, ad.cookie)).status === 409, 'v1 giả lập: không mở bài của khách');
+      const rm = await send('/trash', {ids: ['thu-xoa'], what: 'all', reason: 'thử nút xoá'}, ad.cookie);
+      const bin = await send('/trash', null, ad.cookie);
+      ok(rm.json.done === 1 && bin.json.rows[0].purgeAt === null && !JSON.stringify(bin.json).includes('TENBAITHAT'), 'v1 giả lập: xoá được, không tự xoá hẳn', {rm, bin});
+      ok((await send(`/trash/${bin.json.rows[0].id}/restore`, {}, ad.cookie)).status === 200, 'v1 giả lập: khôi phục được');
     });
     await site({APP_ENV: appEnv, ADMIN_SECRET: 'short'}, async send => {
       ok((await send('/me')).status === 503, `${appEnv}: ADMIN_SECRET ngắn thì mọi API admin trả 503`);
@@ -682,6 +692,104 @@ const hr = await db.prepare("SELECT r.* FROM refund_requests r JOIN payment_atte
 ok(hr.results.length === 1 && hr.results[0].status === 'pending' && hr.results[0].amount_vnd === 149000 && (await status('SSCANCEL')) === 'PAID', 'Huỷ chỉ lập đề nghị hoàn, chưa trả tiền', hr.results);
 ok((await get(QV, '/orders?f=undelivered')).json.rows.some(r => r.id === 'aaaa00cancel'), 'Chưa hoàn xong thì vẫn nằm trong việc nợ khách');
 
+// ── 8c2. Xoa, khoi phuc, xoa han ──
+{
+  const kv = await mf.getKVNamespace('BLOBS');
+  const T = () => db.prepare('SELECT * FROM trash ORDER BY at DESC, rowid DESC').all().then(r => r.results);
+  const keys = async id => (await Promise.all(['audio', 'cover', 'singmp4', 'singclip', 'slide', 'slidemp4'].map(p => kv.list({prefix: `${p}/${id}/`})))).flatMap(r => r.keys.map(k => k.name)).sort();
+  const jobs = {clip: 'clipcu', mp4: 'jobcu', slide: 'slcu'};
+  const sing = (o = {}) => JSON.stringify({gen: 1, active: false, photos: 1, submits: 3, reshoots: 1, onShare: true, cost: 3.6, file: {jobId: jobs.mp4, size: 4, parts: 1, dur: 5, start: 0, end: 5}, shoot: {stage: 'ready', cams: []}, ...o});
+  const slides = JSON.stringify({cfg: {photos: [{id: 'anhcu'}]}, videos: {'9:16': {ratio: '9:16', status: 'ready', file: {jobId: jobs.slide, size: 4, parts: 1, dur: 5, photoCount: 1, version: 1}}}});
+  const make = async (id, o = {}) => {
+    await order(id, {owner_email: 'khachba@example.com', title: `BAICUA_${id}`, brief: JSON.stringify({name: 'x', relText: '', occText: '', memories: [], qualities: []}), lyrics: JSON.stringify({title: 'x', sections: [{name: 'Verse 1', kind: 'verse', lines: ['mot']}]}), answers: JSON.stringify({...ANS, email: 'khachhang@example.com'}), takes: JSON.stringify([{audioUrl: `/api/media/audio/${id}/0`, coverUrl: `/api/media/cover/${id}/0`, durationSec: 118}, {audioUrl: `/api/media/audio/${id}/1`, coverUrl: null, durationSec: 118}]), sing_video: sing(), slideshow: slides, ...o});
+    for (const [k, type] of [[`audio/${id}/0`, 'audio/mpeg'], [`audio/${id}/1`, 'audio/mpeg'], [`cover/${id}/0`, 'image/png'], [`singmp4/${id}/${jobs.mp4}/0`, ''], [`singclip/${id}/${jobs.clip}/0`, ''], [`slide/${id}/anhcu`, ''], [`slidemp4/${id}/${jobs.slide}/0`, '']]) await kv.put(k, new Uint8Array([1, 2, 3, 4]), {metadata: {contentType: type}});
+  };
+  const pub = (path, token) => mf.dispatchFetch(`http://localhost${path}`, {headers: token ? {'X-Order-Token': token} : {}});
+  // Khoa cac don dang do de cron chi don thung rac, khong goi nha cung cap
+  const cron = async () => { await db.prepare("UPDATE orders SET busy_until = 9000000000000 WHERE stage IN ('lyrics','producer','voice','ready') AND busy_until IS NULL").run(); const w = await mf.getWorker(); await w.scheduled({cron: '* * * * *', scheduledTime: new Date(Date.UTC(2026, 11, 25, 1, 10))}); await db.prepare('UPDATE orders SET busy_until = NULL WHERE busy_until = 9000000000000').run(); };
+  await make('aaaatrash001', {unlocked_at: now - 9e6, chosen: 0}); await pay('SSTRASH1', 'aaaatrash001', ['song'], 'PAID');
+  await make('aaaatrash002');
+  // Quyen: chi AD
+  for (const [role, who] of Object.entries(one)) {
+    for (const p of ['/trash', '/orders/aaaatrash001/cover', '/orders/aaaatrash001/audio/0', '/orders/aaaatrash001/clip/sing']) await expect(get(who, p), 403, `${role} GET ${p}`);
+    await expect(post(who, '/trash', {ids: ['aaaatrash002'], what: 'all', reason: 'thử quyền xoá'}), 403, `${role} không xoá được`);
+    await expect(post(who, '/trash/x/restore', {}), 403, `${role} không khôi phục được`);
+  }
+  ok(!/BAICUA_/.test((await get(QV, '/orders?q=aaaatrash001')).text + (await get(QV, '/orders/aaaatrash001')).text), 'Vai trò khác không thấy tên bài');
+  const l1 = (await get(AD, '/orders?q=aaaatrash001')).json.rows[0];
+  ok(l1.song.title === 'BAICUA_aaaatrash001' && l1.song.cover && l1.song.takes === 2 && l1.song.sec === 118 && l1.song.videos.join() === 'sing,9:16' && l1.song.playable, 'AD thấy tên, ảnh bìa, số bản, video', l1.song);
+  // Nghe, xem
+  const cov = await expect(get(AD, '/orders/aaaatrash001/cover'), 200, 'Ảnh bìa');
+  ok(cov.headers.get('content-type') === 'image/png' && /no-store/.test(cov.headers.get('cache-control')), 'Ảnh bìa không lưu cache');
+  const part = await call(AD, 'GET', '/orders/aaaatrash001/audio/0', null, {Range: 'bytes=1-2'});
+  ok(part.status === 206 && part.headers.get('content-range') === 'bytes 1-2/4' && part.text.length === 2, 'Nghe theo khoảng', [part.status, part.headers.get('content-range')]);
+  await expect(get(AD, '/orders/aaaatrash001/audio/0'), 200, 'Nghe bài');
+  await expect(get(AD, '/orders/aaaatrash001/audio/7'), 404, 'Bản không có');
+  await expect(get(AD, '/orders/aaaatrash001/clip/sing'), 200, 'Xem video bạn hát');
+  await expect(get(AD, '/orders/aaaatrash001/clip/9x16'), 200, 'Xem video ảnh');
+  await expect(get(AD, '/orders/aaaatrash001/clip/16x9'), 404, 'Khung hình không có');
+  ok((await db.prepare("SELECT COUNT(*) AS n FROM staff_audit WHERE target = 'aaaatrash001' AND action IN ('Nghe bài','Xem video') AND result = 'allow'").first()).n === 3, 'Mỗi lần mở nghe, xem ghi một dòng nhật ký');
+  // Dieu kien xoa
+  await expect(post(AD, '/trash', {ids: ['aaaatrash001'], what: 'all', reason: 'x'}), 400, 'Xoá thiếu lý do');
+  await expect(post(AD, '/trash', {ids: [], what: 'all', reason: 'dọn bài thử'}), 400, 'Chưa chọn đơn');
+  await expect(post(AD, '/trash', {ids: ['aaaatrash001'], reason: 'dọn bài thử'}), 400, 'Chưa nói xoá gì');
+  await expect(post(AD, '/trash', {ids: ['aaaatrash001'], what: 'all', reason: 'dọn bài thử'}), 409, 'Đơn đã trả tiền phải xác nhận');
+  await order('aaaatrash003', {stage: 'producer', takes: null, ready_at: null});
+  await make('aaaatrash004', {sing_video: sing({active: true, shoot: {stage: 'shoot', cams: []}})});
+  await make('aaaatrash005'); await pay('SSTRASH5', 'aaaatrash005', ['song'], 'PENDING', {expires_at: Date.now() + 600_000});
+  await make('aaaatrash006', {sing_video: null, slideshow: null});
+  const skip = (await post(AD, '/trash', {ids: ['aaaatrash003', 'aaaatrash004', 'aaaatrash005', 'khongco1'], what: 'all', reason: 'dọn bài thử'})).json;
+  ok(skip.done === 0 && skip.skipped.length === 4, 'Không xoá đơn đang chạy, đang thanh toán, không có', skip);
+  ok((await post(AD, '/trash', {ids: ['aaaatrash006'], what: 'video', reason: 'dọn bài thử'})).json.skipped[0].why === 'không có video', 'Đơn không có video thì không xoá video');
+  // Xoa ca bai
+  const share = 'BIMATaaaatrash001', tok = 'BIMAT_TOKENaaaatrash001';
+  ok((await pub(`/api/s/${share}`)).status === 200 && (await pub('/api/orders/aaaatrash001', tok)).status === 200, 'Trước khi xoá khách nghe được');
+  const media = (await (await pub(`/api/s/${share}`)).json()).audioUrl;
+  ok((await pub(media)).status === 200, 'Link nhạc chạy');
+  const two = await Promise.all([1, 2].map(() => post(AD, '/trash', {ids: ['aaaatrash001'], what: 'all', reason: 'dọn bài thử', paidOk: true})));
+  ok(two.reduce((n, r) => n + r.json.done, 0) === 1 && (await T()).length === 1, 'Bấm xoá hai lần chỉ xoá một', two.map(r => r.json));
+  ok((await pub(`/api/s/${share}`)).status === 410 && (await pub('/api/orders/aaaatrash001', tok)).status === 404 && (await pub(media)).status === 403, 'Xoá xong khách không nghe được', [(await pub(`/api/s/${share}`)).status, (await pub('/api/orders/aaaatrash001', tok)).status, (await pub(media)).status]);
+  ok(!(await get(AD, '/orders')).json.rows.some(r => r.id === 'aaaatrash001') && (await get(QV, '/orders?q=aaaatrash001')).json.rows[0].state.text === 'Đã xoá', 'Không còn trong danh sách, tìm mã thì ghi đã xoá');
+  await expect(get(AD, '/orders/aaaatrash001'), 200, 'Mở chi tiết đơn đã xoá');
+  await expect(get(AD, '/orders/aaaatrash001/audio/0'), 404, 'Đơn đã xoá không nghe được');
+  await expect(get(AD, '/orders/aaaatrash001/cover'), 200, 'Mục đã xoá vẫn có ảnh bìa để nhận ra');
+  await expect(post(QV, '/orders/aaaatrash001/reveal'), 409, 'Đơn đã xoá không mở nội dung');
+  const bin = (await get(AD, '/trash')).json.rows;
+  ok(bin.length === 1 && bin[0].song.title === 'BAICUA_aaaatrash001' && Math.abs(bin[0].purgeAt - Date.now() - 7 * DAY) < 60_000, 'Có trong mục đã xoá', bin);
+  await cron();
+  ok((await keys('aaaatrash001')).length === 7, 'Chưa quá hạn thì tệp còn nguyên');
+  await expect(post(AD, `/trash/${bin[0].id}/restore`), 200, 'Khôi phục');
+  await expect(post(AD, `/trash/${bin[0].id}/restore`), 409, 'Khôi phục lần hai');
+  ok((await pub(`/api/s/${share}`)).status === 200 && (await O('aaaatrash001')).stage === 'ready', 'Khôi phục xong khách nghe lại được');
+  // Chi video
+  await expect(post(AD, '/trash', {ids: ['aaaatrash001'], what: 'video', reason: 'dọn bài thử', paidOk: true}), 200, 'Xoá chỉ video');
+  let v1 = await O('aaaatrash001');
+  ok(v1.stage === 'ready' && !v1.slideshow && !JSON.parse(v1.sing_video).file && JSON.parse(v1.sing_video).submits === 3 && JSON.parse(v1.sing_video).cost === 3.6, 'Bài còn, video mất, giữ số lượt và chi phí', v1.sing_video);
+  await expect(post(AD, `/trash/${(await T())[0].id}/restore`), 200, 'Khôi phục video');
+  v1 = await O('aaaatrash001');
+  ok(v1.sing_video === sing() && v1.slideshow === slides, 'Video về như cũ');
+  await post(AD, '/trash', {ids: ['aaaatrash001'], what: 'video', reason: 'dọn bài thử', paidOk: true});
+  // Khach lam video moi sau khi xoa
+  await db.prepare('UPDATE orders SET sing_video = ? WHERE id = ?').bind(sing({file: {jobId: 'jobmoi', size: 4, parts: 1, dur: 5, start: 0, end: 5}}), 'aaaatrash001').run();
+  await kv.put('singmp4/aaaatrash001/jobmoi/0', 'x');
+  await expect(post(AD, `/trash/${(await T())[0].id}/restore`), 409, 'Khách làm video mới thì không ghi đè');
+  await db.prepare('UPDATE trash SET purge_at = 1 WHERE restored_at IS NULL').run();
+  await cron();
+  ok((await keys('aaaatrash001')).join() === 'audio/aaaatrash001/0,audio/aaaatrash001/1,cover/aaaatrash001/0,singmp4/aaaatrash001/jobmoi/0', 'Xoá hẳn video cũ, giữ nhạc và video mới', await keys('aaaatrash001'));
+  // Xoa han ca bai: don co va khong co giao dich
+  await post(AD, '/trash', {ids: ['aaaatrash001', 'aaaatrash002'], what: 'all', reason: 'dọn bài thử', paidOk: true});
+  await db.prepare('UPDATE trash SET purge_at = 1 WHERE restored_at IS NULL AND purged_at IS NULL').run();
+  await cron();
+  for (const id of ['aaaatrash001', 'aaaatrash002']) {
+    const r = await O(id);
+    ok((await keys(id)).length === 0 && r && r.stage === 'deleted' && !r.title && !r.lyrics && !r.owner_email && !r.share_code && !r.slideshow && r.answers === '{}' && JSON.parse(r.sing_video).cost === 3.6, `${id} xoá hẳn, giữ dòng và chi phí`, r);
+  }
+  ok((await status('SSTRASH1')) === 'PAID' && (await T()).every(r => r.data === null) && !(await get(AD, '/trash')).json.rows.length, 'Dòng thu tiền còn, thùng rác trống');
+  await expect(get(AD, '/orders/aaaatrash001'), 200, 'Chi tiết đơn đã xoá hẳn vẫn mở được');
+  // Don dep de cac buoc sau khong lech so
+  await db.prepare("DELETE FROM orders WHERE id IN ('aaaatrash003','aaaatrash004','aaaatrash006')").run();
+}
+
 // ── 8d. Dot 2: sua san pham, dong yeu cau, cham diem ──
 await claim('KN-261221-DDDD', {order_id: 'aaaa00hai002'});
 const own2 = await expect(post(CS, '/claims/KN-261221-DDDD/take'), 200, 'CS nhận vụ sửa sản phẩm');
@@ -782,7 +890,8 @@ const denied = (await get(S.KT, '/audit?f=deny')).json.rows;
 ok(denied.length > 20 && denied.every(r => !r.ok), 'Nhật ký có lượt bị từ chối');
 ok((await get(QT, '/audit')).json.rows.every(r => r.perm === 'LOGIN' || r.perm.startsWith('A0')), 'QT chỉ thấy nhật ký truy cập');
 for (const [role, who] of Object.entries({...one, KT: S.KT, VH: null, CS: own.cookie === CS2.cookie ? null : CS})) if (who) await expect(get(who, '/home?days=30'), 200, `${role} trang chủ`);
-const leak = seen.filter(s => /BIMAT|khachhang@example/.test(s.text));
+// Quan tri cao nhat duoc thay ten bai (O11), chi trong danh sach don, chi tiet don va muc da xoa
+const leak = seen.filter(s => /BIMAT|khachhang@example/.test(s.who === 'AD' && /^\/(orders|trash)/.test(s.path) ? s.text.replaceAll('"title":"BIMAT_TEN"', '') : s.text));
 ok(!leak.length, 'Không trả lời nào lộ nội dung khách', leak.slice(0, 3).map(l => [l.who, l.path, l.text.match(/.{30}(BIMAT|khachhang@example).{20}/)?.[0]]));
 ok(seen.filter(s => s.text.includes('KHACHCU_HOTEN')).every(s => s.path.startsWith('/customers')) && !seen.some(s => /TENRIENG|KYNIEMRIENG|khachhai@/.test(s.text) && !s.path.endsWith('/reveal')), 'Tên khách chỉ ở mục khách hàng, nội dung và liên hệ chỉ khi bấm Hiện');
 const log = JSON.stringify((await db.prepare('SELECT * FROM staff_audit').all()).results);
@@ -791,6 +900,21 @@ ok(outside.length === 0, 'Không gọi dịch vụ ngoài', outside);
 
 console.log(fails.length ? `\n${fails.length} lỗi, ${pass} đạt` : `\nĐạt cả ${pass} kiểm tra`);
 if (process.argv.includes('--serve')) {
+  // Vai bai co anh bia, nhac, video de xem giao dien xoa
+  const kv = await mf.getKVNamespace('BLOBS');
+  const file = f => readFileSync(`public/${f}`);
+  const mp4 = file('mock/sing.mp4');
+  for (const [i, [t, occ, pic]] of [['Ngày mưa của mẹ', 'sinh_nhat', 'ngay_cua_me-s'], ['Tuổi mới rực rỡ', 'sinh_nhat', 'sinh_nhat-s'], ['Ngày mình về chung lối', 'tet', 'dam_cuoi-s'], ['Mười năm còn nhớ', 'tet', 'ky_niem-s']].entries()) {
+    const id = `demoxoa0000${i + 1}`;
+    await order(id, {created_at: now - i * 3600_000, title: t, owner_email: 'khachba@example.com', answers: JSON.stringify({...ANS, occ}), takes: JSON.stringify([0, 1].map(n => ({audioUrl: `/api/media/audio/${id}/${n}`, coverUrl: `/api/media/cover/${id}/${n}`, durationSec: 118}))),
+      ...(i % 2 ? {} : {sing_video: JSON.stringify({gen: 0, active: false, photos: 1, submits: 3, reshoots: 0, onShare: false, cost: 3.6, file: {jobId: 'j', size: mp4.length, parts: 1, dur: 6, start: 0, end: 6}})})});
+    for (const n of [0, 1]) {
+      await kv.put(`audio/${id}/${n}`, file(`mock/take${n + 1}.mp3`), {metadata: {contentType: 'audio/mpeg'}});
+      await kv.put(`cover/${id}/${n}`, file(`studio/${pic}.jpg`), {metadata: {contentType: 'image/jpeg'}});
+    }
+    if (!(i % 2)) await kv.put(`singmp4/${id}/j/0`, mp4);
+    if (i === 2) await pay('SSDEMO3', id, ['song'], 'PAID');
+  }
   await db.prepare('UPDATE staff_login SET sent_at = 0, sends_today = 0').run();
   await db.prepare('UPDATE staff SET totp_step = 0').run();
   await exec(`INSERT INTO staff (id, email, name, role, status, created_at) VALUES ('nv_moi', 'moi@staff.test', 'Người mới', 'QV', 'invited', ${now});`);

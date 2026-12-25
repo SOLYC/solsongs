@@ -37,6 +37,7 @@ export const PERMS = {
   O03: {label: 'Phân công', roles: {QV: 'B'}},
   O09: {label: 'Gửi lại thông báo giao', roles: {VH: 'H'}},
   O10: {label: 'Huỷ đơn', roles: {QV: 'B'}},
+  O11: {label: 'Xem tên bài, nghe và xoá nội dung', roles: {}},
   F02: {label: 'Xem giao dịch VNPAY', roles: {DH: 'B', TC: 'B'}},
   F03: {label: 'Tra soát và ghi kết quả', roles: {TC: 'B'}},
   F05: {label: 'Lập đề nghị hoàn', roles: {TC: 'B'}},
@@ -108,8 +109,12 @@ export const DUE_MIN = {song: 15, sing: 60};
 /** video: co mua Video ban hat hoac Video anh. */
 export type OrderKind = 'video' | 'music';
 export const KIND: Record<OrderKind, Badge> = {video: {tone: 'info', text: 'Video'}, music: {tone: 'none', text: 'Music Only'}};
+/** De nhan ra bai truoc khi xoa. videos: 'sing', '9:16', '16:9'. */
+export type SongInfo = {title: string | null; cover: boolean; occasion: string | null; takes: number; sec: number | null; acoustic: boolean; videos: string[]; playable: boolean};
+export type TrashView = {rows: {id: string; orderId: string; what: 'all' | 'video'; reason: string; by: string; at: number; /** null: khong tu xoa han (ban thu). */ purgeAt: number | null; song: SongInfo | null}[]};
+export type TrashResult = {done: number; skipped: {id: string; why: string}[]};
 export type OrderListRow = {id: string; createdAt: number; customer: string; products: string[]; pay: Badge; make: Badge | null; deliver: Badge; waitingSince: number | null; assignee: string | null;
-  kind: OrderKind; /** Mot trang thai gop de doc nhanh trong danh sach. */ state: Badge; paid: number; /** Han ban giao cua viec dang lam; null: khong con gi phai giao. */ dueAt: number | null};
+  kind: OrderKind; /** Mot trang thai gop de doc nhanh trong danh sach. */ state: Badge; paid: number; /** Chi Quan tri cao nhat (O11). */ song?: SongInfo; /** Han ban giao cua viec dang lam; null: khong con gi phai giao. */ dueAt: number | null};
 export type OrderList = {rows: OrderListRow[]; total: number; page: number; pageSize: number; staff: {id: string; name: string}[]};
 export type OrderDetail = OrderListRow & {
   states: {label: string; value: string; tone: Tone}[];
@@ -125,7 +130,7 @@ export type OrderDetail = OrderListRow & {
   cost: {music: number; video: number} | null;
   redo: {at: number; note: string | null} | null;
   cancelled: {at: number; reason: string} | null;
-  can: {assign: boolean; resend: boolean; reveal: boolean; rerun: boolean; gift: boolean; cancel: boolean; redoDone: boolean};
+  can: {assign: boolean; resend: boolean; reveal: boolean; rerun: boolean; gift: boolean; cancel: boolean; redoDone: boolean; trash: boolean};
   staff: {id: string; name: string}[];
 };
 

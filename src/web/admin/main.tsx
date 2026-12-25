@@ -18,6 +18,7 @@ import {Costs, Money, Stats} from './Reports';
 import {Privacy, Reports} from './Rights';
 import {Alerts, Approvals, Audit, Matrix, Staff} from './Staff';
 import {System} from './System';
+import {Trash} from './Trash';
 import {readBoard, type SystemView} from '../../shared/health';
 import {api, can, Err, go, Logo, Seg, useLoad} from './ui';
 
@@ -84,10 +85,11 @@ function Shell({me, onLogout}: {me: Me; onLogout: () => void}) {
           {searchable && <form className="search" onSubmit={e => { e.preventDefault(); find(); }}><input aria-label="Tìm theo mã" placeholder={me.role === 'RT' ? 'Mã khiếu nại…' : 'Mã đơn, mã giao dịch, mã KN…'} value={q} onChange={e => setQ(e.target.value)} /></form>}
         </header>
         <div className="content" key={`${r.screen}/${r.id}`}>
-          {sec && sec.leaves.length > 1 && !(r.id && ['users', 'claims'].includes(r.screen)) && <div className="tabs"><div className="seg">{sec.leaves.map(l => <a key={l.key} href={`#${l.key}`} className={l === cur ? 'on' : ''} aria-current={l === cur ? 'page' : undefined}>{l.label}</a>)}</div></div>}
+          {sec && sec.leaves.length > 1 && !(r.id && ['users', 'claims', 'orders'].includes(r.screen)) && <div className="tabs"><div className="seg">{sec.leaves.map(l => <a key={l.key} href={`#${l.key}`} className={l === cur ? 'on' : ''} aria-current={l === cur ? 'page' : undefined}>{l.label}</a>)}</div></div>}
           {!cur ? <Err text="Vai trò của bạn không có mục này." />
             : r.screen === 'home' ? <Home days={days} />
             : r.screen === 'orders' ? (r.id ? <Order me={me} id={r.id} /> : <Orders me={me} query={r.query} />)
+            : r.screen === 'trash' ? <Trash />
             : r.screen === 'users' ? (r.id ? <Customer id={r.id} /> : <Customers />)
             : r.screen === 'make' ? <Make me={me} />
             : r.screen === 'review' ? <Review me={me} />
