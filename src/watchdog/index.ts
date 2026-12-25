@@ -67,6 +67,8 @@ type State = {
   menu?: string;
   /** Cai dat lay tu /admin; web sap thi dung ban nay. */
   cfg?: WatchSettings;
+  /** Lan gan nhat web bao thieu tien ma da xem vi. */
+  shortAt?: number;
   testAt?: number;
   /** Tin dinh ky da gui: "2026-12-24@14", co * la ban tin ngay. */
   report?: string;
@@ -302,6 +304,11 @@ export class Watch extends DurableObject<Env> {
       if (!c.probe) delete s.bad.probe;
     }
     if (c.walletLow !== old.walletLow || c.walletEmpty !== old.walletEmpty) s.due.keys = 0;
+    // Web vua dung mot video vi vi thieu tien: xem vi va don hong ngay, khong doi du 30 phut
+    if ((plan.short ?? 0) > (s.shortAt ?? 0)) {
+      s.shortAt = plan.short;
+      s.due.keys = s.due.orders = 0;
+    }
     if (plan.test && plan.test.at > (s.testAt ?? 0)) {
       s.testAt = plan.test.at;
       push(s, now, 'test', `🔔 Tin thử từ trang quản trị (${plan.test.by}). Bot vẫn gửi được vào nhóm này.`);
@@ -524,7 +531,7 @@ export class Watch extends DurableObject<Env> {
     };
     if (!p.id) {
       // Vi het tien thi chac chan hong: doi nap xong roi thu
-      if (!cfgOf(s).probe || p.due > now || (s.bad.wallet && !s.bad.wallet.soft)) return;
+      if (!cfgOf(s).probe || p.due > now || (s.bad.wallet && !s.bad.wallet.soft && !/video bạn hát/.test(s.bad.wallet.note))) return;
       try {
         p.id = await api.probeStart();
         p.startedAt = now;

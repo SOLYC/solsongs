@@ -38,7 +38,8 @@ export const DEFAULT_SETTINGS: WatchSettings = {
   pulse: 1,
   daily: true, dailyAt: 8,
   quiet: false, quietFrom: 22, quietTo: 7,
-  walletLow: 30, walletEmpty: 5,
+  // Mot video ban hat 2 phut ton khoang $15: do la khong du 1 video, vang la con khoang 3 video
+  walletLow: 45, walletEmpty: 15,
   probe: true, probeAt: 7,
 };
 
@@ -80,5 +81,5 @@ export const inQuiet = (c: WatchSettings, now: number) => {
 };
 
 /** Watchdog hoi moi phut. test: lan bam "Gui tin thu" gan nhat. */
-export type WatchPlan = {settings: WatchSettings; test: {at: number; by: string} | null};
+export type WatchPlan = {settings: WatchSettings; test: {at: number; by: string} | null; /** Luc gan nhat web phai dung mot viec vi vi thieu tien; 0 = khong co. */ short?: number};
 export type BotView = {settings: WatchSettings; saved: {by: string; at: number} | null; /** Dang nhap gia lap (v1): luu rieng de xem thu, bot that khong doc. */ demo?: boolean};
