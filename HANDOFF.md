@@ -284,7 +284,7 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
   - v1 giả lập: che tên bài, ảnh bìa, không mở nghe hay xem; xoá và khôi phục thử được, không bao giờ xoá hẳn (`purge_at` NULL).
 - **Chưa làm:** sự cố, số người xem trang, kết kỳ, báo cáo AI, chọn kỳ tuỳ ý. Khối chưa có nguồn ghi "Chưa có nguồn". Lịch giờ làm việc chưa chốt nên hạn khiếu nại tính giờ đồng hồ.
 - **0021 và các view:** admin đọc `payment_items_all`, `entitlements_all` do `0021_sing_video.sql` tạo. Phần thanh toán của khách trên `main` vẫn dùng bảng gốc, trên `v1` thì dùng các view này.
-- **Chỉ có ở v1, không có trên `main`:** nút báo cáo cho người nghe (trên `main` hàng chờ "Báo cáo bài hát" vì thế trống, bài bị gỡ chỉ báo không tìm thấy), thanh toán giả lập, đăng nhập giả lập, trang `admin-huong-dan.html`.
+- **Chỉ có ở v1, không có trên `main`:** nút báo cáo cho người nghe (trên `main` hàng chờ "Báo cáo bài hát" vì thế trống, bài bị gỡ chỉ báo không tìm thấy), thanh toán giả lập, đăng nhập giả lập. Trang `admin-huong-dan.html` có trong code của cả hai nhánh nhưng `tools/deploy.mjs` bỏ nó khỏi gói khi deploy bản chính, vì `workers.dev` không có Access chặn.
 - **Chưa kiểm chứng:** gửi email thật (lời mời, trả lời khách), đăng nhập thật qua Access rồi TOTP, hoàn tiền với VNPAY sandbox thật.
 - **Thanh toán giả lập (v1):** giao dịch mã `GIALAP…` hiện "Giao dịch giả lập (bản thử)", không tra soát, không hoàn.
 

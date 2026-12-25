@@ -1129,6 +1129,12 @@ export const getByShareCode = (env: Env, code: string) =>
     .bind(code)
     .first<Row>();
 
+/** Anh bia cua ban gui di, kem ma chia se: /api/media/cover khong mo cho nguoi nghe khi thieu ma nay. */
+export function sharedCover(row: Row): string | null {
+  const url = sentCover(row);
+  return url?.startsWith('/api/media/cover/') && row.share_code ? `${url}?share=${encodeURIComponent(row.share_code)}` : url;
+}
+
 /** Ban nhac cua link chia se: ban khach chon gui di. */
 export function shareView(row: Row) {
   const brief: Brief = JSON.parse(row.brief);
@@ -1142,7 +1148,7 @@ export function shareView(row: Row) {
     dedication: brief.dedication,
     lyrics: lyricsOf(row, take),
     audioUrl: `/api/media/audio/${row.id}/${take}`,
-    coverUrl: sentCover(row),
+    coverUrl: sharedCover(row),
     take,
     dlPaid: !!row.dl_paid,
   };
