@@ -12,20 +12,21 @@
   // VIDEO_ENABLED: "true" moi ban Video anh ky niem va Video ban hat. Ban chinh chua dat: khach thay "Sap ra mat", may chu tu choi don co video
   // SVC_URL: endpoint doi giong "Giong cua toi" (Modal, tools/modal/svc_app.py); token la secret SVC_TOKEN
   // TURNSTILE_SITE_KEY: widget "solsong" (Cloudflare Turnstile, account SOLYC); secret la TURNSTILE_SECRET. Chua co secret thi khong kiem.
-  // VNPAY: TAM dung SANDBOX (SOLYCTT1) tren ban chinh thuc, khong thu tien that. Doi sang ma production khi VNPAY cap.
+  // VNPAY: cong LIVE, thu tien THAT (SOLSONG1, VNPAY cap 2026-12-25). VNPAY_HASH_SECRET phai la khoa live.
+  // VNPAY_QUERY_URL (tra soat, hoan tien) de trong toi khi VNPAY xac nhan dia chi.
   "vars": {
     "REQUIRE_LOGIN": "0",
     "TURNSTILE_SITE_KEY": "0x4AAAAAAG1WysrUu0NiZp76",
     "SVC_URL": "https://nduydung--solsongs-svc-api.us-east.modal.run",
     "SLIDES_URL": "https://nduydung--solsongs-slides-api.us-east.modal.run",
     "LIPSYNC_URL": "https://nduydung--solsongs-lipsync-api.us-east.modal.run",
-    "APP_ENV": "test",
+    "APP_ENV": "production",
     "APP_BASE_URL": "https://solsong.ai",
     "PAYMENT_PROVIDER": "vnpay",
     "PAYMENT_ENABLED": "true",
-    "VNPAY_ENV": "test",
-    "VNPAY_TMN_CODE": "SOLYCTT1",
-    "VNPAY_PAYMENT_URL": "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html",
+    "VNPAY_ENV": "production",
+    "VNPAY_TMN_CODE": "SOLSONG1",
+    "VNPAY_PAYMENT_URL": "https://pay.vnpay.vn/vpcpay.html",
     "VNPAY_RETURN_URL": "https://solsong.ai/api/payments/vnpay/return",
     "VNPAY_IPN_URL": "https://solsong.ai/api/payments/vnpay/ipn"
   },

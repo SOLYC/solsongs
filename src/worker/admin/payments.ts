@@ -106,9 +106,11 @@ export async function payView(c: Ctx) {
 }
 
 // ── Tra soat ──
-function gateway(env: Env) {
+function gateway(env: Env, tmnCode: string) {
   const r = paymentConfig(env as unknown as Record<string, unknown>);
   if (!r.config || !r.queryUrl) throw new AdminError('Cổng VNPAY chưa cấu hình xong trên bản này.', 503);
+  // Giao dich tao bang ma ket noi khac (vd sandbox truoc ngay chay that): cong hien tai khong co
+  if (tmnCode !== r.config.tmnCode) throw new AdminError('Giao dịch này tạo ở cổng VNPAY khác (trước khi đổi mã kết nối), không tra soát hay hoàn qua cổng hiện tại được.', 409);
   return {config: r.config, queryUrl: r.queryUrl};
 }
 const ip = (c: Ctx) => c.req.header('CF-Connecting-IP') ?? '127.0.0.1';
@@ -119,7 +121,7 @@ export async function queryDr(c: Ctx) {
   const attempt = await findPayment(c.env.DB, ref);
   if (!attempt) return refuse(c, 'F03', 'Tra soát VNPAY', ref, 'Không có giao dịch', HIDDEN, 404);
   if (isSimulated(attempt.provider_transaction_no)) throw new AdminError(SIM_REFUSE, 409);
-  const {config, queryUrl} = gateway(c.env);
+  const {config, queryUrl} = gateway(c.env, attempt.tmn_code);
   const s = c.get('staff');
   await audit(c, {perm: 'F03', action: 'Tra soát VNPAY', target: ref});
   const created = await c.env.DB.prepare('SELECT created_at FROM payment_attempts WHERE payment_id = ?').bind(attempt.payment_id).first<{created_at: number}>();
@@ -275,10 +277,10 @@ export async function sendRefund(c: Ctx) {
   const r = await getRefund(c, 'F07', 'Gửi lệnh hoàn');
   const s = c.get('staff');
   if (r.decided_by === s.id) return refuse(c, 'F07', 'Gửi lệnh hoàn', r.id, 'Người duyệt tự gửi lệnh', 'Người duyệt không tự gửi lệnh.');
-  const {config, queryUrl} = gateway(c.env);
   const attempt = await findPayment(c.env.DB, r.txn_ref);
   if (!attempt || !['PAID', 'REVIEW_REQUIRED', 'PARTIALLY_REFUNDED'].includes(attempt.status)) throw new AdminError('Trạng thái khoản thu đã đổi, không gửi lệnh được.', 409);
   if (isSimulated(attempt.provider_transaction_no)) throw new AdminError(SIM_REFUSE, 409);
+  const {config, queryUrl} = gateway(c.env, attempt.tmn_code);
   const now = Date.now();
   // Giu cho truoc khi goi cong: hai nguoi bam cung luc chi mot lenh duoc gui
   const lock = await c.env.DB.prepare("UPDATE refund_requests SET status = 'sending', sent_by = ?, sent_at = ?, prev_status = ? WHERE id = ? AND status = 'approved' AND version = ? AND decided_by != ?")

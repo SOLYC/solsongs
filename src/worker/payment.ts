@@ -11,6 +11,8 @@ export type VnpayConfig = {
   ipnUrl: string;
 };
 export type PaymentEnvironment = 'local' | 'test';
+/** Cong dang noi: 'live' la tien that. Ghi vao payment_attempts.gateway. */
+export type PaymentGateway = 'sandbox' | 'live';
 
 const PRODUCT_TITLE: Record<ProductId, string> = {
   song: 'Mở khoá bài hát', download: 'Gói tải xuống', acoustic: 'Bản acoustic', karaoke: 'Karaoke', slideshow: 'Video ảnh kỷ niệm', sing: 'Video bạn hát',
@@ -22,6 +24,7 @@ const HASH_FIELDS = new Set(['vnp_SecureHash', 'vnp_SecureHashType']);
 const HEX = /^[0-9a-f]{128}$/i;
 const encoder = new TextEncoder();
 const TEST_PAYMENT_URL = 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html';
+const LIVE_PAYMENT_URL = 'https://pay.vnpay.vn/vpcpay.html';
 const TEST_QUERY_URL = 'https://sandbox.vnpayment.vn/merchant_webapi/api/transaction';
 const encode = (value: string) => encodeURIComponent(value).replace(/[!'()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 
@@ -39,10 +42,22 @@ export function paymentConfig(env: Record<string, unknown>) {
   const baseUrl = String(env.APP_BASE_URL ?? '');
   // Ban thu v1 (APP_ENV=staging) dung cong sandbox, ghi so nhu 'test' (CHECK cua payment_attempts chi nhan local/test).
   // Chi khi VNPAY_ENV=test; moi to hop khac van CONFIG_REQUIRED.
-  const environment = appEnv === 'staging' && vnpayEnv === 'test' ? 'test' : appEnv;
-  const envConsistent = (environment === 'local' || environment === 'test') && vnpayEnv === 'test';
+  // Tien that: phai du ca APP_ENV=production, VNPAY_ENV=production va dung URL cong live. Lech mot thu la CONFIG_REQUIRED.
+  const live = appEnv === 'production' && vnpayEnv === 'production';
+  // Cot environment chi nhan local/test (dung lai bang rat rui ro); tien that hay thu phan biet bang cot gateway.
+  const environment = live || (appEnv === 'staging' && vnpayEnv === 'test') ? 'test' : appEnv;
+  const envConsistent = live || ((environment === 'local' || environment === 'test') && vnpayEnv === 'test');
   let safePaymentHost = false;
-  try { safePaymentHost = new URL(paymentUrl).origin === new URL(TEST_PAYMENT_URL).origin; } catch { /* configuration is incomplete */ }
+  try {
+    const u = new URL(paymentUrl);
+    safePaymentHost = live ? u.href === LIVE_PAYMENT_URL : u.origin === new URL(TEST_PAYMENT_URL).origin;
+  } catch { /* configuration is incomplete */ }
+  // API tra soat/hoan tien cua cong live: chi dung khi da dat VNPAY_QUERY_URL (VNPAY xac nhan), khong doan.
+  let liveQueryUrl = '';
+  try {
+    const u = new URL(String(env.VNPAY_QUERY_URL ?? ''));
+    if (u.protocol === 'https:' && u.hostname.endsWith('.vnpay.vn')) liveQueryUrl = u.href;
+  } catch { /* chua cau hinh */ }
   const safeAppUrl = (value: string) => {
     try {
       const base = new URL(baseUrl);
@@ -56,11 +71,12 @@ export function paymentConfig(env: Record<string, unknown>) {
   const simulated = enabled && mockEnabled && provider === 'vnpay' && appEnv === 'staging' && vnpayEnv === 'test';
   return {
     environment: environment as PaymentEnvironment,
+    gateway: (live ? 'live' : 'sandbox') as PaymentGateway,
     provider,
     enabled: ready,
     status: !enabled ? 'DISABLED' : ready ? 'READY' : 'CONFIG_REQUIRED',
     config: ready ? {tmnCode, hashSecret, paymentUrl, returnUrl, ipnUrl} satisfies VnpayConfig : null,
-    queryUrl: vnpayEnv === 'test' ? TEST_QUERY_URL : '',
+    queryUrl: live ? liveQueryUrl : vnpayEnv === 'test' ? TEST_QUERY_URL : '',
     simulated,
     tmnCode,
   };
@@ -114,6 +130,13 @@ export function normalizeSelection(input: unknown, takeCount: number, alreadyOwn
   return due.map(id => ({id, title: PRODUCT_TITLE[id], unitAmount: PRICE[id], quantity: 1}));
 }
 
+/** Gia thu cong live: 5.000d moi san pham (muc toi thieu cua VNPAY), chi cho email trong secret PAYMENT_TEST_EMAILS (cach nhau dau phay). */
+export const TEST_UNIT_AMOUNT = 5000;
+export function withTestPrice(env: {PAYMENT_TEST_EMAILS?: string}, email: string | null | undefined, items: PaymentProduct[]): PaymentProduct[] {
+  const list = (env.PAYMENT_TEST_EMAILS ?? '').split(',').map(e => e.trim().toLowerCase()).filter(Boolean);
+  return email && list.includes(email.toLowerCase()) ? items.map(i => ({...i, unitAmount: TEST_UNIT_AMOUNT})) : items;
+}
+
 export function amountOf(items: PaymentProduct[]): number {
   const amount = items.reduce((sum, item) => sum + item.unitAmount * item.quantity, 0);
   if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error('Số tiền thanh toán không hợp lệ.');
@@ -133,8 +156,8 @@ export function paymentIdFromOrderInfo(orderInfo: string): string | null {
 export async function createVnpayUrl(config: VnpayConfig, args: {
   paymentRef: string; amountVnd: number; orderInfo: string; ipAddress: string; bankCode?: 'VNPAYQR'; command?: 'pay' | 'genqr'; now?: Date; expiresInMinutes?: number;
 }): Promise<string> {
-  if (!config.tmnCode || !config.hashSecret || !config.paymentUrl || !config.returnUrl || !config.ipnUrl) throw new Error('VNPAY TEST configuration is incomplete.');
-  if (new URL(config.paymentUrl).origin !== new URL(TEST_PAYMENT_URL).origin) throw new Error('VNPAY TEST endpoint is invalid.');
+  if (!config.tmnCode || !config.hashSecret || !config.paymentUrl || !config.returnUrl || !config.ipnUrl) throw new Error('VNPAY configuration is incomplete.');
+  if (config.paymentUrl !== LIVE_PAYMENT_URL && new URL(config.paymentUrl).origin !== new URL(TEST_PAYMENT_URL).origin) throw new Error('VNPAY endpoint is invalid.');
   if (!Number.isSafeInteger(args.amountVnd) || args.amountVnd <= 0 || args.amountVnd > Number.MAX_SAFE_INTEGER / 100) throw new Error('Số tiền thanh toán không hợp lệ.');
   const now = args.now ?? new Date();
   const expiry = new Date(now.getTime() + (args.expiresInMinutes ?? 15) * 60_000);

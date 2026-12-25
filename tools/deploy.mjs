@@ -13,6 +13,9 @@ const clean = (s, max) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/
 const tag = clean(`${git('rev-parse', '--short=7', 'HEAD')} ${git('config', 'user.name')}: ${git('log', '-1', '--format=%s')}`, 95);
 const args = process.argv.slice(2).join(' ');
 
+// Huong dan quan tri viet cho ban thu v1 (co Access chan). Ban chinh con mo qua workers.dev, khong qua Access: khong dua trang nay len
+if (!/(^|\s)(--env[= ]|-e )\s*staging(\s|$)/.test(args)) rmSync(join('dist', 'admin-huong-dan.html'), {force: true});
+
 // Danh sach thay doi cho bot: ghi truoc khi deploy, bot thay ban moi moi doc. Hong thi van deploy, bot chi bao ten ban
 const dir = mkdtempSync(join(tmpdir(), 'solsong-'));
 try {

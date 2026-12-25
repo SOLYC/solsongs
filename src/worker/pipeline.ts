@@ -56,6 +56,10 @@ export type Env = {
   VNPAY_PAYMENT_URL?: string;
   VNPAY_RETURN_URL?: string;
   VNPAY_IPN_URL?: string;
+  /** Email duoc tra gia thu 5.000d (secret, cach nhau dau phay). Xoa secret nay khi thu xong. */
+  PAYMENT_TEST_EMAILS?: string;
+  /** API tra soat/hoan tien cua cong live, do VNPAY xac nhan. Thieu thi /admin khong tra soat, khong hoan qua cong. */
+  VNPAY_QUERY_URL?: string;
   VNPAY_PAYMENT_EXPIRY_MINUTES?: string;
   PAYMENT_REFUND_ENABLED?: string;
   ADMIN_ENABLED?: string;
@@ -1129,6 +1133,12 @@ export const getByShareCode = (env: Env, code: string) =>
     .bind(code)
     .first<Row>();
 
+/** Anh bia cua ban gui di, kem ma chia se: /api/media/cover khong mo cho nguoi nghe khi thieu ma nay. */
+export function sharedCover(row: Row): string | null {
+  const url = sentCover(row);
+  return url?.startsWith('/api/media/cover/') && row.share_code ? `${url}?share=${encodeURIComponent(row.share_code)}` : url;
+}
+
 /** Ban nhac cua link chia se: ban khach chon gui di. */
 export function shareView(row: Row) {
   const brief: Brief = JSON.parse(row.brief);
@@ -1142,7 +1152,7 @@ export function shareView(row: Row) {
     dedication: brief.dedication,
     lyrics: lyricsOf(row, take),
     audioUrl: `/api/media/audio/${row.id}/${take}`,
-    coverUrl: sentCover(row),
+    coverUrl: sharedCover(row),
     take,
     dlPaid: !!row.dl_paid,
   };

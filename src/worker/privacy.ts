@@ -1,7 +1,7 @@
 // Du lieu ca nhan (ref/GDPR.md muc 1-5; mockup mockups/du-lieu-ca-nhan.html):
 // xem/sua ho so + nhat ky, lich su dong y, doi email bang ma gui toi email moi, tai ban sao (zip), xoa tai khoan (30 ngay an han),
 // tu xoa tai khoan khong hoat dong 12 thang (nhac truoc 30 va 7 ngay). Thao tac quan trong xac nhan bang ma 6 so qua email.
-import {AuthError, type ReqMeta, type User, getUser, isEmail, normEmail, randomCode, randomToken, sha256} from './auth';
+import {AuthError, codeMailError, type ReqMeta, type User, getUser, isEmail, normEmail, randomCode, randomToken, sha256} from './auth';
 import {sendGmailSmtp} from './gmailSmtp';
 import {appOrigin, type Env, type OrderRow} from './pipeline';
 import {ownedProducts} from './paymentRepository';
@@ -121,8 +121,8 @@ export async function sendActionCode(env: Env, user: User, purpose: Purpose, raw
   const dev = env.DEV_LOGIN_CODES === '1';
   if (!dev) {
     const mail = codeEmail(code, PURPOSE_LABEL[purpose]);
-    await send(env, to, mail).catch(() => {
-      throw new AuthError('Chưa gửi được mã tới email này. Kiểm tra lại địa chỉ hoặc thử lại sau.');
+    await send(env, to, mail).catch(e => {
+      throw codeMailError(e);
     });
   }
   await env.DB.prepare(
