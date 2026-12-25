@@ -134,10 +134,11 @@ const BUILD: Record<Role, (env: Env, s: Staff, days: number) => Promise<Part>> =
       one<{n: number}>(env, "SELECT COUNT(*) AS n FROM staff_audit WHERE perm = 'LOGIN' AND result = 'deny' AND at > ?", now - DAY),
       visibleApprovals(env, s),
     ]);
+    const odd = (await one<{n: number}>(env, 'SELECT COUNT(*) AS n FROM staff_alerts WHERE seen_at IS NULL')).n;
     const soon = dl.results.filter(d => d.expires_at < now + 14 * DAY);
     const open = ap.filter(a => a.status === 'pending');
     return {
-      tasks: soon.map(d => ({tone: 'warn' as const, tag: 'Ủy quyền sắp hết', title: d.name, sub: `${d.perm} · hết hạn ${new Date(d.expires_at + 7 * HOUR).toISOString().slice(0, 10)}`, at: null, go: 'staff'})),
+      tasks: [...(odd ? [{tone: 'bad' as const, tag: 'Bất thường', title: `${odd} cảnh báo chưa xem`, sub: 'Hoạt động lạ của tài khoản nhân viên', at: null, go: 'alerts'}] : []), ...soon.map(d => ({tone: 'warn' as const, tag: 'Ủy quyền sắp hết', title: d.name, sub: `${d.perm} · hết hạn ${new Date(d.expires_at + 7 * HOUR).toISOString().slice(0, 10)}`, at: null, go: 'staff'}))],
       blocks: [
         {code: 'QT1', name: 'Nhân sự', src: 'staff', kpis: [k(st.active, 'hoạt động'), k(st.invited, 'chưa kích hoạt'), k(st.locked, 'đã khoá')], go: 'staff'},
         {code: 'QT2', name: 'Đề nghị quyền', src: 'approvals', kpis: [k(open.length, 'chờ duyệt')], go: 'approvals'},

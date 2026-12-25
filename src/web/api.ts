@@ -1,6 +1,6 @@
 import type {AlbumInput, AlbumView, LyricTiming, ShareView} from '../shared/album';
 import {ownTitle, parseOwnLyrics} from '../shared/ownLyrics';
-import {EMPTY_ANSWERS, type AgentKey, type Answers, type OrderView, type RegenMode, type RegenView, type Take} from '../shared/catalog';
+import {EMPTY_ANSWERS, MAX_REGENS, type AgentKey, type Answers, type OrderView, type RegenMode, type RegenView, type Take} from '../shared/catalog';
 
 // ?mock=1: gia lap don hang (khong goi AI, khong ton tien), dung de demo giao dien.
 export const MOCK = new URLSearchParams(location.search).has('mock');
@@ -373,6 +373,7 @@ function mockView(id: string): OrderView {
         ]
       : [],
     regens,
+    regensMax: MAX_REGENS,
     // Gia lap: dung lai file ban 1 lam ban acoustic
     acoustic:
       acAt === undefined

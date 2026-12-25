@@ -2,6 +2,7 @@
 import type {Context} from 'hono';
 import {type Delegation, delegable, isRole, type Perm, type Role, type Scope, scopeOf} from '../../shared/admin';
 import type {Env} from '../pipeline';
+import {watchViews} from './alerts';
 
 export type Staff = {id: string; email: string; name: string; role: Role; delegations: Delegation[]; tester?: boolean};
 export type Ctx = Context<{Bindings: Env; Variables: {staff: Staff; accessEmail: string | null; mailSet: boolean}}>;
@@ -62,12 +63,16 @@ export function has(s: Staff, perm: Perm, amount = 0): boolean {
   return scope !== 'U' || s.delegations.some(d => d.perm === perm && (d.limitVnd === null || amount <= d.limitVnd));
 }
 
-type Entry = {perm: string; action: string; target?: string | null; ok?: boolean; reason?: string | null};
+/** from, to: gia tri truoc va sau khi doi. Khong bao gio la noi dung hay lien he cua khach. */
+type Entry = {perm: string; action: string; target?: string | null; ok?: boolean; reason?: string | null; from?: string | null; to?: string | null};
 export const auditStmt = (env: Env, s: {id: string; name: string; role: string} | null, e: Entry) =>
-  env.DB.prepare('INSERT INTO staff_audit (id, at, staff_id, staff_name, role, perm, action, target, result, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(crypto.randomUUID(), Date.now(), s?.id ?? null, s?.name ?? null, s?.role ?? null, e.perm, e.action, e.target ?? null, e.ok === false ? 'deny' : 'allow', e.reason?.slice(0, 300) ?? null);
+  env.DB.prepare('INSERT INTO staff_audit (id, at, staff_id, staff_name, role, perm, action, target, result, reason, old_value, new_value) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(crypto.randomUUID(), Date.now(), s?.id ?? null, s?.name ?? null, s?.role ?? null, e.perm, e.action, e.target ?? null, e.ok === false ? 'deny' : 'allow', e.reason?.slice(0, 300) ?? null, e.from?.slice(0, 300) ?? null, e.to?.slice(0, 300) ?? null);
 /** Ghi nhat ky; ghi hong thi API hong theo (khong tra du lieu ma khong co vet). */
-export const audit = (c: Ctx, e: Entry) => auditStmt(c.env, c.get('staff'), e).run();
+export async function audit(c: Ctx, e: Entry) {
+  await auditStmt(c.env, c.get('staff'), e).run();
+  if (e.perm === 'U02' && e.ok !== false) c.executionCtx.waitUntil(watchViews(c.env, c.get('staff').id).catch(x => console.error('staff_alert_failed', String(x))));
+}
 
 /** Bat buoc co quyen; thieu thi ghi luot bi tu choi roi tra 403. */
 export async function need(c: Ctx, perm: Perm, action: string, target?: string | null, amount = 0): Promise<Scope> {

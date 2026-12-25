@@ -6,7 +6,7 @@ import {type BotView, MSG_KINDS, parseSettings, type WatchSettings} from '../../
 import {askBotTest, lastBotTest, loadBoard, loadBot, saveBot} from '../health';
 import type {Env} from '../pipeline';
 import {logoutStaff, mockPerson, mockStaffLogin, requestStaffCode, sessionStaff, startStaffLogin, verifyStaffCode, verifyStaffTotp} from './auth';
-import {assignClaim, claimAction, claimDetail, claimFile, listClaims, takeClaim} from './claims';
+import {assignClaim, claimPerf, claimAction, claimDetail, claimFile, listClaims, takeClaim} from './claims';
 import {accessEmail, accessRequired, mockLogin} from './access';
 import {AdminError, audit, auditStmt, body, maskEmail, need, type Staff, staffSmtp, testRolesOn} from './guard';
 import {homeView} from './home';
@@ -14,9 +14,11 @@ import {aiView} from './ai';
 import {customerDetail, listCustomers, lockCustomer, revealCustomer} from './customers';
 import {fileList, makeView, reviewDecide, reviewFile, reviewQueue} from './make';
 import {costView, exportStats, moneyView, statsView} from './reports';
-import {assignOrder, exportOrders, listOrders, orderDetail, resendEmail, revealOrder} from './orders';
+import {billsView, monthReport, reconView, runRecon, saveBill} from './bills';
+import {budgetView, callsView, saveBudget} from './calls';
+import {assignOrder, cancel, giftRegen, redoDone, rerun, exportOrders, listOrders, orderDetail, resendEmail, revealOrder} from './orders';
 import {confirmRefund, createRefund, decideRefund, editRefund, payView, queryDr, sendRefund} from './payments';
-import {auditLog, createApproval, decideApproval, listApprovals, listStaff, privacyQueue, songReports, staffAction} from './staff';
+import {auditLog, createApproval, decideApproval, handleAlert, listAlerts, listApprovals, listStaff, privacyQueue, songReports, staffAction} from './staff';
 
 export const admin = new Hono<{Bindings: Env; Variables: {staff: Staff; accessEmail: string | null; mailSet: boolean}}>();
 
@@ -101,7 +103,7 @@ function changes(a: WatchSettings, b: WatchSettings): string {
   const v = (x: unknown) => (typeof x === 'boolean' ? (x ? 'bật' : 'tắt') : String(x));
   const NAME: Record<Exclude<keyof WatchSettings, 'send' | 'loud'>, string> = {
     remindBad: 'nhắc lỗi (giờ)', remindWarn: 'nhắc cần để ý (giờ)', pulse: 'tin định kỳ (giờ)', daily: 'bản tin', dailyAt: 'giờ bản tin', quiet: 'giờ yên', quietFrom: 'giờ yên từ', quietTo: 'giờ yên đến',
-    walletLow: 'ví cần để ý ($)', walletEmpty: 'ví báo lỗi ($)', probe: 'bài thử', probeAt: 'giờ bài thử',
+    walletLow: 'ví cần để ý ($)', walletEmpty: 'ví báo lỗi ($)', budget: 'ngân sách AI ($)', probe: 'bài thử', probeAt: 'giờ bài thử',
   };
   const out: string[] = [];
   for (const {key, label} of MSG_KINDS) for (const [f, name] of [['send', 'gửi'], ['loud', 'chuông']] as const) if (a[f][key] !== b[f][key]) out.push(`${name} “${label}” ${v(b[f][key])}`);
@@ -139,6 +141,10 @@ admin.get('/orders/:id', orderDetail);
 admin.post('/orders/:id/assign', assignOrder);
 admin.post('/orders/:id/resend', resendEmail);
 admin.post('/orders/:id/reveal', revealOrder);
+admin.post('/orders/:id/rerun', rerun);
+admin.post('/orders/:id/gift', giftRegen);
+admin.post('/orders/:id/cancel', cancel);
+admin.post('/orders/:id/redo-done', redoDone);
 
 // POST de email khach khong nam trong duong dan va log
 admin.post('/customers/search', listCustomers);
@@ -157,6 +163,14 @@ admin.get('/stats', statsView);
 admin.get('/stats/export', exportStats);
 admin.get('/costs', costView);
 admin.get('/ai', aiView);
+admin.get('/calls', callsView);
+admin.get('/budget', budgetView);
+admin.put('/budget', saveBudget);
+admin.get('/bills', billsView);
+admin.put('/bills', saveBill);
+admin.get('/bills/report', monthReport);
+admin.get('/recon', reconView);
+admin.post('/recon', runRecon);
 
 admin.get('/pay', payView);
 admin.post('/pay/:ref/query', queryDr);
@@ -167,6 +181,7 @@ admin.post('/refunds/:id/send', sendRefund);
 admin.post('/refunds/:id/confirm', confirmRefund);
 
 admin.get('/claims', listClaims);
+admin.get('/claims/perf', claimPerf);
 admin.get('/claims/:id', claimDetail);
 admin.get('/claims/:id/files/:n', claimFile);
 admin.post('/claims/:id/take', takeClaim);
@@ -182,3 +197,5 @@ admin.get('/approvals', listApprovals);
 admin.post('/approvals', createApproval);
 admin.post('/approvals/:id/decide', decideApproval);
 admin.get('/audit', auditLog);
+admin.get('/alerts', listAlerts);
+admin.post('/alerts/:id', handleAlert);

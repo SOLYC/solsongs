@@ -108,6 +108,6 @@ export async function lockCustomer(c: Ctx) {
     ? db.prepare('UPDATE users SET locked_at = ?, locked_by = ?, lock_reason = ? WHERE ref = ? AND locked_at IS NULL').bind(now, s.id, reason, u.ref)
     : db.prepare('UPDATE users SET locked_at = NULL, locked_by = NULL, lock_reason = NULL WHERE ref = ? AND locked_at IS NOT NULL').bind(u.ref)).run();
   if (r.meta.changes !== 1) throw new AdminError(lock ? 'Tài khoản này đã bị khoá rồi.' : 'Tài khoản này không bị khoá.', 409);
-  await db.batch([auditStmt(c.env, s, {perm: 'U03', action, target: u.ref, reason}), ...(lock ? [db.prepare('DELETE FROM sessions WHERE email = ?').bind(u.email)] : [])]);
+  await db.batch([auditStmt(c.env, s, {perm: 'U03', action, target: u.ref, reason, from: lock ? 'hoạt động' : 'đã khoá', to: lock ? 'đã khoá' : 'hoạt động'}), ...(lock ? [db.prepare('DELETE FROM sessions WHERE email = ?').bind(u.email)] : [])]);
   return c.json(await build(c, await load(c, 'U03', action)));
 }

@@ -28,6 +28,8 @@ function accessJwt(email, o = {}) {
   return `${head}.${body}.${sig}`;
 }
 
+/** Dat khi thu chay lai: tra loi thay RunningHub. */
+let suno = null;
 const options = {
   modules: true, script: readFileSync(`${OUT}/index.js`, 'utf8'),
   compatibilityDate: '2026-11-01', port: process.argv.includes('--serve') ? 8787 : 0, d1Databases: {DB: 'admin-test'}, kvNamespaces: ['BLOBS'],
@@ -39,6 +41,7 @@ const options = {
   async outboundService(req) {
     if (req.url === `https://${ACCESS.team}/cdn-cgi/access/certs`) return MfResponse.json(accessJwks);
     if (req.url.endsWith('/accountStatus')) return MfResponse.json({code: 0, data: {remainMoney: '12.4'}});
+    if (suno && req.url.includes('runninghub')) return suno(req);
     if (!req.url.startsWith('https://sandbox.vnpayment.vn/merchant_webapi/')) {
       outside.push(req.url);
       return new MfResponse('blocked', {status: 599});
@@ -343,13 +346,13 @@ for (const [day, provider, key, kind, calls, usd, ti, to] of [[hdate(now), 'runn
 // ── 3. Ma tran quyen, viet tay theo thiet ke ──
 const READ = {
   '/home': 'DH QT QV VH CS TC RT KT', '/orders': 'DH QV VH CS TC', '/pay': 'DH TC', '/claims': 'DH QV CS TC RT', '/reports': 'RT', '/privacy': 'RT', '/staff': 'QT', '/audit': 'KT QT', '/system': 'DH QT QV VH', '/system/bot': 'DH QT QV VH',
-  '/orders/export': 'DH QV VH CS TC', '/make': 'DH QV VH', '/files': 'DH QV VH', '/review': 'QV VH', '/money': 'DH TC', '/stats': 'DH QV TC', '/stats/export': 'DH QV TC', '/costs': 'DH QV', '/ai': 'DH QT QV', [`/customers/${KH}`]: 'CS RT',
+  '/orders/export': 'DH QV VH CS TC', '/make': 'DH QV VH', '/files': 'DH QV VH', '/review': 'QV VH', '/money': 'DH TC', '/stats': 'DH QV TC', '/stats/export': 'DH QV TC', '/costs': 'DH QV', '/ai': 'DH QT QV', '/calls': 'DH QT QV', '/budget': 'DH QT QV', '/bills': 'DH TC', '/bills/report': 'DH TC', '/recon': 'DH TC', '/claims/perf': 'DH QV', '/alerts': 'QT KT', [`/customers/${KH}`]: 'CS RT',
 };
 const one = {DH, QT, QV, VH, CS, TC: TC1, RT: RT1, KT};
 for (const [path, roles] of Object.entries(READ)) for (const [role, who] of Object.entries(one)) await expect(get(who, path), roles.split(' ').includes(role) ? 200 : 403, `${role} GET ${path}`);
 const WRITE = [
   ['/customers/search', {}, 'CS RT'], [`/customers/${KH}/reveal`, {what: 'email'}, 'CS RT'], [`/customers/${KH}/lock`, {lock: true, reason: 'thử quyền'}, 'CS RT'], ['/orders/aaaa00000001/reveal', {}, 'QV VH CS RT'], ['/review/aaaa00sing01', {how: 'ok'}, 'QV VH'],
-  ['/system/bot/test', {}, 'QT'], ['/orders/aaaa00000001/assign', {staffId: 'x'}, 'QV'], ['/orders/aaaa00000001/resend', {}, 'VH'], ['/pay/SSA4/query', {}, 'TC'], ['/refunds', {ref: 'SSA3', amount: 1, reason: 'x'}, 'TC'],
+  ['/system/bot/test', {}, 'QT'], ['/orders/aaaa00000005/rerun', {}, 'QV VH'], ['/orders/aaaa00000001/gift', {}, 'QV VH CS'], ['/orders/aaaa00000001/cancel', {reason: 'thử quyền'}, 'QV'], ['/orders/aaaa00000001/redo-done', {}, 'QV VH'], ['/recon', {}, 'TC'], ['/alerts/x', {how: 'lock'}, 'QT'], ['/alerts/x', {how: 'seen'}, 'QT KT'], ['/orders/aaaa00000001/assign', {staffId: 'x'}, 'QV'], ['/orders/aaaa00000001/resend', {}, 'VH'], ['/pay/SSA4/query', {}, 'TC'], ['/refunds', {ref: 'SSA3', amount: 1, reason: 'x'}, 'TC'],
   ['/claims/KN-261221-AAAA/take', {}, 'CS RT'], ['/claims/KN-261221-AAAA/assign', {}, 'QV'], ['/staff/nv_x', {action: 'lock'}, 'QT'], ['/approvals', {kind: 'invite', target: 'z@z.vn'}, 'QT'], ['/approvals', {kind: 'song_hide', target: 'aaaa00000008'}, 'RT'],
 ];
 gateway = '91';
@@ -634,9 +637,126 @@ await expect(approve(x => x.target === 'ad2@staff.test', DH, 'reject', 'chưa c�
 await expect(post(QT, '/approvals', {kind: 'invite', target: 'cs3@staff.test', name: 'Nhân viên CS3', role: 'CS', reason: 'nhân sự mới'}), 200, 'QT mời thêm');
 await expect(approve(x => x.target === 'cs3@staff.test', AD), 200, 'AD duyệt đề nghị của QT, không cần ủy quyền');
 await expect(post(AD, `/staff/${(await get(AD, '/staff')).json.find(x => x.self).id}`, {action: 'lock', reason: 'tự khoá mình'}), 403, 'AD tự khoá');
-ok((await get(AD, '/audit')).json.some(r => !r.perm.startsWith('A0') && r.perm !== 'LOGIN'), 'AD xem hết nhật ký');
+ok((await get(AD, '/audit')).json.rows.some(r => !r.perm.startsWith('A0') && r.perm !== 'LOGIN'), 'AD xem hết nhật ký');
 ok(/'AD', 'invited'/.test(bootstrapSql({qt: 'a@x.vn|A', dh: 'b@x.vn|B', ad: 'c@x.vn|C'})) && !/'AD'/.test(bootstrapSql({qt: 'a@x.vn|A', dh: 'b@x.vn|B'})), 'Bootstrap tạo AD khi được yêu cầu');
 ok((() => { try { bootstrapSql({qt: 'a@x.vn|A', dh: 'b@x.vn|B', ad: 'b@x.vn|B'}); return false; } catch { return true; } })(), 'Bootstrap: AD trùng người khác thì từ chối');
+
+// ── 8c. Dot 2: xu ly don ──
+const O = id => db.prepare('SELECT * FROM orders WHERE id = ?').bind(id).first();
+const ANS = {occ: 'tet', genre: 'ballad', voice: 'female', name: 'x', tempo: 'vua', mood: 'cam_dong', decade: '2020s', inst: 'auto', lyricsMode: 'write', rel: '', memories: '', qualities: '', email: ''};
+let sunoCalls = 0;
+suno = () => { sunoCalls++; return MfResponse.json({taskId: 'task-chay-lai', status: 'QUEUED'}); };
+await order('aaaa00rerun1', {stage: 'failed', error: 'Suno lỗi: 500', lyrics: JSON.stringify({title: 'x', sections: [{name: 'Verse 1', kind: 'verse', lines: ['mot', 'hai']}]}), takes: null, ready_at: null, answers: JSON.stringify(ANS), brief: JSON.stringify({voice: 'female'})});
+const twice = await Promise.all([post(QV, '/orders/aaaa00rerun1/rerun'), post(QV, '/orders/aaaa00rerun1/rerun')]);
+ok(twice.filter(r => r.status === 200).length === 1 && sunoCalls === 1, 'Bấm chạy lại hai lần chỉ gửi một việc', [twice.map(r => [r.status, r.text.slice(0, 200)]), sunoCalls]);
+let o1 = await O('aaaa00rerun1');
+ok(o1.stage === 'producer' && o1.rh_task_id === 'task-chay-lai' && o1.reruns === 1 && o1.error === null, 'Chạy lại đúng bước tạo nhạc', o1);
+await db.prepare("UPDATE orders SET stage = 'failed', error = 'x', rerun_at = 1 WHERE id = 'aaaa00rerun1'").run();
+suno = () => MfResponse.json({errorCode: '416', errorMessage: 'insufficient balance BIMAT'}, {status: 400});
+await expect(post(QV, '/orders/aaaa00rerun1/rerun'), 409, 'Ví hết tiền thì báo, không chạy');
+o1 = await O('aaaa00rerun1');
+ok(o1.stage === 'failed' && o1.reruns === 1, 'Gửi hỏng thì không mất lượt chạy lại', o1);
+suno = null;
+await expect(post(QV, '/orders/aaaa00000003/rerun'), 409, 'Không chạy lại đơn không lỗi');
+await order('aaaa00rerun2', {stage: 'failed', error: 'x', lyrics: null, tags: null, takes: null, ready_at: null});
+await expect(post(QV, '/orders/aaaa00rerun2/rerun'), 200, 'Chưa có lời thì viết lại từ đầu');
+ok((await O('aaaa00rerun2')).stage === 'lyrics', 'Về bước viết lời');
+// Tang luot
+const g = await expect(post(QV, '/orders/aaaa00000003/gift'), 200, 'Tặng lượt tạo lại');
+ok(g.json.regensMax === 3 && g.json.can.gift, 'Đơn có thêm một lượt', g.json);
+ok((await Promise.all([1, 2, 3].map(() => post(QV, '/orders/aaaa00000003/gift')))).filter(r => r.status === 200).length >= 1, 'Tặng cùng lúc không lỗi');
+for (let i = 0; i < 6; i++) await post(QV, '/orders/aaaa00000003/gift');
+ok((await O('aaaa00000003')).bonus_regens === 5, 'Mỗi đơn tặng tối đa 5 lượt');
+await expect(post(QV, '/orders/aaaa00rerun1/gift'), 409, 'Không tặng cho bài chưa xong');
+// Huy
+await expect(post(QV, '/orders/aaaa00rerun1/cancel', {reason: 'x'}), 400, 'Huỷ thiếu lý do');
+await expect(post(QV, '/orders/aaaa00rerun1/cancel', {reason: 'khách khachhang@example.com xin huỷ'}), 400, 'Lý do huỷ không được có email');
+await expect(post(QV, '/orders/aaaa00000003/cancel', {reason: 'khách xin huỷ'}), 409, 'Đơn đã giao đủ thì không huỷ');
+const cx = await expect(post(QV, '/orders/aaaa00rerun1/cancel', {reason: 'khách xin huỷ'}), 200, 'Huỷ đơn chưa trả tiền');
+ok(cx.json.state.text === 'Đã huỷ' && cx.json.cancelled.reason === 'khách xin huỷ' && !cx.json.can.rerun && !cx.json.can.cancel, 'Đơn đã huỷ', cx.json.can);
+await expect(post(QV, '/orders/aaaa00rerun1/rerun'), 409, 'Đơn huỷ rồi không chạy lại được');
+ok((await get(QV, '/orders?f=cancelled')).json.rows.map(r => r.id).join() === 'aaaa00rerun1' && !(await get(QV, '/orders?f=failed')).json.rows.some(r => r.id === 'aaaa00rerun1'), 'Lọc đơn đã huỷ, không còn tính là đơn lỗi');
+await order('aaaa00cancel', {stage: 'producer', ready_at: null, takes: null}); await pay('SSCANCEL', 'aaaa00cancel', ['song'], 'PAID', {}, []);
+await expect(post(QV, '/orders/aaaa00cancel/cancel', {reason: 'khách trả nhầm đơn'}), 200, 'Huỷ đơn đã trả tiền');
+const hr = await db.prepare("SELECT r.* FROM refund_requests r JOIN payment_attempts p ON p.payment_id = r.payment_id WHERE p.txn_ref = 'SSCANCEL'").all();
+ok(hr.results.length === 1 && hr.results[0].status === 'pending' && hr.results[0].amount_vnd === 149000 && (await status('SSCANCEL')) === 'PAID', 'Huỷ chỉ lập đề nghị hoàn, chưa trả tiền', hr.results);
+ok((await get(QV, '/orders?f=undelivered')).json.rows.some(r => r.id === 'aaaa00cancel'), 'Chưa hoàn xong thì vẫn nằm trong việc nợ khách');
+
+// ── 8d. Dot 2: sua san pham, dong yeu cau, cham diem ──
+await claim('KN-261221-DDDD', {order_id: 'aaaa00hai002'});
+const own2 = await expect(post(CS, '/claims/KN-261221-DDDD/take'), 200, 'CS nhận vụ sửa sản phẩm');
+ok(own2.json.can.gift && own2.json.can.redo, 'Người phụ trách thấy hai nút sửa sản phẩm', own2.json.can);
+await expect(post(CS, '/orders/aaaa00hai002/gift'), 200, 'CS tặng lượt cho đơn của vụ mình giữ');
+await expect(post(CS, '/orders/aaaa00000002/gift'), 404, 'CS không tặng cho đơn ngoài vụ');
+await expect(post(CS, '/claims/KN-261221-DDDD/act', {type: 'redo', text: 'Sửa lời câu hai'}), 200, 'Chuyển vận hành');
+await expect(post(CS, '/claims/KN-261221-DDDD/act', {type: 'redo', text: 'Sửa lời câu hai'}), 409, 'Chuyển hai lần');
+ok((await get(QV, '/orders?f=redo')).json.rows.map(r => r.state.text).join() === 'Cần làm lại', 'Đơn vào hàng chờ làm lại');
+await expect(post(QV, '/orders/aaaa00hai002/redo-done'), 200, 'Vận hành làm xong');
+await expect(post(QV, '/claims/KN-261221-DDDD/act', {type: 'result', text: 'Đã sửa xong lời'}), 200, 'Trả kết quả cho CS');
+await expect(post(CS, '/claims/KN-261221-DDDD/act', {type: 'close', result: 'Đã giải quyết'}), 200, 'Đóng vụ');
+const tok = (await db.prepare("SELECT rate_token t FROM claims WHERE id = 'KN-261221-DDDD'").first()).t;
+const rate = (t, o) => mf.dispatchFetch(`http://localhost/danh-gia/${t}`, o);
+const form = d => ({method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: `diem=${d}`});
+const pg = await rate(tok);
+const pgText = await pg.text();
+ok(pg.status === 200 && !/KN-|NOIDUNG|@example/.test(pgText) && (await db.prepare("SELECT rating r FROM claims WHERE id = 'KN-261221-DDDD'").first()).r === null, 'Mở link đánh giá: không lộ gì, chưa tính điểm');
+ok((await rate(tok, form(9))).status === 404 && (await rate('0'.repeat(32))).status === 404 && (await rate(tok, form(4))).status === 200, 'Chấm điểm hợp lệ mới ghi');
+const perf = (await get(QV, '/claims/perf?days=30')).json;
+ok(perf.rating === 4 && perf.rated === 1 && perf.staff.some(x => x.rated === 1 && x.closed >= 1), 'Hiệu suất có điểm hài lòng', perf);
+await expect(post(CS, '/claims/KN-261221-DDDD/act', {type: 'reopen'}), 200, 'Mở lại');
+ok((await rate(tok)).status === 404, 'Mở lại vụ thì link đánh giá hết dùng');
+
+// ── 8e. Dot 2: chi phi, doi soat, ngan sach, luot goi ──
+const month = hdate(Date.now()).slice(0, 7);
+const putBill = (w, b) => call(w, 'PUT', '/bills', b);
+for (const [role, who] of Object.entries(one)) if (role !== 'TC') await expect(putBill(who, {month, item: 'modal', amount: 1}), 403, `${role} nhập chi phí`);
+await expect(putBill(TC1, {month, item: 'la', amount: 1}), 400, 'Khoản lạ');
+for (const amount of [-1, 'x', undefined]) await expect(putBill(TC1, {month, item: 'modal', amount}), 400, `Số tiền ${amount}`);
+await expect(putBill(TC1, {month: '2099-01', item: 'modal', amount: 1}), 400, 'Tháng sau này');
+const m0 = (await get(TC1, '/money?days=1')).json;
+ok(m0.fixed.find(f => f.label === 'Nhân sự').vnd === null, 'Chưa nhập thì ghi chưa nhập', m0.fixed);
+await expect(putBill(TC1, {month, item: 'staff', amount: 31_000_000, note: 'bảng lương'}), 200, 'Nhập nhân sự');
+await expect(putBill(TC1, {month, item: 'staff', amount: 0}), 200, 'Sửa về 0');
+await expect(putBill(TC1, {month, item: 'staff', amount: 31_000_000}), 200, 'Nhập lại');
+const dim = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5), 0)).getUTCDate();
+const m1 = (await get(TC1, '/money?days=1')).json;
+ok(Math.abs(m1.fixed.find(f => f.label === 'Nhân sự').vnd - 31_000_000 / dim) < 2, 'Chi phí tháng chia đều theo ngày', m1.fixed);
+const aud = (await get(S.KT, '/audit?f=change')).json.rows.find(r => r.action === 'Nhập chi phí Nhân sự');
+ok(aud.from === '0₫' && aud.to.startsWith('31'), 'Nhật ký ghi trước và sau', aud);
+const paidNow = (await db.prepare("SELECT txn_ref r, amount_vnd a, COALESCE(provider_transaction_no LIKE 'GIALAP%', 0) s FROM payment_attempts WHERE paid_at >= ?").bind(Date.parse(`${month}-01T00:00:00+07:00`)).all()).results;
+const real = paidNow.filter(p => !p.s);
+const rec = await expect(post(TC1, '/recon', {month, rows: [...real.slice(2).map(p => ({ref: p.r, amount: p.a})), {ref: real[1].r, amount: real[1].a + 1000}, {ref: 'LAHOAC1', amount: 5000}]}), 200, 'Đối soát tệp');
+ok(rec.json.run.match.n === real.length - 2 && rec.json.run.noVnp.rows[0].ref === real[0].r && rec.json.run.noVnp.n === 1 && rec.json.run.noUs.n === 1 && rec.json.run.diff.n === 1 && rec.json.run.sim === paidNow.length - real.length, 'Chia đúng bốn nhóm', rec.json.run);
+await expect(post(TC1, '/recon', {month, rows: [{ref: 'x', amount: 1}]}), 400, 'Dòng hỏng');
+const rep = await get(TC1, `/bills/report?month=${month}`);
+ok(/Doanh thu/.test(rep.text) && /Lợi nhuận tạm tính/.test(rep.text) && /Nhân sự/.test(rep.text), 'Báo cáo tháng', rep.text);
+for (const [role, who] of Object.entries(one)) if (role !== 'QT') await expect(call(who, 'PUT', '/budget', {budget: 1, walletLow: 45, walletEmpty: 15}), 403, `${role} đổi ngân sách`);
+await expect(call(QT, 'PUT', '/budget', {budget: null, walletLow: 45, walletEmpty: 15}), 400, 'Ngân sách trống');
+ok((await expect(call(QT, 'PUT', '/budget', {budget: 300, walletLow: 45, walletEmpty: 15}), 200, 'Đổi ngân sách')).json.budget === 300 && (await get(QT, '/system/bot')).json.settings.budget === 300 && (await get(QT, '/system/bot')).json.settings.remindBad === 3, 'Lưu cùng chỗ với cài đặt bot, không mất mục khác');
+for (const [okk, ms] of [[1, 1000], [1, 3000], [1, 9000], [0, 500]]) await ins('api_calls', {id: `c${ms}`, at: now, provider: 'openai', kind: 'whisper', ok: okk, ms, usd: 0.01, tokens: 0, error: okk ? null : 'quá giờ'});
+const cr = (await get(QT, '/calls')).json.rows.find(r => r.name.startsWith('OpenAI ·') && r.errors.length);
+ok(cr.calls === 4 && cr.fails === 1 && cr.midMs === 3000 && cr.errors[0] === 'quá giờ (1)', 'Lượt gọi: tỷ lệ lỗi, thời gian giữa', cr);
+const sunoRow = (await get(QT, '/calls')).json;
+ok(sunoRow.rows.some(r => r.name.startsWith('RunningHub') && r.errors.some(e => e.startsWith('hết tiền'))) && !JSON.stringify(sunoRow).includes('BIMAT'), 'Lần gửi hỏng được ghi, chỉ giữ nhóm lỗi', sunoRow);
+const st2 = (await get(QV, '/stats?by=month')).json;
+ok(st2.profit.find(p => p.label === 'Video bạn hát').aiUsd === 3.6 && st2.profit.find(p => p.label === 'Tải chất lượng cao').aiUsd === 0 && st2.ai.usd > 0, 'Lãi theo sản phẩm', st2.profit);
+
+// ── 8f. Dot 2: bat thuong ──
+const csId = (await get(QT, '/staff')).json.find(x => x.email === CS.email).id;
+for (let i = 0; i < 10; i++) await ins('staff_audit', {id: `odd${i}`, at: Date.now(), staff_id: csId, staff_name: 'x', role: 'CS', perm: 'U02', action: 'Hiện email', target: `khach${i}`, result: 'allow'});
+await post(CS, `/customers/${KH}/reveal`, {what: 'phone'});
+await post(CS, `/customers/${KH}/reveal`, {what: 'phone'});
+await new Promise(r => setTimeout(r, 300));
+let al = (await get(QT, '/alerts')).json.filter(x => x.what.includes('khách'));
+ok(al.length === 1 && al[0].what.includes('11 khách') && al[0].canLock && !al[0].seen, 'Mở nhiều khách thì có đúng một cảnh báo', al);
+ok((await get(QT, '/home')).json.tasks.some(t => t.go === 'alerts'), 'Cảnh báo hiện ở việc cần làm');
+await ins('staff_alerts', {id: 'tu-minh', at: Date.now(), kind: 'codes', staff_id: (await get(QT, '/staff')).json.find(x => x.self).id, detail: 'Nhập sai mã'});
+await expect(post(QT, '/alerts/tu-minh', {how: 'seen'}), 403, 'Không tự bỏ cảnh báo về mình');
+await expect(post(S.KT, '/alerts/tu-minh', {how: 'seen'}), 200, 'Người khác xem được');
+await expect(post(QT, `/alerts/${al[0].id}`, {how: 'lock'}), 200, 'Khoá phiên');
+await expect(get(CS, '/me'), 401, 'Khoá phiên thì bị đăng xuất');
+await expect(post(QT, `/alerts/${al[0].id}`, {how: 'seen'}), 409, 'Xử lý hai lần');
+Object.assign(CS, await login(CS.email, 'CS'));
 
 // ── 9. Thu hoi co hieu luc ngay ──
 const staff = (await get(QT, '/staff')).json;
@@ -658,9 +778,9 @@ S.KT = await login(KT.email, 'KT');
 // ── 10. Nhat ky, ro ri ──
 ok(await db.prepare("UPDATE staff_audit SET action = 'x'").run().then(() => false, () => true), 'Nhật ký không sửa được');
 ok(await db.prepare('DELETE FROM staff_audit').run().then(() => false, () => true), 'Nhật ký không xoá được');
-const denied = (await get(S.KT, '/audit?f=deny')).json;
+const denied = (await get(S.KT, '/audit?f=deny')).json.rows;
 ok(denied.length > 20 && denied.every(r => !r.ok), 'Nhật ký có lượt bị từ chối');
-ok((await get(QT, '/audit')).json.every(r => r.perm === 'LOGIN' || r.perm.startsWith('A0')), 'QT chỉ thấy nhật ký truy cập');
+ok((await get(QT, '/audit')).json.rows.every(r => r.perm === 'LOGIN' || r.perm.startsWith('A0')), 'QT chỉ thấy nhật ký truy cập');
 for (const [role, who] of Object.entries({...one, KT: S.KT, VH: null, CS: own.cookie === CS2.cookie ? null : CS})) if (who) await expect(get(who, '/home?days=30'), 200, `${role} trang chủ`);
 const leak = seen.filter(s => /BIMAT|khachhang@example/.test(s.text));
 ok(!leak.length, 'Không trả lời nào lộ nội dung khách', leak.slice(0, 3).map(l => [l.who, l.path, l.text.match(/.{30}(BIMAT|khachhang@example).{20}/)?.[0]]));

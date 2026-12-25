@@ -32,7 +32,7 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/s/*", "/a/*", "/bao-cao/*"]
+    "run_worker_first": ["/api/*", "/s/*", "/a/*", "/bao-cao/*", "/danh-gia/*"]
   },
   "d1_databases": [
     {"binding": "DB", "database_name": "songreel", "database_id": "1acf107e-f890-44da-8b7a-851f84b9e2e7"}

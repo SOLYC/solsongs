@@ -9,7 +9,7 @@
 // Chay nhieu luot (task tach giong la bat dong bo): moi luot goi lyricSync() tien them 1 buoc, trang thai luu KV.
 import {alignLyrics, type LyricLine, type TimedLine, type TimedWord} from './align';
 import {transcribeWords} from './openai';
-import {logSpend, WHISPER_USD_PER_MIN} from './spend';
+import {logFail, logSpend, WHISPER_USD_PER_MIN} from './spend';
 import type {Env} from './pipeline';
 import {costOf, isFailure, isSuccess, queryTask, submit, uploadMedia} from './runninghub';
 import {voiceFromWav} from './voice';
@@ -200,6 +200,7 @@ export async function lyricSync(env: Env, orderId: string, take: string, lines: 
     const res = await queryTask(env.RUNNINGHUB_API_KEY, s.task!);
     if (isFailure(res.status)) {
       note('tách giọng', 'runninghub', false, `lần ${s.stemTries ?? 1}: ${res.errorMessage || res.status}, task ${s.task}`, s.startedAt);
+      await logFail(env, 'runninghub', 'stem', new Error(res.errorMessage || res.status), Date.now() - s.startedAt);
       // RunningHub hay bao qua tai: gui lai 1 lan truoc khi chiu dung moc uoc luong
       if ((s.stemTries ?? 1) < MAX_STEM_TRIES) {
         try {
@@ -223,7 +224,7 @@ export async function lyricSync(env: Env, orderId: string, take: string, lines: 
     }
     zipUrl = (res.results ?? []).map(r => r.url || r.outputUrl).find(Boolean) ?? null;
     note('tách giọng', 'runninghub', !!zipUrl, `${zipUrl ? '' : 'không trả file, '}${STEM_RH}, task ${s.task}`, s.startedAt);
-    await logSpend(env, 'runninghub', 'stem', costOf(res));
+    await logSpend(env, 'runninghub', 'stem', costOf(res), undefined, Date.now() - s.startedAt);
     s = {...s, costUsd: costOf(res), ...(zipUrl ? {zipUrl, zipAt: Date.now(), stemBy: STEM_RH} : {})};
   }
   if (s.processTries >= MAX_PROCESS_TRIES) return done(s, null, null, 'Xử lý giọng tách lỗi nhiều lần');
@@ -236,11 +237,13 @@ export async function lyricSync(env: Env, orderId: string, take: string, lines: 
     const duration = (wav.length - 44) / 2 / 16000;
     const hint = lines.map(l => l.text).join('\n');
     const t0 = Date.now();
+    let oaMs = 0;
     const [oa, cf] = await Promise.allSettled([
-      env.OPENAI_API_KEY ? transcribeWords(env.OPENAI_API_KEY, wav.buffer as ArrayBuffer, 'audio/wav', hint) : Promise.reject(new Error('không có key')),
+      env.OPENAI_API_KEY ? transcribeWords(env.OPENAI_API_KEY, wav.buffer as ArrayBuffer, 'audio/wav', hint).finally(() => (oaMs = Date.now() - t0)) : Promise.reject(new Error('không có key')),
       env.AI ? cloudflareWords(env.AI, wav) : Promise.reject(new Error('không có binding AI')),
     ]);
-    if (oa.status === 'fulfilled') await logSpend(env, 'openai', 'whisper', (duration / 60) * WHISPER_USD_PER_MIN);
+    if (oa.status === 'fulfilled') await logSpend(env, 'openai', 'whisper', (duration / 60) * WHISPER_USD_PER_MIN, undefined, oaMs);
+    else if (env.OPENAI_API_KEY) await logFail(env, 'openai', 'whisper', oa.reason, oaMs);
     // Nang luong giong tach: chinh moc dau cau va tung chu (Whisper tra moc som, xem voice.ts)
     const voice = voiceFromWav(wav);
     const tOa = oa.status === 'fulfilled' ? alignLyrics(lines, oa.value, duration, voice) : null;

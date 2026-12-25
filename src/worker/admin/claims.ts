@@ -1,15 +1,18 @@
 // Xu ly khieu nai: nhan viec, ghi chu, tra loi khach, chuyen bo phan, dong. Noi dung khach viet chi mo cho nguoi phu trach vu viec.
-import type {Badge, ClaimDetail, ClaimRow} from '../../shared/admin';
+import type {Badge, ClaimDetail, ClaimRow, PerfView} from '../../shared/admin';
 import {CLAIM_CLOSE} from '../../shared/admin';
 import {CLAIM_KINDS, type ClaimKind} from '../../shared/claims';
 import {sendGmailSmtp} from '../gmailSmtp';
-import type {Env} from '../pipeline';
+import {appOrigin, type Env} from '../pipeline';
+import {RATES} from '../rate';
+import {canGift} from './orders';
+import {periodDays, periodStart} from './payments';
 import {AdminError, audit, body, type Ctx, has, HIDDEN, maskEmail, multiLine, need, refuse, smtp, type Staff, staffNames, staffOf, uid} from './guard';
 
 type Raw = {
   id: string; created_at: number; kind: ClaimKind; issue: string; name: string; email: string; user_email: string | null; order_ref: string | null; order_id: string | null;
   description: string; links: string | null; work: string | null; role: string | null; files: string | null; status: string; notify_status: string; ack_status: string;
-  team: 'CS' | 'RT'; assignee: string | null; waiting_on: 'TC' | 'QV' | null; first_reply_at: number | null; closed_at: number | null;
+  team: 'CS' | 'RT'; assignee: string | null; waiting_on: 'TC' | 'QV' | null; first_reply_at: number | null; closed_at: number | null; rating: number | null;
 };
 const WAIT: Record<string, string> = {TC: 'Chờ Tài chính', QV: 'Chờ Vận hành'};
 export function claimBadge(r: {status: string; waiting_on: string | null; assignee: string | null}): Badge {
@@ -79,8 +82,9 @@ const mail = (v: string): Badge => (v === 'sent' ? {tone: 'ok', text: 'Đã gử
 
 async function detail(c: Ctx, id: string) {
   const s = c.get('staff');
-  const [r, ev, names] = await Promise.all([
+  const [r, song, ev, names] = await Promise.all([
     c.env.DB.prepare('SELECT * FROM claims WHERE id = ?').bind(id).first<Raw>(),
+    c.env.DB.prepare('SELECT o.stage, o.unlocked_at, o.bonus_regens, o.redo_at, o.cancelled_at FROM claims k JOIN orders o ON o.id = k.order_id WHERE k.id = ?').bind(id).first<{stage: string; unlocked_at: number | null; bonus_regens: number; redo_at: number | null; cancelled_at: number | null}>(),
     c.env.DB.prepare('SELECT * FROM claim_events WHERE claim_id = ? ORDER BY at').bind(id).all<{at: number; staff_id: string; type: string; body: string | null; mail_status: string | null}>(),
     staffNames(c.env),
   ]);
@@ -98,13 +102,17 @@ async function detail(c: Ctx, id: string) {
     files: mine ? files.map((f, i) => ({name: f.name, url: `/api/admin/claims/${r.id}/files/${i}`})) : [],
     // Nguoi khac chi thay phan duoc chuyen cho ho va ket qua tra lai
     events: ev.results.filter(e => mine || !['note', 'reply', 'close'].includes(e.type)).map(e => ({at: e.at, who: names.get(e.staff_id) ?? '(đã rời)', type: e.type, body: e.body, mail: e.mail_status ? mail(e.mail_status) : null})),
+    rating: r.rating,
     can: {
+      gift: mine && open && has(s, 'M04') && !!song && canGift(song), redo: mine && open && !r.waiting_on && canRedo(song),
       take: !r.assignee && open && has(s, 'C03') && actsFor(s, r.team), work: mine,
       result: open && actsFor(s, r.waiting_on) && has(s, 'C05'), assign: open && has(s, 'O03'),
     },
     staff: has(s, 'O03') ? await staffOf(c.env, [r.team, 'AD']) : [],
   } satisfies ClaimDetail;
 }
+
+const canRedo = (o: {stage: string; redo_at: number | null; cancelled_at: number | null} | null) => !!o && o.stage !== 'deleted' && !o.cancelled_at && !o.redo_at;
 
 export async function claimDetail(c: Ctx) {
   const r = await load(c, 'Mở khiếu nại');
@@ -143,12 +151,56 @@ export async function assignClaim(c: Ctx) {
   if (!pick) throw new AdminError('Chọn nhân viên đúng phòng đang hoạt động.');
   if (r.status === 'closed') throw new AdminError('Vụ việc đã đóng.', 409);
   const s = c.get('staff');
-  await audit(c, {perm: 'O03', action: `Giao cho ${pick.name}`, target: r.id});
+  await audit(c, {perm: 'O03', action: `Giao cho ${pick.name}`, target: r.id, from: r.assignee ? ((await staffNames(c.env)).get(r.assignee) ?? '(đã rời)') : 'chưa giao', to: pick.name});
   await c.env.DB.batch([c.env.DB.prepare("UPDATE claims SET assignee = ?, status = 'open' WHERE id = ?").bind(pick.id, r.id), event(c.env, r.id, s, 'assign', pick.name)]);
   return c.json(await detail(c, r.id));
 }
 
 const esc = (t: string) => t.replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[ch]!);
+
+/** Email bao da dong kem mot cau hoi hai long. Diem chi ghi khi khach bam nut tren trang danh gia. */
+async function closeMail(c: Ctx, r: Raw, token: string): Promise<string | null> {
+  const cred = smtp(c.env);
+  if (!r.email) return null;
+  if (!cred) return 'skipped';
+  const url = `${appOrigin(c.env)}/danh-gia/${token}`;
+  const intro = `Chào ${r.name},\n\nSolsong đã xử lý xong yêu cầu ${r.id} của bạn. Nếu còn vướng, bạn trả lời thẳng email này nhé.`;
+  const ask = 'Bạn hài lòng với cách Solsong hỗ trợ không?';
+  return sendGmailSmtp({
+    ...cred, recipient: r.email, fromName: 'Solsong', replyTo: c.env.CLAIMS_EMAIL?.trim() || 'support@solsong.ai', subject: `Đã xử lý xong yêu cầu ${r.id}`,
+    text: `${intro}\n\n${ask}\n${url}\n\nSolsong · support@solsong.ai`,
+    html: `<!doctype html><html lang="vi"><body style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#221a33">${esc(intro).replace(/\n/g, '<br>')}<p style="margin:18px 0 8px"><b>${ask}</b></p><p>${RATES.map((l, i) => `<a href="${url}?d=${i + 1}" title="${l}" style="display:inline-block;margin:0 6px 6px 0;padding:10px 16px;border:1px solid #d9cdb8;border-radius:999px;color:#1d2a44;text-decoration:none;font-weight:700">${i + 1}</a>`).join('')}</p><p style="color:#77708a">1 là ${RATES[0].toLowerCase()}, 5 là ${RATES[4].toLowerCase()}.</p><p>Solsong · support@solsong.ai</p></body></html>`,
+  }).then(() => 'sent', () => 'failed');
+}
+
+const mid = (l: number[]) => (l.length ? l.sort((a, b) => a - b)[(l.length - 1) >> 1] : null);
+export async function claimPerf(c: Ctx) {
+  await need(c, 'C10', 'Xem hiệu suất hỗ trợ');
+  const now = Date.now();
+  const HALF = 12 * 3600_000;
+  type P = {assignee: string | null; created_at: number; first_reply_at: number | null; closed_at: number | null; rating: number | null; status: string};
+  const [{results}, open, names] = await Promise.all([
+    c.env.DB.prepare('SELECT assignee, created_at, first_reply_at, closed_at, rating, status FROM claims WHERE created_at >= ? ORDER BY created_at DESC LIMIT 5000').bind(periodStart(periodDays(c.req.query('days')))).all<P>(),
+    c.env.DB.prepare("SELECT assignee AS id, COUNT(*) AS n FROM claims WHERE status != 'closed' AND assignee IS NOT NULL GROUP BY assignee").all<{id: string; n: number}>(),
+    staffNames(c.env),
+  ]);
+  const sum = (l: P[]) => {
+    const rated = l.flatMap(r => r.rating ?? []);
+    return {
+      replyMs: mid(l.flatMap(r => (r.first_reply_at ? [r.first_reply_at - r.created_at] : []))), closed: l.filter(r => r.status === 'closed').length,
+      rating: rated.length ? rated.reduce((a, b) => a + b, 0) / rated.length : null, rated: rated.length,
+    };
+  };
+  // Chua tra loi ma chua qua 12 gio thi chua tinh
+  const due = results.filter(r => r.first_reply_at || now - r.created_at > HALF);
+  const all = sum(results);
+  const people = new Set([...results.flatMap(r => r.assignee ?? []), ...open.results.map(r => r.id)]);
+  return c.json({
+    replyMs: all.replyMs, doneMs: mid(results.flatMap(r => (r.closed_at ? [r.closed_at - r.created_at] : []))), rating: all.rating, rated: all.rated,
+    in12: due.length ? due.filter(r => r.first_reply_at && r.first_reply_at - r.created_at <= HALF).length / due.length : null,
+    staff: [...people].map(id => ({name: names.get(id) ?? '(đã rời)', open: open.results.find(r => r.id === id)?.n ?? 0, ...sum(results.filter(r => r.assignee === id))})).sort((a, b) => b.closed - a.closed),
+  } satisfies PerfView);
+}
 
 export async function claimAction(c: Ctx) {
   const b = await body(c);
@@ -198,12 +250,25 @@ export async function claimAction(c: Ctx) {
       : c.env.DB.prepare('UPDATE claims SET team = ?, assignee = NULL, waiting_on = NULL WHERE id = ?').bind(to, r.id);
     await c.env.DB.batch([set, event(c.env, r.id, s, 'transfer', `${to}: ${text}`)]);
     if (to === 'RT' || to === 'CS') return c.json({done: true});
+  } else if (type === 'redo') {
+    // Dua don vao hang "Can lam lai" cua van hanh va cho ho tra ket qua
+    if (r.waiting_on) throw new AdminError('Vụ việc đang chờ bộ phận khác.', 409);
+    if (text.length < 5) throw new AdminError('Ghi việc cần làm lại (không chép thư của khách).');
+    const o = await c.env.DB.prepare('SELECT stage, redo_at, cancelled_at FROM orders WHERE id = ?').bind(r.order_id).first<{stage: string; redo_at: number | null; cancelled_at: number | null}>();
+    if (!canRedo(o)) throw new AdminError(o?.redo_at ? 'Đơn này đang ở hàng chờ làm lại rồi.' : 'Vụ việc này không có đơn để làm lại.', 409);
+    await audit(c, {perm: 'C04', action: 'Chuyển vận hành làm lại', target: r.id});
+    await c.env.DB.batch([
+      c.env.DB.prepare('UPDATE orders SET redo_at = ?, redo_note = ? WHERE id = ?').bind(Date.now(), text.slice(0, 500), r.order_id),
+      c.env.DB.prepare("UPDATE claims SET waiting_on = 'QV' WHERE id = ?").bind(r.id), event(c.env, r.id, s, 'transfer', `QV: ${text}`),
+    ]);
   } else if (type === 'close') {
     const result = CLAIM_CLOSE.find(x => x === b.result);
     if (!result) throw new AdminError('Chọn kết quả.');
     if (r.waiting_on) throw new AdminError('Vụ việc đang chờ bộ phận khác, chưa đóng được.', 409);
     await audit(c, {perm: 'C04', action: `Đóng: ${result}`, target: r.id});
-    await c.env.DB.batch([c.env.DB.prepare("UPDATE claims SET status = 'closed', closed_at = ? WHERE id = ?").bind(Date.now(), r.id), event(c.env, r.id, s, 'close', text ? `${result}. ${text}` : result)]);
+    const token = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join('');
+    await c.env.DB.prepare("UPDATE claims SET status = 'closed', closed_at = ?, rate_token = ? WHERE id = ?").bind(Date.now(), token, r.id).run();
+    await event(c.env, r.id, s, 'close', text ? `${result}. ${text}` : result, await closeMail(c, r, token)).run();
   } else if (type === 'reopen') {
     if (r.status !== 'closed') throw new AdminError('Vụ việc đang mở.', 409);
     await audit(c, {perm: 'C04', action: 'Mở lại', target: r.id});

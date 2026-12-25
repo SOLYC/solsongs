@@ -56,8 +56,8 @@ function Top({o: {orders: o, money: m, customers: u}}: {o: Overview}) {
           {m && (
             <div className="card">
               <h2>Tiền</h2>
-              <div className="kpis" style={{marginTop: 8}}><K v={vnd(m.revenue)} l="doanh thu"><Delta now={m.revenue} prev={m.prevRevenue} rate /></K><K v={vnd(cost)} l="chi phí AI" /><K v={vnd(m.revenue - m.refunded - cost)} l="lợi nhuận tạm tính" /></div>
-              <div className="note">Lợi nhuận = doanh thu − hoàn tiền − chi phí AI. Chưa trừ máy chủ, phí cổng và nhân sự nên lợi nhuận thật thấp hơn.</div>
+              <div className="kpis" style={{marginTop: 8}}><K v={vnd(m.revenue)} l="doanh thu"><Delta now={m.revenue} prev={m.prevRevenue} rate /></K><K v={vnd(cost)} l="chi phí AI" /><K v={vnd(m.revenue - m.refunded - cost - m.fixedVnd)} l="lợi nhuận tạm tính" /></div>
+              <div className="note">Lợi nhuận = doanh thu − hoàn tiền − chi phí AI − máy chủ, phí cổng và nhân sự.{m.fixedMissing ? ' Còn khoản chưa nhập nên lợi nhuận thật có thể thấp hơn.' : ''}</div>
               <a className="more" href="#money">Xem tài chính ›</a>
             </div>
           )}

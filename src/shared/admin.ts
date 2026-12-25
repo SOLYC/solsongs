@@ -31,15 +31,19 @@ export const PERMS = {
   U03: {label: 'Khoá và mở khoá khách hàng', roles: {CS: 'B', RT: 'B'}},
   M01: {label: 'Xem sản xuất', roles: {DH: 'B', QV: 'B', VH: 'H'}},
   M02: {label: 'Duyệt sản phẩm máy nghi lỗi', roles: {QV: 'B', VH: 'H'}},
+  M03: {label: 'Chạy lại đơn lỗi', roles: {QV: 'B', VH: 'H'}},
+  M04: {label: 'Tặng khách lượt tạo lại', roles: {QV: 'B', VH: 'H', CS: 'H'}},
   O02: {label: 'Tra cứu đơn và quyền lợi', roles: {DH: 'B', QV: 'B', VH: 'H', CS: 'H', TC: 'H'}},
   O03: {label: 'Phân công', roles: {QV: 'B'}},
   O09: {label: 'Gửi lại thông báo giao', roles: {VH: 'H'}},
+  O10: {label: 'Huỷ đơn', roles: {QV: 'B'}},
   F02: {label: 'Xem giao dịch VNPAY', roles: {DH: 'B', TC: 'B'}},
   F03: {label: 'Tra soát và ghi kết quả', roles: {TC: 'B'}},
   F05: {label: 'Lập đề nghị hoàn', roles: {TC: 'B'}},
   F06: {label: 'Duyệt hoặc từ chối hoàn', roles: {TC: 'U'}},
   F07: {label: 'Gửi lệnh hoàn', roles: {TC: 'U'}},
   F08: {label: 'Xem kết quả tài chính', roles: {DH: 'T', TC: 'T'}},
+  F09: {label: 'Nhập chi phí hằng tháng', roles: {TC: 'B'}},
   C01: {label: 'Xem hàng chờ khiếu nại', roles: {DH: 'B', QV: 'B', CS: 'H', RT: 'H'}},
   C03: {label: 'Nhận khiếu nại', roles: {CS: 'B', RT: 'B'}},
   C04: {label: 'Xử lý khiếu nại', roles: {CS: 'H', RT: 'H'}},
@@ -47,6 +51,7 @@ export const PERMS = {
   C06: {label: 'Xem yêu cầu dữ liệu cá nhân', roles: {RT: 'H'}},
   C08: {label: 'Đề nghị gỡ hoặc giữ bài', roles: {RT: 'H'}},
   C09: {label: 'Duyệt gỡ hoặc giữ bài', roles: {RT: 'U'}},
+  C10: {label: 'Xem hiệu suất hỗ trợ', roles: {DH: 'T', QV: 'T'}},
   A01: {label: 'Xem nhân sự', roles: {QT: 'B'}},
   A02: {label: 'Đề nghị cấp, đổi quyền', roles: {QT: 'B'}},
   A03: {label: 'Duyệt truy cập và ủy quyền', roles: {DH: 'U'}},
@@ -87,7 +92,7 @@ export type HomeBlock = {
 /** So tong hop dau trang chu; phan nao vai tro khong duoc xem thi null. */
 export type Overview = {
   orders: {made: number; prevMade: number; paid: number; prevPaid: number; running: number; delivered: number; failed: number; refunded: number; video: number} | null;
-  money: {revenue: number; prevRevenue: number; refunded: number; aiUsd: number} | null;
+  money: {revenue: number; prevRevenue: number; refunded: number; aiUsd: number; /** May chu, nhan su, phi cong: phan da nhap, chia theo ngay. */ fixedVnd: number; fixedMissing: boolean} | null;
   customers: {fresh: number; prevFresh: number; returning: number; paying: number} | null;
 };
 export type HomeView = {overview: Overview; tasks: HomeTask[]; taskTotal: number; blocks: HomeBlock[]; alerts: {tone: 'p1' | 'p2' | 'stale'; tag: string; text: string; go?: string}[]; at: number};
@@ -95,6 +100,8 @@ export type HomeView = {overview: Overview; tasks: HomeTask[]; taskTotal: number
 /** Quy doi tam tinh. Dot 3 dua vao Cau hinh. */
 export const USD_VND = 26_000;
 /** Han ban giao: bai hat tinh tu luc tao, acoustic tu luc tra tien, video ban hat tu luc khach bam quay. */
+/** Phi cong thanh toan, uoc tinh tren doanh thu. */
+export const VNPAY_FEE = 0.011;
 export const DUE_MIN = {song: 15, sing: 60};
 
 // ── Don ──
@@ -116,7 +123,9 @@ export type OrderDetail = OrderListRow & {
   /** Khach chon gi (khong phai noi dung rieng). */
   wish: [string, string][];
   cost: {music: number; video: number} | null;
-  can: {assign: boolean; resend: boolean; reveal: boolean};
+  redo: {at: number; note: string | null} | null;
+  cancelled: {at: number; reason: string} | null;
+  can: {assign: boolean; resend: boolean; reveal: boolean; rerun: boolean; gift: boolean; cancel: boolean; redoDone: boolean};
   staff: {id: string; name: string}[];
 };
 
@@ -159,7 +168,8 @@ export type ClaimDetail = ClaimRow & {
   description: string | null; orderRef: string | null; links: string | null; work: string | null; role: string | null;
   files: {name: string; url: string}[];
   events: {at: number; who: string; type: string; body: string | null; mail: Badge | null}[];
-  can: {take: boolean; work: boolean; result: boolean; assign: boolean};
+  rating: number | null;
+  can: {take: boolean; work: boolean; result: boolean; assign: boolean; gift: boolean; redo: boolean};
   staff: {id: string; name: string}[];
 };
 
@@ -174,7 +184,10 @@ export const APPROVAL_LABEL: Record<ApprovalKind, string> = {
 };
 export type ApprovalView = {id: string; kind: ApprovalKind; target: string; lines: [string, string][]; reason: string; createdBy: string; createdAt: number; status: string; decidedBy: string | null; canDecide: boolean};
 export type StaffRow = {id: string; email: string; name: string; role: Role; status: 'invited' | 'active' | 'locked'; mfa: boolean; lastLoginAt: number | null; sessions: number; delegations: Delegation[]; self: boolean};
-export type AuditRow = {at: number; who: string; role: string | null; perm: string; action: string; target: string | null; ok: boolean; reason: string | null};
+export type AuditRow = {at: number; who: string; role: string | null; perm: string; action: string; target: string | null; ok: boolean; reason: string | null; from: string | null; to: string | null};
+export type AuditView = {rows: AuditRow[]; staff: {id: string; name: string}[]};
+export type AlertKind = 'country' | 'views' | 'codes';
+export type AlertRow = {id: string; at: number; what: string; who: string; seen: string | null; canLock: boolean};
 export type PrivacyRow = {customer: string; what: string; at: number; dueAt: number | null};
 
 // ── Khach hang ──
@@ -199,12 +212,31 @@ export type FileRow = {orderId: string; name: string; kind: 'Nhạc' | 'Video'; 
 export type FileList = {rows: FileRow[]; page: number; more: boolean};
 
 // ── Tai chinh, bao cao ──
-export type MoneyView = {revenue: number; refunded: number; ai: {label: string; usd: number}[]; songs: number; avgSongUsd: number | null; products: {label: string; orders: number; vnd: number}[]; /** Tien viet loi, tach giong chi ghi tu ngay nay. */ spendFrom: string | null};
+export type AiLine = {label: string; usd: number; provider: string};
+/** vnd null: chua nhap. part: moi nhap mot phan cua ky. */
+export type FixedCost = {label: string; vnd: number | null; part: boolean};
+export type CostItem = {key: string; label: string; group: string; unit: 'usd' | 'vnd'};
+export const COST_ITEMS: CostItem[] = [
+  {key: 'modal', label: 'Modal', group: 'Máy chủ', unit: 'usd'},
+  {key: 'cloudflare', label: 'Cloudflare', group: 'Máy chủ', unit: 'usd'},
+  {key: 'staff', label: 'Nhân sự', group: 'Nhân sự', unit: 'vnd'},
+  {key: 'other', label: 'Khoản khác', group: 'Khoản khác', unit: 'vnd'},
+];
+export type BillsView = {ai: AiLine[]; month: string; canEdit: boolean; gross: number; fee: number; items: (CostItem & {amount: number | null; note: string | null; by: string | null; at: number | null})[]};
+export type ReconList = {n: number; vnd: number; rows: {ref: string; vnd: number; note: string}[]};
+export type ReconView = {month: string; canRun: boolean; canReport: boolean; run: {at: number; by: string; match: ReconList; noUs: ReconList; noVnp: ReconList; diff: ReconList; sim: number; dup: number} | null};
+export type PerfView = {replyMs: number | null; doneMs: number | null; in12: number | null; rating: number | null; rated: number; staff: {name: string; open: number; closed: number; replyMs: number | null; rating: number | null; rated: number}[]};
+/** aiUsd null: khong do duoc theo don. */
+export type ProductProfit = {label: string; orders: number; vnd: number; aiUsd: number | null};
+export type MoneyView = {revenue: number; refunded: number; ai: AiLine[]; fixed: FixedCost[]; songs: number; avgSongUsd: number | null; products: {label: string; orders: number; vnd: number}[]; /** Tien viet loi, tach giong chi ghi tu ngay nay. */ spendFrom: string | null};
 export type StatsBy = 'day' | 'month' | 'quarter';
 export type StatsView = {
   by: StatsBy; series: {label: string; vnd: number; orders: number}[]; products: {label: string; orders: number; vnd: number}[];
   funnel: {ready: number; clicked: number; paid: number};
   speed: {songMs: number | null; songs: number; videoMs: number | null; videos: number; onTime: number | null};
+  profit: ProductProfit[];
+  /** wasteUsd: tien nhac cua bai tao xong ma khach khong mua. */
+  ai: {usd: number; vnd: number; orders: number; wasteUsd: number; wasteSongs: number};
 };
 export type CostRow = {id: string; at: number; kind: OrderKind; music: number; video: number; paid: number};
 
@@ -215,3 +247,6 @@ export const SPEND_LABEL: Record<SpendKind, string> = {
 };
 export type KeySpend = {name: string; provider: string; /** Key dang cam tren ban nay hay key truoc do. */ current: boolean; from: string | null; to: string | null; total: number; period: number; calls: number; lines: {label: string; calls: number; usd: number; tokens: number}[]};
 export type AiView = {providers: {name: string; use: string; state: Badge; note: string | null; balance: string | null; keySet: boolean}[]; keys: KeySpend[]; site: string};
+export type CallRow = {name: string; calls: number; fails: number; midMs: number | null; tokens: number; usd: number; errors: string[]};
+export type CallsView = {since: number | null; rows: CallRow[]};
+export type BudgetView = {budget: number; walletLow: number; walletEmpty: number; spent: number; wallet: number | null; canEdit: boolean; demo: boolean};

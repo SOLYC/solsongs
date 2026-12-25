@@ -198,6 +198,8 @@ export type OrderView = {
   acoustic: AcousticView | null;
   /** Cac luot tao lai (luot that bai van hien de bao loi, khong tinh vao so luot). */
   regens: RegenView[];
+  /** So luot tao lai cua don nay, gom luot duoc tang. */
+  regensMax: number;
   createdAt: number;
   /** Da mo khoa (thanh toan gia lap, luu o server). */
   unlocked: boolean;

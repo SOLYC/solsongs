@@ -12,6 +12,8 @@ import {createOrder, type Env, getRow, validateAnswers} from './pipeline';
 import {deletePrefix, ORDER_PREFIXES} from './privacy';
 import {isBalanceError, LlmError, walletUsd} from './runninghub';
 import {lastShort} from './wallet';
+import {mockLogin} from './admin/access';
+import {monthSpend} from './admin/reports';
 
 /** Chu cua bai hat thu: khong phai tai khoan that, de loc khoi thong ke va xoa dung bai. */
 export const PROBE_OWNER = 'watchdog@solsong.invalid';
@@ -83,6 +85,14 @@ const GROUPS: Record<HealthGroup, (env: Env) => Promise<HealthCheck>[]> = {
       if (usd < c.walletLow) return {ok: false, soft: true, now: true, note: `${left}, nên nạp thêm`};
       return {note: left};
     }),
+    // Hai muc rieng de nhom nhan mot tin o 80% va mot tin nua o 100%
+    ...([['budget', 'Ngân sách AI tháng này', 0.8, 1], ['budget-full', 'Vượt ngân sách AI tháng', 1, Infinity]] as const).map(([key, label, from, to]) => one(key, label, async () => {
+      const [{settings: {budget}}, spent] = await Promise.all([loadBot(env), monthSpend(env)]);
+      if (!budget) return {note: 'chưa đặt ngân sách'};
+      const note = `đã dùng $${spent.toFixed(2)} trên $${budget}`;
+      const part = spent / budget;
+      return part >= from && part < to ? {ok: false, soft: true, now: true, note} : {note};
+    })),
     one('turnstile', 'Chống bot (Turnstile)', async () => {
       if (!env.TURNSTILE_SECRET) return missing('khoá Turnstile');
       const body = new FormData();
@@ -115,7 +125,7 @@ const GROUPS: Record<HealthGroup, (env: Env) => Promise<HealthCheck>[]> = {
 
   orders: env => [
     one('failed', 'Đơn tạo bài hỏng', async () => {
-      const {results} = await env.DB.prepare("SELECT error FROM orders WHERE stage = 'failed' AND updated_at > ? AND COALESCE(owner_email, '') != ? LIMIT 200")
+      const {results} = await env.DB.prepare("SELECT error FROM orders WHERE stage = 'failed' AND cancelled_at IS NULL AND updated_at > ? AND COALESCE(owner_email, '') != ? LIMIT 200")
         .bind(Date.now() - 60 * MIN, PROBE_OWNER)
         .all<{error: string | null}>();
       const why = new Map<string, number>();
@@ -134,10 +144,17 @@ const GROUPS: Record<HealthGroup, (env: Env) => Promise<HealthCheck>[]> = {
       return {note: 'không có trong 1 giờ qua'};
     }),
     one('stuck', 'Đơn kẹt', async () => {
-      const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE stage IN ('lyrics','producer','voice') AND created_at < ? AND COALESCE(owner_email, '') != ?")
+      const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE stage IN ('lyrics','producer','voice') AND MAX(created_at, COALESCE(rerun_at, 0)) < ? AND COALESCE(owner_email, '') != ?")
         .bind(Date.now() - STUCK, PROBE_OWNER)
         .first<{n: number}>();
       if (r?.n) return {ok: false, now: true, note: `${r.n} đơn chạy quá 30 phút chưa xong`};
+      return {note: 'không có'};
+    }),
+    one('staff', 'Bất thường của nhân viên', async () => {
+      // v1 dang nhap gia lap: ai cung vao duoc nen khong bao
+      if (mockLogin(env)) return {note: 'bản thử không báo'};
+      const {results} = await env.DB.prepare('SELECT detail FROM staff_alerts WHERE seen_at IS NULL AND at > ? ORDER BY at DESC LIMIT 20').bind(Date.now() - 7 * DAY).all<{detail: string}>();
+      if (results.length) return {ok: false, soft: true, now: true, note: `${results.length} cảnh báo chưa xem: ${results[0].detail.toLowerCase()}`};
       return {note: 'không có'};
     }),
     one('mail-stuck', 'Email báo bài xong', async () => {
@@ -225,8 +242,8 @@ export class Health extends WorkerEntrypoint<Env> implements HealthApi {
     const {results} = await this.env.DB.prepare(
       `SELECT id, stage, error, email_error, created_at, updated_at, replaced_by FROM orders
        WHERE COALESCE(owner_email, '') != ?1 AND (
-         (stage = 'failed' AND updated_at > ?2)
-         OR (stage IN ('lyrics','producer','voice') AND created_at < ?3)
+         (stage = 'failed' AND cancelled_at IS NULL AND updated_at > ?2)
+         OR (stage IN ('lyrics','producer','voice') AND MAX(created_at, COALESCE(rerun_at, 0)) < ?3)
          OR (stage = 'ready' AND email_status IN ('failed','unconfigured') AND created_at > ?4))
        ORDER BY updated_at DESC LIMIT 50`,
     )

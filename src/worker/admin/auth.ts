@@ -1,4 +1,5 @@
 // Dang nhap nhan vien: Cloudflare Access xac minh email, roi ma TOTP bat buoc (may dev khong co Access thi dung ma 6 so qua email). Tach han tai khoan khach (bang users, cookie ss_sid).
+import {countryOf, watchCodes, watchCountry} from './alerts';
 import {deleteCookie, getCookie, setCookie} from 'hono/cookie';
 import {isEmail, normEmail, randomCode, randomToken, sha256} from '../auth';
 import {sendGmailSmtp} from '../gmailSmtp';
@@ -130,6 +131,7 @@ export async function verifyStaffCode(c: Ctx) {
   const slot = await c.env.DB.prepare('UPDATE staff_login SET tries = tries + 1 WHERE email = ? AND code_hash = ? AND tries < ?').bind(email, row.code_hash, MAX_TRIES).run();
   if (slot.meta.changes !== 1 || (await sha256(`staff:${email}:${code}`)) !== row.code_hash) {
     await auditStmt(c.env, s, {perm: 'LOGIN', action: 'Nhập mã email', ok: false, reason: 'Sai mã'}).run();
+    if (s) await watchCodes(c.env, s.id);
     throw new AdminError(BAD_CODE);
   }
   const ticket = randomToken();
@@ -156,6 +158,7 @@ export async function verifyStaffTotp(c: Ctx) {
   const step = sealed ? await checkTotp(await open(key, sealed), code, s.totp_step) : null;
   if (!step) {
     await auditStmt(c.env, s, {perm: 'LOGIN', action: 'Nhập mã ứng dụng', ok: false, reason: 'Sai mã'}).run();
+    await watchCodes(c.env, s.id);
     throw new AdminError('Mã ứng dụng chưa đúng. Mỗi mã chỉ dùng một lần, chờ mã mới nếu vừa dùng.');
   }
   const now = Date.now();
@@ -168,13 +171,15 @@ export async function verifyStaffTotp(c: Ctx) {
 async function openSession(c: Ctx, s: {id: string; email: string; name: string; role: string}, action: string, capped = true) {
   const now = Date.now();
   const token = randomToken();
+  const country = countryOf(c.env, c.req.raw);
+  await watchCountry(c.env, s.id, country);
   await c.env.DB.batch([
     c.env.DB.prepare('INSERT INTO staff_sessions (token_hash, staff_id, created_at, expires_at) VALUES (?, ?, ?, ?)').bind(await sha256(token), s.id, now, now + SESSION_MS),
     c.env.DB.prepare('DELETE FROM staff_sessions WHERE expires_at < ?').bind(now),
     // Moi nguoi toi da MAX_SESSIONS phien: dang nhap moi day phien cu nhat ra (tai khoan thu dung chung nen khong gioi han)
     ...(!capped ? [] : [c.env.DB.prepare('DELETE FROM staff_sessions WHERE staff_id = ? AND token_hash NOT IN (SELECT token_hash FROM staff_sessions WHERE staff_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?)').bind(s.id, s.id, MAX_SESSIONS)]),
     c.env.DB.prepare('UPDATE staff_login SET ticket_hash = NULL, pending_secret = NULL, totp_tries = 0 WHERE email = ?').bind(s.email),
-    auditStmt(c.env, s, {perm: 'LOGIN', action}),
+    auditStmt(c.env, s, {perm: 'LOGIN', action, to: country}),
   ]);
   setCookie(c, COOKIE, token, {path: '/', httpOnly: true, secure: true, sameSite: 'Strict', maxAge: SESSION_MS / 1000});
   return c.json({ok: true});
