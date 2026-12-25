@@ -12,7 +12,7 @@ Trước khi xác nhận, khách kiểm tra đơn hàng, phương thức, đơn 
 
 Giá niêm yết bằng VND:
 
-- Gói cơ bản: 5.000₫.
+- Gói cơ bản: 2.000₫.
 - Tải chất lượng cao và file lời: +99.000₫.
 - Gói acoustic: +49.000₫.
 - Gói karaoke: +49.000₫.
