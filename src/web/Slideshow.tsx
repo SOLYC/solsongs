@@ -190,7 +190,7 @@ function Editor({order, view, setView, ratio, setRatio, onPreview, onLater}: {
 
       <div className="ss-count">
         <span><b>{photos.length}</b> / {SLIDE_MAX} ảnh</span>
-        <span>{photos.length < SLIDE_MIN ? `Cần ít nhất ${SLIDE_MIN} ảnh` : 'Nên có từ 12 ảnh cho bài 3 phút'}</span>
+        <span>{photos.length < SLIDE_MIN ? `Cần ít nhất ${SLIDE_MIN} ảnh` : 'Nên có từ 8 ảnh cho bài 2 phút'}</span>
       </div>
       {photos.length > 0 && (
         <div className="ss-grid">

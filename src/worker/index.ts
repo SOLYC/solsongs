@@ -10,7 +10,7 @@ import {advanceMv, getMvRow, sweepMv, toMvView} from './mv';
 import {albumView, createAlbum, parseAlbumInput, updateAlbum} from './album';
 import {
   appOrigin,
-  advance, advanceAcoustic, advanceRegen, lyricsOf, startRegen, sentTake, type OrderRow, createOrder, deliverReadyEmail, retryReadyEmail, getByShareCode, getRow, pickTake, shareView, startAcoustic, sweep, toView, validateAnswers,
+  acousticPending, advance, advanceAcoustic, advanceRegen, fulfillAcoustic, lyricsOf, startRegen, sentTake, type OrderRow, createOrder, deliverReadyEmail, retryReadyEmail, getByShareCode, getRow, pickTake, shareView, startAcoustic, sweep, toView, validateAnswers,
   type Env,
 } from './pipeline';
 import {kickSync, linesOf, songTiming} from './timing';
@@ -74,7 +74,7 @@ async function ownerView(env: Env, row: OrderRow) {
     audioUrl: products.includes('song') && products.includes('acoustic') ? await signedMediaUrl(env, row, view.acoustic.take.audioUrl) : null,
     coverUrl: await signedMediaUrl(env, row, view.acoustic.take.coverUrl),
     downloadUrl: products.includes('song') && products.includes('download') && products.includes('acoustic') ? await signedMediaUrl(env, row, `/api/media/download/${row.id}/acoustic`, `download/${row.id}/acoustic`) : null,
-  }} : view.acoustic;
+  }} : products.includes('acoustic') && await acousticPending(env, row.id) ? {status: 'running' as const, take: null, error: null} : view.acoustic;
   return {...view, takes, acoustic, slideshowPaid: products.includes('slideshow'), singPaid: products.includes('sing'), shareRemoved: !!row.removed_at};
 }
 async function verifyMediaSig(row: OrderRow, key: string, expires: number, sig: string): Promise<boolean> {
@@ -463,6 +463,7 @@ app.get('/api/orders/:id', async c => {
   if (!await ownerOk(c, id)) return c.json({error: 'Không có quyền xem đơn này.'}, 403);
   // Chay buoc tiep theo ngay trong request (viet loi co the mat ~40s), cron lo don bi bo do
   await advance(c.env, id);
+  await fulfillAcoustic(c.env, id);
   await advanceAcoustic(c.env, id);
   await advanceRegen(c.env, id);
   let row = await getRow(c.env, id);

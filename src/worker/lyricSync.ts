@@ -4,7 +4,8 @@
 //   2. Lay vocals.wav trong zip bang HTTP Range, doi ve 16 kHz mono.
 //   3. Cung luc cho 2 ben nghe giong da tach: OpenAI whisper-1 (co loi bai lam goi y)
 //      va Cloudflare Workers AI @cf/openai/whisper (khong goi y). Can loi tung ben (align.ts), lay ben can duoc nhieu cau hon.
-//   4. Hong het thi tra null: noi goi dung moc uoc luong.
+//   4. RunningHub khong tach duoc (hay bao qua tai): tach tren Modal cua minh (slides_app.py, /stem) roi lam tiep buoc 3.
+//   5. Hong het thi tra null: noi goi dung moc uoc luong. Sau RETRY_AFTER_MS co nguoi mo lai thi do lai.
 // Chay nhieu luot (task tach giong la bat dong bo): moi luot goi lyricSync() tien them 1 buoc, trang thai luu KV.
 import {alignLyrics, type LyricLine, type TimedLine, type TimedWord} from './align';
 import {transcribeWords} from './openai';
@@ -19,6 +20,9 @@ const STEM_TIMEOUT_MS = 10 * 60_000;
 /** Buoc giai nen + Whisper nang: ghi so lan thu truoc khi chay, qua 2 lan (vd chet vi het CPU) thi bo. */
 const MAX_PROCESS_TRIES = 2;
 const MAX_STEM_TRIES = 2;
+/** Do hong thi bao lau sau duoc do lai, va toi da may dot. */
+const RETRY_AFTER_MS = 30 * 60_000;
+const MAX_ROUNDS = 3;
 
 /** Gui file nhac cua ban len RunningHub tach giong, tra task id. Dung chung voi karaoke. */
 export async function submitStem(env: Env, orderId: string, take: string): Promise<string> {
@@ -44,6 +48,12 @@ type SyncState = {
   zipAt?: number;
   /** So lan da gui tach giong (thieu = 1). */
   stemTries?: number;
+  /** Task tach giong tren Modal (khi RunningHub hong). */
+  call?: string;
+  callAt?: number;
+  /** Do hong luc nao va da hong may dot. */
+  failedAt?: number;
+  rounds?: number;
 };
 
 export type SyncResult = {state: 'running'} | {state: 'done'; timed: TimedLine[] | null; note: string; source: string | null};
@@ -57,10 +67,13 @@ async function save(env: Env, k: string, s: SyncState) {
   await env.BLOBS.put(k, JSON.stringify(s), {expirationTtl: TTL_SEC, metadata: {status: s.status}});
 }
 
+/** Lan do truoc hong va da qua luc cho: coi nhu chua do. */
+const stale = (s: SyncState) => s.status === 'done' && !s.lines && (s.rounds ?? 0) < MAX_ROUNDS && Date.now() - (s.failedAt ?? 0) > RETRY_AFTER_MS;
+
 /** Doc ket qua da co, khong goi gi them. */
 export async function syncResult(env: Env, orderId: string, take: string): Promise<SyncResult | null> {
   const s = await env.BLOBS.get<SyncState>(key(orderId, take), 'json');
-  if (!s) return null;
+  if (!s || stale(s)) return null;
   return s.status === 'done' ? {state: 'done', timed: s.lines, note: s.note, source: s.source} : {state: 'running'};
 }
 
@@ -93,12 +106,24 @@ export async function freshStemZip(env: Env, orderId: string, take: string): Pro
 export async function lyricSync(env: Env, orderId: string, take: string, lines: LyricLine[]): Promise<SyncResult> {
   const k = key(orderId, take);
   let s = await env.BLOBS.get<SyncState>(k, 'json');
+  const rounds = s?.rounds ?? 0;
+  if (s && stale(s)) s = null;
   if (s?.status === 'done') return {state: 'done', timed: s.lines, note: s.note, source: s.source};
   const done = async (st: SyncState, timed: TimedLine[] | null, source: string | null, note: string): Promise<SyncResult> => {
-    await save(env, k, {...st, status: 'done', lines: timed, source, note});
+    await save(env, k, {...st, status: 'done', lines: timed, source, note, ...(timed ? {} : {failedAt: Date.now(), rounds: rounds + 1})});
     return {state: 'done', timed, note, source};
   };
-  const blank: SyncState = {status: 'stem', startedAt: Date.now(), processTries: 0, costUsd: 0, source: null, note: '', lines: null};
+  const blank: SyncState = {status: 'stem', startedAt: Date.now(), processTries: 0, costUsd: 0, source: null, note: '', lines: null, rounds};
+  /** RunningHub khong tach duoc: tach tren Modal. */
+  const toModal = async (st: SyncState, why: string): Promise<SyncResult> => {
+    try {
+      const call = await modalStem(env, orderId, take);
+      await save(env, k, {...st, task: undefined, zipUrl: undefined, call, callAt: Date.now(), processTries: 0, note: why});
+      return {state: 'running'};
+    } catch (e) {
+      return done(st, null, null, `${why}; Modal: ${msg(e)}`);
+    }
+  };
   if (!canSync(env)) return done(blank, null, null, 'Chưa cấu hình Whisper, dùng mốc ước lượng');
 
   // 1. Gui task tach giong
@@ -108,14 +133,20 @@ export async function lyricSync(env: Env, orderId: string, take: string, lines: 
       await save(env, k, {...blank, task});
       return {state: 'running'};
     } catch (e) {
-      return done(blank, null, null, `Tách giọng lỗi: ${msg(e)}`);
+      return toModal(blank, `Tách giọng lỗi: ${msg(e)}`);
     }
   }
 
   // 2. Cho tach giong xong
   // Da co zip (karaoke tach giong ban nay va gui sang) thi khoi hoi task
   let zipUrl = s.zipUrl && Date.now() - (s.zipAt ?? 0) < 20 * 3600_000 ? s.zipUrl : null;
-  if (!zipUrl) {
+  let modalWav: Uint8Array | null = null;
+  if (!zipUrl && s.call) {
+    const r = await modalStemResult(env, s.call).catch(() => 'running' as const);
+    if (r === 'running') return Date.now() - (s.callAt ?? 0) > STEM_TIMEOUT_MS ? done(s, null, null, `${s.note}; Modal tách giọng quá lâu`) : {state: 'running'};
+    if (r === 'failed') return done(s, null, null, `${s.note}; Modal tách giọng lỗi`);
+    modalWav = r;
+  } else if (!zipUrl) {
     const res = await queryTask(env.RUNNINGHUB_API_KEY, s.task!);
     if (isFailure(res.status)) {
       // RunningHub hay bao qua tai: gui lai 1 lan truoc khi chiu dung moc uoc luong
@@ -125,13 +156,13 @@ export async function lyricSync(env: Env, orderId: string, take: string, lines: 
           await save(env, k, {...s, task, startedAt: Date.now(), stemTries: (s.stemTries ?? 1) + 1});
           return {state: 'running'};
         } catch {
-          /* roi xuong done */
+          /* roi xuong Modal */
         }
       }
-      return done(s, null, null, `Tách giọng lỗi: ${res.errorMessage || res.status}`);
+      return toModal(s, `Tách giọng lỗi: ${res.errorMessage || res.status}`);
     }
     if (!isSuccess(res.status)) {
-      if (Date.now() - s.startedAt > STEM_TIMEOUT_MS) return done(s, null, null, 'Tách giọng quá lâu');
+      if (Date.now() - s.startedAt > STEM_TIMEOUT_MS) return toModal(s, 'Tách giọng quá lâu');
       return {state: 'running'};
     }
     zipUrl = (res.results ?? []).map(r => r.url || r.outputUrl).find(Boolean) ?? null;
@@ -143,11 +174,7 @@ export async function lyricSync(env: Env, orderId: string, take: string, lines: 
 
   // 3. Lay giong, cho 2 ben nghe
   try {
-    if (!zipUrl) throw new Error('Tách giọng không trả file');
-    const entries = await zipEntries(zipUrl);
-    const entry = entries.find(e => /(^|\/)vocals?\.wav$/i.test(e.name));
-    if (!entry) throw new Error('Không có file giọng trong kết quả');
-    const wav = toWhisperWav(await zipRead(zipUrl, entry));
+    const wav = modalWav ?? toWhisperWav(await vocalsOf(zipUrl));
     const duration = (wav.length - 44) / 2 / 16000;
     const hint = lines.map(l => l.text).join('\n');
     const [oa, cf] = await Promise.allSettled([
@@ -161,7 +188,7 @@ export async function lyricSync(env: Env, orderId: string, take: string, lines: 
     const count = (t: TimedLine[] | null) => (t ? t.filter(l => l.measured).length : 0);
     const nOa = count(tOa);
     const nCf = count(tCf);
-    const parts = [`OpenAI ${oa.status === 'fulfilled' ? `${nOa}/${lines.length}` : 'lỗi'}`, `Cloudflare ${cf.status === 'fulfilled' ? `${nCf}/${lines.length}` : 'lỗi'}`];
+    const parts = [...(modalWav ? ['tách bằng Modal'] : []), `OpenAI ${oa.status === 'fulfilled' ? `${nOa}/${lines.length}` : 'lỗi'}`, `Cloudflare ${cf.status === 'fulfilled' ? `${nCf}/${lines.length}` : 'lỗi'}`];
     if (!nOa && !nCf) return done(s, null, null, `Không khớp được lời (${parts.join(', ')})`);
     // Bang nhau thi uu tien OpenAI (co loi bai lam goi y, chu dung hon)
     return nOa >= nCf ? done(s, tOa, 'openai', parts.join(', ')) : done(s, tCf, 'cloudflare', parts.join(', '));
@@ -171,6 +198,34 @@ export async function lyricSync(env: Env, orderId: string, take: string, lines: 
     await save(env, k, {...s, note});
     return {state: 'running'};
   }
+}
+
+async function vocalsOf(zipUrl: string | null) {
+  if (!zipUrl) throw new Error('Tách giọng không trả file');
+  const entry = (await zipEntries(zipUrl)).find(e => /(^|\/)vocals?\.wav$/i.test(e.name));
+  if (!entry) throw new Error('Không có file giọng trong kết quả');
+  return zipRead(zipUrl, entry);
+}
+
+const modalApi = (env: Env, path: string, init: RequestInit = {}) => {
+  if (!env.SLIDES_URL || !env.SVC_TOKEN) throw new Error('chưa cấu hình');
+  return fetch(`${env.SLIDES_URL.replace(/\/+$/, '')}${path}`, {...init, headers: {Authorization: `Bearer ${env.SVC_TOKEN}`}, signal: AbortSignal.timeout(60_000)});
+};
+async function modalStem(env: Env, orderId: string, take: string): Promise<string> {
+  const song = await env.BLOBS.get(`audio/${orderId}/${take}`, 'arrayBuffer');
+  if (!song) throw new Error('Không tìm thấy file nhạc');
+  const r = await modalApi(env, '/stem', {method: 'POST', body: song});
+  const data = (await r.json().catch(() => ({}))) as {callId?: string};
+  if (!r.ok || !data.callId) throw new Error(`lỗi ${r.status}`);
+  return data.callId;
+}
+/** WAV 16 kHz mono, header 44 byte (cung dang voi toWhisperWav). */
+async function modalStemResult(env: Env, call: string): Promise<Uint8Array | 'running' | 'failed'> {
+  const r = await modalApi(env, `/stem/${encodeURIComponent(call)}`);
+  if (r.status === 202) return 'running';
+  if (r.status === 422 || r.status === 404) return 'failed';
+  if (!r.ok) throw new Error(`lỗi ${r.status}`);
+  return new Uint8Array(await r.arrayBuffer());
 }
 
 /** Cron: day cac ban dang cho tach giong. `linesOf` lay loi bai cua don. */
