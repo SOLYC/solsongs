@@ -10,11 +10,15 @@ import {assignClaim, claimAction, claimDetail, claimFile, listClaims, takeClaim}
 import {accessEmail, accessRequired, mockLogin} from './access';
 import {AdminError, audit, auditStmt, body, maskEmail, need, type Staff, staffSmtp, testRolesOn} from './guard';
 import {homeView} from './home';
-import {assignOrder, listOrders, orderDetail, resendEmail} from './orders';
+import {aiView} from './ai';
+import {customerDetail, listCustomers, lockCustomer, revealCustomer} from './customers';
+import {fileList, makeView, reviewDecide, reviewFile, reviewQueue} from './make';
+import {costView, exportStats, moneyView, statsView} from './reports';
+import {assignOrder, exportOrders, listOrders, orderDetail, resendEmail, revealOrder} from './orders';
 import {confirmRefund, createRefund, decideRefund, editRefund, payView, queryDr, sendRefund} from './payments';
 import {auditLog, createApproval, decideApproval, listApprovals, listStaff, privacyQueue, songReports, staffAction} from './staff';
 
-export const admin = new Hono<{Bindings: Env; Variables: {staff: Staff; accessEmail: string | null}}>();
+export const admin = new Hono<{Bindings: Env; Variables: {staff: Staff; accessEmail: string | null; mailSet: boolean}}>();
 
 admin.onError((e, c) => {
   if (e instanceof AdminError) return c.json({error: e.message}, e.status);
@@ -36,6 +40,7 @@ admin.use('*', async (c, next) => {
     }
     c.set('accessEmail', who);
   } else c.set('accessEmail', null);
+  c.set('mailSet', !!staffSmtp(c.env));
   // Gia lap thi ai cung vao duoc: cat hop thu (khong gui duoc email that nao tu day)
   if (mockLogin(c.env)) c.env = {...c.env, SMTP_GMAIL_USER: undefined, SMTP_GMAIL_APP_PASSWORD: undefined};
   // solsong.ai va v1.solsong.ai cung "site" nen SameSite khong du: header rieng buoc trinh duyet hoi truoc (preflight), va se bi chan
@@ -129,9 +134,29 @@ admin.post('/system/bot/test', async c => {
 });
 
 admin.get('/orders', listOrders);
+admin.get('/orders/export', exportOrders);
 admin.get('/orders/:id', orderDetail);
 admin.post('/orders/:id/assign', assignOrder);
 admin.post('/orders/:id/resend', resendEmail);
+admin.post('/orders/:id/reveal', revealOrder);
+
+// POST de email khach khong nam trong duong dan va log
+admin.post('/customers/search', listCustomers);
+admin.get('/customers/:ref', customerDetail);
+admin.post('/customers/:ref/reveal', revealCustomer);
+admin.post('/customers/:ref/lock', lockCustomer);
+
+admin.get('/make', makeView);
+admin.get('/review', reviewQueue);
+admin.get('/review/:id/video', reviewFile);
+admin.post('/review/:id', reviewDecide);
+admin.get('/files', fileList);
+
+admin.get('/money', moneyView);
+admin.get('/stats', statsView);
+admin.get('/stats/export', exportStats);
+admin.get('/costs', costView);
+admin.get('/ai', aiView);
 
 admin.get('/pay', payView);
 admin.post('/pay/:ref/query', queryDr);

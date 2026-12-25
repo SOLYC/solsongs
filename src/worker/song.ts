@@ -58,6 +58,6 @@ export async function putSong(env: Env, key: string, url: string): Promise<Uint8
   if (!r.ok) throw new Error(`Tải file kết quả lỗi ${r.status}`);
   let buf = await r.arrayBuffer();
   if (!isMp3(new Uint8Array(buf))) buf = await toMp3(env, buf);
-  await env.BLOBS.put(key, buf, {metadata: {contentType: 'audio/mpeg'}});
+  await env.BLOBS.put(key, buf, {metadata: {contentType: 'audio/mpeg', size: buf.byteLength, at: Date.now()}});
   return new Uint8Array(buf);
 }

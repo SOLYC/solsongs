@@ -3,6 +3,7 @@
 // File WAV ~21 MB cho 2 phut, lon hon gioi han 1 value KV khi bai dai, nen luu thanh nhieu phan `beatpart/<id>/<take>/<i>`.
 import type {Env} from './pipeline';
 import {adoptStemZip, freshStemZip, submitStem, syncStemTask} from './lyricSync';
+import {logSpend} from './spend';
 import {costOf, isFailure, isSuccess, queryTask} from './runninghub';
 import {zipEntries, zipStream} from './zipRange';
 
@@ -85,6 +86,7 @@ export async function advanceBeat(env: Env, id: string, take: string, retry = fa
     const zipUrl = (res.results ?? []).map(r => r.url || r.outputUrl).find(Boolean);
     if (!zipUrl) return fail(s, 'Tách giọng không trả file');
     s = {...s, status: 'extract', zipUrl, costUsd: s.shared ? 0 : costOf(res)};
+    if (!s.shared) await logSpend(env, 'runninghub', 'stem', costOf(res));
     await save(env, id, take, s);
     // Task rieng cua karaoke: dua zip sang buoc do moc loi (no co the da hong vi RunningHub qua tai)
     if (!s.shared) await adoptStemZip(env, id, take, zipUrl);

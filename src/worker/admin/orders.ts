@@ -1,10 +1,11 @@
-// Don hang trong admin. Khong tra cau chuyen, loi bai, ten bai, prompt, owner token hay link chia se.
-import type {Badge, OrderDetail, OrderListRow, PaymentRow} from '../../shared/admin';
-import type {Answers, Take} from '../../shared/catalog';
+// Don hang trong admin. Khong tra loi bai, ten bai, prompt, owner token hay link chia se. Cau chuyen va ten nguoi nhan chi mo qua revealOrder, co nhat ky.
+import {type Badge, DUE_MIN, KIND, type OrderDetail, type OrderList, type OrderListRow, type PaymentRow} from '../../shared/admin';
+import {type Answers, GENRES, OCCASIONS, type Take, VOICES} from '../../shared/catalog';
+import {STUDIO_STYLES, STUDIO_VOICES} from '../../shared/studio';
 import {mockLogin} from './access';
 import {MAX_REGENS} from '../../shared/catalog';
 import {deliverReadyEmail, getRow, type Env, type OrderRow, sentTake} from '../pipeline';
-import {AdminError, audit, body, type Ctx, has, HIDDEN, maskEmail, need, oneLine, refuse, type Staff, staffNames, staffOf} from './guard';
+import {AdminError, audit, body, type Ctx, csv, has, HIDDEN, maskEmail, need, oneLine, refuse, type Staff, staffOf, vnTime} from './guard';
 import {claimBadge} from './claims';
 import {PRODUCT_LABEL, paymentRows} from './payments';
 
@@ -18,19 +19,36 @@ const ACOUSTIC_OPEN = `(EXISTS (SELECT 1 FROM entitlements_all e WHERE e.order_i
 export const UNDELIVERED = `(o.stage != 'deleted' AND ${HAS_PAID} AND (o.stage != 'ready' OR ${MISSING} OR ${ACOUSTIC_OPEN}))`;
 export const MAKING = "o.stage IN ('lyrics','producer','voice')";
 export const FAILED = "(o.stage = 'failed' AND o.replaced_by IS NULL)";
+const bought = (list: string) => `EXISTS (SELECT 1 FROM payment_attempts p JOIN payment_items_all i ON i.payment_id = p.payment_id WHERE p.order_id = o.id AND p.paid_at IS NOT NULL AND i.product_id IN (${list}))`;
+export const IS_VIDEO = bought("'sing','slideshow'");
+const SING_STAGE = "json_extract(o.sing_video, '$.shoot.stage')";
+/** Video ban hat da bat dau quay ma chua co ban nao giao duoc. */
+const SING_OPEN = `(COALESCE(${SING_STAGE}, 'ready') != 'ready' AND json_extract(o.sing_video, '$.file') IS NULL)`;
+export const SING_FAILED = `(${SING_OPEN} AND ${SING_STAGE} = 'failed')`;
+export const SING_HELD = `(${SING_STAGE} = 'review')`;
+/** Dang co viec chay: viet loi, tao nhac, thu acoustic, quay video (ke ca cho duyet). */
+export const WORKING = `(${MAKING} OR (o.stage = 'ready' AND (json_extract(o.acoustic, '$.status') = 'running' OR COALESCE(${SING_STAGE}, 'ready') NOT IN ('ready','failed'))))`;
+const BROKEN = `(${FAILED} OR (o.stage = 'ready' AND ${SING_FAILED}))`;
+const NEVER = 9000000000000000;
+/** Han som nhat trong cac viec dang do; NULL: khong con gi phai giao. */
+export const DUE = `NULLIF(MIN(
+  CASE WHEN ${MAKING} OR (${FAILED} AND ${HAS_PAID}) THEN o.created_at + ${DUE_MIN.song * 60_000} ELSE ${NEVER} END,
+  CASE WHEN o.stage = 'ready' AND ${ACOUSTIC_OPEN} THEN (SELECT e.granted_at FROM entitlements_all e WHERE e.order_id = o.id AND e.product_id = 'acoustic') + ${DUE_MIN.song * 60_000} ELSE ${NEVER} END,
+  CASE WHEN o.stage = 'ready' AND ${SING_OPEN} THEN json_extract(o.sing_video, '$.shoot.startedAt') + ${DUE_MIN.sing * 60_000} ELSE ${NEVER} END), ${NEVER})`;
 
 const FILTERS: Record<string, string> = {
   all: "o.stage != 'deleted'",
   undelivered: UNDELIVERED,
-  making: MAKING,
-  failed: FAILED,
+  making: WORKING,
+  failed: BROKEN,
   delivered: `(${HAS_PAID} AND NOT ${UNDELIVERED})`,
 };
 const PAGE = 20;
 
 /** Dieu kien "don trong pham vi cua toi", dung cho ca danh sach va mo chi tiet. */
-function scopeSql(s: Staff): {sql: string; args: string[]} {
-  if (s.role === 'QV' || s.role === 'AD') return {sql: '1', args: []};
+export const seesAll = (s: Staff) => s.role === 'AD' || s.role === 'QV' || s.role === 'DH';
+export function scopeSql(s: Staff): {sql: string; args: string[]} {
+  if (seesAll(s)) return {sql: '1', args: []};
   if (s.role === 'VH') return {sql: 'o.id IN (SELECT order_id FROM order_assignments WHERE staff_id = ?)', args: [s.id]};
   if (s.role === 'CS') return {sql: "o.id IN (SELECT order_id FROM claims WHERE assignee = ? AND status != 'closed' AND team = 'CS')", args: [s.id]};
   if (s.role === 'TC') return {sql: 'o.id IN (SELECT order_id FROM payment_attempts)', args: []};
@@ -50,16 +68,19 @@ export function errorClass(e: string | null): string {
   return http ? `lỗi nhà cung cấp ${http[1]}` : 'lỗi khác';
 }
 
-type Raw = {
+export type Raw = {
   id: string; created_at: number; stage: string; error: string | null; owner_email: string | null; unlocked_at: number | null;
   ac: string | null; paid_at: number | null; pays: string | null; ents: string | null; bought: string | null; undelivered: number; missing: number; assignee: string | null;
+  video: number; due: number | null; sing: string | null; sing_file: number; paid_vnd: number;
 };
-const COLS = `o.id, o.created_at, o.stage, o.error, o.owner_email, o.unlocked_at, json_extract(o.acoustic, '$.status') AS ac,
+export const COLS = `o.id, o.created_at, o.stage, o.error, o.owner_email, o.unlocked_at, json_extract(o.acoustic, '$.status') AS ac,
   (SELECT MIN(p.paid_at) FROM payment_attempts p WHERE p.order_id = o.id AND p.status IN ${LIVE}) AS paid_at,
   (SELECT group_concat(p.status) FROM payment_attempts p WHERE p.order_id = o.id) AS pays,
   (SELECT group_concat(e.product_id) FROM entitlements_all e WHERE e.order_id = o.id) AS ents,
   (SELECT group_concat(DISTINCT i.product_id) FROM payment_attempts p JOIN payment_items_all i ON i.payment_id = p.payment_id WHERE p.order_id = o.id AND p.paid_at IS NOT NULL) AS bought,
   ${UNDELIVERED} AS undelivered, ${MISSING} AS missing,
+  ${IS_VIDEO} AS video, ${DUE} AS due, ${SING_STAGE} AS sing, json_extract(o.sing_video, '$.file') IS NOT NULL AS sing_file,
+  (SELECT COALESCE(SUM(p.amount_vnd), 0) FROM payment_attempts p WHERE p.order_id = o.id AND p.paid_at IS NOT NULL) AS paid_vnd,
   (SELECT s.name FROM order_assignments a JOIN staff s ON s.id = a.staff_id WHERE a.order_id = o.id) AS assignee`;
 
 function payBadge(r: Raw): Badge {
@@ -87,39 +108,82 @@ function deliverBadge(r: Raw): Badge {
   }
   return r.paid_at ? {tone: 'ok', text: 'Giao đủ'} : {tone: 'none', text: 'Chưa mua'};
 }
-const labels = (s: string | null) => { const own = s?.split(',') ?? []; return Object.keys(PRODUCT_LABEL).filter(p => own.includes(p)).map(p => PRODUCT_LABEL[p]); };
+/** Mot trang thai cho danh sach: viec gap nhat truoc. */
+export function stateBadge(r: Raw): Badge {
+  if (r.stage === 'deleted') return {tone: 'none', text: 'Khách đã xoá'};
+  const pay = payBadge(r);
+  if (pay.text === 'Cần đối soát' || pay.text === 'Đang hoàn') return pay;
+  if (r.stage === 'failed') return {tone: 'bad', text: `Lỗi: ${errorClass(r.error)}`};
+  if (r.stage !== 'ready') return makeBadge(r);
+  if (r.sing === 'review') return {tone: 'warn', text: 'Video chờ duyệt'};
+  if (r.sing === 'failed' && !r.sing_file) return {tone: 'bad', text: 'Quay video lỗi'};
+  if (r.sing && r.sing !== 'ready' && r.sing !== 'failed') return {tone: 'info', text: 'Đang quay video'};
+  if (r.undelivered) return deliverBadge(r);
+  if (pay.text === 'Đã hoàn') return pay;
+  return r.paid_at ? {tone: 'ok', text: 'Đã giao'} : {tone: 'none', text: 'Chưa mua'};
+}
+export const labels = (s: string | null) => { const own = s?.split(',') ?? []; return Object.keys(PRODUCT_LABEL).filter(p => own.includes(p)).map(p => PRODUCT_LABEL[p]); };
 function toRow(r: Raw, s: Staff): OrderListRow {
   return {
     id: r.id, createdAt: r.created_at, customer: r.owner_email ? maskEmail(r.owner_email) : '(chưa có tài khoản)', products: labels(r.bought ?? r.ents),
     pay: payBadge(r), make: s.role === 'TC' ? null : makeBadge(r), deliver: deliverBadge(r), waitingSince: r.undelivered ? r.paid_at : null, assignee: r.assignee,
+    kind: r.video ? 'video' : 'music', state: s.role === 'TC' ? payBadge(r) : stateBadge(r), paid: r.paid_vnd, dueAt: s.role === 'TC' ? null : r.due,
   };
 }
 
-export async function listOrders(c: Ctx) {
-  await need(c, 'O02', 'Xem danh sách đơn');
-  const s = c.get('staff');
-  const scope = scopeSql(s);
+/** Dieu kien loc chung cho danh sach va tep CSV. */
+function query(c: Ctx) {
+  const scope = scopeSql(c.get('staff'));
   const q = oneLine(c.req.query('q'), 80);
   // Tim dung ma; khong tim theo email, khong goi y
   const where = q ? '(o.id = ? OR o.id IN (SELECT order_id FROM payment_attempts WHERE txn_ref = ?))' : (FILTERS[c.req.query('f') ?? 'all'] ?? FILTERS.all);
   const product = c.req.query('p') ?? '';
   const pay = c.req.query('pay') ?? '';
-  const more = [
+  const more: {sql: string; v?: string | number}[] = [
     ...(Object.hasOwn(PRODUCT_LABEL, product) ? [{sql: ' AND EXISTS (SELECT 1 FROM payment_attempts p JOIN payment_items_all i ON i.payment_id = p.payment_id WHERE p.order_id = o.id AND p.paid_at IS NOT NULL AND i.product_id = ?)', v: product}] : []),
     ...(/^[A-Z_]{4,20}$/.test(pay) ? [{sql: ' AND EXISTS (SELECT 1 FROM payment_attempts p WHERE p.order_id = o.id AND p.status = ?)', v: pay}] : []),
   ];
+  const kind = c.req.query('k');
+  if (kind === 'video') more.push({sql: ` AND ${IS_VIDEO}`});
+  else if (kind === 'music') more.push({sql: ` AND NOT ${IS_VIDEO}`});
+  const due = c.req.query('due');
+  if (due === 'late') more.push({sql: ` AND ${DUE} < ?`, v: Date.now()});
+  else if (due === 'soon') more.push({sql: ` AND ${DUE} BETWEEN ?`, v: Date.now()}, {sql: ' AND ?', v: Date.now() + SOON_MS});
+  const who = c.req.query('a');
+  if (who === 'none') more.push({sql: ' AND NOT EXISTS (SELECT 1 FROM order_assignments a WHERE a.order_id = o.id)'});
+  else if (who) more.push({sql: ' AND EXISTS (SELECT 1 FROM order_assignments a WHERE a.order_id = o.id AND a.staff_id = ?)', v: who.slice(0, 60)});
   const cond = `${scope.sql} AND ${where}${more.map(m => m.sql).join('')}`;
-  const args = [...scope.args, ...(q ? [q, q] : []), ...more.map(m => m.v)];
+  const args = [...scope.args, ...(q ? [q, q] : []), ...more.flatMap(m => m.v ?? [])];
+  return {cond, args, order: c.req.query('f') === 'undelivered' && !q ? 'paid_at ASC' : due && !q ? 'due ASC' : 'o.created_at DESC'};
+}
+/** Con duoi chung nay thi coi la sap toi han. */
+const SOON_MS = 10 * 60_000;
+
+export async function listOrders(c: Ctx) {
+  await need(c, 'O02', 'Xem danh sách đơn');
+  const s = c.get('staff');
+  const {cond, args, order} = query(c);
   const page = Math.max(0, Math.min(5000, Number(c.req.query('page')) || 0));
-  const order = c.req.query('f') === 'undelivered' && !q ? 'paid_at ASC' : 'o.created_at DESC';
-  const [rows, count] = await Promise.all([
+  const [rows, count, staff] = await Promise.all([
     c.env.DB.prepare(`SELECT ${COLS} FROM orders o WHERE ${cond} ORDER BY ${order} LIMIT ${PAGE} OFFSET ?`).bind(...args, page * PAGE).all<Raw>(),
     c.env.DB.prepare(`SELECT COUNT(*) AS n FROM orders o WHERE ${cond}`).bind(...args).first<{n: number}>(),
+    seesAll(s) ? staffOf(c.env, ['VH']) : [],
   ]);
-  return c.json({rows: rows.results.map(r => toRow(r, s)), total: count?.n ?? 0, page, pageSize: PAGE});
+  return c.json({rows: rows.results.map(r => toRow(r, s)), total: count?.n ?? 0, page, pageSize: PAGE, staff} satisfies OrderList);
 }
 
-async function scoped(c: Ctx, perm: 'O02' | 'O03' | 'O09', action: string): Promise<Raw> {
+const CSV_MAX = 5000;
+export async function exportOrders(c: Ctx) {
+  await need(c, 'O02', 'Xuất CSV đơn hàng');
+  const s = c.get('staff');
+  const {cond, args, order} = query(c);
+  const {results} = await c.env.DB.prepare(`SELECT ${COLS} FROM orders o WHERE ${cond} ORDER BY ${order} LIMIT ${CSV_MAX}`).bind(...args).all<Raw>();
+  await audit(c, {perm: 'O02', action: `Xuất CSV ${results.length} đơn`});
+  return csv(c, 'don-hang', ['Mã đơn', 'Tạo lúc', 'Loại', 'Gói đã mua', 'Trạng thái', 'Đã trả (đồng)', 'Phụ trách', 'Hạn giao'],
+    results.map(r => toRow(r, s)).map(r => [r.id, vnTime(r.createdAt), KIND[r.kind].text, r.products.join(', '), r.state.text, r.paid, r.assignee ?? '', r.dueAt ? vnTime(r.dueAt) : '']));
+}
+
+async function scoped(c: Ctx, perm: 'O02' | 'O03' | 'O09' | 'U02', action: string): Promise<Raw> {
   const id = c.req.param('id') ?? '';
   await need(c, perm, action, id);
   const scope = scopeSql(c.get('staff'));
@@ -127,7 +191,7 @@ async function scoped(c: Ctx, perm: 'O02' | 'O03' | 'O09', action: string): Prom
   return r ?? refuse(c, perm, action, id, 'Không có hoặc ngoài phạm vi', HIDDEN, 404);
 }
 
-const parse = <T,>(s: string | null | undefined, fallback: T): T => {
+export const parse = <T,>(s: string | null | undefined, fallback: T): T => {
   try {
     return s ? (JSON.parse(s) as T) : fallback;
   } catch {
@@ -150,7 +214,7 @@ async function buildDetail(c: Ctx, raw: Raw): Promise<OrderDetail> {
     paymentRows(env, 'p.order_id = ?', [raw.id]),
     env.DB.prepare('SELECT product_id, granted_at FROM entitlements_all WHERE order_id = ?').bind(raw.id).all<{product_id: string; granted_at: number}>(),
     env.DB.prepare('SELECT id, issue, status, waiting_on, assignee FROM claims WHERE order_id = ? ORDER BY created_at DESC LIMIT 20').bind(raw.id).all<{id: string; issue: string; status: string; waiting_on: string | null; assignee: string | null}>(),
-    env.DB.prepare("SELECT at, staff_name, role, action FROM staff_audit WHERE target = ? AND result = 'allow' AND perm IN ('O03','O09') ORDER BY at DESC LIMIT 30").bind(raw.id).all<{at: number; staff_name: string; role: string; action: string}>(),
+    env.DB.prepare("SELECT at, staff_name, role, action FROM staff_audit WHERE target = ? AND result = 'allow' AND perm IN ('O03','O09','M02','U02') ORDER BY at DESC LIMIT 30").bind(raw.id).all<{at: number; staff_name: string; role: string; action: string}>(),
     row.owner_email ? env.DB.prepare('SELECT terms_version FROM users WHERE email = ?').bind(row.owner_email).first<{terms_version: string | null}>() : null,
     env.DB.prepare('SELECT note FROM order_assignments WHERE order_id = ?').bind(raw.id).first<{note: string | null}>(),
     has(s, 'O09') ? Promise.resolve(verifiedAddress(row)) : null,
@@ -162,6 +226,7 @@ async function buildDetail(c: Ctx, raw: Raw): Promise<OrderDetail> {
   const refundState = await env.DB.prepare('SELECT r.status FROM refund_requests r JOIN payment_attempts p ON p.payment_id = r.payment_id WHERE p.order_id = ? ORDER BY r.created_at DESC LIMIT 1').bind(raw.id).first<{status: string}>();
   const refundText: Record<string, string> = {pending: 'Chờ duyệt', returned: 'Đang bổ sung', approved: 'Đã duyệt', sending: 'Đang gửi lệnh', sent: 'Đã gửi lệnh', unknown: 'Cần đối soát', done: 'Đã hoàn', failed: 'Thất bại', rejected: 'Đã từ chối'};
 
+  const answers = parse<Partial<Answers>>(row.answers, {});
   const takes = parse<(Take & {round?: number})[]>(row.takes, []);
   const sent = row.unlocked_at ? sentTake(row) : null;
   const owns = (p: string, yes: boolean): Badge => (own(p) || yes ? {tone: 'ok', text: 'Đã mở'} : missing.includes(PRODUCT_LABEL[p]) ? {tone: 'bad', text: 'Thiếu quyền'} : {tone: 'none', text: 'Chưa mua'});
@@ -191,9 +256,9 @@ async function buildDetail(c: Ctx, raw: Raw): Promise<OrderDetail> {
 
   const emailText: Record<string, string> = {sent: 'Đã gửi', pending: 'Chờ gửi', sending: 'Đang gửi', failed: 'Gửi lỗi', unconfigured: 'Chưa cấu hình gửi email', skipped: 'Không gửi'};
   const facts: [string, string][] = [['Khách', raw.owner_email ? `${maskEmail(raw.owner_email)} · đã xác minh` : 'Chưa có tài khoản']];
-  if (!finance) facts.push(['Kiểu tạo', parse<Partial<Answers>>(row.answers, {}).lyricsMode === 'own' ? 'Lời của khách' : 'Kể chuyện'], ['Email giao bài', emailText[row.email_status] ?? row.email_status]);
+  if (!finance) facts.push(['Kiểu tạo', answers.lyricsMode === 'own' ? 'Lời của khách' : 'Kể chuyện'], ['Email giao bài', emailText[row.email_status] ?? row.email_status]);
   if (terms?.terms_version) facts.push(['Điều khoản đã đồng ý', terms.terms_version]);
-  facts.push(['Người phụ trách', raw.assignee ? `${raw.assignee}${asg?.note ? ` · ${asg.note}` : ''}` : 'Chưa phân công'], ['Nội dung bài', 'Không hiển thị trong Admin']);
+  facts.push(['Người phụ trách', raw.assignee ? `${raw.assignee}${asg?.note ? ` · ${asg.note}` : ''}` : 'Chưa phân công'], ['Lời bài', 'Không hiển thị trong Admin']);
 
   return {
     ...toRow(raw, s),
@@ -205,9 +270,30 @@ async function buildDetail(c: Ctx, raw: Raw): Promise<OrderDetail> {
     ],
     facts, versions, regensUsed: regens.filter(r => r.status !== 'failed').length, regensMax: MAX_REGENS, payments: pays as PaymentRow[], timeline: tl,
     claims: claims.results.map(k => ({id: k.id, issue: k.issue, status: claimBadge(k)})),
-    can: {assign: has(s, 'O03'), resend: !!mailTo && row.stage === 'ready'},
+    wish: finance || raw.stage === 'deleted' ? [] : wishOf(answers),
+    cost: has(s, 'R06') ? {music: row.cost_usd, video: parse<{cost?: number}>(row.sing_video, {}).cost ?? 0} : null,
+    can: {assign: has(s, 'O03'), resend: !!mailTo && row.stage === 'ready', reveal: has(s, 'U02') && !finance && raw.stage !== 'deleted'},
     staff: has(s, 'O03') ? await staffOf(env, ['VH']) : [],
   };
+}
+
+/** Lua chon co san tren form: dip, phong cach, giong. Khong phai chu khach tu viet. */
+function wishOf(a: Partial<Answers>): [string, string][] {
+  const s = a.studio;
+  const style = s ? STUDIO_STYLES[s.style]?.[0] : a.genre ? GENRES[a.genre]?.[0] : null;
+  const voice = s ? (s.mine ? 'Giọng của khách' : STUDIO_VOICES[s.voice]?.name) : a.voice ? VOICES[a.voice] : null;
+  return [...(a.occ && OCCASIONS[a.occ] ? [['Dịp', OCCASIONS[a.occ]] as [string, string]] : []), ...(style ? [['Phong cách', style] as [string, string]] : []), ...(voice ? [['Giọng hát', voice] as [string, string]] : [])];
+}
+const HIDDEN_TEST = 'Đã che trên bản thử';
+/** Mo ten nguoi nhan va cau chuyen khach viet. Moi lan mo ghi nhat ky; nhat ky khong chua noi dung. */
+export async function revealOrder(c: Ctx) {
+  const raw = await scoped(c, 'U02', 'Mở nội dung khách nhập');
+  const row = (await getRow(c.env, raw.id))!;
+  const a = parse<Partial<Answers>>(row.answers, {});
+  await audit(c, {perm: 'U02', action: 'Mở nội dung khách nhập', target: raw.id});
+  const rows: [string, string][] = ([['Người nhận', a.name], ['Người gửi', a.sender], ['Điểm đáng quý', a.qualities], ['Kỷ niệm', a.memories], ['Lời nhắn', a.dedication], ['Lời khách tự viết', a.lyricsMode === 'own' ? a.ownLyrics : '']] as const)
+    .flatMap(([k, v]) => (v?.trim() ? [[k, mockLogin(c.env) ? HIDDEN_TEST : v.trim()] as [string, string]] : []));
+  return c.json({rows});
 }
 
 /** Chi gui lai toi dia chi trong tai khoan da xac minh; don cu co email go tay khac tai khoan thi khong gui. */

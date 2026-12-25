@@ -4,6 +4,7 @@
 // Trang thai luu KV voicejob/<orderId>; buoc nay chay trong advance() (stage 'voice') va cron.
 import {adoptStemZip, submitStem} from './lyricSync';
 import type {Env} from './pipeline';
+import {logSpend} from './spend';
 import {costOf, isFailure, isSuccess, queryTask, uploadMedia} from './runninghub';
 
 const SAMPLE_TTL_SEC = 30 * 86400;
@@ -82,6 +83,7 @@ export async function stepVoiceJob(env: Env, orderId: string, job: VoiceJob): Pr
         }
         if (!isSuccess(res.status)) continue;
         job.costUsd += costOf(res);
+        await logSpend(env, 'runninghub', 'voice', costOf(res));
         const zipUrl = (res.results ?? []).map(r => r.url || r.outputUrl).find(Boolean);
         if (!zipUrl) throw new Error('Tách giọng không trả file');
         // Doi giong giu nguyen nhip: moc loi va nhac nen karaoke dung luon zip nay, khoi tach lai

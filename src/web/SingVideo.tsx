@@ -212,6 +212,7 @@ function Shooting({view}: {view: SingView}) {
         {CAMERAS.map((n, i) => <div key={n}><div className={`c${i}${s.cams[i] === 'done' ? '' : ' dim'}`} style={{backgroundImage: `url(/studio/${view.studio}-s.jpg)`}} /><b>{n}</b><small>{CAM_TEXT[s.cams[i]]}</small></div>)}
       </div>
       <ul className="ss-stages">{STAGES.map((x, i) => <li key={x} className={i < at ? 'ok' : i === at ? 'run' : 'todo'}>{x}</li>)}</ul>
+      {s.checking && <p className="ss-hint">Video đã ghép xong. Solsong đang xem lại lần cuối trước khi gửi cho bạn, bạn không cần làm gì thêm.</p>}
       {s.retrying && <p className="ss-hint">Có góc chưa quay được, Solsong đang tự quay lại. Bạn không mất thêm tiền.</p>}
       {view.video && <p className="ss-meta">Video cũ vẫn được giữ cho tới khi bản mới xong.</p>}
     </div>

@@ -251,3 +251,33 @@ html,body{margin:0}
   .admin .set:not(.one){grid-template-columns:1fr}
   .admin .set:not(.one) .ctl{justify-content:flex-start}
 }
+
+/* admin day du (mockups/admin-day-du.html) */
+.admin .nav a{justify-content:flex-start;gap:9px}
+.admin .nav a .n{margin-left:auto}
+.admin .nav a .no{font-size:11.5px;color:#7f88a8;width:17px;flex:none;font-variant-numeric:tabular-nums}
+.admin .tbl th.num{text-align:right}
+.admin .filters input.wide{width:270px;max-width:100%}
+.admin .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.admin .card h3{font-size:13px;margin:14px 0 6px}
+.admin .sech{font-size:15px;margin:6px 0 -4px}
+.admin .hb{display:grid;grid-template-columns:150px minmax(0,1fr) 110px;gap:6px 12px;align-items:center;font-size:13px;margin-top:8px}
+.admin .hb .num{white-space:nowrap}
+.admin .board{display:grid;grid-template-columns:repeat(5,minmax(170px,1fr));gap:12px;overflow-x:auto}
+.admin .lane{background:var(--cream);border:1px solid var(--line);border-radius:12px;padding:10px;min-width:0}
+.admin .lane h3{margin:0 0 8px;font-size:13px;display:flex;justify-content:space-between}
+.admin .job{display:block;width:100%;text-align:left;font:inherit;color:inherit;background:#fff;border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin-top:8px;font-size:12.5px;cursor:pointer}
+.admin .job .b{white-space:normal}
+.admin .job .mono{display:block}
+.admin .job .mt{display:block;color:var(--muted);font-size:12px;margin-top:3px}
+.admin .job .mt.late{color:var(--bad)}
+.admin .tabs .seg{flex-wrap:wrap}
+.admin .tabs .seg a{font-size:12.5px;background:#fff;padding:6px 14px;color:var(--muted);text-decoration:none}
+.admin .tabs .seg a.on{background:var(--ink);color:#fff}
+.admin .held{display:block;width:100%;max-width:640px;aspect-ratio:16/9;background:#000;border-radius:10px;margin-top:10px}
+.admin .mtx th:not(:first-child),.admin .mtx td:not(:first-child){text-align:center}
+@media (max-width:1180px){.admin .two{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:860px){
+  .admin .hb{grid-template-columns:105px minmax(0,1fr) auto}
+  .admin .nav a .no{display:none}
+}

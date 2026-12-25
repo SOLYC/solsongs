@@ -5,6 +5,7 @@
 import {chatOpenAI} from './openai';
 import {chatText, LlmError, type LlmUsage} from './runninghub';
 import type {Env} from './pipeline';
+import {logSpend, type Provider} from './spend';
 
 const MAIN: 'openai' | 'runninghub' = 'openai';
 const OPENAI_MODEL = 'gpt-6.2-sol';
@@ -50,14 +51,23 @@ async function timed(sec: number, run: (signal: AbortSignal) => Promise<LlmReply
   }
 }
 
+/** USD moi 1 trieu token (vao, ra). Che do nhanh cua OpenAI gap doi. Xem docs/research/llm-sol.md. */
+const PRICE = {openai: [2, 10], runninghub: [0.7, 3.5]} as const;
+async function billed(env: Env, p: Provider, fast: boolean | undefined, run: Promise<LlmReply>): Promise<LlmReply> {
+  const r = await run;
+  const [i, o] = PRICE[p];
+  await logSpend(env, p, 'llm', ((r.usage.input * i + r.usage.output * o) / 1e6) * (fast ? 2 : 1), r.usage);
+  return r;
+}
+
 export const viaOpenAI = (env: Env, task: LlmTask, ask: LlmAsk) => {
   const t: Task = TASKS[task];
-  return timed(t.sec, signal => chatOpenAI(env.OPENAI_API_KEY!, {...ask, model: OPENAI_MODEL, effort: t.effort, fast: t.fast, maxTokens: t.maxTokens, signal}));
+  return billed(env, 'openai', t.fast, timed(t.sec, signal => chatOpenAI(env.OPENAI_API_KEY!, {...ask, model: OPENAI_MODEL, effort: t.effort, fast: t.fast, maxTokens: t.maxTokens, signal})));
 };
 
 export const viaRunningHub = (env: Env, task: LlmTask, ask: LlmAsk) => {
   const t: Task = TASKS[task];
-  return timed(t.rhSec ?? t.sec, signal => chatText(env.RUNNINGHUB_API_KEY, {...ask, model: RH_MODEL, effort: t.effort, maxTokens: t.maxTokens, signal}));
+  return billed(env, 'runninghub', false, timed(t.rhSec ?? t.sec, signal => chatText(env.RUNNINGHUB_API_KEY, {...ask, model: RH_MODEL, effort: t.effort, maxTokens: t.maxTokens, signal})));
 };
 
 export async function askLlm(env: Env, task: LlmTask, ask: LlmAsk): Promise<LlmReply> {

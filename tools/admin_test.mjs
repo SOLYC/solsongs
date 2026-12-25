@@ -32,12 +32,13 @@ const options = {
   modules: true, script: readFileSync(`${OUT}/index.js`, 'utf8'),
   compatibilityDate: '2026-11-01', port: process.argv.includes('--serve') ? 8787 : 0, d1Databases: {DB: 'admin-test'}, kvNamespaces: ['BLOBS'],
   bindings: {
-    DEV_LOGIN_CODES: '1', ADMIN_SECRET: 'x'.repeat(40), APP_ENV: 'local', APP_BASE_URL: 'https://admin.test', PAYMENT_PROVIDER: 'vnpay', PAYMENT_ENABLED: 'true', VNPAY_ENV: 'test',
+    RUNNINGHUB_API_KEY: 'rh-key-thu', OPENAI_API_KEY: 'oa-key-thu', DEV_LOGIN_CODES: '1', ADMIN_SECRET: 'x'.repeat(40), APP_ENV: 'local', APP_BASE_URL: 'https://admin.test', PAYMENT_PROVIDER: 'vnpay', PAYMENT_ENABLED: 'true', VNPAY_ENV: 'test',
     VNPAY_TMN_CODE: 'FAKE', VNPAY_HASH_SECRET: SECRET, VNPAY_PAYMENT_URL: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',
     VNPAY_RETURN_URL: 'https://admin.test/r', VNPAY_IPN_URL: 'https://admin.test/i',
   },
   async outboundService(req) {
     if (req.url === `https://${ACCESS.team}/cdn-cgi/access/certs`) return MfResponse.json(accessJwks);
+    if (req.url.endsWith('/accountStatus')) return MfResponse.json({code: 0, data: {remainMoney: '12.4'}});
     if (!req.url.startsWith('https://sandbox.vnpayment.vn/merchant_webapi/')) {
       outside.push(req.url);
       return new MfResponse('blocked', {status: 599});
@@ -73,7 +74,7 @@ async function pay(ref, orderId, items, status, o = {}, grant = items) {
   for (const i of items) await ins('payment_items', {payment_id: `p-${ref}`, product_id: i, title_snapshot: i, unit_amount_vnd: NAMES[i]});
   for (const i of paid ? grant : []) await ins('entitlements', {order_id: orderId, product_id: i, payment_id: `p-${ref}`, granted_at: now - 18 * 3600_000});
 }
-await ins('users', {email: 'khachhang@example.com', name: 'BIMAT_HOTEN', created_at: now - 30 * DAY, terms_version: '2026-12-18', delete_at: now + 20 * DAY, delete_requested_at: now - 10 * DAY});
+await ins('users', {email: 'khachhang@example.com', name: 'KHACHCU_HOTEN', created_at: now - 30 * DAY, terms_version: '2026-12-18', delete_at: now + 20 * DAY, delete_requested_at: now - 10 * DAY});
 await order('aaaa00000001', {unlocked_at: now - 18 * 3600_000, chosen: 0, acoustic: '{"status":"failed","error":"BIMAT_ERR"}'}); await pay('SSA1', 'aaaa00000001', ['song', 'acoustic'], 'PAID');
 await order('aaaa00000002', {unlocked_at: now - 9e6, chosen: 1}); await pay('SSA2', 'aaaa00000002', ['song', 'download'], 'PAID', {}, ['song']);
 await order('aaaa00000003', {unlocked_at: now - 9e6, chosen: 1}); await pay('SSA3', 'aaaa00000003', ['song'], 'PAID');
@@ -283,6 +284,15 @@ const DH = await login('dh@staff.test', 'DH');
       await d.prepare("INSERT INTO order_assignments (order_id, staff_id, assigned_by, assigned_at) VALUES ('thu-mail', 'st_thu_vh1', 'x', 1)").run();
       const rs = await send('/orders/thu-mail/resend', {}, vh.cookie);
       ok(rs.status === 409 && rs.json.error.startsWith('Bản thử'), 'v1 giả lập: không gửi lại email giao', rs);
+      // Ho so khach: ai cung vao duoc nen che ca ten, noi dung, video; khong cho bam viec ton tien
+      await d.prepare("INSERT INTO users (email, name, phone, created_at) VALUES ('that@khach.test', 'TENTHAT', '0909999888', 1)").run();
+      await d.prepare("UPDATE orders SET answers = ?, sing_video = ? WHERE id = 'thu-mail'").bind(JSON.stringify({name: 'NHANTHAT', memories: 'CHUYENTHAT'}), JSON.stringify({gen: 0, active: false, submits: 3, reshoots: 0, cost: 0, shoot: {model: 'h3', stage: 'review', jobId: 'j', startedAt: 1, start: 0, end: 10, dur: 90, points: [0, 10], cams: [{tries: 1, clip: {id: 'k', parts: 1}}], parts: 1, size: 1, joinTries: 0, review: {at: Date.now(), cams: [0]}}})).run();
+      const ls = await send('/customers/search', {}, cs.cookie);
+      const who = ls.json.rows[0];
+      const shown = [ls, await send(`/customers/${who.ref}`, null, cs.cookie), await send(`/customers/${who.ref}/reveal`, {what: 'phone'}, cs.cookie), await send('/orders/thu-mail/reveal', {}, vh.cookie), await send('/review', null, vh.cookie)];
+      ok(shown.every(x => x.status === 200) && !/TENTHAT|0909999888|NHANTHAT|CHUYENTHAT|that@khach/.test(JSON.stringify(shown)) && shown[4].json[0].videoUrl === null, 'v1 giả lập: che tên, liên hệ, nội dung khách', shown.map(x => x.json));
+      ok((await send('/customers/search', {q: 'that@khach.test'}, cs.cookie)).status === 409, 'v1 giả lập: không dò được email khách');
+      ok((await send('/review/thu-mail/video', null, vh.cookie)).status === 409 && (await send('/review/thu-mail', {how: 'reshoot'}, vh.cookie)).status === 409, 'v1 giả lập: không mở video khách, không cho quay lại tốn tiền');
     });
     await site({APP_ENV: appEnv, ADMIN_SECRET: 'short'}, async send => {
       ok((await send('/me')).status === 503, `${appEnv}: ADMIN_SECRET ngắn thì mọi API admin trả 503`);
@@ -311,13 +321,34 @@ const {QV, VH, CS, CS2, TC1, TC2, TC3, RT1, RT2, KT} = S;
 await expect(post(QT, '/approvals', {kind: 'role', target: 'qt@staff.test', role: 'TC', reason: 'tự nâng quyền'}), 403, 'QT tự đổi vai trò');
 await expect(post(DH, '/approvals', {kind: 'invite', target: 'x@staff.test', name: 'Xin', role: 'TC', reason: 'nhân sự mới'}), 403, 'DH không lập đề nghị');
 
+// Don co video ban hat bi giu lai vi may nghi lech mieng, va mot khach rieng de thu ho so
+const KH = 'kh00000000000001';
+await ins('users', {ref: KH, email: 'khachhai@example.com', name: 'Khách Hai', phone: '0901234567', created_at: now - DAY, last_login_at: now});
+await ins('sessions', {token_hash: 'x', email: 'khachhai@example.com', created_at: now, expires_at: now + DAY});
+const clip = (id, sync, passed) => ({tries: 1, clip: {id, parts: 1, size: 10, cost: 1.2, from: now - 9e5, to: now - 6e5, sync, ...(passed ? {passed} : {})}});
+const sing = {gen: 0, active: false, photos: 1, submits: 3, reshoots: 0, onShare: false, cost: 3.6, shoot: {model: 'h3', stage: 'review', jobId: 'jobgiu', startedAt: now - 70 * 60_000, take: '0', dur: 180, start: 0, end: 30, studio: 'tet', look: 'BIMAT_LOOK', points: [0, 10, 20, 30],
+  cams: [clip('k0', [[0, 0.98]]), clip('k1', [[0, 0.2], [0, 0.3]]), clip('k2', [[90, 0.95], [-80, 0.97]])], joinTries: 0, size: 6, parts: 1, saved: 1, height: 1440, review: {at: now - 5 * 60_000, cams: [1, 2]}}};
+await order('aaaa00sing01', {owner_email: 'khachhai@example.com', unlocked_at: now - 9e6, chosen: 0, cost_usd: 0.08, sing_video: JSON.stringify(sing), answers: JSON.stringify({occ: 'tet', genre: 'ballad', voice: 'female', name: 'TENRIENG', memories: 'KYNIEMRIENG', email: 'khachhai@example.com'})});
+await pay('SSSING', 'aaaa00sing01', ['song'], 'PAID');
+await ins('payment_attempts', {payment_id: 'p-SSSING2', order_id: 'aaaa00sing01', provider: 'vnpay', environment: 'test', tmn_code: 'FAKE', txn_ref: 'SSSING2', idempotency_key: 'SSSING2', amount_vnd: 499000, chosen: 0, status: 'PAID', created_at: now - 8e6, expires_at: now, paid_at: now - 8e6});
+await ins('payment_items_ext', {payment_id: 'p-SSSING2', product_id: 'sing', title_snapshot: 'sing', unit_amount_vnd: 499000});
+await ins('entitlements_ext', {order_id: 'aaaa00sing01', product_id: 'sing', payment_id: 'p-SSSING2', granted_at: now - 8e6});
+await order('aaaa00hai002', {owner_email: 'khachhai@example.com', unlocked_at: now - 9e6, chosen: 0, cost_usd: 0.2}); await pay('SSHAI', 'aaaa00hai002', ['song'], 'PAID');
+await (await mf.getKVNamespace('BLOBS')).put('singmp4/aaaa00sing01/jobgiu/0', new Uint8Array([1, 2, 3, 4, 5, 6]));
+await (await mf.getKVNamespace('BLOBS')).put('audio/aaaa00hai002/0', new Uint8Array(5), {metadata: {contentType: 'audio/mpeg', size: 2_800_000, at: now - 1e6}});
+const hdate = t => new Date(t + 7 * 3600_000).toISOString().slice(0, 10);
+const tagOf = k => createHash('sha256').update(k).digest('hex').slice(0, 10);
+for (const [day, provider, key, kind, calls, usd, ti, to] of [[hdate(now), 'runninghub', 'rh-key-thu', 'song', 3, 0.24, 0, 0], [hdate(now), 'openai', 'oa-key-thu', 'llm', 5, 0.4, 1000, 2000], [hdate(now - 90 * DAY), 'openai', 'BIMAT_KEY_CU', 'llm', 2, 1.5, 10, 20]]) await ins('api_spend', {day, provider, key_tag: tagOf(key), kind, calls, usd, tokens_in: ti, tokens_out: to});
+
 // ── 3. Ma tran quyen, viet tay theo thiet ke ──
 const READ = {
-  '/home': 'DH QT QV VH CS TC RT KT', '/orders': 'QV VH CS TC', '/pay': 'TC', '/claims': 'QV CS TC RT', '/reports': 'RT', '/privacy': 'RT', '/staff': 'QT', '/audit': 'KT QT', '/system': 'DH QT QV VH', '/system/bot': 'DH QT QV VH',
+  '/home': 'DH QT QV VH CS TC RT KT', '/orders': 'DH QV VH CS TC', '/pay': 'DH TC', '/claims': 'DH QV CS TC RT', '/reports': 'RT', '/privacy': 'RT', '/staff': 'QT', '/audit': 'KT QT', '/system': 'DH QT QV VH', '/system/bot': 'DH QT QV VH',
+  '/orders/export': 'DH QV VH CS TC', '/make': 'DH QV VH', '/files': 'DH QV VH', '/review': 'QV VH', '/money': 'DH TC', '/stats': 'DH QV TC', '/stats/export': 'DH QV TC', '/costs': 'DH QV', '/ai': 'DH QT QV', [`/customers/${KH}`]: 'CS RT',
 };
 const one = {DH, QT, QV, VH, CS, TC: TC1, RT: RT1, KT};
 for (const [path, roles] of Object.entries(READ)) for (const [role, who] of Object.entries(one)) await expect(get(who, path), roles.split(' ').includes(role) ? 200 : 403, `${role} GET ${path}`);
 const WRITE = [
+  ['/customers/search', {}, 'CS RT'], [`/customers/${KH}/reveal`, {what: 'email'}, 'CS RT'], [`/customers/${KH}/lock`, {lock: true, reason: 'thử quyền'}, 'CS RT'], ['/orders/aaaa00000001/reveal', {}, 'QV VH CS RT'], ['/review/aaaa00sing01', {how: 'ok'}, 'QV VH'],
   ['/system/bot/test', {}, 'QT'], ['/orders/aaaa00000001/assign', {staffId: 'x'}, 'QV'], ['/orders/aaaa00000001/resend', {}, 'VH'], ['/pay/SSA4/query', {}, 'TC'], ['/refunds', {ref: 'SSA3', amount: 1, reason: 'x'}, 'TC'],
   ['/claims/KN-261221-AAAA/take', {}, 'CS RT'], ['/claims/KN-261221-AAAA/assign', {}, 'QV'], ['/staff/nv_x', {action: 'lock'}, 'QT'], ['/approvals', {kind: 'invite', target: 'z@z.vn'}, 'QT'], ['/approvals', {kind: 'song_hide', target: 'aaaa00000008'}, 'RT'],
 ];
@@ -373,6 +404,91 @@ await expect(post(VH, '/orders/aaaa00000001/resend'), 200, 'VH gửi lại email
 await expect(post(VH, '/orders/aaaa00000001/resend'), 429, 'Gửi lại lần hai trong 10 phút');
 const tcView = (await get(TC1, '/orders/aaaa00000001')).json;
 ok(tcView.versions.length === 0 && tcView.make === null, 'TC chỉ thấy phần đối soát');
+
+// ── 4b. Loai don, han giao, noi dung khach nhap ──
+const ids = async (who, q) => (await get(who, `/orders?${q}`)).json.rows.map(r => r.id).sort().join();
+ok((await ids(QV, 'k=video')) === 'aaaa00sing01' && !(await ids(QV, 'k=music')).includes('sing01'), 'Lọc Video và Music Only');
+ok((await ids(QV, 'due=late')) === 'aaaa00000001,aaaa00000009,aaaa00sing01', 'Quá hạn: acoustic chưa có, bài chưa xong, video quá 60 phút', await ids(QV, 'due=late'));
+ok((await ids(QV, `a=${vhId}`)) === 'aaaa00000001' && !(await ids(QV, 'a=none')).includes('aaaa00000001'), 'Lọc theo người phụ trách');
+ok((await get(QV, '/orders?q=aaaa00sing01')).json.rows[0].state.text === 'Video chờ duyệt', 'Danh sách ghi video đang chờ duyệt');
+const file = await get(QV, '/orders/export?k=video');
+ok(file.headers.get('content-type').startsWith('text/csv') && file.text.split('\r\n').length === 2 && file.text.includes('aaaa00sing01,') && !file.text.includes('@'), 'CSV đúng bộ lọc, không có email', file.text);
+ok((await get(TC1, '/orders/export')).text.includes('Đã thu') && !/chờ duyệt|Lỗi/.test((await get(TC1, '/orders/export')).text), 'CSV của TC không có trạng thái sản xuất');
+const dSing = (await get(QV, '/orders/aaaa00sing01')).json;
+ok(JSON.stringify(dSing.wish) === JSON.stringify([['Dịp', 'Tết'], ['Phong cách', 'Ballad Việt'], ['Giọng hát', 'Giọng nữ']]) && dSing.cost.video === 3.6 && dSing.kind === 'video', 'Chi tiết đơn: lựa chọn của khách, chi phí', dSing);
+ok((await get(TC1, '/orders/aaaa00sing01')).json.cost === null && !(await get(TC1, '/orders/aaaa00sing01')).json.can.reveal, 'TC không thấy chi phí và nội dung khách nhập');
+const shown = await expect(post(QV, '/orders/aaaa00sing01/reveal'), 200, 'QV mở nội dung khách nhập');
+ok(shown.text.includes('TENRIENG') && shown.text.includes('KYNIEMRIENG') && !shown.text.includes('@'), 'Mở ra thấy tên và kỷ niệm, không có email', shown.text);
+await expect(post(VH, '/orders/aaaa00sing01/reveal'), 404, 'VH không mở được đơn chưa giao cho mình');
+ok((await db.prepare("SELECT COUNT(*) AS n FROM staff_audit WHERE perm = 'U02' AND target = 'aaaa00sing01' AND result = 'allow'").first()).n === 1, 'Mở nội dung khách có vết trong nhật ký');
+
+// ── 4c. San xuat, kiem duyet ──
+const lanes = Object.fromEntries((await get(QV, '/make')).json.lanes.map(l => [l.name, l.jobs.map(j => j.id).sort().join()]));
+ok(lanes['Tạo nhạc'] === 'aaaa00000005,aaaa00000009' && lanes['Thu acoustic'] === 'aaaa00000001' && lanes['Quay video'] === '' && lanes['Chờ kiểm duyệt'] === 'aaaa00sing01', 'Bảng công đoạn xếp đúng cột', lanes);
+ok((await get(VH, '/make')).json.lanes.flatMap(l => l.jobs).map(j => j.id).join() === 'aaaa00000001', 'VH chỉ thấy đơn được giao');
+const wait = (await get(QV, '/review')).json;
+ok(wait.length === 1 && wait[0].clips.map(x => x.n).join() === '2,3' && Math.abs(wait[0].reshootUsd - 2.4) < 0.01 && wait[0].videoUrl, 'Hàng chờ duyệt ghi đúng đoạn và tiền quay lại', wait);
+ok((await get(QV, '/home')).json.tasks.some(t => t.tag === 'Kiểm duyệt' && t.title === 'aaaa00sing01'), 'Video chờ duyệt hiện ở việc cần làm');
+await expect(get(VH, '/review/aaaa00sing01/video'), 404, 'VH không xem được video ngoài phạm vi');
+await expect(get(CS, '/review/aaaa00sing01/video'), 403, 'CS không xem video chờ duyệt');
+ok((await get(QV, '/review/aaaa00sing01/video')).status === 200, 'QV xem video chờ duyệt');
+await expect(post(QV, '/review/aaaa00sing01', {how: 'xoa'}), 400, 'Quyết định lạ');
+await expect(post(QV, '/review/aaaa00000001', {how: 'ok'}), 409, 'Duyệt đơn không chờ duyệt');
+await expect(post(QV, '/review/aaaa00sing01', {how: 'ok'}), 200, 'Giao video cho khách');
+const after = JSON.parse((await db.prepare("SELECT sing_video s FROM orders WHERE id = 'aaaa00sing01'").first()).s);
+ok(after.shoot.cams[1].clip.passed && !after.shoot.review && ['save', 'ready'].includes(after.shoot.stage), 'Duyệt rồi thì đi tiếp, không giữ lại lần nữa', after.shoot);
+await expect(post(QV, '/review/aaaa00sing01', {how: 'ok'}), 409, 'Duyệt lần hai');
+// Quay lai: chi bo cac doan bi nghi, giu doan tot, xoa ban ghep cu
+await order('aaaa00sing02', {owner_email: null, sing_video: JSON.stringify(sing)});
+await blobs.put('singmp4/aaaa00sing02/jobgiu/0', new Uint8Array(6));
+await expect(post(QV, '/review/aaaa00sing02', {how: 'reshoot'}), 200, 'Quay lại đoạn nghi lỗi');
+const redo = JSON.parse((await db.prepare("SELECT sing_video s FROM orders WHERE id = 'aaaa00sing02'").first()).s);
+ok(redo.shoot.cams.map(x => !!x.clip).join() === 'true,false,false' && redo.shoot.jobId !== 'jobgiu' && !redo.file && !(await blobs.get('singmp4/aaaa00sing02/jobgiu/0')), 'Quay lại giữ đoạn tốt, bỏ đoạn nghi và bản ghép cũ', redo.shoot);
+await db.prepare("DELETE FROM orders WHERE id = 'aaaa00sing02'").run();
+const files = (await get(QV, '/files?q=aaaa00hai002')).json.rows;
+ok(files.length === 2 && files[0].size === 2_800_000 && files[0].inUse && files[1].size === null, 'Tệp: có dung lượng khi đã ghi, không thì để trống', files);
+
+// ── 4d. Khach hang ──
+const cust = (await post(CS, '/customers/search', {})).json;
+ok(cust.total === 2 && cust.rows.every(r => r.ref && r.email.includes('•')), 'Danh sách khách, email che, khách cũ được cấp mã', cust);
+ok(cust.rows.find(r => r.ref === KH).group === 'back' && cust.rows.find(r => r.ref === KH).paidOrders === 2 && cust.rows.find(r => r.ref === KH).total === 149000 * 2 + 499000, 'Khách trả từ hai đơn là quay lại', cust.rows);
+ok((await post(CS, '/customers/search', {group: 'none'})).json.total === 0 && (await post(CS, '/customers/search', {status: 'locked'})).json.total === 0, 'Lọc nhóm và trạng thái');
+ok((await post(CS, '/customers/search', {q: ' KhachHai@example.com '})).json.rows[0]?.ref === KH && (await post(CS, '/customers/search', {q: '090 123 4567'})).json.rows[0]?.ref === KH && (await post(CS, '/customers/search', {q: 'khachhai'})).json.total === 0, 'Tìm đúng email hoặc số điện thoại, không gợi ý');
+const prof = await get(CS, `/customers/${KH}`);
+ok(prof.json.orders.length === 2 && prof.json.payments.length === 3 && prof.json.phone === '090•••567' && !/khachhai@|0901234567/.test(prof.text) && prof.json.orders.every(o => !o.open), 'Hồ sơ khách: lịch sử đủ, liên hệ che, CS không mở được đơn ngoài vụ việc', prof.json);
+ok((await post(CS, `/customers/${KH}/reveal`, {what: 'phone'})).json.value === '0901234567' && (await post(RT1, `/customers/${KH}/reveal`, {what: 'email'})).json.value === 'khachhai@example.com', 'Bấm Hiện thì thấy liên hệ');
+await expect(get(CS, '/customers/khongco'), 404, 'Khách không tồn tại');
+await expect(post(CS, `/customers/${KH}/lock`, {lock: true, reason: 'x'}), 400, 'Khoá thiếu lý do');
+await expect(post(CS, `/customers/${KH}/lock`, {lock: true, reason: 'gửi từ khachhai@example.com'}), 400, 'Lý do không được chứa email');
+const lk = await expect(post(CS, `/customers/${KH}/lock`, {lock: true, reason: 'Nghi dùng thẻ gian lận'}), 200, 'Khoá khách');
+ok(lk.json.locked && lk.json.lock.reason === 'Nghi dùng thẻ gian lận' && !(await db.prepare("SELECT 1 FROM sessions WHERE email = 'khachhai@example.com'").first()), 'Khoá thì mất phiên đăng nhập', lk.json);
+await expect(post(CS, `/customers/${KH}/lock`, {lock: true, reason: 'khoá lần nữa'}), 409, 'Khoá hai lần');
+await ins('login_codes', {email: 'khachhai@example.com', code_hash: createHash('sha256').update('khachhai@example.com:123456').digest('hex'), sent_at: now, expires_at: Date.now() + 6e5, sends_today: 1, day: '2026-01-01'});
+const tryIn = async () => { const r = await mf.dispatchFetch('http://localhost/api/auth/verify', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({email: 'khachhai@example.com', code: '123456'})}); return {status: r.status, text: await r.text()}; };
+const shut = await tryIn();
+ok(shut.status === 400 && shut.text.includes('đang bị khoá'), 'Khách bị khoá không đăng nhập được', shut);
+await expect(post(RT1, `/customers/${KH}/lock`, {lock: false, reason: 'Đã xác minh lại'}), 200, 'Mở khoá khách');
+ok((await tryIn()).status === 200, 'Mở khoá thì đăng nhập lại được');
+
+// ── 4e. So tong, tien, AI ──
+const top = (await get(DH, '/home?days=30')).json;
+ok(top.overview.orders.video === 1 && top.overview.orders.paid === 8 && top.overview.customers.returning === 2 && top.overview.money.revenue > 0 && top.blocks.length === 0, 'Tổng quan của DH', top.overview);
+const qvTop = (await get(QV, '/home')).json.overview;
+ok(qvTop.orders && !qvTop.money && (await get(VH, '/home')).json.overview.orders === null, 'QV không thấy tiền, VH không thấy số tổng');
+const money = (await get(TC1, '/money?days=30')).json;
+ok(money.revenue === top.overview.money.revenue && money.products.reduce((n, p) => n + p.vnd, 0) === money.revenue && money.ai.find(a => a.label === 'Viết lời, soát ảnh').usd === 0.4 && money.ai.find(a => a.label === 'Quay video bạn hát').usd === 3.6, 'Kết quả tài chính khớp tổng quan và từng dịch vụ', money);
+for (const [by, n] of [['day', 14], ['month', 12], ['quarter', 8]]) {
+  const st = (await get(QV, `/stats?by=${by}`)).json;
+  ok(st.series.length === n && st.series.reduce((a, x) => a + x.vnd, 0) === money.revenue && new Set(st.series.map(x => x.label)).size === n, `Báo cáo theo ${by} đủ cột, đúng tổng`, st.series);
+}
+const st = (await get(QV, '/stats')).json;
+ok(st.funnel.ready >= st.funnel.clicked && st.funnel.clicked === st.funnel.paid + 1 && st.speed.songMs === 112_000, 'Phễu và thời gian tạo bài', st);
+ok((await get(QV, '/costs?days=30')).json[0].id === 'aaaa00sing01', 'Đơn tốn nhất đứng đầu');
+const ai = await get(QT, '/ai?days=30');
+const cur = ai.json.keys.filter(k => k.current);
+ok(ai.json.keys.length === 3 && cur.length === 2 && cur.find(k => k.provider === 'OpenAI').period === 0.4 && cur.find(k => k.provider === 'RunningHub').lines[0].calls === 3, 'Chi tiêu tách theo từng key', ai.json.keys);
+ok(ai.json.keys.find(k => !k.current).period === 0 && ai.json.keys.find(k => !k.current).total === 1.5, 'Key trước vẫn giữ tổng riêng');
+ok(!/key-thu/.test(ai.text) && !ai.text.includes(tagOf('rh-key-thu')), 'Không lộ key hay dấu vân tay của key');
 
 // ── 5. Tra soat ──
 gateway = '91';
@@ -488,7 +604,7 @@ await expect(approve(x => x.target === 'ad@staff.test'), 200, 'DH duyệt AD');
 const AD = await login('ad@staff.test', 'AD');
 for (const path of [...Object.keys(READ), '/approvals', '/orders/aaaa00000003', '/claims/KN-261221-CCCC']) await expect(get(AD, path), 200, `AD GET ${path}`);
 const adHome = (await get(AD, '/home?days=30')).json;
-ok(adHome.blocks.length === 12 && adHome.blocks.every(b => b?.code) && new Set(adHome.blocks.map(b => b.code)).size === 12, 'AD trang chủ đủ 12 khối', adHome.blocks);
+ok(adHome.overview.orders && adHome.overview.money && adHome.overview.customers && adHome.tasks.length > 0, 'AD trang chủ đủ số tổng và việc', adHome);
 ok((await get(AD, '/orders')).json.total === (await get(QV, '/orders')).json.total, 'AD thấy mọi đơn');
 const adClaim = await get(AD, '/claims/KN-261221-CCCC');
 ok(adClaim.json.can.take && !adClaim.text.includes('NOIDUNG_KN'), 'AD chưa nhận thì chưa thấy nội dung khiếu nại');
@@ -548,8 +664,9 @@ ok((await get(QT, '/audit')).json.every(r => r.perm === 'LOGIN' || r.perm.starts
 for (const [role, who] of Object.entries({...one, KT: S.KT, VH: null, CS: own.cookie === CS2.cookie ? null : CS})) if (who) await expect(get(who, '/home?days=30'), 200, `${role} trang chủ`);
 const leak = seen.filter(s => /BIMAT|khachhang@example/.test(s.text));
 ok(!leak.length, 'Không trả lời nào lộ nội dung khách', leak.slice(0, 3).map(l => [l.who, l.path, l.text.match(/.{30}(BIMAT|khachhang@example).{20}/)?.[0]]));
+ok(seen.filter(s => s.text.includes('KHACHCU_HOTEN')).every(s => s.path.startsWith('/customers')) && !seen.some(s => /TENRIENG|KYNIEMRIENG|khachhai@/.test(s.text) && !s.path.endsWith('/reveal')), 'Tên khách chỉ ở mục khách hàng, nội dung và liên hệ chỉ khi bấm Hiện');
 const log = JSON.stringify((await db.prepare('SELECT * FROM staff_audit').all()).results);
-ok(!/BIMAT|NOIDUNG_KN|GHICHU|khachhang@example/.test(log), 'Nhật ký không chứa nội dung khách');
+ok(!/BIMAT|NOIDUNG_KN|GHICHU|khachhang@example|khachhai@|TENRIENG|0901234567|KHACHCU/.test(log), 'Nhật ký không chứa nội dung khách');
 ok(outside.length === 0, 'Không gọi dịch vụ ngoài', outside);
 
 console.log(fails.length ? `\n${fails.length} lỗi, ${pass} đạt` : `\nĐạt cả ${pass} kiểm tra`);

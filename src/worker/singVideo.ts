@@ -9,7 +9,7 @@ import type {Answers} from '../shared/catalog';
 import {angleOf, CAMERAS, planCuts, planRange, SING_MAX_SEC, SING_MIN_SEC, SING_PHOTO_BYTES, SING_PHOTOS_MAX, SING_RESHOOTS, STUDIOS,
   type SingStage, type SingView} from '../shared/singVideo';
 import {askLlm} from './llm';
-import type {SyncWindow} from '../shared/singLab';
+import {suspect, type SyncWindow} from '../shared/singLab';
 import {canSync, syncResult} from './lyricSync';
 import {getRow, lyricsOf, sentTake, type Env, type OrderRow} from './pipeline';
 import {costOf, isBalanceError, isBusyError, isFailure, isSuccess, keepRaw, outputsOf, queryTask, RhError, submitHailuoH3, submitHappyWan, uploadMedia} from './runninghub';
@@ -17,6 +17,7 @@ import {cameraPrompt, FACE_CHECK_PROMPT, FACE_CHECK_SYSTEM, h3Prompt} from './si
 import {PART, partsResponse, sendVideoReady, type Signer} from './slideshow';
 import {kickSync, songTiming} from './timing';
 import {canAfford, markShort} from './wallet';
+import {logSpend} from './spend';
 
 const LOCK_MS = 90_000;
 const STEP_BUDGET_MS = 25_000;
@@ -36,7 +37,7 @@ const USD_PER_SEC = {h3: 0.12, happywan: 0.13};
 const PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 /** Tu `size` tro di chi de xem lai o trang Xuong video (singLab.ts); clip quay truoc 2026-12-24 khong co. */
-type Clip = {id: string; parts: number; size?: number; task?: string; cost?: number; from?: number; to?: number; sync?: SyncWindow[]};
+type Clip = {id: string; parts: number; size?: number; task?: string; cost?: number; from?: number; to?: number; sync?: SyncWindow[]; /** Nhan vien da xem va cho giao du may nghi lech. */ passed?: boolean};
 type Cam = {tries: number; at?: number; task?: string; clip?: Clip; error?: string};
 type Shoot = {
   /** Trong: don cu, quay bang HappyWan. */
@@ -45,6 +46,10 @@ type Shoot = {
   /** Anh khach va mo ta trang phuc (dung chung cho 3 goc). `sheet`: chi don cu. */
   photo?: string; look?: string; sheet?: string;
   points?: number[]; secs?: number[]; cams: Cam[]; refs?: string[]; joinTries: number; sent?: string[]; sendTries?: number; callId?: string; size?: number; height?: number; parts?: number; saved?: number; error?: string;
+  /** May nghi lech mieng o cac clip nay: giu lai cho nguoi duyet truoc khi giao. */
+  review?: {at: number; cams: number[]};
+  /** Luc video toi tay khach, de do thoi gian lam. */
+  doneAt?: number;
   /** Luc bao loi, de watchdog dem video hong gan day. */
   failedAt?: number;
 };
@@ -116,7 +121,7 @@ function occasionOf(row: OrderRow) {
 
 /** Ghi co dieu kien: chi khi trang thai chua ai doi tu luc doc. Bam 2 lan lien khong quay 2 lan. */
 async function swap(env: Env, row: OrderRow, s: State) {
-  s.active = shooting(s);
+  s.active = shooting(s) && s.shoot!.stage !== 'review'; // cho nguoi duyet thi cron khong can day
   const next = JSON.stringify(s);
   const r = await env.DB.prepare('UPDATE orders SET sing_video = ?, updated_at = ? WHERE id = ? AND sing_video IS ?').bind(next, Date.now(), row.id, row.sing_video ?? null).run();
   if (r.meta.changes !== 1) return false;
@@ -288,7 +293,7 @@ export async function reshoot(env: Env, row: OrderRow, cam: number) {
       s.reshoots++;
     }
     if (s.submits >= submitsMax(p)) throw new SingError('Đã thử quay quá nhiều lần. Bạn liên hệ Solsong để được hỗ trợ nhé.', 409);
-    s.shoot = {...p, stage: 'timing', jobId: rid(20), startedAt: Date.now(), refs: undefined, callId: undefined, joinTries: 0, sent: undefined, sendTries: undefined, saved: undefined, error: undefined, failedAt: undefined,
+    s.shoot = {...p, stage: 'timing', jobId: rid(20), startedAt: Date.now(), refs: undefined, callId: undefined, joinTries: 0, sent: undefined, sendTries: undefined, saved: undefined, error: undefined, failedAt: undefined, review: undefined, doneAt: undefined,
       cams: p.cams.map((c, i) => ({tries: 0, clip: angleOf(i) === cam ? undefined : c.clip}))};
   });
 }
@@ -434,6 +439,7 @@ async function stepCams(env: Env, row: OrderRow, s: State, v: Shoot, save: Save,
         s.cost += clip.cost!;
         Object.assign(c, {clip, task: undefined, error: undefined});
         await save();
+        await logSpend(env, 'runninghub', 'sing', clip.cost!);
       } else if (isFailure(res.status)) {
         c.task = undefined;
         c.error = (res.errorMessage ?? res.status).slice(0, 300);
@@ -531,18 +537,66 @@ async function stepSave(env: Env, row: OrderRow, s: State, v: Shoot, save: Save,
     v.saved = i + 1;
     await save();
   }
+  const bad = v.cams.flatMap((c, i) => (suspect(c.clip?.sync) && !c.clip?.passed ? [i] : []));
+  if (bad.length) {
+    Object.assign(v, {stage: 'review', review: {at: Date.now(), cams: bad}});
+    await save();
+    await modal(env, `/job/${v.jobId}`, {method: 'DELETE'}).catch(() => {});
+    return;
+  }
   const old = s.file;
   s.file = {jobId: v.jobId, size: v.size!, height: v.height, parts: v.parts!, dur: v.end - v.start, start: v.start, end: v.end};
   v.stage = 'ready';
+  v.doneAt = Date.now();
   v.error = undefined;
   await save();
   if (old && old.jobId !== v.jobId) for (let i = 0; i < old.parts; i++) await env.BLOBS.delete(key.mp4(row.id, old.jobId, i));
   await modal(env, `/job/${v.jobId}`, {method: 'DELETE'}).catch(() => {});
 }
 
+const withoutHeld = (v: Shoot): Cam[] => v.cams.map((c, i) => (v.review?.cams.includes(i) ? {tries: 0} : c));
+/** Uoc tinh tien quay lai cac clip dang bi nghi. */
+export const reshootUsd = (v: Shoot) => moneyLeft({...v, cams: withoutHeld(v)});
+/** Khong ai duyet trong chung nay thi giao luon: khach da tra tien, khong de cho vo han. */
+export const REVIEW_MAX_MS = 24 * 3600_000;
+
+/** Nhan vien quyet dinh video dang cho duyet: giao cho khach, hoac quay lai cac clip may nghi lech (ton tien model). */
+export async function decideReview(env: Env, id: string, how: 'ok' | 'reshoot') {
+  if (how === 'reshoot') {
+    const row = await getRow(env, id);
+    const v = row && readState(row).shoot;
+    if (v?.stage === 'review') await checkMoney(env, id, moneyLeft({...v, cams: withoutHeld(v)}));
+  }
+  let old: {job: string; parts: number} | null = null;
+  await mutate(env, id, s => {
+    const v = s.shoot;
+    if (v?.stage !== 'review' || !v.review) throw new SingError('Video này không còn chờ duyệt.', 409);
+    if (how === 'ok') {
+      for (const i of v.review.cams) v.cams[i].clip!.passed = true;
+      v.review = undefined;
+      v.stage = 'save';
+      return;
+    }
+    if (s.submits + v.review.cams.length > submitsMax(v)) throw new SingError('Video này đã quay quá nhiều lần, không quay lại được nữa.', 409);
+    const bad = v.review.cams;
+    old = {job: v.jobId, parts: v.parts!};
+    s.shoot = {...v, stage: 'timing', jobId: rid(20), startedAt: Date.now(), refs: undefined, callId: undefined, joinTries: 0, sent: undefined, sendTries: undefined, saved: undefined, review: undefined,
+      cams: v.cams.map((c, i) => ({tries: 0, clip: bad.includes(i) ? undefined : c.clip}))};
+  });
+  const o = old as {job: string; parts: number} | null;
+  if (o) for (let i = 0; i < o.parts; i++) await env.BLOBS.delete(key.mp4(id, o.job, i));
+}
+/** Video dang cho duyet, de nhan vien xem truoc khi quyet dinh. */
+export async function reviewVideo(env: Env, row: OrderRow, range: string | undefined) {
+  const v = readState(row).shoot;
+  return v?.stage === 'review' ? partsResponse(env, i => key.mp4(row.id, v.jobId, i), {size: v.size!, parts: v.parts!}, `${row.id}.mp4`, range, false) : null;
+}
+
 /** Cron: day cac don dang ve hoac dang quay (khach da dong tab). */
 export async function sweepSing(env: Env) {
   if (!singConfigured(env)) return;
+  const held = await env.DB.prepare(`SELECT id, sing_video FROM orders WHERE sing_video LIKE '%"stage":"review"%' LIMIT 50`).all<Pick<OrderRow, 'id' | 'sing_video'>>();
+  for (const r of held.results) if (Date.now() - (readState(r).shoot?.review?.at ?? Date.now()) > REVIEW_MAX_MS) await decideReview(env, r.id, 'ok').catch(() => {});
   const {results} = await env.DB.prepare(`SELECT id FROM orders WHERE sing_video LIKE '%"active":true%' AND (sing_busy IS NULL OR sing_busy < ?) ORDER BY updated_at LIMIT 4`)
     .bind(Date.now())
     .all<{id: string}>();
@@ -561,7 +615,7 @@ export async function singView(row: OrderRow, sign: Signer): Promise<SingView> {
     studio: v?.studio ?? s.studio ?? occasionOf(row),
     range: v ? {start: v.start, end: v.end} : null,
     shoot: v ? {
-      stage: v.stage, startedAt: v.startedAt, cams: CAMERAS.map((_, a) => {
+      stage: v.stage === 'review' ? 'save' : v.stage, checking: v.stage === 'review', startedAt: v.startedAt, cams: CAMERAS.map((_, a) => {
         const own = v.cams.filter((_, i) => angleOf(i) === a);
         return own.length && own.every(c => c.clip) ? 'done' : own.some(c => c.clip || c.task) ? 'run' : 'wait';
       }),

@@ -15,6 +15,7 @@ import {lyricSync} from './lyricSync';
 import {checkGroups, greedyGroups} from './sq';
 import {getRow as getOrder, lyricsOf, type Brief, type Env} from './pipeline';
 import {MV_STORY_SYSTEM, mvStoryUser} from './prompts';
+import {logSpend} from './spend';
 import {
   BALANCE_MESSAGE, costOf, isBalanceError, isFailure, isSuccess, keepRaw, outputsOf, queryTask, rethrowBalance, RhError,
   submitSeedance25, submitSeedream, uploadMedia,
@@ -385,6 +386,7 @@ async function stepSheets(env: Env, row: StoryRow, ctx: StoryCtx) {
         s.rhAt = Date.now();
         s.key = `${s.kind}${s.n}`;
         cost += costOf(r.res);
+        await logSpend(env, 'runninghub', 'mv', costOf(r.res));
         await ctx.putUrl(`mvimg/${row.id}/${s.key}`, r.url, r.mime);
       }
     }
@@ -476,6 +478,7 @@ async function stepFrames(env: Env, row: StoryRow, ctx: StoryCtx) {
       } else if (r) {
         s.imgTask = null;
         cost += costOf(r.res);
+        await logSpend(env, 'runninghub', 'mv', costOf(r.res));
         await ctx.putUrl(`mvimg/${row.id}/${s.idx}`, r.url, r.mime);
         Object.assign(s, {rhImage: r.url, rhAt: Date.now(), imageUrl: img(row.id, String(s.idx)), status: 'framed'});
       }
@@ -577,6 +580,7 @@ async function stepClips(env: Env, row: StoryRow, ctx: StoryCtx) {
         return;
       }
       cost += costOf(res);
+      await logSpend(env, 'runninghub', 'mv', costOf(res));
       await ctx.putUrl(`mvclip/${row.id}/${s.idx}`, v.url, v.mime);
       Object.assign(s, {clipUrl: `/api/media/mvclip/${row.id}/${s.idx}`, status: 'done'});
     }),

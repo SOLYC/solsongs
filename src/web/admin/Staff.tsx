@@ -1,5 +1,6 @@
 import {useState} from 'react';
-import {APPROVAL_LABEL, type ApprovalKind, type ApprovalView, type AuditRow, delegable, type Perm, PERMS, type Role, ROLES, type StaffRow} from '../../shared/admin';
+import {APPROVAL_LABEL, type ApprovalKind, type ApprovalView, type AuditRow, delegable, type Perm, PERMS, type Role, ROLES, scopeOf, type StaffRow} from '../../shared/admin';
+import {number, type Section, SECTIONS} from './nav';
 import {api, B, Card, day, Empty, Err, fromLocal, go, KV, Loading, Seg, reveal, useAction, useLoad, vnd, when} from './ui';
 
 const STATUS: Record<StaffRow['status'], {tone: 'ok' | 'warn' | 'none'; text: string}> = {active: {tone: 'ok', text: 'Hoạt động'}, invited: {tone: 'warn', text: 'Chờ kích hoạt'}, locked: {tone: 'none', text: 'Đã khoá'}};
@@ -157,5 +158,27 @@ export function Audit({query}: {query: URLSearchParams}) {
       )}
       <div className="pager">{before ? <button className="btn" onClick={() => setBefore(null)}>Mới nhất</button> : <span />}{data.length === 50 && <button className="btn" onClick={() => setBefore(data[data.length - 1].at)}>Cũ hơn ›</button>}</div>
     </div>
+  );
+}
+
+/** Vai tro nao mo duoc muc nao. Doc thang tu bang quyen dang chay, khong ghi tay. */
+export function Matrix() {
+  const opens = (role: Role, s: Section) => s.leaves.some(l => l.any.some(p => scopeOf(role, p)));
+  return (
+    <>
+      <Card title="Vai trò nào thấy mục nào">
+        <div className="tw"><table className="tbl mtx">
+          <thead><tr><th>Vai trò</th>{SECTIONS.map(s => <th key={s.key} title={s.label}>{number(s)}</th>)}</tr></thead>
+          <tbody>{ROLE_LIST.map(([k, r]) => <tr key={k}><td>{r.label}</td>{SECTIONS.map(s => <td key={s.key} aria-label={opens(k, s) ? 'có' : 'không'}>{opens(k, s) ? '●' : <span className="masked">·</span>}</td>)}</tr>)}</tbody>
+        </table></div>
+        <div className="note">{SECTIONS.map(s => `${number(s)} ${s.label}`).join(' · ')}</div>
+      </Card>
+      <Card title="Từng quyền">
+        <div className="tw"><table className="tbl">
+          <thead><tr><th>Mã</th><th>Quyền</th><th>Vai trò có quyền</th></tr></thead>
+          <tbody>{(Object.keys(PERMS) as Perm[]).map(p => <tr key={p}><td className="mono">{p}</td><td>{PERMS[p].label}</td><td>{ROLE_LIST.filter(([k]) => scopeOf(k, p)).map(([k, r]) => `${r.label}${scopeOf(k, p) === 'H' ? ' (việc được giao)' : scopeOf(k, p) === 'U' ? ' (khi có ủy quyền)' : ''}`).join(', ')}</td></tr>)}</tbody>
+        </table></div>
+      </Card>
+    </>
   );
 }

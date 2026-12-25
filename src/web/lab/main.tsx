@@ -217,7 +217,7 @@ function Cam({cam, i, video, song}: {cam: LabCam; i: number; video: LabVideo; so
 const ORDER: SingStage[] = ['timing', 'prep', 'shoot', 'join', 'save', 'ready'];
 function Steps({v}: {v: LabVideo}) {
   if (v.stage === 'failed') return <Err text={`Quay lỗi: ${v.error ?? 'không rõ'}`} />;
-  const at = ORDER.indexOf(v.stage);
+  const at = v.stage === 'review' ? 5 : ORDER.indexOf(v.stage);
   const cls = (done: boolean, now: boolean) => (done ? 'ok' : now ? 'info' : 'none');
   return (
     <div className="row">

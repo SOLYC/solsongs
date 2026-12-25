@@ -65,6 +65,7 @@ function item(row: Row, s: State): LabItem | null {
   const all = v.cams.map(c => verdict(c.clip?.sync));
   const off = all.filter(x => x.tone === 'bad' || x.tone === 'warn').length;
   const [tone, badge]: [LabItem['tone'], string] = v.stage === 'failed' ? ['bad', 'Quay lỗi']
+    : v.stage === 'review' ? ['warn', 'Chờ duyệt']
     : v.stage === 'shoot' ? ['info', `Quay ${done}/${v.cams.length || '…'}`]
       : v.stage !== 'ready' ? ['info', v.stage === 'timing' || v.stage === 'prep' ? 'Chuẩn bị' : 'Đang ghép']
         : off ? [all.some(x => x.tone === 'bad') ? 'bad' : 'warn', `${off} clip lệch`]

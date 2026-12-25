@@ -29,6 +29,12 @@ export function verdict(sync: SyncWindow[] | undefined): Verdict {
   return {tone: 'ok', label: 'Khớp tiếng gốc', text: 'Tiếng trong clip trùng bài gốc từ đầu tới cuối. Nếu miệng vẫn lệch thì do model quay miệng sai, không phải do tiếng.'};
 }
 
+/** May nghi mieng se lech thay ro: tieng clip phan lon khong phai bai goc, hoac lech tu 60 ms o it nhat hai moc do. */
+export function suspect(sync: SyncWindow[] | undefined): boolean {
+  if (verdict(sync).tone === 'bad') return true;
+  return (sync ?? []).filter(x => x && x[1] >= SAME && Math.abs(x[0]) >= LATE_MS).length >= 2;
+}
+
 export type LabItem = {id: string; title: string; startedAt: number; stage: SingStage; dur: number; done: number; tone: Tone; badge: string};
 export type LabCam = {
   name: string; state: 'wait' | 'run' | 'done'; start: number | null; end: number | null; secs: number | null; tries: number;
