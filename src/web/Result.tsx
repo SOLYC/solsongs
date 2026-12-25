@@ -26,13 +26,20 @@ const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 
 /** Diem bat dau nghe thu. Chua co moc dieu khuc tu Suno nen lay khoang 1/4 bai. */
 
-export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onBuySlideshow, onBuySing, onPick, onRegen, payError, paymentEnabled, paymentSimulated, paymentMessage, onNew, onHome, onAlbum}: {
+const VIDEO_SOON = [
+  ['Video ảnh kỷ niệm', 'Ảnh của hai người thành video chạy theo bài hát, lời hiện đúng lúc hát.'],
+  ['Video bạn hát', 'Từ một ảnh chân dung, Solsong quay video người trong ảnh hát bài này.'],
+];
+
+export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onBuySlideshow, onBuySing, onPick, onRegen, payError, videoOpen, paymentEnabled, paymentSimulated, paymentMessage, onNew, onHome, onAlbum}: {
   order: OrderView;
   onPay: (p: Purchase) => Promise<PaymentAttemptView | void>;
   onBuyDownload: (bankCode?: 'VNPAYQR') => Promise<void>;
   /** Mua karaoke sau khi da mo khoa. */
   onBuyKaraoke: (bankCode?: 'VNPAYQR') => Promise<void>;
   /** Mua video anh ky niem sau khi da mo khoa. */
+  /** Video da mo ban; chua thi hien "Sap ra mat". */
+  videoOpen: boolean;
   onBuySlideshow: (bankCode?: 'VNPAYQR') => Promise<void>;
   /** Mua "Video ban hat" sau khi da mo khoa. */
   onBuySing: (bankCode?: 'VNPAYQR') => Promise<void>;
@@ -586,8 +593,8 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onBuySlidesho
                     </div>
                   </div>
                 )}
-                <SlideshowBox order={order} onBuy={() => onBuySlideshow(bankCode === 'VNPAYQR' ? bankCode : undefined)} />
-                <SingVideoBox order={order} onBuy={() => onBuySing(bankCode === 'VNPAYQR' ? bankCode : undefined)} />
+                <SlideshowBox order={order} open={videoOpen} onBuy={() => onBuySlideshow(bankCode === 'VNPAYQR' ? bankCode : undefined)} />
+                <SingVideoBox order={order} open={videoOpen} onBuy={() => onBuySing(bankCode === 'VNPAYQR' ? bankCode : undefined)} />
                 {acoustic?.status === 'running' && <p className="note">Bản acoustic đang thu, xong sẽ hiện trong trình phát.</p>}
                 {acoustic?.status === 'failed' && <p className="err" role="alert">Chưa thu được bản acoustic: {acoustic.error ?? 'lỗi không rõ'}</p>}
                 {payError && <p className="err" role="alert">{payError}</p>}
@@ -626,22 +633,37 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onBuySlidesho
                     <span>Video hát theo có chữ chạy, beat không lời, file lời có mốc (LRC/SRT)</span>
                   </span>
                 </label>
-                <label className="upsell">
-                  <input type="checkbox" checked={wantSlideshow} onChange={e => setWantSlideshow(e.target.checked)} />
-                  <span>
-                    <b>Thêm video ảnh kỷ niệm +{vnd(PRICES.slideshow)}</b>
-                    <br />
-                    <span>Tải tới 30 ảnh của hai người, Solsong dựng thành video chạy theo bài hát, lời hiện đúng lúc hát. Gửi Zalo, TikTok, Facebook.</span>
-                  </span>
-                </label>
-                <label className="upsell">
-                  <input type="checkbox" checked={wantSing} onChange={e => setWantSing(e.target.checked)} />
-                  <span>
-                    <b>Thêm video bạn hát +{vnd(PRICES.sing)}</b>
-                    <br />
-                    <span>Tải một ảnh chân dung, Solsong quay video người trong ảnh hát bài này trong phòng thu. Tối đa 2 phút.</span>
-                  </span>
-                </label>
+                {videoOpen ? (
+                  <>
+                    <label className="upsell">
+                      <input type="checkbox" checked={wantSlideshow} onChange={e => setWantSlideshow(e.target.checked)} />
+                      <span>
+                        <b>Thêm video ảnh kỷ niệm +{vnd(PRICES.slideshow)}</b>
+                        <br />
+                        <span>Tải tới 30 ảnh của hai người, Solsong dựng thành video chạy theo bài hát, lời hiện đúng lúc hát. Gửi Zalo, TikTok, Facebook.</span>
+                      </span>
+                    </label>
+                    <label className="upsell">
+                      <input type="checkbox" checked={wantSing} onChange={e => setWantSing(e.target.checked)} />
+                      <span>
+                        <b>Thêm video bạn hát +{vnd(PRICES.sing)}</b>
+                        <br />
+                        <span>Tải một ảnh chân dung, Solsong quay video người trong ảnh hát bài này trong phòng thu. Tối đa 2 phút.</span>
+                      </span>
+                    </label>
+                  </>
+                ) : (
+                  VIDEO_SOON.map(([name, about]) => (
+                    <div key={name} className="upsell soon">
+                      <i aria-hidden="true">🎬</i>
+                      <span>
+                        <b>{name} <em className="soontag">Sắp ra mắt</em></b>
+                        <br />
+                        <span>{about}</span>
+                      </span>
+                    </div>
+                  ))
+                )}
                 <fieldset className="payment-methods">
                   <legend>Phương thức thanh toán</legend>
                   <label>

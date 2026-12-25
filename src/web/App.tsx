@@ -144,6 +144,8 @@ function Studio() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [payError, setPayError] = useState<string | null>(null);
   const [paymentEnabled, setPaymentEnabled] = useState(false);
+  // Video da mo ban chua (VIDEO_ENABLED cua worker). Ban mock: ?soon=1 de xem luc chua mo
+  const [videoOpen, setVideoOpen] = useState(MOCK && !new URLSearchParams(location.search).has('soon'));
   const [paymentSimulated, setPaymentSimulated] = useState(false);
   const [paymentResult, setPaymentResult] = useState<PendingPayment | null>(readPendingPayment);
   /** Bo theo doi thanh toan dang cho (khach roi bai do: ve trang chu, mo bai khac, tao bai moi). Ket qua van ve qua IPN cua VNPAY. */
@@ -203,7 +205,7 @@ function Studio() {
   useEffect(() => {
     if (MOCK) { setPaymentEnabled(false); return; }
     let active = true;
-    void getPaymentReadiness().then(r => { if (active) { setPaymentEnabled(r.enabled); setPaymentSimulated(!!r.simulated); } }).catch(() => { if (active) setPaymentEnabled(false); });
+    void getPaymentReadiness().then(r => { if (active) { setPaymentEnabled(r.enabled); setPaymentSimulated(!!r.simulated); setVideoOpen(!!r.videoOpen); } }).catch(() => { if (active) setPaymentEnabled(false); });
     return () => { active = false; };
   }, []);
 
@@ -673,6 +675,7 @@ function Studio() {
           onPick={take => void pick(take)}
           onRegen={regen}
           payError={payError}
+          videoOpen={videoOpen}
           paymentEnabled={paymentEnabled}
           paymentSimulated={paymentSimulated}
           paymentMessage={paymentMessage}

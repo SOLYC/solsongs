@@ -933,3 +933,8 @@ a.btn{text-decoration:none}
 .studio .sg-box .ss-card .ss-hint{margin:8px 0 0}
 .studio .sg-box .ss-card .sub{margin:0 0 12px}
 .studio .sg-box .ss-line .btn{white-space:nowrap;flex:none}
+
+/* Video chua mo ban */
+.studio .soontag{display:inline-block;font-style:normal;font-weight:700;font-size:12px;line-height:1.3;color:#5a3d00;background:#FFE3A0;border-radius:999px;padding:3px 10px;white-space:nowrap;vertical-align:middle}
+.studio .upsell.soon{cursor:default;border-style:dashed}
+.studio .upsell.soon i{font-style:normal;font-size:15px;line-height:1.4}

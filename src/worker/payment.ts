@@ -66,6 +66,11 @@ export function paymentConfig(env: Record<string, unknown>) {
   };
 }
 
+/** Hai san pham video. Chi mo ban khi VIDEO_ENABLED = "true"; thieu bien thi khach thay "Sap ra mat" va may chu khong nhan don. */
+const VIDEO_PRODUCTS: ReadonlySet<string> = new Set<ProductId>(['slideshow', 'sing']);
+export const videoEnabled = (env: {VIDEO_ENABLED?: unknown}) => env.VIDEO_ENABLED === 'true';
+export const videoBlocked = (env: {VIDEO_ENABLED?: unknown}, items: {id: string}[]) => !videoEnabled(env) && items.some(i => VIDEO_PRODUCTS.has(i.id));
+
 export function canonicalVnpayData(params: URLSearchParams | Record<string, string>): string {
   const pairs: [string, string][] = params instanceof URLSearchParams ? [...params.entries()] : Object.entries(params);
   return pairs.filter(([key]) => !HASH_FIELDS.has(key))

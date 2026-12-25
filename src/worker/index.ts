@@ -20,7 +20,7 @@ import {songReadyEmail} from './email';
 import {storyTimeline} from './mvStory';
 import {sharePage} from './sharePreview';
 import {hasSample, SAMPLE_MAX_BYTES, saveSample, svcConfigured} from './myVoice';
-import {amountOf, createVnpayUrl, generateVnpayQr, normalizeSelection, paymentConfig, paymentIdFromOrderInfo, paymentOrderInfo, paymentRef, providerPaid, verifyVnpay, type ProductId} from './payment';
+import {amountOf, createVnpayUrl, generateVnpayQr, normalizeSelection, paymentConfig, paymentIdFromOrderInfo, paymentOrderInfo, paymentRef, providerPaid, verifyVnpay, type ProductId, videoBlocked, videoEnabled} from './payment';
 import {ipnIpAllowed, logVnpay} from './vnpayGuard';
 import {createAttempt, findPayment, hasEntitlement, ownedProducts, paymentItemsByAttempt, paymentStatus, settlePayment} from './paymentRepository';
 import {admin} from './admin';
@@ -543,7 +543,7 @@ app.get('/api/payments/readiness', c => {
   // Tra APP_ENV that (khong phai moi truong ghi so)
   return c.json({
     status: readiness.simulated ? 'SIMULATED' : readiness.status, enabled: readiness.enabled || readiness.simulated, provider: readiness.provider,
-    environment: c.env.APP_ENV ?? 'local', simulated: readiness.simulated,
+    environment: c.env.APP_ENV ?? 'local', simulated: readiness.simulated, videoOpen: videoEnabled(c.env),
   });
 });
 
@@ -560,6 +560,7 @@ app.post('/api/payments/vnpay/create', async c => {
   let items;
   try { items = normalizeSelection({chosen: body.chosen, products: body.products}, takes.length, owned); }
   catch (e) { return c.json({error: e instanceof Error ? e.message : 'Lựa chọn không hợp lệ.'}, 400); }
+  if (videoBlocked(c.env, items)) return c.json({error: 'Video sắp ra mắt, hiện chưa mua được.'}, 409);
   const amount = amountOf(items);
   if (body.bankCode !== undefined && body.bankCode !== null && body.bankCode !== 'VNPAYQR') return c.json({error: 'Phương thức thanh toán không hợp lệ.'}, 400);
   const idempotencyKey = c.req.header('Idempotency-Key')?.trim() ?? '';

@@ -17,7 +17,7 @@ const ACTIVE = ['timing', 'uploading', 'rendering', 'saving'];
 const RATIO_LABEL: Record<SlideRatio, string> = {'9:16': 'dọc 9:16', '16:9': 'ngang 16:9'};
 const STYLES: SlideStyle[] = ['gentle', 'lively', 'polaroid'];
 
-export function SlideshowBox({order, onBuy}: {order: OrderView; onBuy: () => Promise<void>}) {
+export function SlideshowBox({order, open, onBuy}: {order: OrderView; open: boolean; onBuy: () => Promise<void>}) {
   const [buying, setBuying] = useState(false);
   if (!order.slideshowPaid) {
     return (
@@ -28,9 +28,11 @@ export function SlideshowBox({order, onBuy}: {order: OrderView; onBuy: () => Pro
             <b>Video ảnh kỷ niệm</b>
             <small>Ảnh của hai người chạy theo bài hát, lời hiện đúng lúc hát. Khung dọc cho Zalo, TikTok và khung ngang.</small>
           </div>
-          <button className="btn primary sm" disabled={buying} onClick={() => { setBuying(true); void onBuy().finally(() => setBuying(false)); }}>
-            {buying ? 'Đang xác nhận…' : vnd(PRICES.slideshow)}
-          </button>
+          {open ? (
+            <button className="btn primary sm" disabled={buying} onClick={() => { setBuying(true); void onBuy().finally(() => setBuying(false)); }}>
+              {buying ? 'Đang xác nhận…' : vnd(PRICES.slideshow)}
+            </button>
+          ) : <em className="soontag">Sắp ra mắt</em>}
         </div>
       </div>
     );
