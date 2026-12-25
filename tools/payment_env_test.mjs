@@ -3,7 +3,7 @@
 //   node tools/payment_env_test.mjs
 import assert from 'node:assert/strict';
 import {execSync} from 'node:child_process';
-import {createHmac} from 'node:crypto';
+import {createHash, createHmac} from 'node:crypto';
 import {readdirSync, readFileSync} from 'node:fs';
 import {build} from 'esbuild';
 import {convertV4MiniflareOptions, Miniflare, Response as MfResponse} from 'miniflare';
@@ -82,6 +82,7 @@ async function prepare(mf) {
 const mf = start({...staging, PAYMENT_MOCK_ENABLED: 'false'});
 const {VNPAY_HASH_SECRET: _secret, ...noSecret} = staging;
 const live = start(main); // bien cua ban chinh: video chua mo ban
+const tester = start({...main, PAYMENT_TEST_EMAILS: 'Thu@test.vn, khac@test.vn'});
 const sim = start(noSecret); // dung nhu v1: co gia lap, khong co secret VNPAY
 try {
   const db = await prepare(mf);
@@ -186,8 +187,27 @@ try {
   await ldb.prepare(`INSERT INTO payment_attempts(payment_id, order_id, provider, environment, tmn_code, txn_ref, idempotency_key, amount_vnd, chosen, status, created_at, expires_at) VALUES ('old', 'o1', 'vnpay', 'test', 'SOLYCTT1', 'SSOLD', 'payment-env-live-old1', 149000, 0, 'PENDING', 1, ?)`).bind(Date.now() + 9e5).run();
   check('old rows default to sandbox', (await ldb.prepare("SELECT gateway FROM payment_attempts WHERE payment_id = 'old'").first()).gateway, 'sandbox');
   check('sandbox attempt is not reused', (await lreq('payment-env-live-old1')).status, 409);
+
+  // ── 6. Gia thu 5.000d: chi email trong PAYMENT_TEST_EMAILS, theo phien dang nhap ──
+  const tdb = await prepare(tester);
+  for (const [email, sid] of [['thu@test.vn', 'sid-thu'], ['khach@test.vn', 'sid-khach']]) {
+    await tdb.prepare('INSERT INTO users(email, name, created_at) VALUES (?, ?, 1)').bind(email, 'Ten').run();
+    await tdb.prepare('INSERT INTO sessions(token_hash, email, created_at, expires_at) VALUES (?, ?, 1, ?)').bind(createHash('sha256').update(sid).digest('hex'), email, Date.now() + 9e6).run();
+  }
+  let k = 0;
+  const price = async (sid, products = ['song']) => {
+    const x = await (await tester.dispatchFetch('https://solsong.ai/api/payments/vnpay/create', {
+      method: 'POST', headers: {'Content-Type': 'application/json', 'X-Order-Token': 'tok', 'Idempotency-Key': `payment-env-price-${String(++k).padStart(3, '0')}`, ...(sid ? {Cookie: `ss_sid=${sid}`} : {})},
+      body: JSON.stringify({orderId: 'o1', chosen: 0, products, email: 'thu@test.vn'}),
+    })).json();
+    return [x.amountVnd, new URL(x.paymentUrl).searchParams.get('vnp_Amount')];
+  };
+  check('test price', await price('sid-thu'), [5000, '500000']);
+  check('test price, two products', await price('sid-thu', ['song', 'karaoke']), [10000, '1000000']);
+  check('other customer pays full', await price('sid-khach'), [149000, '14900000']);
+  check('not signed in pays full', await price(null), [149000, '14900000']);
   check('no outside requests', outside, []);
 } finally {
-  await Promise.all([mf.dispose(), sim.dispose(), live.dispose()]);
+  await Promise.all([mf.dispose(), sim.dispose(), live.dispose(), tester.dispose()]);
 }
 console.log(`${passed} checks passed`);

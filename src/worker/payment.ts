@@ -130,6 +130,13 @@ export function normalizeSelection(input: unknown, takeCount: number, alreadyOwn
   return due.map(id => ({id, title: PRODUCT_TITLE[id], unitAmount: PRICE[id], quantity: 1}));
 }
 
+/** Gia thu cong live: 5.000d moi san pham (muc toi thieu cua VNPAY), chi cho email trong secret PAYMENT_TEST_EMAILS (cach nhau dau phay). */
+export const TEST_UNIT_AMOUNT = 5000;
+export function withTestPrice(env: {PAYMENT_TEST_EMAILS?: string}, email: string | null | undefined, items: PaymentProduct[]): PaymentProduct[] {
+  const list = (env.PAYMENT_TEST_EMAILS ?? '').split(',').map(e => e.trim().toLowerCase()).filter(Boolean);
+  return email && list.includes(email.toLowerCase()) ? items.map(i => ({...i, unitAmount: TEST_UNIT_AMOUNT})) : items;
+}
+
 export function amountOf(items: PaymentProduct[]): number {
   const amount = items.reduce((sum, item) => sum + item.unitAmount * item.quantity, 0);
   if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error('Số tiền thanh toán không hợp lệ.');
