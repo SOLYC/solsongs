@@ -30,6 +30,7 @@ import {TURNSTILE_FAIL, TURNSTILE_HEADER, turnstileOk} from './turnstile';
 import {ratePage} from './rate';
 import {trimCalls} from './spend';
 import {CLAIM_FILE_TTL_MS, ClaimError, checkFiles, cleanClaim, createClaim, sendClaimMails} from './claims';
+import {sweepTrash} from './trash';
 import {cancelDelete, changeEmail, createExport, exportResponse, type Purpose, privacyView, requestDelete, sendActionCode, setPhone, sweepPrivacy} from './privacy';
 import {recordTerms} from './auth';
 import {addPhoto, advanceSlides, photoResponse, sharedRatio, SlideError, slidesView, startRender, sweepSlides, updateCfg, videoResponse} from './slideshow';
@@ -96,7 +97,7 @@ function isOwner(token: string | undefined, email: string | null | undefined, ro
   return tokenMatches(token, row.owner_token) || (!!email && !!row.owner_email && email === row.owner_email);
 }
 async function ownerOk(c: Ctx, id: string) {
-  const row = await c.env.DB.prepare('SELECT owner_token, owner_email, created_at FROM orders WHERE id = ?').bind(id).first<{owner_token: string | null; owner_email: string | null; created_at: number}>();
+  const row = await c.env.DB.prepare("SELECT owner_token, owner_email, created_at FROM orders WHERE id = ? AND stage != 'deleted'").bind(id).first<{owner_token: string | null; owner_email: string | null; created_at: number}>();
   if (!row) return false;
   return isOwner(c.req.header('X-Order-Token'), row.owner_email ? (await me(c))?.email : null, row);
 }
@@ -391,7 +392,7 @@ app.post('/api/me/songs', async c => {
   if (!u) return c.json({error: DENIED}, 401);
   const b = (await c.req.json().catch(() => ({}))) as {ids?: unknown};
   await claimIds(c.env, u.email, b.ids);
-  const {results} = await c.env.DB.prepare('SELECT * FROM orders WHERE owner_email = ? AND replaced_by IS NULL ORDER BY created_at DESC LIMIT 100').bind(u.email).all<OrderRow>();
+  const {results} = await c.env.DB.prepare("SELECT * FROM orders WHERE owner_email = ? AND replaced_by IS NULL AND stage != 'deleted' ORDER BY created_at DESC LIMIT 100").bind(u.email).all<OrderRow>();
   // Link nhac/anh bia co chu ky nhu trang bai hat: link tran bi /api/media tu choi
   return c.json({songs: await Promise.all(results.map(r => ownerView(c.env, r)))});
 });
@@ -462,7 +463,7 @@ app.post('/api/orders/:id/owner-token', c => c.json({error: 'OWNER_TOKEN_RECOVER
 app.get('/api/orders/:id', async c => {
   const id = c.req.param('id');
   // Khong co don: 404 de trang hien "Khong tim thay" thay vi "Chua mo duoc"
-  if (!(await c.env.DB.prepare('SELECT 1 FROM orders WHERE id = ?').bind(id).first())) return c.json({error: 'Không tìm thấy đơn.'}, 404);
+  if (!(await c.env.DB.prepare("SELECT 1 FROM orders WHERE id = ? AND stage != 'deleted'").bind(id).first())) return c.json({error: 'Không tìm thấy đơn.'}, 404);
   if (!await ownerOk(c, id)) return c.json({error: 'Không có quyền xem đơn này.'}, 403);
   // Chay buoc tiep theo ngay trong request (viet loi co the mat ~40s), cron lo don bi bo do
   await advance(c.env, id);
@@ -902,7 +903,7 @@ app.get('/api/s/:code', async c => {
   const row = await getByShareCode(c.env, c.req.param('code'));
   if (!row) {
     // Bai bi go do bao cao vi pham: trang nghe hien man "khong con kha dung"
-    const gone = await c.env.DB.prepare('SELECT 1 FROM orders WHERE share_code = ? AND removed_at IS NOT NULL').bind(c.req.param('code')).first();
+    const gone = await c.env.DB.prepare("SELECT 1 FROM orders WHERE share_code = ? AND (removed_at IS NOT NULL OR stage = 'deleted')").bind(c.req.param('code')).first();
     return gone ? c.json({error: 'REMOVED'}, 410) : c.json({error: 'Không tìm thấy bài hát.'}, 404);
   }
   const key = `audio/${row.id}/${sentTake(row)}`;
@@ -1315,6 +1316,6 @@ export default {
   fetch: app.fetch,
   scheduled: (e: ScheduledController, env: Env, ctx: ExecutionContext) => {
     const tenth = new Date(e.scheduledTime).getUTCMinutes() % 10 === 0;
-    ctx.waitUntil(Promise.all([sweep(env), sweepMv(env), sweepSync(env, (id, take) => orderLines(env, id, take)), sweepBeat(env), sweepSlides(env), sweepSing(env), tenth ? sweepPrivacy(env) : null, tenth ? trimCalls(env) : null]));
+    ctx.waitUntil(Promise.all([sweep(env), sweepMv(env), sweepSync(env, (id, take) => orderLines(env, id, take)), sweepBeat(env), sweepSlides(env), sweepSing(env), tenth ? sweepTrash(env) : null, tenth ? sweepPrivacy(env) : null, tenth ? trimCalls(env) : null]));
   },
 } satisfies ExportedHandler<Env>;

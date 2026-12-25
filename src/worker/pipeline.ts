@@ -433,7 +433,10 @@ export async function createOrder(env: Env, a: Answers, owner: string | null = n
   return {id, ownerToken};
 }
 
-export const getRow = (env: Env, id: string) => env.DB.prepare('SELECT * FROM orders WHERE id = ?').bind(id).first<Row>();
+/** Don con dung duoc. Don da xoa (khach xoa hoac admin xoa) coi nhu khong co: moi duong cua khach va pipeline deu qua day. */
+export const getRow = (env: Env, id: string) => env.DB.prepare("SELECT * FROM orders WHERE id = ? AND stage != 'deleted'").bind(id).first<Row>();
+/** Ke ca don da xoa: chi admin va thung rac dung. */
+export const anyRow = (env: Env, id: string) => env.DB.prepare('SELECT * FROM orders WHERE id = ?').bind(id).first<Row>();
 
 /** Giu khoa de 2 request khong cung goi LLM/Suno cho mot don. */
 async function lock(env: Env, id: string, ms: number) {
@@ -1119,7 +1122,7 @@ export async function buyKaraoke(env: Env, id: string) {
 export const getByShareCode = (env: Env, code: string) =>
   env.DB.prepare(
     // Chu bai dang cho xoa tai khoan, hoac bai bi go do bao cao vi pham: link chia se tam ngung
-    'SELECT o.* FROM orders o LEFT JOIN users u ON u.email = o.owner_email WHERE o.share_code = ? AND o.unlocked_at IS NOT NULL AND u.delete_at IS NULL AND o.removed_at IS NULL',
+    'SELECT o.* FROM orders o LEFT JOIN users u ON u.email = o.owner_email WHERE o.share_code = ? AND o.unlocked_at IS NOT NULL AND u.delete_at IS NULL AND o.removed_at IS NULL AND o.stage != \'deleted\'',
   )
     .bind(code)
     .first<Row>();

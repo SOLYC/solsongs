@@ -74,7 +74,7 @@ function item(row: Row, s: State): LabItem | null {
 }
 
 lab.get('/videos', async c => {
-  const {results} = await c.env.DB.prepare(`SELECT id, title, sing_video FROM orders WHERE sing_video LIKE '%"shoot":{%' ORDER BY updated_at DESC LIMIT 60`).all<Row>();
+  const {results} = await c.env.DB.prepare(`SELECT id, title, sing_video FROM orders WHERE stage != 'deleted' AND sing_video LIKE '%"shoot":{%' ORDER BY updated_at DESC LIMIT 60`).all<Row>();
   const items = results.flatMap(r => item(r, readState(r)) ?? []);
   return c.json({items: items.sort((a, b) => b.startedAt - a.startedAt)});
 });

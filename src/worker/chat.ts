@@ -96,7 +96,7 @@ async function songTitles(env: Env, orderIds: string[]) {
   const m = new Map<string, string>();
   const list = [...new Set(orderIds)];
   if (!list.length) return m;
-  const {results} = await env.DB.prepare(`SELECT id, title FROM orders WHERE id IN (${list.map(() => '?').join(',')})`)
+  const {results} = await env.DB.prepare(`SELECT id, title FROM orders WHERE stage != 'deleted' AND id IN (${list.map(() => '?').join(',')})`)
     .bind(...list)
     .all<{id: string; title: string | null}>();
   for (const r of results) m.set(r.id, r.title ?? 'Bài hát');
@@ -157,7 +157,7 @@ export async function thread(env: Env, me: User, convId: string): Promise<ChatTh
   const orderIds = [...new Set(msgs.filter(m => m.type === 'song' && m.order_id).map(m => m.order_id!))];
   const songs = new Map<string, ChatSong>();
   if (orderIds.length) {
-    const {results} = await env.DB.prepare(`SELECT * FROM orders WHERE id IN (${orderIds.map(() => '?').join(',')})`)
+    const {results} = await env.DB.prepare(`SELECT * FROM orders WHERE stage != 'deleted' AND id IN (${orderIds.map(() => '?').join(',')})`)
       .bind(...orderIds)
       .all<OrderRow>();
     const owners = await names(env, results.map(r => r.owner_email ?? ''));

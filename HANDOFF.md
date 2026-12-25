@@ -245,7 +245,7 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - **Không trả ra API:** câu chuyện, lời, tên bài, prompt, owner token. Email khách che bớt. Nội dung khiếu nại và ảnh chỉ mở cho người phụ trách.
 - **Hai người:** người lập đề nghị hoàn không tự duyệt, người duyệt không tự gửi lệnh; sửa đề nghị thì phải duyệt lại. Nhân sự: QT lập, DH có ủy quyền A03 duyệt. Gỡ bài: RT lập, RT khác có C09 duyệt (nút trong email báo cáo vẫn chạy như cũ).
 - **Hoàn VNPAY:** lệnh gửi đúng một lần. Cổng không trả lời rõ thì thành "chưa rõ", không gửi lại; TC xác nhận kèm bằng chứng mới thành "đã hoàn". Hai API cũ `/api/admin/payments/querydr` và `/refund` (khoá bằng `POC_PASSCODE`) đã bỏ.
-- **Đang chạy trên solsong.ai:** migration `0018`–`0021` đã chạy trên D1 `songreel`. Ứng dụng Access "Solsong Admin (solsong.ai)" (tài khoản Cloudflare SOLYC) chặn `solsong.ai/admin*` và `solsong.ai/api/admin*`, chỉ cho từng email trong policy "Solsong admin - ba nhan vien"; đăng nhập bằng mã một lần qua email (One-time PIN) hoặc tài khoản Cloudflare. `ADMIN_SECRET`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD` đặt bằng secret của worker. AD, DH, QT đầu tiên tạo bằng `tools/admin_bootstrap.mjs`.
+- **Đang chạy trên solsong.ai:** migration `0018`–`0021` đã chạy trên D1 `songreel`. Ứng dụng Access "Solsong Admin (solsong.ai)" (tài khoản Cloudflare SOLYC) chặn `solsong.ai/admin*` và `solsong.ai/api/admin*`, chỉ cho từng email trong policy "Solsong admin - ba nhan vien" (hiện có 4 email); đăng nhập bằng mã một lần qua email (One-time PIN) hoặc tài khoản Cloudflare. `ADMIN_SECRET`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD` đặt bằng secret của worker. AD, DH, QT đầu tiên tạo bằng `tools/admin_bootstrap.mjs`.
 - **Thêm nhân viên:** mời trong `/admin` rồi thêm email đó vào policy Access ở trên; thiếu một trong hai thì không vào được. Thôi việc thì khoá trong `/admin` và xoá khỏi policy.
 - **Địa chỉ `*.workers.dev`:** không qua cổng Access nên trang `/admin` (chỉ là khung đăng nhập) vẫn mở được, còn API trả 403 vì worker tự kiểm JWT.
 - **Kiểm tra:** `node tools/admin_test.mjs` (Miniflare, dữ liệu giả, VNPAY giả, chặn mọi request ra ngoài). Thêm `--serve` để giữ server ở :8787 và xem giao diện.
@@ -269,7 +269,13 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
   - Bất thường (`alerts.ts`): nước lạ, 10 khách trong 10 phút, sai mã 5 lần. Khoá phiên là đăng xuất, không khoá tài khoản. v1 giả lập không báo Telegram.
   - `staff_audit` có `old_value`, `new_value`; không ghi nội dung hay liên hệ của khách vào đó.
 - **Đợt 3 chưa làm:** sửa giá, mẫu email, quy trình, chính sách hoàn, tỷ giá từ Admin.
-- **Chờ duyệt:** xoá bài và video từ Admin, mockup `mockups/admin-xoa-noi-dung.html`.
+- **Xoá bài và video (2026-12-25, chưa có trên `main`)**, mockup `mockups/admin-xoa-noi-dung.html`:
+  - Migration `0024_admin_trash.sql` thêm bảng `trash`. **Phải chạy trước khi deploy** (danh sách đơn đọc bảng này).
+  - Quyền O11, chỉ AD: danh sách đơn có ảnh bìa, tên bài; nghe, xem, xoá tối đa 50 đơn một lần. Vai trò khác không nhận trường `song`. Mỗi lần mở nghe, xem, xoá, khôi phục ghi `staff_audit`, không ghi tên bài.
+  - `src/worker/trash.ts`: xoá cả bài đặt `stage = 'deleted'` (link nghe, link chia sẻ, media tắt ngay); xoá chỉ video thay `sing_video` bằng trạng thái đã xoá (giữ số lượt, chi phí) và bỏ `slideshow`, bản cũ nằm trong `trash.data`. Không xoá đơn đang tạo, đang quay hoặc đang chờ thanh toán. Đơn đã trả tiền phải gửi `paidOk`; tiền không tự hoàn.
+  - `getRow` không trả đơn đã xoá; chỗ nào cần cả đơn đã xoá thì dùng `anyRow` (chỉ admin và thùng rác).
+  - Quá 7 ngày `sweepTrash` (cron, mỗi 10 phút, 3 mục) xoá hẳn tệp và nội dung bằng `eraseOrders`, giữ dòng đơn, chi phí và giao dịch. Khách đã làm video mới thì không khôi phục đè, và lúc xoá hẳn giữ tệp của video mới.
+  - v1 giả lập: che tên bài, ảnh bìa, không mở nghe hay xem; xoá và khôi phục thử được, không bao giờ xoá hẳn (`purge_at` NULL).
 - **Chưa làm:** sự cố, số người xem trang, kết kỳ, báo cáo AI, chọn kỳ tuỳ ý. Khối chưa có nguồn ghi "Chưa có nguồn". Lịch giờ làm việc chưa chốt nên hạn khiếu nại tính giờ đồng hồ.
 - **0021 và các view:** admin đọc `payment_items_all`, `entitlements_all` do `0021_sing_video.sql` tạo. Phần thanh toán của khách trên `main` vẫn dùng bảng gốc, trên `v1` thì dùng các view này.
 - **Chỉ có ở v1, không có trên `main`:** nút báo cáo cho người nghe (trên `main` hàng chờ "Báo cáo bài hát" vì thế trống, bài bị gỡ chỉ báo không tìm thấy), thanh toán giả lập, đăng nhập giả lập, trang `admin-huong-dan.html`.
