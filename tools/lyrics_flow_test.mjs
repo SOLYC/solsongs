@@ -25,6 +25,10 @@ const MP4 = new TextEncoder().encode('\0\0\0\x1cftypisom Opus');
 const done = {};
 let modal = 200;
 let converted = 0;
+let stems = 0;
+let stemDown = false;
+let sunoFail = '';
+let stemWav = null;
 const answer = b => {
   if (b.reasoning_effort === 'medium') return LYRICS;
   return /music director/i.test(b.messages[0].content)
@@ -34,7 +38,7 @@ const answer = b => {
 async function outboundService(req) {
   const u = new URL(req.url);
   const b = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
-  if (u.host === 'api.openai.com') {
+  if (u.host === 'api.openai.com' && !u.pathname.includes('transcriptions')) {
     llm.push('oa');
     return openai === 200 ? R.json({choices: [{message: {content: JSON.stringify(answer(b))}}], usage: {prompt_tokens: 10, completion_tokens: 5}}) : R.json({error: {message: 'x'}}, {status: openai});
   }
@@ -43,12 +47,25 @@ async function outboundService(req) {
     const text = JSON.stringify(answer(b));
     return rh === 200 ? new R(`data: ${JSON.stringify({choices: [{delta: {content: text}, finish_reason: 'stop'}], usage: {prompt_tokens: 10, completion_tokens: 5}})}\n\ndata: [DONE]\n\n`) : new R('<html>502</html>', {status: rh});
   }
+  if (u.pathname.endsWith('/media/upload/binary')) return R.json({code: 0, data: {download_url: 'https://file.test/up.mp3'}});
+  if (u.pathname.endsWith('/stem-song')) {
+    stems++;
+    return stemDown ? R.json({errorCode: '1', errorMessage: 'busy'}, {status: 400}) : R.json({taskId: 'stem'});
+  }
+  if (u.host === 'slides.test' && u.pathname === '/stem') return modal === 200 ? R.json({callId: 'fc-test0001'}) : new R('x', {status: modal});
+  if (u.host === 'slides.test' && u.pathname.startsWith('/stem/')) return stemWav ? new R(stemWav) : R.json({status: 'running'}, {status: 202});
+  if (u.host === 'api.openai.com' && u.pathname.includes('transcriptions')) {
+    return R.json({words: ['Con', 'nhớ', 'mẹ', 'Mẹ', 'Thu', 'ơi'].map((word, i) => ({word, start: 2 + i, end: 2.8 + i}))});
+  }
   if (u.pathname.includes('suno')) {
+    if (sunoFail) return R.json({errorCode: '1', errorMessage: sunoFail}, {status: 400});
     suno.push(b);
     return R.json({taskId: `s${suno.length}`});
   }
   if (u.pathname.endsWith('/query')) {
     const ext = done[b.taskId];
+    if (ext === 'fail') return R.json({taskId: b.taskId, status: 'FAILED', errorMessage: 'The model is currently busy'});
+    if (ext === 'mixed') return R.json({taskId: b.taskId, status: 'SUCCESS', results: ['1.mp3', '2.mp4', '3.jpg', '4.jpg'].map(f => ({url: `https://file.test/${f}`, outputType: f.split('.')[1]}))});
     if (!ext) return R.json({taskId: b.taskId, status: 'RUNNING'});
     return R.json({taskId: b.taskId, status: 'SUCCESS', results: [1, 2].map(n => ({url: `https://file.test/${n}.${ext}`, outputType: ext}))});
   }
@@ -101,6 +118,7 @@ ok('chi goi RunningHub', llm.length >= 2 && llm.every(x => x === 'rh'), llm.join
 let o = await finish('new00001');
 ok('toi buoc thu am', o.stage === 'producer' && o.round >= 1 && o.llm_tokens > 0 && suno.length === 1, `${o.stage} ${o.error}`);
 ok('co phan tich va phoi nhac', JSON.parse(o.brief).analysis.message === 'thương mẹ' && suno[0].prompt.includes('soft piano') && suno[0].tags.includes('slow groove'));
+ok('bai toi da 2 phut', suno[0].duration === 117, suno[0].duration);
 
 await add('old00001', {writer: 'claude'});
 o = await finish('old00001');
@@ -181,6 +199,111 @@ await add('acous001', {stage: 'ready', takes: '[{"audioUrl":"/a","coverUrl":null
 await call('acous001');
 o = await row('acous001');
 ok('ban acoustic: doi sang mp3', JSON.parse(o.acoustic).status === 'ready' && (await isMp3('audio/acous001/acoustic')) && (await isMp3('preview/acous001/acoustic')), o.acoustic);
+
+// 1 task tra 1 ban .mp3 + 1 ban .mp4: van du 2 bai, ca luc tao dau lan luc tao lai
+done.mix = 'mixed';
+await add('mixed001', {...waiting, rh_task_id: 'mix'});
+await call('mixed001');
+o = await row('mixed001');
+ok('mp3 + mp4: bai dau du 2 ban', o.stage === 'ready' && JSON.parse(o.takes).length === 2 && (await isMp3('audio/mixed001/1')), `${o.stage} ${o.takes}`);
+await db.prepare('UPDATE orders SET unlocked_at = 1, chosen = 0, regens = ? WHERE id = ?').bind(JSON.stringify([{mode: 'music', status: 'running', task: 'mix', submittedAt: Date.now(), lyrics: LYRICS}]), 'mixed001').run();
+await call('mixed001');
+o = await row('mixed001');
+ok('mp3 + mp4: tao lai du 2 ban', JSON.parse(o.takes).length === 4 && (await isMp3('audio/mixed001/2')) && (await isMp3('audio/mixed001/3')), o.takes);
+
+// Mua acoustic: chot thanh toan chi ghi fulfillment_jobs, server phai tu thu
+const buy = async (id, more = {}) => {
+  await add(id, {stage: 'ready', unlocked_at: Date.now(), lyrics: JSON.stringify(LYRICS), title: 'T', takes: '[{"audioUrl":"/a","coverUrl":null}]', chosen: 0, ...more});
+  await insert('payment_attempts', {payment_id: `p${id}`, order_id: id, status: 'PAID', txn_ref: `x${id}`, idempotency_key: `k${id}`, currency: 'VND', environment: 'test', provider: 'vnpay', amount_vnd: 198000, chosen: 0});
+  for (const product_id of ['song', 'acoustic']) await insert('entitlements', {order_id: id, product_id, payment_id: `p${id}`, granted_at: Date.now()});
+  await insert('fulfillment_jobs', {job_id: `j${id}`, order_id: id, payment_id: `p${id}`, product_id: 'acoustic', status: 'QUEUED', attempts: 0, created_at: Date.now(), updated_at: Date.now()});
+};
+const job = id => db.prepare('SELECT * FROM fulfillment_jobs WHERE order_id = ?').bind(id).first();
+const view = async id => (await mf.dispatchFetch(`https://v1.test/api/orders/${id}`, {headers: {'X-Order-Token': `tok${id}`}})).json();
+const ac = async id => JSON.parse((await row(id)).acoustic ?? 'null');
+await buy('buyac001');
+let sent = suno.length;
+await Promise.all([call('buyac001'), call('buyac001')]);
+let a = await ac('buyac001');
+ok('mua acoustic: tu gui Suno dung 1 lan', suno.length === sent + 1 && a?.status === 'running' && /Acoustic/.test(suno.at(-1).title), JSON.stringify(a));
+ok('khach thay dang thu', (await view('buyac001')).acoustic?.status === 'running');
+done[a.task] = 'mp3';
+await call('buyac001');
+await call('buyac001');
+ok('acoustic xong: co bai, dong viec', (await ac('buyac001')).status === 'ready' && (await job('buyac001')).status === 'COMPLETED' && !!(await view('buyac001')).acoustic.take?.audioUrl);
+
+await buy('buyac002');
+sunoFail = 'busy';
+await call('buyac002');
+let j = await job('buyac002');
+ok('Suno tu choi: hen thu lai, khach van thay dang thu', j.status === 'RETRYING' && j.attempts === 1 && (await view('buyac002')).acoustic?.status === 'running', JSON.stringify(j));
+sunoFail = '';
+sent = suno.length;
+await call('buyac002');
+ok('chua toi gio thi khong gui', suno.length === sent);
+await db.prepare("UPDATE fulfillment_jobs SET updated_at = 1 WHERE order_id = 'buyac002'").run();
+await (await mf.getWorker()).scheduled({cron: '* * * * *'});
+await new Promise(r => setTimeout(r, 800));
+a = await ac('buyac002');
+ok('cron tu thu lai', suno.length === sent + 1 && a?.status === 'running', JSON.stringify(a));
+done[a.task] = 'fail';
+await call('buyac002');
+ok('Suno hong giua chung: chua bao loi', (await ac('buyac002')).status === 'failed' && (await view('buyac002')).acoustic?.status === 'running');
+await db.prepare("UPDATE fulfillment_jobs SET updated_at = 1, attempts = 6 WHERE order_id = 'buyac002'").run();
+await call('buyac002');
+ok('het luot thu: bao loi', (await job('buyac002')).status === 'FAILED' && (await view('buyac002')).acoustic?.status === 'failed');
+await buy('buyac003');
+sunoFail = 'insufficient balance';
+await db.prepare("UPDATE fulfillment_jobs SET updated_at = 1, attempts = 5 WHERE order_id = 'buyac003'").run();
+await call('buyac003');
+ok('vi het tien: khong tinh het luot', (await job('buyac003')).attempts === 3 && (await job('buyac003')).status === 'RETRYING');
+sunoFail = '';
+
+// Phu de: RunningHub khong tach duoc giong thi tach tren Modal
+const timing = async () => (await mf.dispatchFetch('https://v1.test/api/orders/mixed001/timing?take=0&dur=52', {headers: {'X-Order-Token': 'tokmixed001'}})).json();
+const sync = async () => kv.get('sync/mixed001/0', 'json');
+const tick = async () => { await (await mf.getWorker()).scheduled({cron: '* * * * *'}); await new Promise(r => setTimeout(r, 500)); };
+stemDown = false;
+done.stem = 'fail';
+let t = await timing();
+await new Promise(r => setTimeout(r, 500));
+ok('chua do: tra uoc luong', t.measured === false && (await sync()).status === 'stem', JSON.stringify(await sync()));
+await tick();
+await tick();
+let y = await sync();
+ok('RunningHub ban 2 lan: chuyen sang Modal', stems === 2 && y.status === 'stem' && y.call === 'fc-test0001', JSON.stringify(y));
+await tick();
+ok('Modal chua xong: cho', (await sync()).status === 'stem');
+// 52 giay WAV 16 kHz: co tieng tu giay 2 den 8
+stemWav = new Uint8Array(44 + 52 * 32000);
+const dv = new DataView(stemWav.buffer);
+for (let i = 2 * 16000; i < 8 * 16000; i++) dv.setInt16(44 + i * 2, i % 16000 < 12000 ? Math.sin(i / 8) * 12000 : 0, true);
+await tick();
+y = await sync();
+t = await timing();
+ok('Modal xong: moc do that', y.source === 'openai' && t.measured === true && Math.abs(t.lines[0].start - 2) < 0.5, `${y.note} ${JSON.stringify(t).slice(0, 200)}`);
+const has = (step, by, good) => y.log.some(l => l.step === step && l.by === by && l.ok === good && l.info);
+ok('nhat ky do: du tung buoc, tung ben', has('tách giọng', 'runninghub', false) && has('gửi tách giọng', 'modal', true) && has('tách giọng', 'modal', true) && has('nghe lời', 'openai', true) && y.log.at(-1).step === 'kết quả' && y.log.at(-1).ok, JSON.stringify(y.log));
+ok('ghi ro tach bang gi', y.stemBy?.includes('Demucs') && y.log.at(-1).info.includes('Demucs'), y.stemBy);
+
+// Ban tung do hong (don cu): mo lai sau 30 phut thi do lai, khong dung uoc luong mai
+await kv.delete('timing/mixed001/0');
+await kv.put('sync/mixed001/0', JSON.stringify({status: 'done', startedAt: 1, processTries: 0, costUsd: 0, source: null, note: 'busy', lines: null}));
+await timing();
+await new Promise(r => setTimeout(r, 500));
+ok('ban tung hong duoc do lai', (await sync()).status === 'stem');
+modal = 503;
+stemDown = true;
+await kv.put('sync/mixed001/0', JSON.stringify({status: 'done', startedAt: 1, processTries: 0, costUsd: 0, source: null, note: 'busy', lines: null, rounds: 2, failedAt: 1}));
+await timing();
+await new Promise(r => setTimeout(r, 2500));
+y = await sync();
+ok('hong ca hai: dem dot', y.status === 'done' && y.rounds === 3, JSON.stringify(y));
+ok('nhat ky hong: ghi ben nao loi gi', has('gửi tách giọng', 'runninghub', false) && y.log.some(l => l.by === 'modal' && !l.ok && l.info.includes('503')), JSON.stringify(y.log));
+const n = stems;
+await timing();
+await new Promise(r => setTimeout(r, 300));
+ok('du 3 dot thi thoi', stems === n);
 
 await mf.dispose();
 console.log(bad.length ? `${pass} đạt, ${bad.length} hỏng:\n${bad.join('\n')}` : `Đạt cả ${pass} kiểm tra`);

@@ -5,8 +5,8 @@ import type {LyricSection} from './catalog';
 /** Gioi han cua Suno v6 custom (truong `prompt` trong model-registry: toi da 5000 ky tu). */
 export const OWN_MAX_CHARS = 5000;
 export const OWN_MIN_LINES = 6;
-/** Nhieu hon so cau nay thi bai kho gon trong ~2 phut: canh bao, va khong ep do dai khi gui Suno. */
-export const OWN_LONG_LINES = 32;
+/** Bai toi da 2 phut: nhieu cau hon muc nay thi khong nhan (Suno se hat don hoac cat bot loi). */
+export const OWN_LONG_LINES = 28;
 /** Cau nhieu chu hon muc nay thi danh dau "kha dai". */
 export const OWN_LONG_WORDS = 14;
 
@@ -82,7 +82,7 @@ export function checkOwnLyrics(text: string, minLines = OWN_MIN_LINES): OwnCheck
   if (!chars) error = 'Dán lời bài hát của bạn vào ô bên trên.';
   else if (lines < minLines) error = `Lời hơi ngắn: cần ít nhất ${minLines} câu để thành một bài hát.`;
   else if (chars > OWN_MAX_CHARS) error = `Lời dài ${chars.toLocaleString('vi-VN')} ký tự, vượt giới hạn ${OWN_MAX_CHARS.toLocaleString('vi-VN')}. Hãy rút bớt vài đoạn.`;
-  else if (lines > OWN_LONG_LINES) warning = `Lời có ${lines} câu: bài sẽ dài hơn 2 phút hoặc hát khá nhanh. Nên giữ khoảng 12–28 câu.`;
+  else if (lines > OWN_LONG_LINES) error = `Lời có ${lines} câu. Bài hát dài tối đa 2 phút nên chỉ vừa ${OWN_LONG_LINES} câu, bạn rút bớt ${lines - OWN_LONG_LINES} câu nhé.`;
   else if (longLines) warning = `${longLines} câu khá dài (tô cam bên phải), có thể hát hơi dồn. Bạn có thể ngắt thành 2 dòng.`;
   return {sections, lines, chars, longLines, error, warning};
 }

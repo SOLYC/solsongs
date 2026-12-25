@@ -8,14 +8,14 @@ import {cutPreview, PREVIEW_FROM} from './mp3Preview';
 import {addressError, addressOf} from '../shared/address';
 import {checkAddress, isCouple, relationText, voiceOfSelf} from './address';
 import {critique, type Critique} from './critic';
-import {checkOwnLyrics, ownTitle, parseOwnLyrics} from '../shared/ownLyrics';
+import {checkOwnLyrics, OWN_LONG_LINES, ownTitle, parseOwnLyrics} from '../shared/ownLyrics';
 import {NOTE, STUDIO_STYLES, STUDIO_VOICES, studioError, type Studio} from '../shared/studio';
 import {LYRICIST_SYSTEM, lyricistUser, NEW_VERSION_FEEDBACK} from './prompts';
 import {songReadyEmail} from './email';
 import {sendGmailSmtp} from './gmailSmtp';
 import {askLlm, isTransientLlm} from './llm';
 import {analyzeStory, directMusic, directorOff, tagLyrics, type DirectInput, type Direction, type StoryAnalysis} from './director';
-import {costOf, isFailure, isSuccess, keepRaw, outputsOf, queryTask, submitSunoCustom} from './runninghub';
+import {isBalanceError, costOf, isFailure, isSuccess, keepRaw, outputsOf, queryTask, submitSunoCustom} from './runninghub';
 import {putSong, SongRetry, songsOf} from './song';
 import {getVoiceJob, startVoiceJob, stepVoiceJob, svcConfigured} from './myVoice';
 
@@ -166,22 +166,19 @@ type Acoustic = {status: AcousticView['status']; task: string; submittedAt: numb
 const MAX_ROUNDS = 3; // 1 lan viet + toi da 2 lan sua
 const SUNO_TIMEOUT_MS = 15 * 60_000;
 const SONG_RETRY_MS = 30_000;
-/** Ep 2 phut (tham so duration cua Suno v6): chi con dung cho loi khach dan ngan. */
-const SONG_SECONDS = 120;
-/** Loi khach dan dai hon so cau nay thi khong ep 2 phut (Suno se hat qua nhanh hoac cat bot). */
-const OWN_FIT_LINES = 28;
+/** Bai toi da 2 phut. Suno v6 lech toi da ~2,5 giay so voi `duration` (do 11 ban), nen xin it hon mot chut. */
+const SONG_SECONDS = 117;
 
 const isOwn = (a: Partial<Answers>) => a.lyricsMode === 'own';
 
-/** Bai AI viet du 10 phan (skill sol-songwriting, ~29 cau ngan): ~3 phut. Khong ep thi Suno ra hon 4 phut. */
-const FULL_SONG_SECONDS = 180;
+/** Bai lam truoc 2026-12-25 co loi 24-34 cau (~3 phut): tao lai giu loi hoac thu acoustic thi khong ep 2 phut, Suno se cat loi. */
+const OLD_SONG_SECONDS = 180;
 
-/** Do dai gui Suno. Bai AI viet ~3 phut; loi khach dan ngan ep 2 phut, dai thi de Suno tu quyet. */
+/** Do dai gui Suno: 2 phut. Chi loi cu qua dai moi duoc dai hon. */
 function songSeconds(a: Answers, sections: LyricSection[]) {
   const lines = sections.reduce((n, s) => n + s.lines.length, 0);
-  // Don cu bo cuc v1.8 (18 cau) tao lai / thu acoustic: van 2 phut
-  if (!isOwn(a)) return lines <= 22 ? SONG_SECONDS : FULL_SONG_SECONDS;
-  return lines <= OWN_FIT_LINES ? SONG_SECONDS : undefined;
+  if (lines <= (isOwn(a) ? OWN_LONG_LINES : 22)) return SONG_SECONDS;
+  return isOwn(a) ? undefined : OLD_SONG_SECONDS;
 }
 
 // ── Brief ───────────────────────────────────────────────────────────────────
@@ -726,6 +723,45 @@ export async function startAcoustic(env: Env, id: string): Promise<void> {
   await env.DB.prepare('UPDATE orders SET acoustic = ?, updated_at = ? WHERE id = ?').bind(JSON.stringify(acoustic), Date.now(), id).run();
 }
 
+/** Cho bao lau truoc lan thu thu 2, 3... (phut). Het danh sach thi bao loi cho khach. */
+const ACOUSTIC_RETRY_MIN = [1, 5, 15, 60, 180];
+
+/**
+ * Lam viec "thu ban acoustic" ma luc chot thanh toan da ghi vao fulfillment_jobs. Goi khi khach mo don va trong cron,
+ * nen khong phu thuoc trinh duyet co quay lai trang hay khong. Moi lan thu duoc giu cho bang `attempts` de khong gui Suno 2 lan.
+ */
+export async function fulfillAcoustic(env: Env, id: string): Promise<void> {
+  const job = await env.DB.prepare(
+    `SELECT job_id, attempts, updated_at FROM fulfillment_jobs WHERE order_id = ? AND product_id = 'acoustic' AND status IN ('QUEUED','PROCESSING','RETRYING') LIMIT 1`,
+  )
+    .bind(id)
+    .first<{job_id: string; attempts: number; updated_at: number}>();
+  if (!job) return;
+  const row = await getRow(env, id);
+  if (!row || row.stage !== 'ready') return;
+  const now = Date.now();
+  const mark = (status: string, attempts: number) =>
+    env.DB.prepare('UPDATE fulfillment_jobs SET status = ?, attempts = ?, updated_at = ? WHERE job_id = ? AND attempts = ?').bind(status, attempts, now, job.job_id, job.attempts).run();
+  const ac: Acoustic | null = row.acoustic ? JSON.parse(row.acoustic) : null;
+  if (ac?.status === 'ready') return void (await mark('COMPLETED', job.attempts));
+  if (ac?.status === 'running') return;
+  if (job.attempts > ACOUSTIC_RETRY_MIN.length) return void (await mark('FAILED', job.attempts));
+  if (job.attempts && now - job.updated_at < ACOUSTIC_RETRY_MIN[job.attempts - 1] * 60_000) return;
+  if ((await mark('PROCESSING', job.attempts + 1)).meta.changes !== 1) return;
+  try {
+    await startAcoustic(env, id);
+  } catch (e) {
+    // Vi het tien khong phai loi cua don: thu lai moi 15 phut toi khi nap, khong tinh het luot
+    const attempts = isBalanceError(e) ? Math.min(job.attempts + 1, 3) : job.attempts + 1;
+    await env.DB.prepare("UPDATE fulfillment_jobs SET status = 'RETRYING', attempts = ? WHERE job_id = ?").bind(attempts, job.job_id).run();
+  }
+}
+
+/** Con dang cho thu (hoac cho thu lai) ban acoustic da mua. */
+export async function acousticPending(env: Env, id: string): Promise<boolean> {
+  return !!(await env.DB.prepare(`SELECT 1 FROM fulfillment_jobs WHERE order_id = ? AND product_id = 'acoustic' AND status IN ('QUEUED','PROCESSING','RETRYING') LIMIT 1`).bind(id).first());
+}
+
 /** Hoi Suno ban acoustic dang thu. Dung chung khoa busy_until (don da o stage 'ready' nen khong tranh voi pipeline chinh). */
 export async function advanceAcoustic(env: Env, id: string): Promise<void> {
   const row = await getRow(env, id);
@@ -1098,6 +1134,12 @@ export async function sweep(env: Env) {
     .bind(Date.now())
     .all<{id: string}>();
   await Promise.all(results.map(r => advance(env, r.id)));
+  const {results: bought} = await env.DB.prepare(
+    `SELECT j.order_id AS id FROM fulfillment_jobs j JOIN orders o ON o.id = j.order_id
+     WHERE j.product_id = 'acoustic' AND j.status IN ('QUEUED','PROCESSING','RETRYING') AND o.stage = 'ready' ORDER BY j.updated_at LIMIT 10`,
+  ).all<{id: string}>();
+  // Mot don loi khong duoc chan cac viec con lai cua cron
+  await Promise.all(bought.map(r => fulfillAcoustic(env, r.id).catch(() => {})));
   const {results: acoustic} = await env.DB.prepare(
     `SELECT id FROM orders WHERE stage = 'ready' AND json_extract(acoustic, '$.status') = 'running'
      AND (busy_until IS NULL OR busy_until < ?) LIMIT 10`,

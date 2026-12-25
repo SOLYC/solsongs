@@ -1,4 +1,4 @@
-// Cham loi theo skill sol-songwriting (ref/sol-songwriting): cau truc 10 phan va 2 verse / 2 pre-chorus
+// Cham loi theo skill sol-songwriting (ref/sol-songwriting), rut gon cho bai 2 phut: Verse 1, Chorus, Verse 2, Chorus, Outro; 2 verse
 // khop so tieng + bang/trac tung vi tri (port phan so cap cua scripts/check_lyrics.py). Van va thanh cuoi cau chi ghi chu.
 // Chi kiem chu viet, khong xac nhan giai dieu.
 import type {LyricSection} from '../shared/catalog';
@@ -28,7 +28,7 @@ const rhymeKey = (w: string) => {
 export const syllables = (l: string) => l.normalize('NFC').match(/[\p{L}\p{N}]+/gu) ?? [];
 const lastWord = (l: string) => syllables(l).pop() ?? '';
 
-/** So 2 doan cung khung (Verse 1/2, Pre-Chorus 1/2). Tra ve loi cu the de AI sua dung cho. */
+/** So 2 doan cung khung (Verse 1/2). Tra ve loi cu the de AI sua dung cho. */
 export function comparePair(a: LyricSection, b: LyricSection, label: string): string[] {
   const out: string[] = [];
   if (a.lines.length !== b.lines.length) out.push(`${label}: số câu khác nhau (${a.lines.length} và ${b.lines.length})`);
@@ -59,23 +59,20 @@ export function critique(sections: LyricSection[], name: string): Critique {
   const sung = sections.flatMap(s => s.lines);
   const of = (k: LyricSection['kind']) => sections.filter(s => s.kind === k);
 
-  // Cau truc du 10 phan: Intro, Verse 1, Pre-Chorus 1, Chorus, Verse 2, Pre-Chorus 2, Chorus, Bridge, Final Chorus, Outro
   const verses = of('verse');
-  const pres = of('prechorus');
   if (verses.length !== 2) issues.push(`cần đúng 2 verse (đang có ${verses.length})`);
-  if (pres.length !== 2) issues.push(`cần đúng 2 pre-chorus (đang có ${pres.length})`);
-  if (of('chorus').length < 3) issues.push(`cần 3 lần điệp khúc gồm Final Chorus (đang có ${of('chorus').length})`);
-  for (const k of ['intro', 'bridge', 'outro'] as const) if (!of(k).length) issues.push(`thiếu ${k}`);
+  if (of('chorus').length !== 2) issues.push(`cần đúng 2 lần điệp khúc (đang có ${of('chorus').length})`);
+  if (!of('outro').length) issues.push('thiếu outro');
+  for (const k of ['intro', 'prechorus', 'bridge'] as const) if (of(k).length) issues.push(`bài 2 phút không có ${k}, bỏ phần này`);
   for (const s of sections) if (!s.lines.length) issues.push(`${s.name || s.kind} không có lời`);
-  // Bai ~3 phut: khoang 29 cau ngan
-  if (sung.length < 24) issues.push(`chỉ có ${sung.length} câu, bài đủ 10 phần cần ít nhất 24 câu`);
-  if (sung.length > 34) issues.push(`có ${sung.length} câu, bài quá dài (tối đa 34 câu)`);
+  // Bai toi da 2 phut: 18 cau ngan
+  if (sung.length < 16) issues.push(`chỉ có ${sung.length} câu, cần 18 câu`);
+  if (sung.length > 20) issues.push(`có ${sung.length} câu, quá dài cho bài 2 phút (tối đa 20 câu)`);
   const long = sung.filter(l => syllables(l).length > 9);
   if (long.length) issues.push(`${long.length} câu dài hơn 9 tiếng: ${long.slice(0, 3).map(l => `"${l}"`).join(', ')}`);
 
-  // Hai verse va hai pre-chorus hat chung giai dieu
+  // Hai verse hat chung giai dieu
   if (verses.length === 2) issues.push(...comparePair(verses[0], verses[1], 'Verse 1/2'));
-  if (pres.length === 2) issues.push(...comparePair(pres[0], pres[1], 'Pre-Chorus 1/2'));
   if (verses.length === 2) {
     const diff = verses[0].lines
       .map((l, i) => [toneOf(lastWord(l)), toneOf(lastWord(verses[1].lines[i] ?? ''))])

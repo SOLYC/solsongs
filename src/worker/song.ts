@@ -11,10 +11,17 @@ export class SongRetry extends Error {}
 
 const CONVERT_TIMEOUT_MS = 60_000;
 
-/** Cac ban nhac cua mot task Suno, ke ca khi file mang duoi video. */
+/**
+ * 2 ban nhac cua mot task Suno, theo thu tu tra ve (khop voi thu tu anh bia).
+ * Co task tra 1 ban .mp3 va 1 ban .mp4: ca hai deu la bai hat, khong duoc bo ban nao.
+ */
 export function songsOf(res: RhResult): {url: string}[] {
   const audios = outputsOf(res, 'audio');
-  return audios.length ? audios : outputsOf(res, 'video');
+  if (audios.length >= 2) return audios.slice(0, 2);
+  return (res.results ?? []).flatMap(r => {
+    const one = {...res, results: [r]};
+    return [...outputsOf(one, 'audio'), ...outputsOf(one, 'video')].slice(0, 1);
+  }).slice(0, 2);
 }
 
 /** Nhin noi dung, khong tin duoi file: the ID3 hoac khung MPEG layer III. */
