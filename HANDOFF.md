@@ -30,6 +30,7 @@ Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI vi�
   - Trình tự lên bản chính: `npx wrangler d1 migrations apply songreel --remote` (`0025` thêm cột `payment_attempts.gateway`: `sandbox`/`live`), đặt `VNPAY_HASH_SECRET` là khoá live, rồi `npm run deploy` ngay. Thiếu migration thì không tạo được giao dịch.
   - Bản live chỉ mở khoá khi nhận IPN (Return URL không chốt đơn), nên VNPAY phải khai IPN `https://solsong.ai/api/payments/vnpay/ipn` cho `SOLSONG1` trước khi bán.
   - QR trên bản live chuyển hướng sang cổng VNPAY, không gọi `genqr`.
+  - **Giá bài hát đang là 5.000đ cho mọi khách để thử cổng live (2026-12-25), giá gốc 149.000đ.** Trả lại giá: `PRICES.song` trong `src/shared/catalog.ts` và số tiền trong `src/content/policies/*.md`, rồi deploy.
   - Giá thử 5.000đ mỗi sản phẩm: chỉ cho email đăng nhập nằm trong secret `PAYMENT_TEST_EMAILS`; khách khác trả giá thường. Thử xong: `npx wrangler secret delete PAYMENT_TEST_EMAILS`.
   - Tra soát và hoàn tiền qua cổng cần `VNPAY_QUERY_URL` (đang chờ VNPAY xác nhận địa chỉ); chưa có thì `/admin` báo chưa cấu hình.
   - Báo cáo doanh thu trong `/admin` chưa lọc theo `gateway`: đơn trả thử trước ngày chạy thật vẫn được cộng vào.

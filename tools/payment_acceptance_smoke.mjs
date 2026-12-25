@@ -22,10 +22,10 @@ pass('preview audio is denied before payment', preview?.status === 403, `HTTP ${
 pass('unsigned full audio is denied before purchase', (await request(`/api/media/audio/${id}/0`)).status === 403);
 pass('download is denied before entitlement', (await request(`/api/media/download/${id}/0`)).status === 403);
 const bundles = [
-  {name: 'song only (149,000)', products: ['song'], expected: 149000, bankCode: undefined},
-  {name: 'song + download (248,000)', products: ['song', 'download'], expected: 248000, bankCode: 'VNPAYQR'},
-  {name: 'song + acoustic (198,000)', products: ['song', 'acoustic'], expected: 198000, bankCode: 'VNPAYQR'},
-  {name: 'all products (297,000)', products: ['song', 'download', 'acoustic'], expected: 297000, bankCode: 'VNPAYQR'},
+  {name: 'song only (5,000)', products: ['song'], expected: 5000, bankCode: undefined},
+  {name: 'song + download (104,000)', products: ['song', 'download'], expected: 104000, bankCode: 'VNPAYQR'},
+  {name: 'song + acoustic (54,000)', products: ['song', 'acoustic'], expected: 54000, bankCode: 'VNPAYQR'},
+  {name: 'all products (153,000)', products: ['song', 'download', 'acoustic'], expected: 153000, bankCode: 'VNPAYQR'},
 ];
 let firstPaymentId = '';
 let firstIdem = '';
