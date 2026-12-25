@@ -201,13 +201,12 @@ const CAM_TEXT = {wait: 'Chờ quay', run: 'Đang quay', done: 'Đã quay xong'}
 function Shooting({view}: {view: SingView}) {
   const s = view.shoot!;
   const at = s.stage === 'timing' || s.stage === 'prep' ? 0 : s.stage === 'shoot' ? 1 : 2;
-  const done = s.cams.filter(c => c === 'done').length;
   return (
     <div className="ss-card">
       <Steps at={2} />
       <div className="ss-wait" style={{marginTop: 0}} aria-live="polite">
         <div className="row"><span className="spin" /><div><b>Đang quay video của bạn…</b><small>Có thể mất 15–40 phút. Bạn cứ đóng trang, xong Solsong gửi email.</small></div></div>
-        <div className="ss-prog"><i style={{width: `${at === 0 ? 8 : at === 1 ? 18 + done * 22 : 92}%`}} /></div>
+        <div className="ss-prog"><i style={{width: `${at === 0 ? 8 : at === 1 ? 18 + Math.round(s.shot * 66) : 92}%`}} /></div>
       </div>
       <div className="sg-cams">
         {CAMERAS.map((n, i) => <div key={n}><div className={`c${i}${s.cams[i] === 'done' ? '' : ' dim'}`} style={{backgroundImage: `url(/studio/${view.studio}-s.jpg)`}} /><b>{n}</b><small>{CAM_TEXT[s.cams[i]]}</small></div>)}
@@ -228,7 +227,7 @@ function Done({order, view, busy, run, refresh}: {order: OrderView; view: SingVi
     <div className="ss-res">
       <h4>Video bạn hát <span className="tag">Đã mua ✓</span></h4>
       <div className="ss-video land"><OwnerVideo key={v.url.split('?')[0] + v.size} src={v.url} refresh={refresh} /></div>
-      <p className="ss-meta" style={{textAlign: 'center'}}>{mmss(v.dur)} · ngang 16:9 · 720p · MP4 {Math.max(1, Math.round(v.size / 1e6))} MB</p>
+      <p className="ss-meta" style={{textAlign: 'center'}}>{mmss(v.dur)} · ngang 16:9 · {v.height >= 1440 ? '2K' : `${v.height}p`} · MP4 {Math.max(1, Math.round(v.size / 1e6))} MB</p>
       <div className="ss-dl">
         <a className="btn primary sm" href={v.downloadUrl} download>⬇ Tải video · MP4</a>
         {(view.reshootsLeft > 0 || failed) && <button className="btn outline sm" disabled={busy} aria-expanded={ask === 'cam'} onClick={() => setAsk(ask === 'cam' ? null : 'cam')}>{failed ? 'Thử quay lại góc máy' : `Quay lại một góc · còn ${view.reshootsLeft} lần`}</button>}

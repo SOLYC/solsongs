@@ -1,18 +1,19 @@
-// "Video ban hat" (mua them): 1 anh chan dung -> 3 goc may hat theo bai -> ghep voi nhac goc.
+// "Video ban hat" (mua them): 1 anh chan dung -> cac clip 5-15 giay, 3 goc may luan phien -> ghep voi nhac goc.
 // Trang thai la JSON trong orders.sing_video, khoa sing_busy. File o KV: singphoto/, singclip/, singmp4/<order>/...
 // Cat nhac va ghep hinh tren Modal (tools/modal/lipsync_app.py). Buoc day chay trong GET /sing va cron.
 //
 // Anh khach la tham chieu truc tiep. Don cu (truoc 2026-12-23) quay tu to nhan vat ve san (singsheet/): quay lai van dung to do.
-// Thu tu: timing -> prep (cat nhac) -> shoot (3 goc cung luc) -> join -> save -> ready | failed.
+// Don quay truoc 2026-12-25 (shoot.model trong) dung HappyWan, 3 doan dai toi 44 giay: quay lai van dung HappyWan.
+// Thu tu: timing -> prep (cat nhac) -> shoot (cac clip cung luc) -> join -> save -> ready | failed.
 import type {Answers} from '../shared/catalog';
-import {CAMERAS, planCuts, planRange, SING_MAX_SEC, SING_MIN_SEC, SING_PHOTO_BYTES, SING_PHOTOS_MAX, SING_RESHOOTS, STUDIOS,
+import {angleOf, CAMERAS, planCuts, planRange, SING_MAX_SEC, SING_MIN_SEC, SING_PHOTO_BYTES, SING_PHOTOS_MAX, SING_RESHOOTS, STUDIOS,
   type SingStage, type SingView} from '../shared/singVideo';
 import {askLlm} from './llm';
 import type {SyncWindow} from '../shared/singLab';
 import {canSync, syncResult} from './lyricSync';
 import {getRow, lyricsOf, sentTake, type Env, type OrderRow} from './pipeline';
-import {costOf, isBalanceError, isFailure, isSuccess, keepRaw, outputsOf, queryTask, RhError, submitHappyWan, uploadMedia} from './runninghub';
-import {cameraPrompt, FACE_CHECK_PROMPT, FACE_CHECK_SYSTEM} from './singerPrompts';
+import {costOf, isBalanceError, isBusyError, isFailure, isSuccess, keepRaw, outputsOf, queryTask, RhError, submitHailuoH3, submitHappyWan, uploadMedia} from './runninghub';
+import {cameraPrompt, FACE_CHECK_PROMPT, FACE_CHECK_SYSTEM, h3Prompt} from './singerPrompts';
 import {PART, partsResponse, sendVideoReady, type Signer} from './slideshow';
 import {kickSync, songTiming} from './timing';
 
@@ -20,26 +21,30 @@ const LOCK_MS = 90_000;
 const STEP_BUDGET_MS = 25_000;
 /** waitUntil bi ngat ~30s sau khi tra loi: mot phan 16 MB mat 3-16s, nen qua moc nay thi de luot sau gui tiep. */
 const SEND_BUDGET_MS = 15_000;
-const SEND_TRIES = 6;
+const SEND_TRIES = 12;
 const MODAL_TIMEOUT_MS = 60_000;
 const TIMING_WAIT_MS = 8 * 60_000;
 /** Ca lan quay qua thoi gian nay thi bao loi. */
 const SHOOT_TIMEOUT_MS = 90 * 60_000;
-/** Moi goc tu quay lai khi loi, toi da chung nay lan gui trong 1 luot. */
+/** Moi clip tu quay lai khi loi, toi da chung nay lan gui trong 1 luot. */
 const CAM_TRIES = 3;
 /** Tong so lan gui quay cua ca don (chan ton tien khi loi lap lai). */
-const SUBMITS_MAX = 9;
+const submitsMax = (v?: Shoot) => (v?.model === 'h3' ? 30 : 9);
 const PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 /** Tu `size` tro di chi de xem lai o trang Xuong video (singLab.ts); clip quay truoc 2026-12-24 khong co. */
 type Clip = {id: string; parts: number; size?: number; task?: string; cost?: number; from?: number; to?: number; sync?: SyncWindow[]};
 type Cam = {tries: number; at?: number; task?: string; clip?: Clip; error?: string};
 type Shoot = {
+  /** Trong: don cu, quay bang HappyWan. */
+  model?: 'h3';
   stage: SingStage; jobId: string; startedAt: number; take: string; dur: number; start: number; end: number; studio: string;
   /** Anh khach va mo ta trang phuc (dung chung cho 3 goc). `sheet`: chi don cu. */
   photo?: string; look?: string; sheet?: string;
-  points?: number[]; secs?: number[]; cams: Cam[]; refs?: string[]; joinTries: number; sent?: string[]; sendTries?: number; callId?: string; size?: number; parts?: number; saved?: number; error?: string;
+  points?: number[]; secs?: number[]; cams: Cam[]; refs?: string[]; joinTries: number; sent?: string[]; sendTries?: number; callId?: string; size?: number; height?: number; parts?: number; saved?: number; error?: string;
 };
+/** Prompt cua clip thu i, dung cho ca luc quay va trang Xuong video. */
+export const promptOf = (v: Shoot, i: number) => (v.model === 'h3' ? h3Prompt(angleOf(i), v.look) : cameraPrompt(i, v.photo ? {look: v.look} : null));
 export type State = {
   /** Tang moi khi khach xoa: buoc dang chay cua ban cu bi bo. */
   gen: number;
@@ -56,7 +61,7 @@ export type State = {
   shoot?: Shoot;
   submits: number;
   reshoots: number;
-  file?: {jobId: string; size: number; parts: number; dur: number; start: number; end: number};
+  file?: {jobId: string; size: number; height?: number; parts: number; dur: number; start: number; end: number};
   onShare: boolean;
   deleted?: boolean;
   emailed?: boolean;
@@ -223,19 +228,19 @@ export async function startShoot(env: Env, row: OrderRow, body: {start?: unknown
     // Ban dau vi het tien van bi tinh luot: tra lai cho don cu
     if (outOfMoney(s.shoot) && !s.shoot!.cams.some(c => c.clip)) s.submits = 0;
     if (!s.photo || !s.consentAt) throw new SingError('Bạn tải ảnh và xác nhận trước khi quay nhé.', 409);
-    if (s.submits >= SUBMITS_MAX) throw new SingError('Đã thử quay quá nhiều lần. Bạn liên hệ Solsong để được hỗ trợ nhé.', 409);
+    if (s.submits >= submitsMax({model: 'h3'} as Shoot)) throw new SingError('Đã thử quay quá nhiều lần. Bạn liên hệ Solsong để được hỗ trợ nhé.', 409);
     // Lan truoc loi giua chung, cung doan va phong thu: giu cac goc da quay xong
     const p = s.shoot;
-    const same = !!p?.points && p.take === take && p.start === range.start && p.photo === s.photo && p.studio === (s.studio ?? occasionOf(row));
+    const same = p?.model === 'h3' && !!p.points && p.take === take && p.start === range.start && p.photo === s.photo && p.studio === (s.studio ?? occasionOf(row));
     s.shoot = {
-      stage: 'timing', jobId: rid(20), startedAt: Date.now(), take, dur, ...range, studio: s.studio ?? occasionOf(row), photo: s.photo, look: s.look,
-      points: same ? p!.points : undefined, cams: CAMERAS.map((_, i) => ({tries: 0, clip: same ? p!.cams[i].clip : undefined})), joinTries: 0,
+      model: 'h3', stage: 'timing', jobId: rid(20), startedAt: Date.now(), take, dur, ...range, studio: s.studio ?? occasionOf(row), photo: s.photo, look: s.look,
+      points: same ? p!.points : undefined, cams: same ? p!.cams.map(c => ({tries: 0, clip: c.clip})) : [], joinTries: 0,
     };
   });
   await kickSync(env, row.id, take, lyricsOf(row, take)).catch(() => {});
 }
 
-/** Quay lai 1 goc cua video da xong. Video cu van xem duoc toi khi ban moi xong. */
+/** Quay lai 1 goc (moi doan cua goc do) cua video da xong. Video cu van xem duoc toi khi ban moi xong. */
 export async function reshoot(env: Env, row: OrderRow, cam: number) {
   if (!singConfigured(env)) throw new SingError('Tính năng đang bảo trì, bạn thử lại sau nhé.', 503);
   if (!Number.isInteger(cam) || cam < 0 || cam > 2) throw new SingError('Góc máy không hợp lệ.');
@@ -247,9 +252,9 @@ export async function reshoot(env: Env, row: OrderRow, cam: number) {
       if (s.reshoots >= SING_RESHOOTS) throw new SingError('Bạn đã dùng hết lượt quay lại.', 409);
       s.reshoots++;
     }
-    if (s.submits >= SUBMITS_MAX) throw new SingError('Đã thử quay quá nhiều lần. Bạn liên hệ Solsong để được hỗ trợ nhé.', 409);
+    if (s.submits >= submitsMax(p)) throw new SingError('Đã thử quay quá nhiều lần. Bạn liên hệ Solsong để được hỗ trợ nhé.', 409);
     s.shoot = {...p, stage: 'timing', jobId: rid(20), startedAt: Date.now(), refs: undefined, callId: undefined, joinTries: 0, sent: undefined, sendTries: undefined, saved: undefined, error: undefined,
-      cams: p.cams.map((c, i) => ({tries: 0, clip: i === cam ? undefined : c.clip}))};
+      cams: p.cams.map((c, i) => ({tries: 0, clip: angleOf(i) === cam ? undefined : c.clip}))};
   });
 }
 
@@ -339,6 +344,8 @@ async function stepShoot(env: Env, row: OrderRow, s: State, v: Shoot, save: Save
         }
         const {lines} = await songTiming(env, row.id, v.take, v.dur, lyricsOf(row, v.take), () => {});
         v.points = [v.start, ...planCuts(lines, v.start, v.end), v.end];
+        v.model = 'h3';
+        v.cams = v.points.slice(1).map(() => ({tries: 0}));
       }
       v.stage = 'prep';
       await save();
@@ -374,7 +381,8 @@ async function personRef(env: Env, row: OrderRow, v: Shoot) {
 async function stepCams(env: Env, row: OrderRow, s: State, v: Shoot, save: Save, t0: number) {
   const api = env.RUNNINGHUB_API_KEY;
   for (const [i, c] of v.cams.entries()) {
-    if (c.clip || Date.now() - t0 > STEP_BUDGET_MS) continue;
+    // Clip 2K nang: sau SEND_BUDGET_MS khong bat dau tai them clip nao
+    if (c.clip || Date.now() - t0 > (c.task ? SEND_BUDGET_MS : STEP_BUDGET_MS)) continue;
     if (c.task) {
       const res = await queryTask(api, c.task);
       await keepRaw(env.BLOBS, res);
@@ -394,10 +402,10 @@ async function stepCams(env: Env, row: OrderRow, s: State, v: Shoot, save: Save,
       }
     }
     if (c.clip || c.task) continue;
-    if (c.tries >= CAM_TRIES || s.submits >= SUBMITS_MAX) {
+    if (c.tries >= CAM_TRIES || s.submits >= submitsMax(v)) {
       // Cho cac goc dang chay xong roi moi bao loi, de khong mat hinh da quay
       if (v.cams.some(x => x.task)) continue;
-      throw new Error(`Góc ${i + 1} quay lỗi: ${c.error ?? ''}`);
+      throw new Error(`Đoạn ${i + 1} quay lỗi: ${c.error ?? ''}`);
     }
     try {
       v.refs ??= await Promise.all([
@@ -409,11 +417,17 @@ async function stepCams(env: Env, row: OrderRow, s: State, v: Shoot, save: Save,
       const audio = await uploadMedia(api, await wav.arrayBuffer(), 'audio/wav', `a${i}.wav`);
       c.tries++;
       s.submits++;
-      const prompt = cameraPrompt(i, v.photo ? {look: v.look} : null);
-      c.task = await submitHappyWan(api, {prompt, images: v.refs, audio, seconds: v.secs![i]});
+      const prompt = promptOf(v, i);
+      c.task = await (v.model === 'h3' ? submitHailuoH3 : submitHappyWan)(api, {prompt, images: v.refs, audio, seconds: v.secs![i]});
       c.at = Date.now();
       await env.BLOBS.put(key.prompt(row.id, c.task), prompt).catch(() => {});
     } catch (e) {
+      if (isBusyError(e)) {
+        c.tries--;
+        s.submits--;
+        c.error = msg(e);
+        return void (await save());
+      }
       if (isBalanceError(e)) {
         // Vi het tien: lan gui nay khong tinh. Con goc dang quay thi cho no xong da, khong bo phi hinh da tra tien
         c.tries--;
@@ -460,9 +474,9 @@ async function stepJoin(env: Env, row: OrderRow, v: Shoot, save: Save, t0: numbe
   if (Date.now() - t0 > STEP_BUDGET_MS) return;
   const r = await modal(env, `/job/${v.jobId}/result?call=${encodeURIComponent(v.callId)}`);
   if (r.status === 202) return;
-  const d = (await r.json().catch(() => ({}))) as {size?: number; parts?: number; sync?: SyncWindow[][] | null; error?: string};
+  const d = (await r.json().catch(() => ({}))) as {size?: number; height?: number; parts?: number; sync?: SyncWindow[][] | null; error?: string};
   if (r.ok && d.size && d.parts) {
-    Object.assign(v, {stage: 'save', size: d.size, parts: d.parts, saved: 0});
+    Object.assign(v, {stage: 'save', size: d.size, height: d.height, parts: d.parts, saved: 0});
     for (const [i, c] of v.cams.entries()) if (c.clip && d.sync?.[i]) c.clip.sync = d.sync[i];
   }
   else if (v.joinTries++ < 1) Object.assign(v, {callId: undefined, sent: undefined});
@@ -480,7 +494,7 @@ async function stepSave(env: Env, row: OrderRow, s: State, v: Shoot, save: Save,
     await save();
   }
   const old = s.file;
-  s.file = {jobId: v.jobId, size: v.size!, parts: v.parts!, dur: v.end - v.start, start: v.start, end: v.end};
+  s.file = {jobId: v.jobId, size: v.size!, height: v.height, parts: v.parts!, dur: v.end - v.start, start: v.start, end: v.end};
   v.stage = 'ready';
   v.error = undefined;
   await save();
@@ -509,11 +523,15 @@ export async function singView(row: OrderRow, sign: Signer): Promise<SingView> {
     studio: v?.studio ?? s.studio ?? occasionOf(row),
     range: v ? {start: v.start, end: v.end} : null,
     shoot: v ? {
-      stage: v.stage, startedAt: v.startedAt, cams: v.cams.map(c => (c.clip ? 'done' : c.task ? 'run' : 'wait')),
+      stage: v.stage, startedAt: v.startedAt, cams: CAMERAS.map((_, a) => {
+        const own = v.cams.filter((_, i) => angleOf(i) === a);
+        return own.length && own.every(c => c.clip) ? 'done' : own.some(c => c.clip || c.task) ? 'run' : 'wait';
+      }),
+      shot: v.cams.length ? v.cams.filter(c => c.clip).length / v.cams.length : 0,
       retrying: v.stage === 'shoot' && v.cams.some(c => c.tries > 1 || (!!c.error && !c.clip)),
       error: v.stage !== 'failed' ? null : outOfMoney(v) ? 'Phòng quay đang tạm nghỉ. Bạn chưa mất lượt nào, thử lại sau ít giờ nhé.' : 'Chưa quay được video lần này. Bấm thử lại, bạn không mất thêm tiền.',
     } : null,
-    video: s.file && video ? {url: video, downloadUrl: `${video}&dl=1`, dur: s.file.dur, size: s.file.size} : null,
+    video: s.file && video ? {url: video, downloadUrl: `${video}&dl=1`, dur: s.file.dur, size: s.file.size, height: s.file.height ?? 720} : null,
     reshootsLeft: Math.max(0, SING_RESHOOTS - s.reshoots),
     onShare: s.onShare,
     deleted: !!s.deleted,

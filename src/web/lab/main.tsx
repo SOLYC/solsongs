@@ -185,7 +185,7 @@ function Cam({cam, i, video, song}: {cam: LabCam; i: number; video: LabVideo; so
   ].filter(Boolean).join(' · ');
   return (
     <section className="card cam">
-      <h2>Góc {i + 1} · {cam.name} {cam.state === 'done' ? <span className={`b ${v.tone}`}>{v.label}</span> : <span className={`b ${cam.state === 'run' ? 'info' : 'none'}`}>{cam.state === 'run' ? 'Đang quay' : 'Chưa quay'}</span>}</h2>
+      <h2>Đoạn {i + 1} · {cam.name} {cam.state === 'done' ? <span className={`b ${v.tone}`}>{v.label}</span> : <span className={`b ${cam.state === 'run' ? 'info' : 'none'}`}>{cam.state === 'run' ? 'Đang quay' : 'Chưa quay'}</span>}</h2>
       <div className="src">{facts}</div>
       {cam.clip ? (
         <>
@@ -222,7 +222,7 @@ function Steps({v}: {v: LabVideo}) {
   return (
     <div className="row">
       <span className={`b ${cls(at > 1, at <= 1)}`}>Cắt nhạc</span>
-      {v.cams.map((c, i) => <span key={i} className={`b ${cls(c.state === 'done', c.state === 'run')}`}>Quay góc {i + 1}</span>)}
+      {v.cams.map((c, i) => <span key={i} className={`b ${cls(c.state === 'done', c.state === 'run')}`}>Quay đoạn {i + 1}</span>)}
       <span className={`b ${cls(at === 5, at === 3 || at === 4)}`}>Ghép</span>
     </div>
   );
@@ -232,7 +232,7 @@ function Video({id}: {id: string}) {
   const {data: v, error, reload} = usePoll<LabVideo>(`/videos/${encodeURIComponent(id)}`, d => (d && (d.stage === 'ready' || d.stage === 'failed') ? 0 : 15_000));
   const cache = useRef<{url: string; buf: Promise<AudioBuffer>} | null>(null);
   const url = v?.song;
-  /** Giai ma bai goc 1 lan, dung chung cho ca 3 goc. */
+  /** Giai ma bai goc 1 lan, dung chung cho moi doan. */
   const song = useCallback<Song>(() => {
     if (!url) return Promise.reject(new Error('Chưa có bài'));
     if (cache.current?.url !== url) {
@@ -247,7 +247,7 @@ function Video({id}: {id: string}) {
   return (
     <>
       <Err text={error} />
-      {off.length > 0 && <div className="alert p1"><span className="tag">Lệch tiếng</span><span>Góc {off.map(x => x.i + 1).join(', ')}: tiếng model trả về khác bài gốc, nên miệng quay theo tiếng khác.</span></div>}
+      {off.length > 0 && <div className="alert p1"><span className="tag">Lệch tiếng</span><span>Đoạn {off.map(x => x.i + 1).join(', ')}: tiếng model trả về khác bài gốc, nên miệng quay theo tiếng khác.</span></div>}
       <section className="card">
         <h2>{v.title}</h2>
         <div className="src">Đơn {v.id} · bắt đầu {when(v.startedAt)} · đoạn {clock(v.start)} – {clock(v.end)} · phòng thu {studioLabel(v.studio)} · tổng {usd(v.cost)}</div>
@@ -256,7 +256,7 @@ function Video({id}: {id: string}) {
       <div className="cams">{v.cams.map((c, i) => <Cam key={i} cam={c} i={i} video={v} song={song} />)}</div>
       <section className="card">
         <h2>Đầu vào chung và kết quả</h2>
-        <div className="src">Ba góc cùng dùng hai ảnh này, mỗi góc một đoạn nhạc riêng</div>
+        <div className="src">Mọi đoạn cùng dùng hai ảnh này, mỗi đoạn một khúc nhạc riêng</div>
         <div className="io">
           <figure>{v.photo ? <a href={v.photo} target="_blank" rel="noreferrer"><img src={v.photo} alt="Ảnh người hát" /></a> : <div className="wait">Không còn ảnh</div>}<figcaption>Image 1 · người hát{v.look && <><br />Trang phục ghi vào prompt: {v.look}</>}</figcaption></figure>
           <figure><a href={v.studioImg} target="_blank" rel="noreferrer"><img src={v.studioImg} alt={`Phòng thu ${studioLabel(v.studio)}`} /></a><figcaption>Image 2 · phòng thu {studioLabel(v.studio)}</figcaption></figure>

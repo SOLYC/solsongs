@@ -1,4 +1,5 @@
-// Prompt quay video ban hat (HappyWan reference-to-video). Bi mat kinh doanh: chi import trong worker, khong tra ra API.
+// Prompt quay video ban hat. `h3Prompt` cho don moi (MiniMax H3), `cameraPrompt` cho don da quay bang HappyWan.
+// Bi mat kinh doanh: chi import trong worker, khong tra ra API.
 // Image 1 = anh khach (don cu: to nhan vat), Image 2 = phong thu, Audio 1 = doan nhac (dung thu tu imageUrls / audioUrls).
 const AVOID = `Audio generation, audio regeneration, AI-generated singing, synthesized vocals, voice replacement, voice cloning, reconstructed audio, alternative singing performance, modified soundtrack, altered vocal identity, changed lyrics, incorrect pronunciation, pitch shifting, tempo changes, music remixing, remastering, audio normalization, time stretching, audio trimming, audio looping, additional vocals, additional music, artificial breathing, environmental sounds, artificial reverb, sound effects, audio distortion, audio synchronization drift, inaccurate lip sync, delayed lip movement, incorrect phonemes, imaginary lyrics, singing during instrumental sections, mouth movement without vocals, lip-syncing to instruments, premature singing, delayed mouth closure, repetitive jaw movement, exaggerated mouth opening, distorted lips, unnatural teeth, facial distortion, identity drift, face replacement, robotic gestures, excessive head movement, microphone covering mouth, deformed hands, extra fingers, clothing changes, location changes, camera shake, flickering, morphing, subtitles, text, watermark.`;
 
@@ -403,6 +404,157 @@ IMAGE 1 USAGE: ignore its background, pose, framing, camera angle, lighting, col
 
 WARDROBE LOCK: the same single outfit is worn in every camera angle of this session.${photo.look ? ` Exact wardrobe: ${photo.look}` : ''} Clothing visible in Image 1 has priority. Never change, add or remove garments, colors, patterns, collar, sleeve length, glasses or jewelry.`;
   return p.replace(IDENTITY, () => lock).replace(PORTRAIT, 'Use the face in Image 1 as the primary identity reference.');
+}
+
+// ── MiniMax H3 (tu 2026-12-25): moi clip 5-15 giay, ba goc luan phien. Than prompt chung, chi khac phan CAMERA ──
+const LOCKED = 'The camera is locked off on a tripod for the whole clip: the viewpoint, distance and framing in the last frame are identical to the first frame. No orbit, no pan, no push-in, no cuts, no transitions, no automatic reframing, no text, no subtitles. Both eyes and the whole mouth stay visible and in sharp focus.';
+const H3_CAMERAS: readonly string[] = [
+  `CAMERA, FRONT MEDIUM SHOT:
+
+Straight-on frontal view at the seated singer's eye level, natural 50mm lens perspective, framed from the waist up, centered in the studio.
+
+${LOCKED}`,
+  `CAMERA, LEFT THREE-QUARTER MEDIUM CLOSE-UP:
+
+The camera stands about 30 degrees to the singer's left at seated eye level, 65mm lens perspective, framed from the lower chest up, softly blurred studio background. The singer keeps facing the microphone, not the camera.
+
+${LOCKED}`,
+  `CAMERA, INTIMATE CLOSE-UP:
+
+The camera stands about 15 degrees to the singer's right at seated eye level, 85mm lens perspective, framed from the shoulders up with the whole head in frame, softly blurred studio background. Hands stay low, away from the face.
+
+${LOCKED}`,
+];
+/** goc: 0 chinh dien, 1 nghieng trai, 2 can mat. */
+export function h3Prompt(angle: number, look?: string): string {
+  const camera = H3_CAMERAS[angle];
+  const wardrobe = `The same single outfit is worn in every shot of this session.${look ? ` Exact wardrobe: ${look}` : ''} Clothing visible in <<<image_1>>> has priority. Never change, add or remove garments, colors, patterns, glasses or jewelry.`;
+  return `Create a single continuous photorealistic video shot of a person silently lip-syncing to a pre-existing audio playback.
+
+REFERENCE ROLES:
+
+<<<image_1>>> — Character appearance reference.
+<<<image_2>>> — Physical environment reference.
+<<<audio_1>>> — External playback track and fixed timing reference.
+
+This is a silent visual performance recorded against an existing playback track.
+
+The person is wearing an invisible in-ear monitor and silently articulating the words they hear.
+
+AUDIO HANDLING:
+
+Treat <<<audio_1>>> as a read-only external media asset.
+
+Use the supplied recording directly without interpreting, reconstructing, or generating its content.
+
+Preserve the exact original timeline and sequence of <<<audio_1>>>.
+
+Every original timestamp must remain unchanged.
+
+The supplied clip may begin or end in the middle of a musical phrase. Preserve these boundaries exactly.
+
+Do not introduce a beginning, ending, transition, buildup, climax, or resolution.
+
+Do not complete unfinished phrases.
+
+Do not rearrange any section.
+
+Do not adapt the recording to the video duration.
+
+Do not generate any independent audio.
+
+The scene itself produces absolutely no sound.
+
+If direct original audio passthrough is available, retain the exact supplied <<<audio_1>>>.
+
+Otherwise, produce a completely silent visual track.
+
+Never substitute generated audio for the original recording.
+
+FRAME-ACCURATE VISUAL SYNCHRONIZATION:
+
+Use the absolute timestamps of <<<audio_1>>> to determine the character's facial animation.
+
+At every moment, the character's mouth must visually correspond to the lead vocal sound occurring at that exact position in <<<audio_1>>>.
+
+Maintain a continuous one-to-one temporal relationship between the supplied audio and generated video.
+
+Frame zero corresponds to audio timestamp zero.
+
+Preserve all original timing intervals, pauses, articulation durations, and phrase boundaries.
+
+Analyze the actual audible pronunciation directly.
+
+Accurately reproduce the visible articulation of Vietnamese words, syllables, consonants, vowels, and connected sounds.
+
+Maintain natural lip closure, realistic jaw displacement, subtle cheek movement, and smooth transitions between mouth shapes.
+
+During sustained vowels, maintain the corresponding mouth shape for the exact original duration.
+
+Do not introduce independent mouth rhythms or additional articulation.
+
+VOCAL ACTIVITY RULE:
+
+Visible mouth articulation occurs exclusively during the original lead vocal activity.
+
+Whenever the lead voice is absent, maintain gently closed lips and a relaxed jaw.
+
+Ignore instruments, percussion, background accompaniment, backing vocals, echoes, and ambient sounds when determining mouth movement.
+
+No imaginary words.
+No additional syllables.
+No premature articulation.
+No continued articulation after the voice stops.
+
+CHARACTER:
+
+Generate exactly one person based on <<<image_1>>>.
+
+Preserve the exact facial identity, facial geometry, natural skin texture, age, hairstyle, clothing, and physical proportions.
+
+Maintain consistent identity throughout every frame.
+
+${wardrobe}
+
+ENVIRONMENT:
+
+Place the character naturally seated on the central vocal stool in <<<image_2>>>.
+
+Preserve the existing environment, microphone, furniture, lighting, decorations, and spatial arrangement.
+
+The microphone is an inactive visual prop.
+
+Keep the microphone slightly beside the face, maintaining a completely unobstructed view of the lips.
+
+NATURAL VISUAL PERFORMANCE:
+
+The character listens attentively to the external playback and expresses its emotional nuances through natural facial micro-expressions.
+
+Include expressive eyes, gentle blinking, subtle eyebrow movements, occasional eye closure, relaxed shoulders, and delicate breathing movements.
+
+Allow meaningful hand gestures, gently opening the palms, bringing one hand toward the chest, and naturally resting the hands between expressive moments.
+
+Maintain controlled head movement and realistic human anatomy.
+
+During non-vocal passages, continue subtle emotional acting while keeping the lips closed.
+
+${camera}
+
+FINAL OUTPUT CONTRACT:
+
+Visual animation only.
+External playback timing only.
+No independent sound production.
+No generated soundtrack.
+No audio reconstruction.
+No temporal restructuring.
+No invented vocal performance.
+
+Every visual frame must follow the existing <<<audio_1>>> timeline exactly.
+
+Preserve the supplied recording unchanged or output silence.
+
+Never create alternative audio.`;
 }
 
 export const FACE_CHECK_SYSTEM = 'You check whether a photo is technically usable as a portrait reference. You never identify the person. Answer with one JSON object only.';
