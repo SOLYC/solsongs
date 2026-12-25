@@ -30,6 +30,9 @@ export class RhError extends Error {
 /** Vi RunningHub het tien: phai dung ca MV (bao ro rang), khong lui ve anh tinh. */
 export const isBalanceError = (e: unknown) => e instanceof Error && /insufficient balance|balance is insufficient|top up|recharge|余额不足/i.test(e.message);
 
+/** Het cho xep hang phia RunningHub (gui qua nhieu task cung luc): cho roi gui lai, khong tinh la loi. */
+export const isBusyError = (e: unknown) => e instanceof Error && /queue|concurren|too many|rate limit|TASK_QUEUE_MAXED/i.test(e.message);
+
 export const BALANCE_MESSAGE = 'Ví RunningHub hết tiền, cần nạp thêm rồi dựng lại MV.';
 
 /** Nem lai loi het tien de dung pipeline; loi khac thi bo qua cho ham goi xu ly. */
@@ -215,6 +218,22 @@ export function submitHappyWan(apiKey: string, o: {prompt: string; images: strin
     returnLastFrame: false,
     outputFormat: 'mp4',
     watermark: false,
+  });
+}
+
+/**
+ * minimax/hailuo-h3/multimodal-to-video: anh tham chieu + 1 doan tieng (WAV/MP3 2-15 giay) -> video khop mieng.
+ * Thoi luong la so giay tron 5-15.
+ */
+export function submitHailuoH3(apiKey: string, o: {prompt: string; images: string[]; audio: string; seconds: number}): Promise<string> {
+  return submit(apiKey, 'minimax/hailuo-h3/multimodal-to-video', {
+    prompt: o.prompt,
+    imageUrls: o.images,
+    audioUrls: [o.audio],
+    resolution: '2K',
+    duration: String(o.seconds),
+    ratio: '16:9',
+    aigc_watermark: false,
   });
 }
 

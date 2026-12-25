@@ -6,11 +6,10 @@
 import {Hono, type Context} from 'hono';
 import {getCookie, setCookie} from 'hono/cookie';
 import {verdict, type LabCam, type LabItem, type LabVideo} from '../shared/singLab';
-import {CAMERAS} from '../shared/singVideo';
+import {angleOf, CAMERAS} from '../shared/singVideo';
 import {normEmail, SESSION_COOKIE, sessionUser, sha256} from './auth';
 import {getRow, type Env, type OrderRow} from './pipeline';
-import {cameraPrompt} from './singerPrompts';
-import {key, readState, type State} from './singVideo';
+import {key, promptOf, readState, type State} from './singVideo';
 import {PART, partsResponse} from './slideshow';
 
 const EMAILS = 'lab/emails';
@@ -66,9 +65,9 @@ function item(row: Row, s: State): LabItem | null {
   const all = v.cams.map(c => verdict(c.clip?.sync));
   const off = all.filter(x => x.tone === 'bad' || x.tone === 'warn').length;
   const [tone, badge]: [LabItem['tone'], string] = v.stage === 'failed' ? ['bad', 'Quay lỗi']
-    : v.stage === 'shoot' ? ['info', `Quay ${done}/3`]
+    : v.stage === 'shoot' ? ['info', `Quay ${done}/${v.cams.length || '…'}`]
       : v.stage !== 'ready' ? ['info', v.stage === 'timing' || v.stage === 'prep' ? 'Chuẩn bị' : 'Đang ghép']
-        : off ? [all.some(x => x.tone === 'bad') ? 'bad' : 'warn', `${off} góc lệch`]
+        : off ? [all.some(x => x.tone === 'bad') ? 'bad' : 'warn', `${off} clip lệch`]
           : all.every(x => x.tone === 'ok') ? ['ok', 'Khớp'] : ['none', 'Chưa đo'];
   return {id: row.id, title: row.title ?? 'Chưa có tên', startedAt: v.startedAt, stage: v.stage, dur: v.end - v.start, done, tone, badge};
 }
@@ -90,21 +89,22 @@ lab.get('/videos/:id', async c => {
     const task = x.clip?.task ?? x.task ?? null;
     const sent = task ? await c.env.BLOBS.get(key.prompt(row.id, task), 'text') : null;
     return {
-      name: CAMERAS[i], state: x.clip ? 'done' : x.task ? 'run' : 'wait', start: v.points?.[i] ?? null, end: v.points?.[i + 1] ?? null, secs: v.secs?.[i] ?? null, tries: x.tries,
+      name: CAMERAS[angleOf(i)], state: x.clip ? 'done' : x.task ? 'run' : 'wait', start: v.points?.[i] ?? null, end: v.points?.[i + 1] ?? null, secs: v.secs?.[i] ?? null, tries: x.tries,
       runSince: x.task ? x.at ?? null : null, tookMs: x.clip?.from && x.clip.to ? x.clip.to - x.clip.from : null, cost: x.clip?.cost ?? null, task, error: x.clip ? null : x.error ?? null,
       clip: x.clip ? `${media}/clip${i}?v=${x.clip.id}` : null, sync: x.clip?.sync ?? [],
-      prompt: sent ?? cameraPrompt(i, v.photo ? {look: v.look} : null), promptExact: !!sent,
+      prompt: sent ?? promptOf(v, i), promptExact: !!sent,
     };
   }));
   const out: LabVideo = {
     ...base, studio: v.studio, start: v.start, end: v.end, cost: s.cost, error: v.error ?? null, look: v.look ?? null,
     photo: v.photo || v.sheet ? `${media}/photo?v=${v.photo ?? v.sheet}` : null, studioImg: `/studio/${v.studio}.jpg`, song: `${media}/song?v=${v.take}`,
-    final: s.file ? `${media}/final?v=${s.file.jobId}` : null, cams, model: 'alibaba/happywan-standard/reference-to-video', format: '720p · 16:9 · 24 hình/giây',
+    final: s.file ? `${media}/final?v=${s.file.jobId}` : null, cams,
+    ...(v.model === 'h3' ? {model: 'minimax/hailuo-h3/multimodal-to-video', format: '2K · 16:9 · 24 hình/giây'} : {model: 'alibaba/happywan-standard/reference-to-video', format: '720p · 16:9 · 24 hình/giây'}),
   };
   return c.json(out);
 });
 
-lab.get('/media/:id/:kind{photo|song|final|clip[0-2]}', async c => {
+lab.get('/media/:id/:kind{photo|song|final|clip[0-9][0-9]?}', async c => {
   const {id, kind} = c.req.param();
   const row = await getRow(c.env, id);
   const s = row && readState(row);
@@ -122,7 +122,7 @@ lab.get('/media/:id/:kind{photo|song|final|clip[0-2]}', async c => {
     // Clip cu khong ghi kich thuoc: tinh tu phan cuoi
     const last = clip.size ? 0 : (await c.env.BLOBS.get(key.clip(id, clip.id, clip.parts - 1), 'arrayBuffer'))?.byteLength;
     if (last === undefined) return c.notFound();
-    return partsResponse(c.env, i => key.clip(id, clip.id, i), {size: clip.size ?? (clip.parts - 1) * PART + last, parts: clip.parts}, `${name} - goc ${n + 1}.mp4`, c.req.header('Range'), dl);
+    return partsResponse(c.env, i => key.clip(id, clip.id, i), {size: clip.size ?? (clip.parts - 1) * PART + last, parts: clip.parts}, `${name} - doan ${n + 1}.mp4`, c.req.header('Range'), dl);
   }
   const k = kind === 'song' ? `audio/${id}/${v.take}` : v.photo ? key.photo(id, v.photo) : v.sheet ? key.sheet(id, v.sheet) : null;
   if (!k) return c.notFound();

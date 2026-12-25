@@ -1,15 +1,15 @@
-"""SolSongs "Video bạn hát": cắt nhạc thành 3 đoạn và ghép 3 góc máy với nhạc gốc (CPU, ffmpeg).
+"""SolSongs "Video bạn hát": cắt nhạc thành nhiều đoạn và ghép các clip với nhạc gốc (CPU, ffmpeg).
 
 App riêng, không đụng `solsongs-slides` của video ảnh.
 Deploy:  modal deploy tools/modal/lipsync_app.py
 Secret:  dùng chung `solsongs-svc` (SVC_TOKEN); worker gửi `Authorization: Bearer <SVC_TOKEN>`.
 
   PUT    /job/{job}/file/{name}    body = bytes, tối đa 30 MB (song.mp3, c0.0, c0.1, c1.0…: clip chia phần)
-  POST   /job/{job}/cut            {"points": [s, a, b, e]} -> a0.wav, a1.wav, a2.wav (mỗi đoạn dài tròn giây)
+  POST   /job/{job}/cut            {"points": [s, a, …, e]} -> a0.wav, a1.wav… (3-24 đoạn, mỗi đoạn dài tròn giây)
   GET    /job/{job}/file/{name}    lấy a0.wav…
   POST   /job/{job}/join           {"points": [...], "dur": độ dài bài} -> {"callId"}
-  GET    /job/{job}/result?call=   202 running | 500 failed | 200 {"size", "parts", "sync"}
-                                   sync: mỗi góc một danh sách [ms lệch, độ khớp 0-1] | null (im lặng) theo từng 4 giây
+  GET    /job/{job}/result?call=   202 running | 500 failed | 200 {"size", "height", "parts", "sync"}
+                                   sync: mỗi clip một danh sách [ms lệch, độ khớp 0-1] | null (im lặng) theo từng 4 giây
   GET    /job/{job}/out/{i}        phần i (16 MB) của out.mp4
   DELETE /job/{job}
 """
@@ -45,10 +45,10 @@ def _run(args):
 
 
 def cut_song(d, points):
-    """3 đoạn liền nhau. Mỗi đoạn lấy thêm cho tròn giây (model chỉ nhận số giây nguyên), hết bài thì đệm im lặng."""
+    """Các đoạn liền nhau. Mỗi đoạn lấy thêm cho tròn giây (model chỉ nhận số giây nguyên), hết bài thì đệm im lặng."""
     import math
     secs = []
-    for i in range(3):
+    for i in range(len(points) - 1):
         n = max(2, math.ceil(points[i + 1] - points[i] - 0.01))
         _run(['-i', f'{d}/song.mp3', '-af', f'atrim=start={points[i]:.3f},asetpts=PTS-STARTPTS,apad,atrim=duration={n}',
               '-ar', '44100', '-ac', '2', '-c:a', 'pcm_s16le', f'{d}/a{i}.wav'])
@@ -56,33 +56,48 @@ def cut_song(d, points):
     return secs
 
 
+def out_size(path):
+    """Khung hình ra theo clip đầu: clip 2K ra 1440p (hoặc 1080p nếu model trả nhỏ hơn), clip 720p/768p ra 720p."""
+    import subprocess
+    p = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width', '-of', 'csv=p=0', path], capture_output=True, text=True)
+    w = int(p.stdout.strip().strip(',') or 0)
+    return (2560, 1440) if w >= 2300 else (1920, 1080) if w >= 1800 else (1280, 720)
+
+
 def join_clips(d, points, dur, font='/fonts/f.ttf'):
-    """Cắt thẳng giữa 3 góc, tiếng chỉ lấy từ bài gốc. Số khung tính theo mốc gốc để không cộng dồn sai số."""
+    """Cắt thẳng giữa các clip, tiếng chỉ lấy từ bài gốc. Số khung tính theo mốc gốc để không cộng dồn sai số."""
     import glob
-    s, e = points[0], points[3]
+    count = len(points) - 1
+    s, e = points[0], points[-1]
     marks = [round((p - s) * FPS) for p in points]
     inputs, chains = [], []
-    for i in range(3):
+    for i in range(count):
         with open(f'{d}/c{i}.mp4', 'wb') as out:
             for k in range(len(glob.glob(f'{d}/c{i}.[0-9]*'))):
                 with open(f'{d}/c{i}.{k}', 'rb') as f:
                     out.write(f.read())
         inputs += ['-i', f'{d}/c{i}.mp4']
-        chains.append(f'[{i}:v]setpts=PTS-STARTPTS,fps={FPS},scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,setsar=1,'
+        if i == 0:
+            w, h = out_size(f'{d}/c0.mp4')
+        chains.append(f'[{i}:v]setpts=PTS-STARTPTS,fps={FPS},scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h},setsar=1,'
                       f'tpad=stop_mode=clone:stop_duration=2,trim=end_frame={marks[i + 1] - marks[i]},setpts=PTS-STARTPTS[v{i}]')
-    n = marks[3] / FPS
+    n = marks[-1] / FPS
     af = [f'atrim=start={s:.3f}:duration={n:.3f}', 'asetpts=PTS-STARTPTS', 'apad', f'atrim=duration={n:.3f}']
     # Lấy giữa bài thì vào và ra êm; đoạn chạm đầu hoặc cuối bài giữ nguyên
     if s > 0.05:
         af.append('afade=t=in:d=0.3')
     if e < dur - 0.3:
         af.append(f'afade=t=out:st={n - 1.2:.3f}:d=1.2')
-    label = f"drawtext=fontfile={font}:text='Tạo bằng AI · Solsong':fontsize=18:fontcolor=white@0.85:x=20:y=18:box=1:boxcolor=black@0.4:boxborderw=7"
-    graph = ';'.join(chains) + f';[v0][v1][v2]concat=n=3:v=1:a=0,{label},format=yuv420p[v];[3:a]{",".join(af)}[a]'
-    _run([*inputs, '-i', f'{d}/song.mp3', '-filter_complex', graph, '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'medium', '-crf', '19',
+    k = h / 720
+    label = f"drawtext=fontfile={font}:text='Tạo bằng AI · Solsong':fontsize={round(18 * k)}:fontcolor=white@0.85:x={round(20 * k)}:y={round(18 * k)}:box=1:boxcolor=black@0.4:boxborderw={round(7 * k)}"
+    # 2K chặn trên 10 Mb/s: 2 phút không quá ~150 MB, điện thoại còn tải nổi
+    rate = ['-maxrate', '10M', '-bufsize', '20M'] if h == 1440 else []
+    graph = ';'.join(chains) + f';{"".join(f"[v{i}]" for i in range(count))}concat=n={count}:v=1:a=0,{label},format=yuv420p[v];[{count}:a]{",".join(af)}[a]'
+    _run([*inputs, '-i', f'{d}/song.mp3', '-filter_complex', graph, '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'medium', '-crf', '19', *rate,
           # Không ghi -r thì concat để timebase 1/1000000, x264 tưởng triệu khung/giây và ghi level 6.2: iPhone có thể không phát
-          '-r', str(FPS), '-profile:v', 'high', '-level:v', '4.0',
+          '-r', str(FPS), '-profile:v', 'high', '-level:v', '5.1' if h == 1440 else '4.0',
           '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', '-metadata', 'comment=AI-generated video, Solsong', f'{d}/out.mp4'])
+    return h
 
 
 def measure_sync(d, points):
@@ -97,7 +112,7 @@ def measure_sync(d, points):
 
     song = pcm(['-i', f'{d}/song.mp3'])
     out = []
-    for i in range(3):
+    for i in range(len(points) - 1):
         x = pcm(['-i', f'{d}/c{i}.mp4', '-t', f'{points[i + 1] - points[i]:.3f}'])
         rows = []
         for t in range(0, len(x) // sr - win + 1, win):
@@ -118,12 +133,12 @@ def measure_sync(d, points):
     return out
 
 
-@app.function(cpu=4.0, memory=4096, timeout=900, max_containers=4, volumes={VOL: vol})
+@app.function(cpu=8.0, memory=8192, timeout=1200, max_containers=4, volumes={VOL: vol})
 def join(job: str, points: list, dur: float) -> dict:
     import os
     vol.reload()
     d = _dir(job)
-    join_clips(d, points, dur)
+    height = join_clips(d, points, dur)
     vol.commit()
     size = os.path.getsize(f'{d}/out.mp4')
     try:
@@ -131,7 +146,7 @@ def join(job: str, points: list, dur: float) -> dict:
     except Exception as e:  # đo lỗi thì thôi, không bỏ video đã ghép
         print('measure_sync', e)
         sync = None
-    return {'size': size, 'parts': (size + PART - 1) // PART, 'sync': sync}
+    return {'size': size, 'height': height, 'parts': (size + PART - 1) // PART, 'sync': sync}
 
 
 @app.function(cpu=2.0, volumes={VOL: vol}, secrets=[modal.Secret.from_name('solsongs-svc')], max_containers=4,
@@ -160,12 +175,12 @@ def api():
 
     def points_of(body):
         p = body.get('points')
-        if not isinstance(p, list) or len(p) != 4 or not all(isinstance(x, (int, float)) for x in p) or p[0] < 0 or any(not 1 <= b - a <= 45 for a, b in zip(p, p[1:])):
+        if not isinstance(p, list) or not 4 <= len(p) <= 25 or not all(isinstance(x, (int, float)) for x in p) or p[0] < 0 or any(not 1 <= b - a <= 45 for a, b in zip(p, p[1:])):
             raise HTTPException(400, 'mốc cắt không hợp lệ')
         return [float(x) for x in p]
 
     def path_of(job, name):
-        if not re.fullmatch(r'song\.mp3|a[0-2]\.wav|c[0-2]\.\d', name):
+        if not re.fullmatch(r'song\.mp3|a\d{1,2}\.wav|c\d{1,2}\.\d', name):
             raise HTTPException(400, 'tên file không hợp lệ')
         return f'{job_dir(job)}/{name}'
 

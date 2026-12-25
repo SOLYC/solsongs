@@ -24,6 +24,7 @@ let wallet = Infinity; // so goc con du tien gui
 const joins = [];
 const SYNC = [[[2600, 0.61], [900, 0.23], [-40, 0.3]], [[0, 0.98], [0, 0.99], null], [[0, 0.98], [-120, 0.97], [-80, 0.76]]];
 let sync = SYNC;
+let busy = 0; // so lan gui bi bao het cho xep hang
 /** Clip gui sang may ghep; badPut: ten file -> 'loi' (1 lan) hoac so ms cham (1 lan). */
 const puts = [];
 const badPut = new Map();
@@ -40,13 +41,17 @@ async function outboundService(req) {
       if (t.fail) return R.json({taskId: b.taskId, status: 'FAILED', errorMessage: 'BIMAT_LOI'});
       return R.json({taskId: b.taskId, status: 'SUCCESS', results: [{url: `https://files.test/${b.taskId}.${t.kind === 'video' ? 'mp4' : 'jpg'}`, outputType: t.kind === 'video' ? 'mp4' : 'jpg'}], usage: {thirdPartyConsumeMoney: '1'}});
     }
-    const kind = u.pathname.includes('happywan') ? 'video' : 'image';
+    const kind = /happywan|hailuo-h3/.test(u.pathname) ? 'video' : 'image';
+    if (kind === 'video' && busy > 0) {
+      busy--;
+      return R.json({errorCode: '421', errorMessage: 'API queue limit reached'});
+    }
     if (kind === 'video' && wallet <= 0) return R.json({errorCode: '1', errorMessage: 'Your balance is insufficient. Please top up your account.'});
     if (kind === 'video') wallet--;
     const id = `t${++n}`;
     tasks.set(id, {kind, fail: kind === 'video' && camFails > 0});
     if (kind === 'video') {
-      submits.push(b);
+      submits.push({...b, h3: u.pathname.includes('minimax/hailuo-h3/multimodal-to-video')});
       if (camFails) camFails--;
     }
     return R.json({taskId: id});
@@ -66,13 +71,13 @@ async function outboundService(req) {
     if (req.method === 'DELETE') return R.json({ok: true});
     if (u.pathname.endsWith('/cut')) {
       const {points: p} = await req.json();
-      return R.json({secs: [0, 1, 2].map(i => Math.ceil(p[i + 1] - p[i]))});
+      return R.json({secs: p.slice(1).map((x, i) => Math.ceil(x - p[i]))});
     }
     if (u.pathname.endsWith('/join')) {
       joins.push(await req.json());
       return R.json({callId: 'c1'});
     }
-    if (u.pathname.endsWith('/result')) return R.json({status: 'done', size: MP4, parts: Math.ceil(MP4 / PART), sync});
+    if (u.pathname.endsWith('/result')) return R.json({status: 'done', size: MP4, height: 1440, parts: Math.ceil(MP4 / PART), sync: sync && joins.at(-1).points.slice(1).map((_, i) => sync[i % 3])});
     if (u.pathname.includes('/out/')) return new R(new Uint8Array(u.pathname.endsWith('/0') ? Math.min(MP4, PART) : 1000));
     return new R(new Uint8Array(2000));
   }
@@ -167,13 +172,15 @@ const two = await Promise.all([0, 0].map(() => api('ord00001', 'POST', 'sing/sho
 ok('bam dup chi 1 lan duoc nhan', two.map(x => x.status).sort().join() === '200,409', two.map(x => x.status).join());
 v = await until('ord00001', x => x.shoot?.stage === 'ready');
 ok('quay xong', v.shoot?.stage === 'ready' && !!v.video, JSON.stringify(v.shoot));
-ok('dung 4 lan gui (3 goc + 1 quay lai)', submits.length === 4, String(submits.length));
-ok('tham so quay', submits.every(b => b.resolution === '720p' && b.aspectRatio === '16:9' && Number(b.duration) <= 44 && b.imageUrls.length === 2 && b.audioUrls.length === 1));
-ok('3 goc dung chung mo ta trang phuc va anh khach', submits.every(b => b.prompt.includes('Exact wardrobe: AO_XANH co tru') && b.prompt.includes('WARDROBE LOCK') && !b.prompt.includes('large facial portrait')));
+const N = joins[0].points.length - 1;
+ok('moi doan gui 1 lan + 1 quay lai', N >= 8 && N <= 12 && submits.length === N + 1, `${N} ${submits.length}`);
+ok('tham so quay', submits.every(b => b.h3 && b.resolution === '2K' && b.ratio === '16:9' && /^([5-9]|1[0-5])$/.test(b.duration) && b.imageUrls.length === 2 && b.audioUrls.length === 1));
+ok('moi doan dung chung mo ta trang phuc va anh khach', submits.every(b => b.prompt.includes('Exact wardrobe: AO_XANH co tru') && b.prompt.includes('<<<image_1>>>')));
+ok('chat luong bao cho khach', v.video.height === 1440 && v.shoot.shot === 1 && v.shoot.cams.join() === 'done,done,done');
 ok('khong lo mo ta trang phuc', !JSON.stringify(v).includes('AO_XANH'));
 const p = joins[0].points;
-ok('doan <= 2 phut, 3 goc noi tiep', p.length === 4 && p[3] - p[0] <= 120 && p.every((x, i) => !i || (x > p[i - 1] && x - p[i - 1] <= 44)), p.join());
-ok('doi goc o khoang nghi', [p[1], p[2]].every(c => LINES.every(l => c <= l.start || c >= l.end)), p.join());
+ok('doan <= 2 phut, moi clip 5-15 giay', p.at(-1) - p[0] <= 120 && p.every((x, i) => !i || (x - p[i - 1] >= 4.99 && x - p[i - 1] <= 15.005)), p.join());
+ok('doi goc o khoang nghi', p.slice(1, -1).every(c => LINES.every(l => c <= l.start || c >= l.end)), p.join());
 const range = await mf.dispatchFetch(`https://v1.test${v.video.url}`, {headers: {Range: `bytes=${PART - 10}-${PART + 10}`}});
 ok('Range 206', range.status === 206);
 ok('tai du file', (await (await get(v.video.downloadUrl)).arrayBuffer()).byteLength === MP4);
@@ -212,7 +219,7 @@ ok('anh khong lo qua link chia se', (await get(`/api/sing/ord00001/photo?share=$
   const yes = await login('duoc@thu.invalid');
   const no = await login('khong@thu.invalid');
   const lab = (u, headers) => mf.dispatchFetch(`https://v1.test/api/lab${u}`, {headers});
-  const paths = ['/videos', '/videos/ord00001', ...['photo', 'song', 'final', 'clip0'].map(k => `/media/ord00001/${k}`)];
+  const paths = ['/videos', '/videos/ord00001', ...['photo', 'song', 'final', 'clip0', `clip${N - 1}`].map(k => `/media/ord00001/${k}`)];
   const codes = async h => (await Promise.all(paths.map(async u => (await lab(u, h)).status))).join();
   ok('lab: chua co danh sach thi khong ai vao', await codes(yes) === paths.map(() => 403).join(), await codes(yes));
   await kv.put('lab/emails', 'khac@thu.invalid\n Duoc@thu.invalid \n');
@@ -222,10 +229,10 @@ ok('anh khong lo qua link chia se', (await get(`/api/sing/ord00001/photo?share=$
   ok('lab: me', (await (await lab('/me', no)).json()).user.allowed === false && (await (await lab('/me', {})).json()).user === null);
   ok('lab: email duoc duyet', await codes(yes) === paths.map(() => 200).join(), await codes(yes));
   const list = (await (await lab('/videos', yes)).json()).items;
-  ok('lab: danh sach', list.length === 1 && list[0].badge === '2 góc lệch' && list[0].tone === 'bad', JSON.stringify(list));
+  ok('lab: danh sach', list.length === 1 && list[0].badge === `${Array.from({length: N}, (_, i) => i % 3).filter(x => x !== 1).length} clip lệch` && list[0].tone === 'bad', JSON.stringify(list));
   const one = await (await lab('/videos/ord00001', yes)).json();
   ok('lab: prompt dung ban da gui', one.cams.every(c => c.promptExact && submits.some(b => b.prompt === c.prompt)) && new Set(one.cams.map(c => c.prompt)).size === 3);
-  ok('lab: so do, tien, thoi gian, ma task', one.cams.every((c, i) => JSON.stringify(c.sync) === JSON.stringify(SYNC[i]) && c.cost === 1 && c.tookMs >= 0 && tasks.has(c.task) && c.end - c.start <= c.secs), JSON.stringify(one.cams.map(c => ({...c, prompt: 0}))));
+  ok('lab: so do, tien, thoi gian, ma task', one.cams.every((c, i) => JSON.stringify(c.sync) === JSON.stringify(SYNC[i % 3]) && c.cost === 1 && c.tookMs >= 0 && tasks.has(c.task) && c.end - c.start <= c.secs), JSON.stringify(one.cams.map(c => ({...c, prompt: 0}))));
   ok('lab: khong luu dem', (await lab('/videos/ord00001', yes)).headers.get('cache-control') === 'no-store');
   const cr = await lab('/media/ord00001/clip1', {...yes, Range: 'bytes=10-19'});
   ok('lab: clip Range', cr.status === 206 && cr.headers.get('content-range') === 'bytes 10-19/5000');
@@ -252,7 +259,7 @@ ok('anh khong lo qua link chia se', (await get(`/api/sing/ord00001/photo?share=$
   for (const c of cu.shoot.cams) await kv.put(`singclip/ordcu001/${c.clip.id}/0`, new Uint8Array(777));
   await db.prepare('UPDATE orders SET sing_video = ? WHERE id = ?').bind(JSON.stringify(cu), 'ordcu001').run();
   const old = await (await lab('/videos/ordcu001', yes)).json();
-  ok('lab: don cu', old.badge === 'Chưa đo' && old.cams.every(c => !c.promptExact && c.prompt.includes('Audio 1')) && (await lab('/media/ordcu001/clip0', yes)).headers.get('content-length') === '777');
+  ok('lab: don cu', old.badge === 'Chưa đo' && old.cams.every(c => !c.promptExact && c.prompt.includes('<<<audio_1>>>')) && (await lab('/media/ordcu001/clip0', yes)).headers.get('content-length') === '777');
   await db.prepare("DELETE FROM orders WHERE id = 'ordcu001'").run();
   sync = null; // may ghep do loi: van ra video
 }
@@ -260,11 +267,12 @@ ok('anh khong lo qua link chia se', (await get(`/api/sing/ord00001/photo?share=$
 // ── Quay lai 1 goc; gui clip di ghep: c0 qua cham (het gio luot nay), c1 loi 1 lan ──
 puts.length = 0;
 badPut.set('c0.0', 16_000).set('c1.0', 'loi');
+const again = Array.from({length: N}, (_, i) => i).filter(i => i % 3 === 1).length;
 v = await api('ord00001', 'POST', 'sing/reshoot', {cam: 1});
 ok('quay lai giu video cu', v.status === 200 && !!v.video && v.reshootsLeft === 0);
 v = await until('ord00001', x => x.shoot?.stage === 'ready', 400);
-ok('chi quay 1 goc', submits.length === 5 && joins.length === 2);
-ok('gui clip tiep tu cho dang do, khong lam lai tu dau', puts.join() === 'c0.0,c1.0,c1.0,c2.0', puts.join());
+ok('chi quay cac doan cua 1 goc', submits.length === N + 1 + again && joins.length === 2, `${submits.length} ${again}`);
+ok('gui clip tiep tu cho dang do, khong lam lai tu dau', puts.join() === ['c0.0', 'c1.0', ...Array.from({length: N - 1}, (_, i) => `c${i + 1}.0`)].join(), puts.join());
 ok('het luot quay lai', (await api('ord00001', 'POST', 'sing/reshoot', {cam: 0})).status === 409);
 ok('xoa file mp4 cu', (await kv.list({prefix: 'singmp4/ord00001/'})).keys.length === 2);
 
@@ -279,7 +287,7 @@ await api('ord00002', 'POST', 'sing/shoot', {start: 10.5, dur: 100});
 v = await until('ord00002', x => ['failed', 'ready'].includes(x.shoot?.stage));
 if (v.shoot.stage === 'failed') v = (await api('ord00002', 'POST', 'sing/shoot', {start: 10.5, dur: 100}), await until('ord00002', x => x.shoot?.stage === 'ready'));
 ok('loi roi van quay xong', v.shoot?.stage === 'ready', JSON.stringify(v.shoot));
-ok('khong quay thua', submits.length === 6, String(submits.length));
+ok('khong quay thua', submits.length === joins.at(-1).points.length - 1 + 3, String(submits.length));
 
 // ── Vi het tien: bam lai bao nhieu lan cung khong mat luot; nap tien la quay duoc ──
 const done = x => ['failed', 'ready'].includes(x.shoot?.stage);
@@ -298,20 +306,20 @@ ok('vi rong: bam 10 lan van bam duoc', v.shoot?.stage === 'failed' && (await sta
 ok('vi rong: noi dung chua mat luot, khong lo ly do', v.shoot?.error?.includes('chưa mất lượt') && !/balance|top up/i.test(JSON.stringify(v)));
 // Don hong tu truoc ban sua: da bi tru 9 luot
 const old = await state('ord00005');
-await db.prepare('UPDATE orders SET sing_video = ? WHERE id = ?').bind(JSON.stringify({...old, submits: 9}), 'ord00005').run();
+await db.prepare('UPDATE orders SET sing_video = ? WHERE id = ?').bind(JSON.stringify({...old, submits: 30}), 'ord00005').run();
 wallet = 1;
 hold = true;
 await api('ord00005', 'POST', 'sing/shoot', {start: 10.5, dur: 100});
 v = await until('ord00005', x => x.shoot?.cams.includes('run'));
 v = await api('ord00005', 'GET', 'sing');
-ok('can vi giua chung: goc dang quay khong bi bo', v.shoot.stage === 'shoot' && v.shoot.cams.join() === 'run,wait,wait', JSON.stringify(v.shoot));
+ok('can vi giua chung: goc dang quay khong bi bo', v.shoot.stage === 'shoot' && v.shoot.cams.join() === 'run,wait,wait' && v.shoot.shot === 0, JSON.stringify(v.shoot));
 hold = false;
 v = await until('ord00005', done);
-ok('goc da quay duoc giu', v.shoot.stage === 'failed' && v.shoot.cams.join() === 'done,wait,wait', JSON.stringify(v.shoot));
+ok('goc da quay duoc giu', v.shoot.stage === 'failed' && v.shoot.cams.join() === 'run,wait,wait' && v.shoot.shot > 0, JSON.stringify(v.shoot));
 wallet = Infinity;
 await api('ord00005', 'POST', 'sing/shoot', {start: 10.5, dur: 100});
 v = await until('ord00005', done);
-ok('nap tien xong quay not 2 goc', v.shoot.stage === 'ready' && submits.length === 3, `${v.shoot.stage} ${submits.length}`);
+ok('nap tien xong chi quay not phan con lai', v.shoot.stage === 'ready' && submits.length === joins.at(-1).points.length - 1, `${v.shoot.stage} ${submits.length}`);
 
 // ── Khach xoa giua luc quay ──
 await add('ord00003');
@@ -332,6 +340,8 @@ ok('khong con file, khong song lai', v.deleted && !v.shoot && !left.length, JSON
 await add('ord00004');
 await buy('ord00004', ['song', 'sing']);
 await toShoot('ord00004');
+busy = 2;
+submits.length = 0;
 await api('ord00004', 'POST', 'sing/shoot', {start: 0, dur: 60});
 const w = await mf.getWorker();
 for (let i = 0; i < 12; i++) {
@@ -339,18 +349,20 @@ for (let i = 0; i < 12; i++) {
   await new Promise(r2 => setTimeout(r2, 150));
 }
 ok('cron tu lam xong', JSON.parse((await db.prepare("SELECT sing_video s FROM orders WHERE id = 'ord00004'").first()).s).shoot.stage === 'ready');
+ok('het cho xep hang thi cho, khong tinh la loi', busy === 0 && submits.length === joins.at(-1).points.length - 1 && (await state('ord00004')).submits === submits.length, String(submits.length));
 ok('khong goi ra ngoai', !outside.length, outside.join());
 
-// ── Don cu quay tu to nhan vat: quay lai van dung to do ──
+// ── Don cu quay bang HappyWan (3 doan dai, khong co shoot.model), tu to nhan vat: quay lai van dung HappyWan va to do ──
 {
   const st = await state('ord00004');
   await kv.put('singsheet/ord00004/tocu', new Uint8Array(2000));
-  const {photo: _p, look: _l, ...shoot} = st.shoot;
+  const {photo: _p, look: _l, model: _m, ...shoot} = st.shoot;
+  Object.assign(shoot, {points: [0, 40, 80, 120], secs: [40, 40, 40], cams: shoot.cams.slice(0, 3)});
   await db.prepare('UPDATE orders SET sing_video = ? WHERE id = ?').bind(JSON.stringify({...st, draws: 1, sheet: {id: 'tocu', status: 'ready', tries: 1, at: 1}, shoot: {...shoot, sheet: 'tocu'}}), 'ord00004').run();
   submits.length = 0;
   await api('ord00004', 'POST', 'sing/reshoot', {cam: 2});
   v = await until('ord00004', done);
-  ok('don cu quay lai duoc', v.shoot.stage === 'ready' && submits.length === 1 && submits[0].prompt.includes('large facial portrait') && !submits[0].prompt.includes('WARDROBE'), JSON.stringify(v.shoot));
+  ok('don cu quay lai duoc', v.shoot.stage === 'ready' && submits.length === 1 && !submits[0].h3 && submits[0].duration === '40' && submits[0].prompt.includes('large facial portrait') && !submits[0].prompt.includes('WARDROBE'), JSON.stringify(v.shoot));
 }
 
 console.log(`${pass} dat, ${bad.length} loi, ${Math.round((Date.now() - t0) / 1000)} giay`);

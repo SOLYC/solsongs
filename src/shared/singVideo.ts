@@ -4,9 +4,12 @@ import {OCCASIONS} from './catalog';
 
 export const SING_MAX_SEC = 120;
 export const SING_MIN_SEC = 20;
-/** Moi doan gui di quay toi da chung nay giay (model nhan toi da 45). */
-export const SING_SEG_MAX = 44;
-const SEG_MIN = 4;
+/** Moi doan gui di quay dai SEG_MIN..SING_SEG_MAX giay (MiniMax H3 chi nhan 5-15 giay). */
+export const SING_SEG_MAX = 15;
+const SEG_MIN = 5;
+/** Diem phat khi chon cho cat: cat ngang cau hat, va moi clip them. */
+const CUT_IN_LINE = 8;
+const PER_CLIP = 3;
 /** So lan quay lai mot goc. */
 export const SING_RESHOOTS = 1;
 export const SING_PHOTOS_MAX = 12;
@@ -16,6 +19,8 @@ export const STUDIOS = Object.keys(OCCASIONS);
 const SHORT: Record<string, string> = {ky_niem: 'Kỷ niệm', ngay_cua_me: 'Ngày của Mẹ', khong_ly_do: 'Mọi dịp'};
 export const studioLabel = (k: string) => SHORT[k] ?? OCCASIONS[k] ?? k;
 export const CAMERAS = ['Chính diện', 'Nghiêng trái', 'Cận mặt'] as const;
+/** Goc may cua doan thu i: ba goc luan phien. */
+export const angleOf = (i: number) => i % CAMERAS.length;
 
 export type SingStage = 'timing' | 'prep' | 'shoot' | 'join' | 'save' | 'ready' | 'failed';
 export type SingView = {
@@ -24,8 +29,9 @@ export type SingView = {
   confirmed: boolean;
   studio: string;
   range: {start: number; end: number} | null;
-  shoot: {stage: SingStage; cams: ('wait' | 'run' | 'done')[]; retrying: boolean; startedAt: number; error: string | null} | null;
-  video: {url: string; downloadUrl: string; dur: number; size: number} | null;
+  /** cams: trang thai 3 goc may (moi goc gom nhieu doan); shot: phan da quay xong, 0-1. */
+  shoot: {stage: SingStage; cams: ('wait' | 'run' | 'done')[]; shot: number; retrying: boolean; startedAt: number; error: string | null} | null;
+  video: {url: string; downloadUrl: string; dur: number; size: number; height: number} | null;
   reshootsLeft: number;
   onShare: boolean;
   /** Da xoa sau khi quay: khong quay lai duoc nua. */
@@ -53,26 +59,31 @@ export function planRange(lines: Line[], dur: number, from?: number): {start: nu
   return {start: r2(start), end: r2(end)};
 }
 
-/** 2 cho doi goc may gan 1/3 va 2/3 doan, o giua khoang nghi giua hai cau; moi doan khong qua SING_SEG_MAX. */
-export function planCuts(lines: Line[], start: number, end: number): [number, number] {
-  const len = end - start;
-  const gaps = lines.slice(1).flatMap((l, i) => {
+/**
+ * Cac cho doi goc may: moi doan SEG_MIN..SING_SEG_MAX giay, cat o giua khoang nghi giua hai cau, cang it doan cang tot.
+ * Quy hoach dong tren cac moc co the cat; khong co khoang nghi nao vua thi moi cat ngang cau.
+ */
+export function planCuts(lines: Line[], start: number, end: number): number[] {
+  const at = new Map<number, number>();
+  for (let t = Math.ceil(start * 2) / 2; t < end; t += 0.5) at.set(r2(t), CUT_IN_LINE);
+  lines.slice(1).forEach((l, i) => {
     const g = l.start - lines[i].end;
-    return g >= 0.12 ? [{t: lines[i].end + g / 2, g}] : [];
+    if (g >= 0.12) at.set(r2(lines[i].end + g / 2), -Math.min(g, 2) * 1.5);
   });
-  const pick = (target: number, lo: number, hi: number) => {
-    let best = Math.min(hi, Math.max(lo, target));
-    let cost = Infinity;
-    for (const {t, g} of gaps) {
-      if (t < lo || t > hi) continue;
-      // Khoang nghi dai dang gia hon mot chut so voi dung 1/3
-      const c = Math.abs(t - target) - Math.min(g, 2) * 1.5;
-      if (c < cost) [best, cost] = [t, c];
+  const pts = [...[...at].filter(([t]) => t > start && t < end).sort((a, b) => a[0] - b[0]), [end, 0] as [number, number]];
+  const best: {cost: number; from: number}[] = [];
+  pts.forEach(([t, own], i) => {
+    best[i] = {cost: Infinity, from: -1};
+    for (let k = i - 1; k >= -1; k--) {
+      const len = r2(t - (k < 0 ? start : pts[k][0]));
+      if (len > SING_SEG_MAX) break;
+      if (len < SEG_MIN) continue;
+      // Model tinh tien theo giay tron: phan lam tron len cung la chi phi
+      const cost = (k < 0 ? 0 : best[k].cost) + own + PER_CLIP + Math.ceil(len) - len;
+      if (cost < best[i].cost) best[i] = {cost, from: k};
     }
-    return best;
-  };
-  const min = Math.min(SEG_MIN, len / 4);
-  const a = pick(start + len / 3, Math.max(start + min, end - 2 * SING_SEG_MAX), Math.min(start + SING_SEG_MAX, end - 2 * min));
-  const b = pick(a + (end - a) / 2, Math.max(a + min, end - SING_SEG_MAX), Math.min(a + SING_SEG_MAX, end - min));
-  return [r2(a), r2(b)];
+  });
+  const cuts: number[] = [];
+  for (let k = best[pts.length - 1].from; k >= 0; k = best[k].from) cuts.unshift(pts[k][0]);
+  return cuts;
 }
