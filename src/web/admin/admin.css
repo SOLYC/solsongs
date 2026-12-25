@@ -154,7 +154,7 @@ html,body{margin:0}
 .admin .lbox h1{font-size:19px;margin:12px 0 4px}
 .admin .lbox p{color:var(--muted);font-size:13px;margin:0 0 16px}
 .admin .lbox label{display:block;font-size:12.5px;font-weight:600;margin:12px 0 5px}
-.admin .lbox input{font:inherit;width:100%;border:1px solid var(--line);border-radius:9px;padding:9px 11px;background:#fff}
+.admin .lbox input,.admin .lbox select{font:inherit;width:100%;border:1px solid var(--line);border-radius:9px;padding:9px 11px;background:#fff}
 .admin .lbox input.otp{letter-spacing:.5em;text-align:center;font-size:18px;font-weight:600}
 .admin .lbox .btn{width:100%;margin-top:16px;padding:9px}
 .admin .lsteps{display:flex;gap:6px;font-size:11.5px;color:var(--muted)}
@@ -215,3 +215,94 @@ html,body{margin:0}
   .admin .kv dd{margin-bottom:8px}
   .admin .form>*{margin-bottom:6px}
 }
+
+/* .err (hop bao loi) co padding, khong de dinh vao cham dien bien */
+.admin .tl .dot.err{padding:0}
+.admin .nav a .n{margin-left:6px}
+
+/* tinh trang he thong (mockups/tinh-trang-he-thong.html) */
+.admin .sys td:first-child{width:92px}
+.admin .sys tr:not(.grp) td:last-child,.admin .sys th:last-child{text-align:right;white-space:nowrap;color:var(--muted);font-size:12px}
+.admin .sys .grp td{background:var(--cream);font-size:11.5px;font-weight:600;color:var(--muted);padding:5px 8px}
+.admin .sys .nt{color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}
+.admin .sys tr.bad .nt{color:var(--bad)}.admin .sys tr.warn .nt{color:var(--warn)}
+.admin .sum{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.admin .sum>b{font-size:18px}
+.admin .sum .upd{margin-left:auto}
+
+/* cai dat bot (mockups/cai-dat-bot.html) */
+.admin .tabs{align-self:flex-start}
+.admin .tabs .seg button{padding:6px 14px}
+.admin .set{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center;padding:11px 0;border-top:1px solid #f0e8da}
+.admin .set:first-of-type{border-top:0}
+.admin .set .t{font-weight:600}
+.admin .set .s,.admin .msgs .s,.admin .card>.s{font-size:12.5px;color:var(--muted)}
+.admin .set select,.admin .set input[type=number]{font:inherit;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:5px 9px;background:#fff;color:var(--ink)}
+.admin .set input[type=number]{width:76px;text-align:right}
+.admin .set .ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.admin .sw{appearance:none;width:36px;height:20px;border-radius:12px;background:#d5cdbd;position:relative;cursor:pointer;margin:0;flex:none}
+.admin .sw::after{content:'';position:absolute;width:16px;height:16px;border-radius:50%;background:#fff;top:2px;left:2px}
+.admin .sw:checked{background:var(--ok)}.admin .sw:checked::after{left:18px}
+.admin .sw:disabled{opacity:.5;cursor:not-allowed}
+.admin .msgs th:not(:first-child),.admin .msgs td:not(:first-child){text-align:center;width:84px;vertical-align:middle}
+.admin .save{position:sticky;bottom:0;display:flex;gap:10px;align-items:center;justify-content:flex-end;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 16px}
+.admin .save>span{margin-right:auto;font-size:13px;color:var(--warn);font-weight:600}
+@media (max-width:860px){
+  .admin .set:not(.one){grid-template-columns:1fr}
+  .admin .set:not(.one) .ctl{justify-content:flex-start}
+}
+
+/* admin day du (mockups/admin-day-du.html) */
+.admin .nav a{justify-content:flex-start;gap:9px}
+.admin .nav a .n{margin-left:auto}
+.admin .nav a .no{font-size:11.5px;color:#7f88a8;width:17px;flex:none;font-variant-numeric:tabular-nums}
+.admin .tbl th.num{text-align:right}
+.admin .filters input.wide{width:270px;max-width:100%}
+.admin .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.admin .card h3{font-size:13px;margin:14px 0 6px}
+.admin .sech{font-size:15px;margin:6px 0 -4px}
+.admin .hb{display:grid;grid-template-columns:150px minmax(0,1fr) 110px;gap:6px 12px;align-items:center;font-size:13px;margin-top:8px}
+.admin .hb .num{white-space:nowrap}
+.admin .board{display:grid;grid-template-columns:repeat(5,minmax(170px,1fr));gap:12px;overflow-x:auto}
+.admin .lane{background:var(--cream);border:1px solid var(--line);border-radius:12px;padding:10px;min-width:0}
+.admin .lane h3{margin:0 0 8px;font-size:13px;display:flex;justify-content:space-between}
+.admin .job{display:block;width:100%;text-align:left;font:inherit;color:inherit;background:#fff;border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin-top:8px;font-size:12.5px;cursor:pointer}
+.admin .job .b{white-space:normal}
+.admin .job .mono{display:block}
+.admin .job .mt{display:block;color:var(--muted);font-size:12px;margin-top:3px}
+.admin .job .mt.late{color:var(--bad)}
+.admin .tabs .seg{flex-wrap:wrap}
+.admin .tabs .seg a{font-size:12.5px;background:#fff;padding:6px 14px;color:var(--muted);text-decoration:none}
+.admin .tabs .seg a.on{background:var(--ink);color:#fff}
+.admin .held{display:block;width:100%;max-width:640px;aspect-ratio:16/9;background:#000;border-radius:10px;margin-top:10px}
+.admin .mtx th:not(:first-child),.admin .mtx td:not(:first-child){text-align:center}
+@media (max-width:1180px){.admin .two{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:860px){
+  .admin .hb{grid-template-columns:105px minmax(0,1fr) auto}
+  .admin .nav a .no{display:none}
+}
+
+/* Nhan ra bai, xoa va thung rac */
+.admin .pk{width:17px;height:17px;accent-color:var(--ink);margin:0;cursor:pointer}
+.admin .it{display:flex;gap:11px;align-items:center;min-width:220px;text-align:left}
+.admin button.see1{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer}
+.admin button.see1:hover b{text-decoration:underline}
+.admin .it b,.admin .it .note{display:block;margin:0}
+.admin .th{position:relative;flex:none;width:52px;height:52px;border-radius:9px;overflow:hidden;background:var(--nonebg);display:grid;place-items:center;font-size:11px;line-height:1.25;color:#6b6b6b;text-align:center}
+.admin .th img{width:100%;height:100%;object-fit:cover}
+.admin .th i{position:absolute;right:3px;bottom:3px;font-style:normal;font-weight:600;font-size:10px;background:rgba(20,15,35,.8);color:#fff;border-radius:4px;padding:1px 4px}
+.admin .pickbar{position:sticky;bottom:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--ink);color:#fff;border-radius:12px;padding:10px 14px;margin-top:12px}
+.admin dialog{border:0;border-radius:14px;padding:0;max-width:460px;width:calc(100vw - 48px);max-height:calc(100dvh - 32px);overflow:auto;color:inherit;font:inherit;background:#fff}
+.admin dialog::backdrop{background:rgba(20,15,35,.45)}
+.admin dialog .in{padding:18px 20px}
+.admin dialog h2{margin:0 0 8px}
+.admin dialog .op{display:flex;gap:9px;align-items:flex-start;padding:7px 0;cursor:pointer}
+.admin dialog .op .note{display:block;margin:0}
+.admin dialog .strip{display:flex;flex-direction:column;gap:8px;max-height:176px;overflow:auto;margin:4px 0 10px}
+.admin dialog .strip .it{min-width:0}
+.admin dialog .strip .th{width:40px;height:40px;font-size:9px}
+.admin dialog .see{display:grid;grid-template-columns:120px 1fr;gap:14px}
+.admin dialog .see>.th{width:120px;height:120px}
+.admin dialog audio{width:100%;height:36px;margin:3px 0 8px}
+.admin dialog video{width:100%;max-height:300px;border-radius:10px;background:#000}
+@media (max-width:480px){.admin dialog .see{grid-template-columns:1fr}.admin dialog .see>.th{width:96px;height:96px}}

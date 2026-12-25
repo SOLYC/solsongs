@@ -2,9 +2,10 @@
 import type {Context} from 'hono';
 import {type Delegation, delegable, isRole, type Perm, type Role, type Scope, scopeOf} from '../../shared/admin';
 import type {Env} from '../pipeline';
+import {watchViews} from './alerts';
 
 export type Staff = {id: string; email: string; name: string; role: Role; delegations: Delegation[]; tester?: boolean};
-export type Ctx = Context<{Bindings: Env; Variables: {staff: Staff; accessEmail: string | null}}>;
+export type Ctx = Context<{Bindings: Env; Variables: {staff: Staff; accessEmail: string | null; mailSet: boolean}}>;
 /** Email dang nhap phai la email Cloudflare Access da xac thuc (accessEmail = null chi o may dev). */
 export function sameIdentity(c: Ctx, email: string): void {
   const a = c.get('accessEmail');
@@ -62,12 +63,16 @@ export function has(s: Staff, perm: Perm, amount = 0): boolean {
   return scope !== 'U' || s.delegations.some(d => d.perm === perm && (d.limitVnd === null || amount <= d.limitVnd));
 }
 
-type Entry = {perm: string; action: string; target?: string | null; ok?: boolean; reason?: string | null};
+/** from, to: gia tri truoc va sau khi doi. Khong bao gio la noi dung hay lien he cua khach. */
+type Entry = {perm: string; action: string; target?: string | null; ok?: boolean; reason?: string | null; from?: string | null; to?: string | null};
 export const auditStmt = (env: Env, s: {id: string; name: string; role: string} | null, e: Entry) =>
-  env.DB.prepare('INSERT INTO staff_audit (id, at, staff_id, staff_name, role, perm, action, target, result, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(crypto.randomUUID(), Date.now(), s?.id ?? null, s?.name ?? null, s?.role ?? null, e.perm, e.action, e.target ?? null, e.ok === false ? 'deny' : 'allow', e.reason?.slice(0, 300) ?? null);
+  env.DB.prepare('INSERT INTO staff_audit (id, at, staff_id, staff_name, role, perm, action, target, result, reason, old_value, new_value) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(crypto.randomUUID(), Date.now(), s?.id ?? null, s?.name ?? null, s?.role ?? null, e.perm, e.action, e.target ?? null, e.ok === false ? 'deny' : 'allow', e.reason?.slice(0, 300) ?? null, e.from?.slice(0, 300) ?? null, e.to?.slice(0, 300) ?? null);
 /** Ghi nhat ky; ghi hong thi API hong theo (khong tra du lieu ma khong co vet). */
-export const audit = (c: Ctx, e: Entry) => auditStmt(c.env, c.get('staff'), e).run();
+export async function audit(c: Ctx, e: Entry) {
+  await auditStmt(c.env, c.get('staff'), e).run();
+  if (e.perm === 'U02' && e.ok !== false) c.executionCtx.waitUntil(watchViews(c.env, c.get('staff').id).catch(x => console.error('staff_alert_failed', String(x))));
+}
 
 /** Bat buoc co quyen; thieu thi ghi luot bi tu choi roi tra 403. */
 export async function need(c: Ctx, perm: Perm, action: string, target?: string | null, amount = 0): Promise<Scope> {
@@ -92,6 +97,22 @@ export async function staffNames(env: Env): Promise<Map<string, string>> {
 }
 export async function staffOf(env: Env, roles: Role[]): Promise<{id: string; name: string}[]> {
   return (await env.DB.prepare(`SELECT id, name FROM staff WHERE status = 'active' AND role IN (${roles.map(() => '?').join(',')}) ORDER BY name`).bind(...roles).all<{id: string; name: string}>()).results;
+}
+
+/** 25/12/2026 11:20, gio Viet Nam. */
+export const vnTime = (t: number) => {
+  const d = new Date(t + 7 * 3600_000).toISOString();
+  return `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)} ${d.slice(11, 16)}`;
+};
+/** Tep CSV mo duoc bang Excel (UTF-8 co BOM). O bat dau bang = + - @ them dau nhay de Excel khong chay cong thuc. */
+export function csv(c: Ctx, name: string, head: string[], rows: (string | number)[][]) {
+  const cell = (v: string | number) => {
+    const s = typeof v === 'number' ? String(v) : /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const text = '\ufeff' + [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n');
+  const day = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+  return new Response(text, {headers: {'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="solsong-${name}-${day}.csv"`, 'X-Content-Type-Options': 'nosniff'}});
 }
 
 export const smtp = (env: Env) => {

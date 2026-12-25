@@ -35,6 +35,21 @@ export async function toWav(url: string, info?: WavInfo): Promise<Blob> {
   return encode(buf, extra);
 }
 
+/** Tai va giai ma file nhac ve 44,1 kHz. */
+export async function decodeAudio(url: string): Promise<AudioBuffer> {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`Không tải được file nhạc (${r.status})`);
+  return new OfflineAudioContext(2, RATE, RATE).decodeAudioData(await r.arrayBuffer());
+}
+
+/** Cat [start, start + secs) thanh WAV; qua het bai thi dem im lang cho du do dai. */
+export function cutWav(buf: AudioBuffer, start: number, secs: number): Blob {
+  const from = Math.round(start * buf.sampleRate);
+  const out = new AudioBuffer({numberOfChannels: Math.min(2, buf.numberOfChannels), length: Math.round(secs * buf.sampleRate), sampleRate: buf.sampleRate});
+  for (let c = 0; c < out.numberOfChannels; c++) out.copyToChannel(buf.getChannelData(c).slice(from, from + out.length), c);
+  return encode(out);
+}
+
 const enc = new TextEncoder();
 
 /** 1 chunk RIFF: id, do dai, du lieu, them 1 byte 0 neu le. */

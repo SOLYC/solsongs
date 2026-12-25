@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mockup: Video ảnh kỷ niệm (slideshow) mua thêm</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600&display=swap">
+<link rel="stylesheet" href="../src/web/app.css">
+<link rel="stylesheet" href="../src/web/studio.css">
+<style>
+  .studio .wrap { display: flex; gap: 28px; flex-wrap: wrap; justify-content: center; align-items: flex-start; padding: 8px 16px 60px; position: relative; z-index: 1; }
+  .studio .col { width: 380px; }
+  .studio .col.w { width: 440px; }
+  .studio .cap { font: 700 14px 'Be Vietnam Pro', sans-serif; color: #f2b33d; margin: 0 0 4px; }
+  .studio .capn { font: 13px 'Be Vietnam Pro', sans-serif; color: #cfc6dd; margin: 0 0 12px; }
+  .studio .new { outline: 2px dashed #d4682a; outline-offset: 4px; border-radius: 14px; }
+  .studio .mh { text-align: center; padding: 28px 16px 6px; position: relative; z-index: 1; }
+  .studio .mh h1 { font: 700 26px Lora, serif; color: #fff; margin: 0 0 6px; }
+  .studio .mh p { color: #cfc6dd; font-size: 14px; margin: 0 auto; max-width: 720px; }
+  .studio .div { width: 100%; text-align: center; color: #8f88a8; font-size: 12px; letter-spacing: .2em; margin: 18px 0 0; }
+
+  /* Anh gia lap: gradient + emoji, thay cho anh that cua khach */
+  .ph { position: relative; border-radius: 10px; overflow: hidden; background-size: cover; display: grid; place-items: center; font-size: 30px; }
+  .p1 { background: linear-gradient(160deg, #f6c48f, #c2603a 70%, #5a2a2a); }
+  .p2 { background: linear-gradient(200deg, #9fc7d9, #4f7a9a 60%, #24364f); }
+  .p3 { background: linear-gradient(170deg, #f4e3b5, #d6a55a 55%, #7a4f2a); }
+  .p4 { background: linear-gradient(150deg, #cbe2b3, #6f9a5a 60%, #2c4a2a); }
+  .p5 { background: linear-gradient(190deg, #f3b9c8, #b45a78 60%, #4a2440); }
+  .p6 { background: linear-gradient(165deg, #d8d2f2, #7d6fc0 60%, #2f2a5a); }
+  .p7 { background: linear-gradient(140deg, #ffe08f, #e08a3a 60%, #6a3a1a); }
+  .p8 { background: linear-gradient(210deg, #b9e3e0, #4f9a95 60%, #1f4a48); }
+
+  /* Khung chinh */
+  .ss-card { background: #fbf6ee; color: var(--text); border-radius: 24px; padding: 20px; }
+  .ss-card h3 { font: 700 22px Lora, serif; color: var(--ink); margin: 0 0 2px; }
+  .ss-card .sub { text-align: left; font-size: 13px; margin: 0 0 12px; }
+  .ss-steps { display: flex; gap: 6px; margin: 0 0 14px; font-size: 12px; }
+  .ss-steps span { padding: 4px 10px; border-radius: 999px; background: #efe5d6; color: var(--muted); font-weight: 600; }
+  .ss-steps span.on { background: var(--ink); color: #fff; }
+  .ss-steps span.ok { background: #dff1e6; color: var(--ok); }
+
+  .ss-drop { border: 2px dashed #e0c9ae; border-radius: 16px; padding: 14px; text-align: center; background: #fff; }
+  .ss-drop b { color: var(--ink); display: block; font-size: 14px; }
+  .ss-drop small { color: var(--muted); font-size: 12px; display: block; margin: 2px 0 10px; }
+  .ss-drop .row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+
+  .ss-count { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--muted); margin: 14px 0 6px; }
+  .ss-count b { color: var(--ink); }
+  .ss-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .ss-grid .ph { aspect-ratio: 1; cursor: grab; }
+  .ss-grid .n { position: absolute; top: 4px; left: 4px; background: rgba(20,26,43,.72); color: #fff; font: 700 10.5px 'Be Vietnam Pro'; border-radius: 999px; padding: 1px 6px; }
+  .ss-grid .x { position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; border-radius: 50%; background: rgba(20,26,43,.72); color: #fff; font-size: 11px; display: grid; place-items: center; }
+  .ss-grid .sel { box-shadow: 0 0 0 3px var(--blue); }
+  .ss-grid .drag { opacity: .45; }
+  .ss-grid .slot { border: 2px dashed var(--blue); border-radius: 10px; background: #fbe7d7; aspect-ratio: 1; }
+  .ss-grid .add { border: 1.5px dashed #d9cbb8; border-radius: 10px; aspect-ratio: 1; display: grid; place-items: center; color: var(--muted); font-size: 22px; background: #fff; }
+  .ss-hint { font-size: 12px; color: var(--muted); margin: 8px 0 0; }
+
+  .ss-focus { display: flex; gap: 12px; align-items: center; margin-top: 12px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 10px; }
+  .ss-focus .ph { width: 92px; height: 92px; flex: none; }
+  .ss-focus .dot { position: absolute; left: 58%; top: 34%; width: 22px; height: 22px; margin: -11px; border-radius: 50%; border: 2.5px solid #fff; box-shadow: 0 0 0 2px var(--blue), 0 0 12px rgba(0,0,0,.4); }
+  .ss-focus b { color: var(--ink); font-size: 13.5px; display: block; }
+  .ss-focus small { color: var(--muted); font-size: 12px; display: block; }
+  .studio .dlbox .lock .btn { white-space: nowrap; flex: none; }
+
+  .ss-sec { font-weight: 700; color: var(--ink); font-size: 13.5px; margin: 16px 0 6px; }
+  .ss-opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .ss-opt { border: 1.5px solid var(--line); background: #fff; border-radius: 14px; padding: 8px; text-align: left; font: inherit; cursor: pointer; }
+  .ss-opt .ph { height: 54px; font-size: 18px; margin-bottom: 6px; }
+  .ss-opt b { display: block; font-size: 13px; color: var(--ink); }
+  .ss-opt small { display: block; font-size: 11px; color: var(--muted); line-height: 1.35; }
+  .ss-opt.on { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(212,104,42,.14); }
+  .ss-opt .tag { margin: 0; vertical-align: 1px; }
+  .ss-pol { width: 62%; height: 80%; background: #fff; padding: 3px 3px 9px; transform: rotate(-4deg); box-shadow: 0 2px 6px rgba(0,0,0,.25); }
+  .ss-pol i { display: block; width: 100%; height: 100%; }
+
+  .ss-seg { display: inline-flex; background: #efe5d6; border-radius: 999px; padding: 3px; gap: 2px; }
+  .ss-seg button { border: 0; background: none; font: inherit; font-size: 12.5px; padding: 6px 12px; border-radius: 999px; color: var(--muted); }
+  .ss-seg button.on { background: var(--ink); color: #fff; font-weight: 600; }
+  .ss-line { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 10px; font-size: 13px; }
+  .ss-line b { color: var(--ink); }
+  .ss-line small { display: block; color: var(--muted); font-size: 11.5px; }
+  .ss-sw { width: 40px; height: 22px; border-radius: 999px; background: var(--ok); position: relative; flex: none; }
+  .ss-sw::after { content: ""; position: absolute; right: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
+  .ss-sw.off { background: #d8d0c4; }
+  .ss-sw.off::after { right: auto; left: 3px; }
+  .ss-priv { font-size: 11.5px; color: var(--muted); margin: 12px 0 0; padding: 8px 10px; background: #f3ece1; border-radius: 10px; }
+  .ss-act { display: flex; gap: 8px; margin-top: 14px; }
+  .ss-act .btn { flex: 1; }
+
+  /* Khung xem truoc 9:16 */
+  .ss-phone { width: 240px; aspect-ratio: 9/16; margin: 0 auto; border-radius: 18px; overflow: hidden; position: relative; background: #111; box-shadow: 0 14px 34px rgba(0,0,0,.35); }
+  .ss-phone.land { width: 100%; aspect-ratio: 16/9; }
+  .ss-phone .sl { position: absolute; inset: -6%; opacity: 0; animation: ss-show 9s infinite; font-size: 60px; }
+  .ss-phone .sl:nth-child(1) { animation-delay: 0s; }
+  .ss-phone .sl:nth-child(2) { animation-delay: 3s; }
+  .ss-phone .sl:nth-child(3) { animation-delay: 6s; }
+  @keyframes ss-show {
+    0% { opacity: 0; transform: scale(1) translate(0, 0); }
+    6% { opacity: 1; }
+    33% { opacity: 1; }
+    40% { opacity: 0; transform: scale(1.12) translate(-2%, -3%); }
+    100% { opacity: 0; }
+  }
+  .ss-phone .ttl { position: absolute; top: 14px; left: 0; right: 0; text-align: center; color: #fff; text-shadow: 0 1px 6px rgba(0,0,0,.6); }
+  .ss-phone .ttl b { display: block; font: 700 15px Lora, serif; }
+  .ss-phone .ttl small { font-size: 10.5px; opacity: .85; }
+  .ss-phone .ly { position: absolute; left: 10px; right: 10px; bottom: 22%; text-align: center; font: 700 15px 'Be Vietnam Pro'; color: #fff; padding: 6px 8px; border-radius: 10px; background: rgba(10,12,24,.38); backdrop-filter: blur(3px); text-shadow: 0 1px 4px rgba(0,0,0,.5); }
+  .ss-phone .ly em { font-style: normal; color: #FFC63D; }
+  .ss-phone .mark { position: absolute; right: 10px; bottom: 10px; font: 700 10px Lora, serif; color: rgba(255,255,255,.85); }
+  .ss-phone .play { position: absolute; inset: 0; display: grid; place-items: center; }
+  .ss-phone .play span { width: 54px; height: 54px; border-radius: 50%; background: rgba(255,255,255,.92); display: grid; place-items: center; color: var(--ink); font-size: 20px; }
+  .ss-scrub { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--muted); margin: 10px 0 0; }
+  .ss-scrub .bar2 { flex: 1; height: 5px; border-radius: 5px; background: #e6dccd; position: relative; }
+  .ss-scrub .bar2 i { position: absolute; left: 0; top: 0; bottom: 0; width: 34%; background: var(--blue); border-radius: 5px; }
+  .ss-scrub .bar2 u { position: absolute; top: -3px; width: 2px; height: 11px; background: #b9ab96; }
+  .ss-note { font-size: 12px; color: var(--muted); margin: 8px 0 0; text-align: center; }
+
+  .ss-wait { margin-top: 14px; border-top: 1px dashed #e0d3c2; padding-top: 14px; }
+  .ss-wait .row { display: flex; gap: 10px; align-items: center; }
+  .ss-wait .spin { width: 22px; height: 22px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--blue); animation: st-spin .8s linear infinite; flex: none; }
+  .ss-wait b { color: var(--ink); font-size: 14px; }
+  .ss-wait small { display: block; color: var(--muted); font-size: 12px; }
+  .ss-prog { height: 6px; background: #efe5d6; border-radius: 6px; margin: 10px 0 0; overflow: hidden; }
+  .ss-prog i { display: block; height: 100%; width: 46%; background: var(--blue); border-radius: 6px; }
+  .ss-stages { list-style: none; padding: 0; margin: 10px 0 0; font-size: 12.5px; }
+  .ss-stages li { padding: 2px 0; color: var(--muted); }
+  .ss-stages li.ok::before { content: "✓ "; color: var(--ok); font-weight: 700; }
+  .ss-stages li.run { color: var(--ink); font-weight: 600; }
+  .ss-stages li.run::before { content: "● "; color: var(--blue); }
+  .ss-stages li.todo::before { content: "○ "; }
+
+  .ss-dl { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .ss-meta { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+  .ss-left { font-size: 12px; color: var(--muted); }
+  .ss-left i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--blue); margin-left: 3px; }
+  .ss-left i.u { background: #d8d0c4; }
+
+  /* Trang nguoi nhan (/s/) */
+  .ss-listen { background: linear-gradient(180deg, #2B1E3F, #141a2b); border-radius: 24px; padding: 16px; color: #fff; }
+  .ss-listen .for { text-align: center; font-size: 12px; color: #cfc6dd; }
+  .ss-listen h4 { text-align: center; font: 700 18px Lora, serif; margin: 2px 0 10px; }
+  .ss-listen .ctl { display: flex; justify-content: center; gap: 18px; margin-top: 12px; font-size: 18px; align-items: center; }
+  .ss-listen .ctl .pp { width: 46px; height: 46px; border-radius: 50%; background: #fff; color: var(--ink); display: grid; place-items: center; }
+  .ss-listen .seek { height: 4px; background: rgba(255,255,255,.2); border-radius: 4px; margin-top: 12px; }
+  .ss-listen .seek i { display: block; width: 34%; height: 100%; background: #FFC63D; border-radius: 4px; }
+</style>
+</head>
+<body>
+<div class="studio">
+
+<div class="mh">
+  <h1>Video ảnh kỷ niệm — mua thêm trên trang bài hát</h1>
+  <p>Khách tải tối đa 30 ảnh, Solsong dựng video chạy theo bài hát, lời hiện đúng lúc hát. Viền cam đứt nét là phần mới. Đã chốt: 99.000 ₫, tối đa 30 ảnh, chỉ nhận ảnh, có cả khung dọc và ngang, người nhận tải được MP4, 3 lần tạo.</p>
+</div>
+
+<p class="div">1 · MUA THÊM</p>
+<div class="wrap">
+
+  <!-- A. Paywall -->
+  <div class="col">
+    <p class="cap">A. Khung thanh toán (chưa mở khoá)</p>
+    <p class="capn">Thêm một ô chọn dưới karaoke. Tổng tiền cộng theo ô đã chọn. Ảnh tải lên sau khi thanh toán xong.</p>
+    <div class="paywall">
+      <p class="pk dark">MỞ KHOÁ TRỌN GÓI</p>
+      <h3>Giữ bài hát này mãi mãi</h3>
+      <div class="price">149.000 ₫</div>
+      <ul class="incl">
+        <li>Bài hát trọn vẹn (khoảng 2 phút), bản bạn đã chọn</li>
+        <li><b>3 lần tạo nhạc</b> để chọn bản ưng nhất</li>
+        <li>Đường link chia sẻ riêng</li>
+      </ul>
+      <label class="upsell"><input type="checkbox"><span><b>Tải về chất lượng cao &amp; file riêng +99.000 ₫</b><br><span>MP3, WAV từng bản kèm lời bài hát</span></span></label>
+      <label class="upsell"><input type="checkbox"><span><b>Thêm bản acoustic +49.000 ₫</b><br><span>Cùng lời, phối guitar/piano mộc</span></span></label>
+      <label class="upsell"><input type="checkbox"><span><b>Thêm karaoke +49.000 ₫</b><br><span>Video hát theo, beat không lời, file lời có mốc</span></span></label>
+      <label class="upsell new"><input type="checkbox" checked><span><b>Thêm video ảnh kỷ niệm +99.000 ₫</b><br><span>Tải tới 30 ảnh của hai người, Solsong dựng thành video chạy theo bài hát, lời hiện đúng lúc hát. Gửi Zalo, TikTok, Facebook.</span></span></label>
+      <button class="btn primary big wide">Thanh toán 248.000 ₫</button>
+      <div class="trust"><span>🔒 Thanh toán qua VNPAY</span><span>✓ 3 lần tạo nhạc</span></div>
+    </div>
+  </div>
+
+  <!-- B. Done card -->
+  <div class="col">
+    <p class="cap">B. Đã mở khoá, chưa mua video ảnh</p>
+    <p class="capn">Một dòng khoá như "Tải về" và "Karaoke". Có ảnh nhỏ minh hoạ để khách hiểu ngay đây là gì. Bấm giá → thanh toán → mở màn tải ảnh (C).</p>
+    <div class="done-card">
+      <p class="pk dark">ĐÃ MỞ KHOÁ</p>
+      <h3 class="serif">Bài hát đã sẵn sàng để trao tặng 🎉</h3>
+      <div class="dlbox">
+        <div class="lock">
+          <div><b>Tải về chất lượng cao &amp; file riêng</b><small>MP3, WAV từng bản và lời bài hát.</small></div>
+          <button class="btn primary sm">99.000 ₫</button>
+        </div>
+      </div>
+      <div class="dlbox">
+        <div class="lock">
+          <div><b>Karaoke</b><small>Video hát theo, beat không lời, file lời có mốc.</small></div>
+          <button class="btn primary sm">49.000 ₫</button>
+        </div>
+      </div>
+      <div class="dlbox new">
+        <div class="lock" style="align-items:center">
+          <div class="ph p3" style="width:46px;height:62px;flex:none;font-size:20px;border-radius:8px">👨‍👩‍👧</div>
+          <div style="flex:1"><b>Video ảnh kỷ niệm</b><small>Ảnh của hai người chạy theo bài hát, lời hiện đúng lúc hát. Khung dọc cho Zalo, TikTok.</small></div>
+          <button class="btn primary sm">99.000 ₫</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<p class="div">2 · TẢI ẢNH VÀ SẮP XẾP</p>
+<div class="wrap">
+
+  <!-- C. Upload + sap xep -->
+  <div class="col w">
+    <p class="cap">C. Tải ảnh, sắp xếp, chọn kiểu</p>
+    <p class="capn">Mở ngay trong trang bài hát (thay chỗ thẻ "Đã mở khoá" trên máy tính, toàn màn trên điện thoại). Ảnh được thu nhỏ trên máy trước khi tải lên, bỏ thông tin vị trí. Kéo thả để đổi thứ tự; chạm 1 ảnh để chọn điểm chính.</p>
+    <div class="ss-card new">
+      <div class="ss-steps"><span class="on">1 · Ảnh</span><span>2 · Xem trước</span><span>3 · Tải về</span></div>
+      <h3>Video ảnh kỷ niệm</h3>
+      <p class="sub">Cho bài <b>"Bát Cháo Ấm Đêm Nào"</b> · bản đang gửi đi · 2:58</p>
+
+      <div class="ss-drop">
+        <b>Kéo ảnh vào đây</b>
+        <small>JPG, PNG, WebP, HEIC từ iPhone · từ 5 đến 30 ảnh</small>
+        <div class="row"><button class="btn primary sm">＋ Chọn ảnh</button></div>
+      </div>
+
+      <div class="ss-count"><span><b>12</b> / 30 ảnh</span><span>Nên có từ 12 ảnh cho bài 3 phút</span></div>
+      <div class="ss-grid">
+        <div class="ph p1"><span class="n">1</span><span class="x">✕</span>👵</div>
+        <div class="ph p2"><span class="n">2</span><span class="x">✕</span>🏠</div>
+        <div class="ph p5 sel"><span class="n">3</span><span class="x">✕</span>🎂</div>
+        <div class="ph p3"><span class="n">4</span><span class="x">✕</span>👨‍👩‍👧</div>
+        <div class="slot"></div>
+        <div class="ph p4"><span class="n">6</span><span class="x">✕</span>🌳</div>
+        <div class="ph p6 drag"><span class="n">5</span><span class="x">✕</span>💒</div>
+        <div class="ph p7"><span class="n">7</span><span class="x">✕</span>🍲</div>
+        <div class="ph p8"><span class="n">8</span><span class="x">✕</span>🏖️</div>
+        <div class="ph p1"><span class="n">9</span><span class="x">✕</span>📷</div>
+        <div class="ph p2"><span class="n">10</span><span class="x">✕</span>🎓</div>
+        <div class="add">＋</div>
+      </div>
+      <p class="ss-hint">Ảnh 1 hiện lúc nhạc dạo cùng tên bài. Ảnh cuối giữ đến hết bài. Đang kéo ảnh 5 sang chỗ mới.</p>
+
+      <div class="ss-focus">
+        <div class="ph p5" style="font-size:34px">🎂<span class="dot"></span></div>
+        <div style="flex:1">
+          <b>Ảnh 3 · điểm chính</b>
+          <small>Chạm vào chỗ quan trọng (thường là khuôn mặt). Video sẽ phóng dần về chỗ đó, và giữ chỗ đó khi cắt ảnh cho khung dọc hoặc ngang.</small>
+          <div class="ss-act" style="margin-top:8px"><button class="btn ghost sm dark">↺ Về giữa ảnh</button><button class="btn ghost sm dark">✕ Bỏ ảnh</button></div>
+        </div>
+      </div>
+
+      <p class="ss-sec">Kiểu chuyển cảnh</p>
+      <div class="ss-opts">
+        <button class="ss-opt on"><div class="ph p1">🌅</div><b>Dịu dàng <span class="tag">Gợi ý</span></b><small>Ảnh mờ dần sang nhau, phóng chậm</small></button>
+        <button class="ss-opt"><div class="ph p6">⚡</div><b>Sôi động</b><small>Đổi ảnh dứt khoát đúng lúc vào câu</small></button>
+        <button class="ss-opt"><div class="ph p3"><span class="ss-pol"><i class="p2"></i></span></div><b>Polaroid</b><small>Ảnh trong khung polaroid như album</small></button>
+      </div>
+      <p class="ss-hint">Gợi ý theo thể loại bài: Ballad → Dịu dàng.</p>
+
+      <p class="ss-sec">Khung hình</p>
+      <div class="ss-seg"><button class="on">Dọc 9:16 · Zalo, TikTok</button><button>Ngang 16:9 · YouTube, TV</button></div>
+
+      <div class="ss-line">
+        <div><b>Hiện lời bài hát</b><small>Chữ đang hát sáng lên đúng lúc, một dòng phía dưới</small></div>
+        <span class="ss-sw"></span>
+      </div>
+
+      <p class="ss-priv">Ảnh chỉ dùng để dựng video này. Người có đường link chia sẻ sẽ xem được video. Xoá tài khoản thì ảnh cũng bị xoá.</p>
+      <div class="ss-act"><button class="btn ghost sm dark">Để sau</button><button class="btn primary">Xem trước →</button></div>
+    </div>
+  </div>
+</div>
+
+<p class="div">3 · XEM TRƯỚC VÀ CHỜ DỰNG</p>
+<div class="wrap">
+
+  <!-- D1. Xem truoc -->
+  <div class="col">
+    <p class="cap">D1. Xem trước ngay trên máy</p>
+    <p class="capn">Phát ngay, không phải chờ: trình duyệt vẽ theo đúng thứ tự, kiểu và mốc lời. Vạch xám trên thanh tua là chỗ đổi ảnh (đầu câu hát). Ưng rồi mới bấm "Tạo video".</p>
+    <div class="ss-card new">
+      <div class="ss-steps"><span class="ok">1 · Ảnh ✓</span><span class="on">2 · Xem trước</span><span>3 · Tải về</span></div>
+      <div class="ss-phone">
+        <div class="ph sl p1">👵</div>
+        <div class="ph sl p3">👨‍👩‍👧</div>
+        <div class="ph sl p7">🍲</div>
+        <div class="ttl"><b>Bát Cháo Ấm Đêm Nào</b><small>Dành tặng mẹ Lan</small></div>
+        <div class="ly"><em>Bát cháo</em> ấm đêm nào mẹ nấu</div>
+        <div class="mark">Solsong</div>
+      </div>
+      <div class="ss-scrub"><span>0:41</span><div class="bar2"><i></i><u style="left:8%"></u><u style="left:16%"></u><u style="left:24%"></u><u style="left:31%"></u><u style="left:39%"></u><u style="left:47%"></u><u style="left:55%"></u><u style="left:62%"></u><u style="left:70%"></u><u style="left:78%"></u><u style="left:86%"></u><u style="left:93%"></u></div><span>2:58</span></div>
+      <p class="ss-note">Ảnh 4 / 12 · Dịu dàng · 9:16</p>
+      <div class="ss-act"><button class="btn ghost sm dark">← Sửa ảnh</button><button class="btn primary">Tạo video</button></div>
+      <p class="ss-note">Còn <b>3</b> lần tạo video. Tạo xong vẫn sửa ảnh và tạo lại được.</p>
+    </div>
+  </div>
+
+  <!-- D2. Dang dung -->
+  <div class="col">
+    <p class="cap">D2. Đang dựng video</p>
+    <p class="capn">Khoảng 2 phút. Khách đóng trang được, xong có email. Khi mốc lời chưa đo xong, bước đầu hiện "Đang khớp lời…" như karaoke.</p>
+    <div class="ss-card new">
+      <div class="ss-steps"><span class="ok">1 · Ảnh ✓</span><span class="on">2 · Đang dựng</span><span>3 · Tải về</span></div>
+      <div class="ss-phone" style="width:170px">
+        <div class="ph sl p1" style="animation:none;opacity:1;filter:saturate(.6) brightness(.8)">👵</div>
+        <div class="play"><span class="spin" style="width:40px;height:40px;border-radius:50%;border:4px solid rgba(255,255,255,.3);border-top-color:#fff;animation:st-spin .8s linear infinite;background:none"></span></div>
+      </div>
+      <div class="ss-wait">
+        <div class="row"><span class="spin"></span><div><b>Đang dựng video của bạn…</b><small>Khoảng 2 phút. Bạn có thể đóng trang, xong Solsong gửi email cho bạn.</small></div></div>
+        <div class="ss-prog"><i></i></div>
+        <ul class="ss-stages">
+          <li class="ok">Khớp lời với giọng hát</li>
+          <li class="ok">Chuẩn bị 12 ảnh</li>
+          <li class="run">Dựng hình theo bài hát</li>
+          <li class="todo">Ghép nhạc, xuất file</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<p class="div">4 · KẾT QUẢ VÀ TẢI VỀ</p>
+<div class="wrap">
+
+  <!-- E. Ket qua -->
+  <div class="col">
+    <p class="cap">E. Video đã xong (trong thẻ "Đã mở khoá")</p>
+    <p class="capn">Trình phát + tải MP4. Công tắc quyết định người nhận có thấy video trên trang nghe không. Sửa ảnh rồi tạo lại tính 1 lượt (3 lượt mỗi bài). Thêm bản ngang từ cùng ảnh không tính lượt.</p>
+    <div class="done-card">
+      <p class="pk dark">ĐÃ MỞ KHOÁ</p>
+      <h3 class="serif">Bài hát đã sẵn sàng để trao tặng 🎉</h3>
+      <div class="dlbox new">
+        <h4>Video ảnh kỷ niệm <span class="tag">Đã mua ✓</span></h4>
+        <div class="ss-phone" style="width:200px;margin-top:8px">
+          <div class="ph sl p3" style="animation:none;opacity:1">👨‍👩‍👧</div>
+          <div class="ttl"><b>Bát Cháo Ấm Đêm Nào</b><small>Dành tặng mẹ Lan</small></div>
+          <div class="play"><span>▶</span></div>
+          <div class="mark">Solsong</div>
+        </div>
+        <p class="ss-meta" style="text-align:center">2:58 · dọc 9:16 · 12 ảnh · MP4 68 MB</p>
+        <div class="ss-dl">
+          <button class="btn primary sm">⬇ Tải video · MP4</button>
+          <button class="btn outline sm">＋ Bản ngang 16:9 · không tính lượt</button>
+          <button class="btn outline sm">✎ Sửa ảnh và tạo lại</button>
+        </div>
+        <div class="ss-line">
+          <div><b>Hiện trên trang người nhận</b><small>Người mở link chia sẻ xem video thay cho hình chữ chạy</small></div>
+          <span class="ss-sw"></span>
+        </div>
+        <p class="ss-left" style="margin-top:10px">Còn 2 lần tạo lại <i></i><i></i><i class="u"></i></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- F. Trang nguoi nhan -->
+  <div class="col">
+    <p class="cap">F. Trang người nhận <code>/s/&lt;mã&gt;</code></p>
+    <p class="capn">Khung video lyric 9:16 hiện nay thay bằng video ảnh, các nút điều khiển giữ nguyên. Người nhận tải được MP4 khung dọc.</p>
+    <div class="ss-listen new">
+      <p class="for">Dành tặng mẹ Lan · từ Mai</p>
+      <h4>Bát Cháo Ấm Đêm Nào</h4>
+      <div class="ss-phone" style="width:220px">
+        <div class="ph sl p1">👵</div>
+        <div class="ph sl p4">🌳</div>
+        <div class="ph sl p8">🏖️</div>
+        <div class="ly">Con về <em>nhà</em> mẹ vẫn chờ</div>
+        <div class="mark">Solsong</div>
+      </div>
+      <div class="seek"><i></i></div>
+      <div class="ctl"><span>⟲10</span><span class="pp">❚❚</span><span>10⟳</span></div>
+      <div style="text-align:center;margin-top:12px"><button class="btn primary sm">⬇ Tải video · MP4</button></div>
+    </div>
+  </div>
+</div>
+
+</div>
+</body>
+</html>

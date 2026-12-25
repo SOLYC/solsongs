@@ -4,6 +4,7 @@
 // Trang thai luu KV voicejob/<orderId>; buoc nay chay trong advance() (stage 'voice') va cron.
 import {adoptStemZip, submitStem} from './lyricSync';
 import type {Env} from './pipeline';
+import {logFail, logSpend} from './spend';
 import {costOf, isFailure, isSuccess, queryTask, uploadMedia} from './runninghub';
 
 const SAMPLE_TTL_SEC = 30 * 86400;
@@ -74,6 +75,7 @@ export async function stepVoiceJob(env: Env, orderId: string, job: VoiceJob): Pr
       if (t.status === 'stem') {
         const res = await queryTask(env.RUNNINGHUB_API_KEY, t.stemTask!);
         if (isFailure(res.status)) {
+          await logFail(env, 'runninghub', 'voice', new Error(res.errorMessage || res.status), Date.now() - job.startedAt);
           if ((t.stemTries ?? 1) < MAX_STEM_TRIES) {
             job.takes[i] = {...t, stemTask: await submitStem(env, orderId, String(i)), stemTries: (t.stemTries ?? 1) + 1};
             continue;
@@ -82,6 +84,7 @@ export async function stepVoiceJob(env: Env, orderId: string, job: VoiceJob): Pr
         }
         if (!isSuccess(res.status)) continue;
         job.costUsd += costOf(res);
+        await logSpend(env, 'runninghub', 'voice', costOf(res), undefined, Date.now() - job.startedAt);
         const zipUrl = (res.results ?? []).map(r => r.url || r.outputUrl).find(Boolean);
         if (!zipUrl) throw new Error('Tách giọng không trả file');
         // Doi giong giu nguyen nhip: moc loi va nhac nen karaoke dung luon zip nay, khoi tach lai

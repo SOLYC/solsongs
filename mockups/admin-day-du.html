@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Solsong Admin đầy đủ · mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Trang quan tri: chep tu mockups/admin.html da duyet, moi rule nam duoi .admin. Phan "app" o cuoi file. */
+html,body{margin:0}
+.admin,.admin *,.admin *::before,.admin *::after{box-sizing:border-box}
+.admin [hidden]{display:none!important}
+.admin{--night:#141a2b;--night2:#1d2540;--ink:#1d2a44;--muted:#6f7486;--line:#e6dccb;--card:#fffdf9;--cream:#fbf6ee;--gold:#FFC63D;--violet:#7A5AF8;--ok:#1f9d63;--okbg:#e3f5ec;--warn:#b86a00;--warnbg:#fff1d6;--bad:#c8364e;--badbg:#fde6ea;--info:#4a5bd4;--infobg:#e9ecff;--none:#8a8f9e;--nonebg:#eeeae3;font-family:'Be Vietnam Pro',system-ui,Arial,sans-serif;font-size:14px;line-height:1.5;color:#1d2a44;background:#f4efe6;min-height:100vh}
+
+/* layout */
+.admin .shell{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+.admin .side{background:var(--night);color:#c9cfe0;padding:18px 12px;display:flex;flex-direction:column;gap:4px}
+.admin .logo{display:flex;align-items:center;gap:9px;color:#fff;font-weight:700;font-size:16px;padding:2px 8px 16px}
+.admin .logo i{display:inline-flex;gap:2px;align-items:center}
+.admin .logo i span{width:3px;border-radius:2px;background:var(--gold)}
+.admin .logo small{font-weight:500;color:#8f97b3;font-size:12px;margin-left:2px}
+.admin .nav-h{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#6c7594;padding:12px 10px 4px}
+.admin .nav a{display:flex;align-items:center;justify-content:space-between;padding:7px 10px;border-radius:8px;color:#c9cfe0;text-decoration:none;cursor:pointer}
+.admin .nav a:hover{background:var(--night2)}
+.admin .nav a.on{background:#2a3352;color:#fff}
+.admin .nav a .n{font-size:11.5px;background:#3a4466;color:#fff;border-radius:10px;padding:0 7px}
+.admin .nav a .n.r{background:var(--bad)}
+.admin .side .me{margin-top:auto;border-top:1px solid #2a3352;padding:12px 8px 0;font-size:12.5px}
+.admin .side .me b{color:#fff;display:block}
+.admin .side .me .tryrole{display:block;margin-top:8px;color:#ffd27a;font-size:11.5px}
+.admin .side .me .tryrole select{display:block;width:100%;margin-top:4px;font:inherit;font-size:12px;background:#1b2238;color:#fff;border:1px solid #3a4466;border-radius:6px;padding:3px 6px}
+.admin .side .me button{margin-top:8px;font:inherit;font-size:12px;background:none;border:1px solid #3a4466;color:#c9cfe0;border-radius:6px;padding:3px 9px;cursor:pointer}
+
+.admin .main{min-width:0;display:flex;flex-direction:column}
+.admin .top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 24px;background:var(--card);border-bottom:1px solid var(--line)}
+.admin .top h1{font-size:17px;margin:0;margin-right:auto}
+.admin .chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;border:1px solid var(--line);border-radius:20px;padding:2px 10px;background:#fff;color:var(--muted)}
+.admin .chip b{color:var(--ink);font-weight:600}
+.admin .chip.env{background:var(--warnbg);border-color:#f2d59a;color:var(--warn)}
+.admin .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.admin .seg button{font:inherit;font-size:12.5px;border:0;background:#fff;padding:4px 10px;cursor:pointer;color:var(--muted)}
+.admin .seg button.on{background:var(--ink);color:#fff}
+.admin .search{display:flex;gap:6px}
+.admin .search input{font:inherit;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:5px 10px;width:230px;background:#fff}
+.admin .upd{font-size:12px;color:var(--muted)}
+
+.admin .content{padding:18px 24px 40px;display:flex;flex-direction:column;gap:16px}
+.admin .alerts{display:flex;flex-direction:column;gap:6px}
+.admin .alert{display:flex;gap:10px;align-items:center;border-radius:10px;padding:9px 14px;font-size:13px;border:1px solid}
+.admin .alert.p1{background:var(--badbg);border-color:#f3b4c0;color:#7d1f30}
+.admin .alert.p2{background:var(--warnbg);border-color:#f2d59a;color:#6b4300}
+.admin .alert.stale{background:var(--nonebg);border-color:#ddd5c6;color:#555}
+.admin .alert .tag{font-weight:700;font-size:11.5px;border-radius:5px;padding:1px 6px;background:rgba(0,0,0,.08)}
+.admin .alert a{margin-left:auto;color:inherit;font-weight:600;white-space:nowrap;cursor:pointer;text-decoration:underline}
+
+.admin .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.admin .card h2{font-size:14px;margin:0 0 2px;display:flex;align-items:center;gap:8px}
+.admin .card h2 .code{font-size:11px;color:var(--muted);font-weight:600;background:var(--cream);border:1px solid var(--line);border-radius:5px;padding:0 5px}
+.admin .card .src{font-size:11.5px;color:var(--muted);margin-bottom:10px}
+.admin .card .more{font-size:12.5px;font-weight:600;color:var(--info);cursor:pointer;text-decoration:none}
+
+.admin .grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.admin .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:4px 0 10px}
+.admin .kpi{min-width:0}
+.admin .kpi .v{font-size:22px;overflow-wrap:anywhere;font-weight:700;line-height:1.2}
+.admin .kpi .l{font-size:12px;color:var(--muted)}
+.admin .kpi .d{font-size:11.5px}
+.admin .up{color:var(--ok)}.admin .down{color:var(--bad)}
+
+.admin .nosrc{border:1px dashed #cfc5b2;background:repeating-linear-gradient(-45deg,#faf6ef,#faf6ef 8px,#f5efe4 8px,#f5efe4 16px);border-radius:10px;padding:14px;color:var(--muted);font-size:12.5px}
+.admin .nosrc b{display:block;color:#555;font-size:13px;margin-bottom:2px}
+
+/* tasks */
+.admin .tasks{display:flex;flex-direction:column}
+.admin .task{display:grid;grid-template-columns:auto 1fr auto auto;gap:12px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.admin .task:first-child{border-top:0}
+.admin .task .t{font-weight:600}
+.admin .task .s{font-size:12px;color:var(--muted)}
+.admin .due{font-size:12px;font-weight:600;white-space:nowrap}
+.admin .due.late{color:var(--bad)}.admin .due.soon{color:var(--warn)}
+
+/* badges */
+.admin .b{display:inline-block;font-size:11.5px;font-weight:600;border-radius:6px;padding:1px 7px;white-space:nowrap}
+.admin .b.ok{background:var(--okbg);color:var(--ok)}
+.admin .b.warn{background:var(--warnbg);color:var(--warn)}
+.admin .b.bad{background:var(--badbg);color:var(--bad)}
+.admin .b.info{background:var(--infobg);color:var(--info)}
+.admin .b.none{background:var(--nonebg);color:#666}
+
+/* tables */
+.admin .tbl{width:100%;border-collapse:collapse;font-size:13px}
+.admin .tbl th{text-align:left;font-size:11.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.admin .tbl td{padding:8px;border-bottom:1px solid #f0e8da;vertical-align:top}
+.admin .tbl tr.click{cursor:pointer}
+.admin .tbl tr.click:hover td{background:#fbf6ec}
+.admin .mono{font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+.admin .num{text-align:right;font-variant-numeric:tabular-nums}
+.admin .filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.admin .filters select,.admin .filters input{font:inherit;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:5px 9px;background:#fff}
+.admin .pager{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--muted);margin-top:10px}
+
+/* buttons */
+.admin .btn{font:inherit;font-size:13px;font-weight:600;border-radius:8px;padding:6px 13px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+.admin .btn.pri{background:var(--ink);border-color:var(--ink);color:#fff}
+.admin .btn.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.admin .btn.bad{background:#fff;border-color:#f3b4c0;color:var(--bad)}
+.admin .btn:disabled{opacity:.45;cursor:not-allowed}
+.admin .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+
+/* bars */
+.admin .bars{display:flex;align-items:flex-end;gap:5px;height:90px;padding-top:6px}
+.admin .bars div{flex:1;background:#d9cff8;border-radius:4px 4px 0 0;position:relative}
+.admin .bars div.cur{background:var(--violet)}
+.admin .bars-x{display:flex;gap:5px;font-size:10.5px;color:var(--muted)}
+.admin .bars-x span{flex:1;text-align:center}
+.admin .meter{height:8px;border-radius:5px;background:#eee5d6;overflow:hidden}
+.admin .meter i{display:block;height:100%;background:var(--violet)}
+.admin .stack{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:6px 0}
+.admin .stack i{display:block;height:100%}
+.admin .legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted)}
+.admin .legend span::before{content:'';display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;background:var(--c)}
+
+/* order detail */
+.admin .detail{display:grid;grid-template-columns:1.4fr 1fr;gap:16px;align-items:start}
+.admin .kv{display:grid;grid-template-columns:150px 1fr;gap:6px 12px;font-size:13px}
+.admin .kv dt{color:var(--muted)}
+.admin .kv dd{margin:0}
+.admin .states{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px}
+.admin .state{border:1px solid var(--line);border-radius:10px;padding:6px 11px;background:#fff;font-size:12px}
+.admin .state b{display:block;font-size:13px}
+.admin .tl{list-style:none;margin:0;padding:0;position:relative}
+.admin .tl li{display:grid;grid-template-columns:92px 16px 1fr;gap:8px;padding:5px 0;font-size:13px}
+.admin .tl .tm{color:var(--muted);font-size:12px;text-align:right}
+.admin .tl .dot{width:10px;height:10px;border-radius:50%;margin-top:5px;background:#c9bfae}
+.admin .tl .dot.sys{background:var(--info)}.admin .tl .dot.pay{background:var(--ok)}.admin .tl .dot.staff{background:var(--gold)}.admin .tl .dot.err{background:var(--bad)}
+.admin .tl .who{font-size:11.5px;color:var(--muted)}
+.admin .files td,.admin .files th{text-align:center}
+.admin .files td:first-child,.admin .files th:first-child{text-align:left}
+.admin .back{font-size:13px;color:var(--info);cursor:pointer;font-weight:600}
+.admin .note{font-size:12px;color:var(--muted);margin-top:8px}
+.admin .masked{color:var(--muted)}
+
+/* refund flow */
+.admin .steps{display:flex;gap:0;margin:8px 0 14px}
+.admin .steps div{flex:1;text-align:center;font-size:12px;color:var(--muted);position:relative;padding-top:20px}
+.admin .steps div::before{content:'';position:absolute;top:5px;left:50%;width:12px;height:12px;border-radius:50%;background:#d8cfbf;transform:translateX(-50%)}
+.admin .steps div::after{content:'';position:absolute;top:10px;left:calc(50% + 8px);right:calc(-50% + 8px);height:2px;background:#d8cfbf}
+.admin .steps div:last-child::after{display:none}
+.admin .steps div.done::before,.admin .steps div.done::after{background:var(--ok)}
+.admin .steps div.cur{color:var(--ink);font-weight:600}
+.admin .steps div.cur::before{background:var(--gold);box-shadow:0 0 0 4px #fff0c4}
+.admin .form{display:grid;grid-template-columns:150px 1fr;gap:10px 12px;align-items:center;font-size:13px}
+.admin .form input,.admin .form select,.admin .form textarea{font:inherit;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:6px 9px;background:#fff;width:100%}
+.admin .form textarea{min-height:60px}
+.admin .callout{border-radius:10px;padding:10px 13px;font-size:12.5px;background:var(--infobg);color:#2c3a8f}
+.admin .callout.warn{background:var(--warnbg);color:#6b4300}
+.admin .callout.bad{background:var(--badbg);color:#7d1f30}
+
+/* login */
+.admin .login{min-height:100vh;display:grid;place-items:center;background:var(--night);padding:30px}
+.admin .lbox{width:380px;max-width:100%;background:var(--card);border-radius:16px;padding:28px 26px}
+.admin .lbox h1{font-size:19px;margin:12px 0 4px}
+.admin .lbox p{color:var(--muted);font-size:13px;margin:0 0 16px}
+.admin .lbox label{display:block;font-size:12.5px;font-weight:600;margin:12px 0 5px}
+.admin .lbox input,.admin .lbox select{font:inherit;width:100%;border:1px solid var(--line);border-radius:9px;padding:9px 11px;background:#fff}
+.admin .lbox input.otp{letter-spacing:.5em;text-align:center;font-size:18px;font-weight:600}
+.admin .lbox .btn{width:100%;margin-top:16px;padding:9px}
+.admin .lsteps{display:flex;gap:6px;font-size:11.5px;color:var(--muted)}
+.admin .lsteps span{flex:1;border-top:3px solid #e6dccb;padding-top:5px}
+.admin .lsteps span.on{border-color:var(--gold);color:var(--ink);font-weight:600}
+.admin .lfoot{font-size:11.5px;color:var(--muted);margin-top:14px;text-align:center}
+
+@media (max-width:1180px){
+  .admin .detail{grid-template-columns:1fr}
+}
+@media (max-width:860px){
+  .admin .shell{grid-template-columns:1fr}
+  .admin .side{flex-direction:row;flex-wrap:wrap;padding:10px}
+  .admin .side .nav-h,.admin .side .me{display:none}
+  .admin .nav{display:flex;flex-wrap:wrap;gap:4px}
+  .admin .detail{grid-template-columns:1fr}
+  .admin .search input{width:150px}
+  .admin .content{padding:14px}
+  .admin .top{padding:10px 14px}
+}
+
+/* ── app: khong co trong mockup ── */
+.admin .side{position:sticky;top:0;height:100vh;overflow-y:auto}
+.admin .btn{white-space:nowrap}
+.admin .back,.admin a.link{text-decoration:none}
+.admin .back:hover,.admin a.link:hover{text-decoration:underline}
+.admin .lbox .logo{color:var(--ink);padding:0}
+.admin .tw{overflow-x:auto}
+.admin .col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.admin .detail>*{min-width:0}
+.admin .detail.even{grid-template-columns:1fr 1fr}
+.admin .link{font:inherit;background:none;border:0;padding:0;color:var(--info);font-weight:600;cursor:pointer;text-align:left}
+.admin .err{border-radius:10px;padding:9px 13px;font-size:13px;background:var(--badbg);color:#7d1f30}
+.admin .okmsg{border-radius:10px;padding:9px 13px;font-size:13px;background:var(--okbg);color:#14633f}
+.admin .empty{padding:22px 8px;text-align:center;color:var(--muted);font-size:13px}
+.admin .pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+.admin .kv dd{overflow-wrap:anywhere}
+.admin .seg button:disabled{opacity:.5}
+.admin .filters .seg{flex-wrap:wrap}
+.admin .qr{display:block;width:190px;height:190px;margin:6px auto;background:#fff;border-radius:8px}
+.admin .secret{font-family:ui-monospace,Consolas,monospace;font-size:12px;text-align:center;overflow-wrap:anywhere;color:var(--muted)}
+.admin .thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.admin a.btn{text-decoration:none;display:inline-block}
+.admin .tbl tr.sel td{background:#fbf6ec}
+.admin :focus-visible{outline:2px solid var(--violet);outline-offset:2px}
+@media (max-width:1180px){
+  .admin .detail.even{grid-template-columns:1fr}
+}
+@media (max-width:860px){
+  .admin .shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
+  .admin .side{position:static;height:auto}
+  .admin .side .logo{padding:2px 8px 6px}
+  .admin .side .me{display:flex;gap:8px;align-items:center;margin:0 0 0 auto;border:0;padding:0}
+  .admin .side .me b,.admin .side .me span,.admin .side .me br{display:none}
+  .admin .side .me button{margin:0}
+  .admin .task{grid-template-columns:auto 1fr;gap:6px 10px}
+  .admin .kv,.admin .form{grid-template-columns:1fr;gap:2px}
+  .admin .kv dd{margin-bottom:8px}
+  .admin .form>*{margin-bottom:6px}
+}
+
+/* .err (hop bao loi) co padding, khong de dinh vao cham dien bien */
+.admin .tl .dot.err{padding:0}
+.admin .nav a .n{margin-left:6px}
+
+/* tinh trang he thong (mockups/tinh-trang-he-thong.html) */
+.admin .sys td:first-child{width:92px}
+.admin .sys tr:not(.grp) td:last-child,.admin .sys th:last-child{text-align:right;white-space:nowrap;color:var(--muted);font-size:12px}
+.admin .sys .grp td{background:var(--cream);font-size:11.5px;font-weight:600;color:var(--muted);padding:5px 8px}
+.admin .sys .nt{color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}
+.admin .sys tr.bad .nt{color:var(--bad)}.admin .sys tr.warn .nt{color:var(--warn)}
+.admin .sum{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.admin .sum>b{font-size:18px}
+.admin .sum .upd{margin-left:auto}
+
+/* cai dat bot (mockups/cai-dat-bot.html) */
+.admin .tabs{align-self:flex-start}
+.admin .tabs .seg button{padding:6px 14px}
+.admin .set{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center;padding:11px 0;border-top:1px solid #f0e8da}
+.admin .set:first-of-type{border-top:0}
+.admin .set .t{font-weight:600}
+.admin .set .s,.admin .msgs .s,.admin .card>.s{font-size:12.5px;color:var(--muted)}
+.admin .set select,.admin .set input[type=number]{font:inherit;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:5px 9px;background:#fff;color:var(--ink)}
+.admin .set input[type=number]{width:76px;text-align:right}
+.admin .set .ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.admin .sw{appearance:none;width:36px;height:20px;border-radius:12px;background:#d5cdbd;position:relative;cursor:pointer;margin:0;flex:none}
+.admin .sw::after{content:'';position:absolute;width:16px;height:16px;border-radius:50%;background:#fff;top:2px;left:2px}
+.admin .sw:checked{background:var(--ok)}.admin .sw:checked::after{left:18px}
+.admin .sw:disabled{opacity:.5;cursor:not-allowed}
+.admin .msgs th:not(:first-child),.admin .msgs td:not(:first-child){text-align:center;width:84px;vertical-align:middle}
+.admin .save{position:sticky;bottom:0;display:flex;gap:10px;align-items:center;justify-content:flex-end;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 16px}
+.admin .save>span{margin-right:auto;font-size:13px;color:var(--warn);font-weight:600}
+@media (max-width:860px){
+  .admin .set:not(.one){grid-template-columns:1fr}
+  .admin .set:not(.one) .ctl{justify-content:flex-start}
+}
+
+/* thanh mockup, khong co trong ban that */
+.mk{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:8px 16px;background:#2B1E3F;color:#fff;font:13px 'Be Vietnam Pro',system-ui,sans-serif}
+.mk b{color:#FFC63D}.mk select,.mk button{font:inherit;border:1px solid #5a4a78;background:#3a2b52;color:#fff;border-radius:6px;padding:4px 9px;cursor:pointer}
+.mk label{display:flex;gap:6px;align-items:center}.mk .r{margin-left:auto}
+/* phan moi */
+@media (min-width:861px){.admin .side{height:calc(100vh - 46px)}}
+.admin .nav a{justify-content:flex-start;gap:9px}.admin .nav a .n{margin-left:auto}.admin .nav a .no{font-size:11.5px;color:#7f88a8;width:17px;font-variant-numeric:tabular-nums}
+.admin .st{font-size:11px;font-weight:600;border-radius:5px;padding:1px 6px;margin-left:auto;white-space:nowrap;display:none}
+.notes .admin .st{display:inline-block}
+.admin .st.c{background:var(--okbg);color:var(--ok)}.admin .st.d1{background:var(--infobg);color:var(--info)}.admin .st.d2{background:#efe8fd;color:#6a45d8}.admin .st.d3{background:var(--nonebg);color:#666}.admin .st.q{background:var(--warnbg);color:var(--warn)}
+.admin .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.admin .card h3{font-size:13px;margin:14px 0 6px}
+.admin .hb{display:grid;grid-template-columns:150px minmax(0,1fr) 110px;gap:6px 12px;align-items:center;font-size:13px;margin-top:8px}
+.admin .hb .num{white-space:nowrap}.admin .hb .meter i.b2{background:#d9cff8}
+.admin .board{display:grid;grid-template-columns:repeat(5,minmax(170px,1fr));gap:12px;overflow-x:auto}
+.admin .lane{background:var(--cream);border:1px solid var(--line);border-radius:12px;padding:10px;min-width:0}
+.admin .lane h3{margin:0 0 8px;font-size:13px;display:flex;justify-content:space-between}
+.admin .job{background:#fff;border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin-top:8px;font-size:12.5px;cursor:pointer}.admin .job b{display:block}.admin .job .mt{color:var(--muted);font-size:12px}
+.admin .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:10px;padding:10px 16px;font-size:13px;z-index:9;max-width:90vw}
+.admin .tag2{display:inline-block;font-size:11.5px;border:1px solid var(--line);border-radius:6px;padding:0 6px;background:#fff;color:var(--muted)}
+.admin .chat{display:flex;flex-direction:column;gap:8px;margin-top:8px}.admin .chat div{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 11px;font-size:13px;max-width:85%}.admin .chat .me2{align-self:flex-end;background:var(--infobg)}.admin .chat small{display:block;color:var(--muted)}
+@media (max-width:1180px){.admin .two{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:860px){.admin .hb{grid-template-columns:105px minmax(0,1fr) auto}.admin .nav a .no{display:none}}
+</style></head><body>
+<div class="mk"><b>MOCKUP</b><label>Xem với vai trò <select id="role"></select></label><label><input type="checkbox" id="notes" checked> Hiện ghi chú đợt làm</label><span>Mọi số và tên đều là ví dụ</span><button class="r" id="cov">Bảng đối chiếu danh sách</button></div>
+<div class="admin"><div class="shell"><aside class="side"><div class="logo"><i><span style="height:8px"></span><span style="height:16px"></span><span style="height:11px"></span></i>Solsong <small>Quản trị</small></div><nav class="nav" id="nav"></nav><div class="me"><b id="mename">Nguyễn Văn Mẫu</b><span id="merole"></span></div></aside>
+<div class="main"><header class="top"><h1 id="h"></h1><div class="seg" id="days"><button>Hôm nay</button><button>7 ngày</button><button class="on">30 ngày</button></div><form class="search" id="sf"><input id="q" aria-label="Tìm" placeholder="Mã đơn, email, mã giao dịch"><button class="btn">Tìm</button></form></header><main class="content" id="c"></main></div></div></div>
+<script>
+const $=s=>document.querySelector(s), vnd=n=>Math.round(n).toLocaleString('vi-VN')+'đ', usd=n=>'$'+n.toFixed(2), RATE=26000, pct=(a,b)=>(a/b*100).toFixed(1).replace('.',',')+'%';
+const ST={c:'Đã có',d1:'Đợt 1',d2:'Đợt 2',d3:'Đợt 3',q:'Cần chốt'};
+const st=s=>s?`<span class="st ${s}">${ST[s]}</span>`:'', b=(t,c='none')=>`<span class="b ${c}">${t}</span>`;
+const card=(t,s,h,src='')=>`<section class="card"><h2>${t}${st(s)}</h2>${src?`<div class="src">${src}</div>`:''}${h}</section>`;
+const kp=l=>`<div class="kpis">${l.map(([v,n,d])=>`<div class="kpi"><div class="v">${v}</div><div class="l">${n}</div>${d?`<div class="d ${d[0]==='-'?'down':'up'}">${d}</div>`:''}</div>`).join('')}</div>`;
+const tbl=(h,r,go)=>`<div class="tw"><table class="tbl"><thead><tr>${h.map(x=>x[0]==='#'?`<th class="num">${x.slice(1)}</th>`:`<th>${x}</th>`).join('')}</tr></thead><tbody>${r.map((x,i)=>`<tr${go&&go(i)?` class="click" data-go="${go(i)}"`:''}>${x.map((y,j)=>`<td${h[j][0]==='#'?' class="num"':''}>${y}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+const btn=(t,m,c='')=>`<button class="btn ${c}" data-say="${m}">${t}</button>`;
+const kv=r=>`<dl class="kv">${r.map(([a,c])=>`<dt>${a}</dt><dd>${c}</dd>`).join('')}</dl>`;
+const sel=(...o)=>`<select>${o.map(x=>`<option>${x}</option>`).join('')}</select>`;
+const hb=(l,max)=>`<div class="hb">${l.map(([n,v,t])=>`<span>${n}</span><span class="meter"><i style="width:${v/max*100}%"></i></span><span class="num">${t}</span>`).join('')}</div>`;
+const set=(t,s,c)=>`<div class="set"><div><div class="t">${t}</div><div class="s">${s}</div></div><div class="ctl">${c}</div></div>`;
+const sw=on=>`<input type="checkbox" class="sw" aria-label="Bật tắt" ${on?'checked':''}>`;
+const eye=(m,f)=>`<span class="masked">${m}</span> <button class="link" data-eye="${f}">Hiện</button>`;
+
+// ── So vi du, moi tong deu tinh tu day ──
+const P=[['Bài hát',149000,120,'n'],['Video bạn hát',499000,18,'v'],['Tải chất lượng cao',99000,38,'n'],['Acoustic',49000,46,'n'],['Video ảnh',99000,22,'v'],['Karaoke',49000,31,'n']];
+const rev=P.reduce((n,p)=>n+p[1]*p[2],0), revV=P.filter(p=>p[3]==='v').reduce((n,p)=>n+p[1]*p[2],0), refund=745000;
+const O={made:214,paid:120,video:36,done:109,run:5,err:3,ref:3};
+const C=[['Tạo nhạc (Suno)','RunningHub',214*.08+46*.08],['Quay video bạn hát (MiniMax H3)','RunningHub',18*14.28],['Viết và soát lời (GPT-6.2 Sol)','OpenAI',214*.083],['Đổi giọng, tách giọng','RunningHub',9.6]];
+const F=[['Modal','Máy chủ',12.4],['Cloudflare','Máy chủ, lưu trữ',5],['Phí cổng VNPAY','Thanh toán',rev*.011/RATE],['Nhân sự','Vận hành',0]];
+const ai=C.reduce((n,c)=>n+c[2],0), fix=F.reduce((n,c)=>n+c[2],0), cost=(ai+fix)*RATE, profit=rev-refund-cost;
+const songCost=(ai-C[1][2])/O.made;
+const U=[['Trần Thị Mẫu','m•••u@vidu.vn','mau@vidu.vn','090•••123','0900000123',4,1391000,'Quay lại','ok'],['Lê Văn Thử','t•••u@vidu.vn','thu@vidu.vn','—','—',1,149000,'Mới','ok'],['Phạm Ví Dụ','d•••u@vidu.vn','du@vidu.vn','091•••456','0910000456',2,746000,'Quay lại','ok'],['Hoàng Nháp','n•••p@vidu.vn','nhap@vidu.vn','—','—',0,0,'Chưa mua','ok'],['Đỗ Giả Định','g•••h@vidu.vn','gia@vidu.vn','—','—',1,149000,'Mới','bad']];
+const OR=[['a1f0c2d49e77','25/12 11:20',0,'Bài hát, Video bạn hát','Video',['Đang quay video','info'],648000,'Minh','còn 12 phút','ok'],['b72e19c0aa31','25/12 10:58',2,'Bài hát, Acoustic','Music Only',['Đang thu acoustic','info'],198000,'—','còn 4 phút','ok'],['c03d5571be90','25/12 09:41',4,'Bài hát','Music Only',['Lỗi tạo nhạc','bad'],149000,'Minh','quá 1 giờ','bad'],['d5597ab1f204','24/12 21:07',0,'Bài hát, Video ảnh','Video',['Đã giao','ok'],248000,'—','—',''],['e8812cc93b16','24/12 18:30',1,'Bài hát','Music Only',['Đang hoàn tiền','warn'],149000,'Lan','còn 41 giờ','ok']];
+const uname=i=>`<a class="link" href="#users/${i}">${U[i][1]}</a>`;
+
+const NAV=[['home','Tổng quan'],['users','Người dùng',1],['orders','Đơn hàng',8],['make','Sản xuất bài hát & video',1],['cs','Chăm sóc khách hàng',4],['money','Tài chính & chi phí',2],['ai','AI & API',1],['stats','Báo cáo & phân tích'],['sec','Bảo mật & kiểm soát',1],['cfg','Cấu hình hệ thống']];
+const ROLES={AD:['Quản trị cao nhất',NAV.map(n=>n[0])],DH:['Điều hành',['home','orders','make','cs','money','ai','stats']],QT:['Quản trị truy cập',['home','ai','sec','cfg']],QV:['Trưởng vận hành',['home','orders','make','cs','ai','stats']],VH:['Nhân viên vận hành',['home','orders','make']],CS:['Chăm sóc khách hàng',['home','users','orders','cs']],TC:['Tài chính',['home','orders','money','stats']],RT:['Quyền riêng tư và nội dung',['home','users','cs']],KT:['Kiểm soát nội bộ',['home','sec']]};
+let role='AD'; const tab={};
+const tabs=(k,l)=>{const cur=tab[k]??0;return `<div class="tabs"><div class="seg" role="tablist">${l.map((x,i)=>`<button role="tab" aria-selected="${i===cur}" class="${i===cur?'on':''}" data-tab="${k}:${i}">${x[0]}</button>`).join('')}</div></div>${l[cur][1]()}`};
+
+const S={
+home:()=>`<div class="alerts"><div class="alert p1"><span class="tag">Lỗi</span>Ví RunningHub còn $9.40, không đủ quay một video bạn hát.<a href="#ai">Xem</a></div></div>`+
+ card('Đơn hàng trong 30 ngày','d1',kp([[O.made,'bài đã tạo'],[O.paid,'đơn đã trả tiền','+12% so với kỳ trước'],[O.run,'đang xử lý'],[pct(O.done,O.paid),'hoàn thành'],[pct(O.err,O.paid),'lỗi'],[pct(O.ref,O.paid),'hoàn tiền']])+hb([['Video',O.video,`${O.video} đơn`],['Music Only',O.paid-O.video,`${O.paid-O.video} đơn`]],O.paid)+'<div class="note">Đơn Video: có mua Video bạn hát hoặc Video ảnh. Còn lại là Music Only.</div>')+
+ `<div class="two">`+card('Tiền','d1',kp([[vnd(rev),'doanh thu','+18% so với kỳ trước'],[vnd(cost),'chi phí'],[vnd(profit),'lợi nhuận tạm tính']])+'<div class="note">Lợi nhuận = doanh thu − hoàn tiền − chi phí đã ghi nhận. Chi phí nhân sự chưa nhập nên lợi nhuận thật thấp hơn.</div><a class="more" href="#money">Xem tài chính</a>')+
+ card('Khách hàng','d1',kp([[61,'khách mới','+9 so với kỳ trước'],[23,'khách quay lại'],['27,4%','tỷ lệ quay lại']])+'<div class="note">Khách quay lại: đã trả tiền từ hai đơn trở lên.</div><a class="more" href="#users">Xem người dùng</a>')+`</div>`+
+ card('Việc cần làm','c',`<div class="tasks"><div class="task">${b('Lỗi','bad')}<div><div class="t">Đơn c03d5571be90 lỗi tạo nhạc</div><div class="s">Khách đã trả 149.000đ</div></div><span class="due late">quá 1 giờ</span><a class="link" href="#orders/2">Mở</a></div><div class="task">${b('Hoàn tiền','warn')}<div><div class="t">Đề nghị hoàn 149.000đ chờ duyệt</div><div class="s">Đơn e8812cc93b16, lập bởi Lan</div></div><span class="due soon">còn 41 giờ</span><a class="link" href="#money">Mở</a></div><div class="task">${b('Khiếu nại','info')}<div><div class="t">4 yêu cầu chưa ai nhận</div><div class="s">Cũ nhất gửi 3 giờ trước</div></div><span></span><a class="link" href="#cs">Mở</a></div></div>`),
+
+users:id=>id!==''?userView(+id):tabs('users',[['Khách hàng',()=>card('Danh sách khách hàng','d1',`<div class="filters"><input placeholder="Email hoặc số điện thoại" aria-label="Tìm khách">${sel('Mọi nhóm','Mới','Quay lại','Chưa mua')}${sel('Mọi trạng thái','Hoạt động','Đã khoá')}</div>`+tbl(['Khách','Email','Nhóm','#Đơn đã trả','#Tổng chi','Trạng thái'],U.map(u=>[u[0],`<span class="masked">${u[1]}</span>`,b(u[7],u[7]==='Quay lại'?'ok':u[7]==='Mới'?'info':'none'),u[5],vnd(u[6]),u[8]==='ok'?b('Hoạt động','ok'):b('Đã khoá','bad')]),i=>'users/'+i)+'<div class="note">Email và số điện thoại được che. Bấm Hiện trong hồ sơ thì xem được, và nhật ký ghi lại ai đã xem.</div>')],
+ ['Nhân sự nội bộ',()=>card('Tài khoản nhân viên','c',tbl(['Tên','Vai trò','Trạng thái','Đăng nhập gần nhất',''],[['Nguyễn Văn Mẫu','Quản trị cao nhất',b('Hoạt động','ok'),'25/12 08:10',''],['Minh (ví dụ)','Nhân viên vận hành',b('Hoạt động','ok'),'25/12 07:55',btn('Đổi vai trò','Gửi đề nghị đổi vai trò, chờ người thứ hai duyệt')],['Lan (ví dụ)','Tài chính',b('Chưa đăng nhập','warn'),'—',btn('Đổi vai trò','Gửi đề nghị đổi vai trò, chờ người thứ hai duyệt')]])+`<div class="row" style="margin-top:12px">${btn('Mời nhân viên','Mở form mời nhân viên như hiện tại','pri')}</div>`)]]),
+
+orders:id=>id!==''?orderView(+id):card('Danh sách đơn','d1',`<div class="filters">${sel('Video và Music Only','Video','Music Only')}${sel('Mọi trạng thái','Đang xử lý','Lỗi','Đã huỷ','Cần làm lại','Đã giao')}${sel('Mọi người phụ trách','Chưa giao ai','Minh','Lan')}${sel('Mọi hạn','Quá hạn','Sắp tới hạn')}${btn('Xuất CSV','Tải danh sách đang lọc, không kèm email')}</div>`+tbl(['Mã đơn','Tạo lúc','Khách','Loại','Trạng thái','#Tiền','Phụ trách','Hạn giao'],OR.map(o=>[`<span class="mono">${o[0]}</span>`,o[1],`<span class="masked">${U[o[2]][1]}</span>`,`${b(o[4],o[4]==='Video'?'info':'none')} <div class="src" style="margin:3px 0 0">${o[3]}</div>`,b(...o[5]),vnd(o[6]),o[7],`<span class="due ${o[9]==='bad'?'late':''}">${o[8]}</span>`]),i=>'orders/'+i)),
+
+make:()=>tabs('make',[['Đang sản xuất',()=>card('Tiến độ từng công đoạn','d1',`<div class="board">${[['Viết lời',[]],['Tạo nhạc',[['c03d5571be90','Lỗi, đã thử 3 lần','bad',2]]],['Thu acoustic',[['b72e19c0aa31','Chạy 2 phút','info',1]]],['Quay video',[['a1f0c2d49e77','6/10 đoạn, $8.64','info',0]]],['Chờ kiểm duyệt',[['f310bb27d5c8','Máy đo thấy miệng lệch','warn',null]]]].map(([n,l])=>`<div class="lane"><h3>${n}<span>${l.length}</span></h3>${l.map(x=>`<div class="job" ${x[3]===null?'data-tab="make:1"':`data-go="orders/${x[3]}"`}><b class="mono">${x[0]}</b>${b(x[1],x[2])}</div>`).join('')||'<span class="note">Trống</span>'}</div>`).join('')}</div>`)],
+ ['Kiểm duyệt',()=>card('Sản phẩm chờ kiểm duyệt','q',`<div class="callout">Khách nhận bài tự động sau vài phút. Chỉ sản phẩm máy nghi có lỗi mới dừng ở đây chờ người duyệt.</div>`+tbl(['Đơn','Sản phẩm','Lý do dừng','Chờ',''],[['<span class="mono">f310bb27d5c8</span>','Video bạn hát','Miệng lệch ở đoạn 4 và 7','6 phút',`<div class="row">${btn('Giao cho khách','Đã duyệt, gửi email giao','ok')}${btn('Quay lại 2 đoạn','Quay lại đoạn 4 và 7, khoảng $2.90')}</div>`]]))],
+ ['Phiên bản và tệp',()=>card('Tệp đã tạo','d1',tbl(['Đơn','Phiên bản','Loại','Tạo lúc','Dung lượng','Đang dùng'],[['<span class="mono">d5597ab1f204</span>','Bản 1','Nhạc','24/12 21:10','2,8 MB',b('Đã giao','ok')],['<span class="mono">d5597ab1f204</span>','Bản 2','Nhạc','24/12 21:10','2,7 MB','—'],['<span class="mono">d5597ab1f204</span>','Video ảnh','Video','24/12 21:22','31 MB',b('Đã giao','ok')],['<span class="mono">d5597ab1f204</span>','Bản 1, tạo lại lần 1','Nhạc','24/12 21:40','2,8 MB','—']])+'<div class="note">Mở nghe hoặc xem nội dung của khách cần có lý do, và nhật ký ghi lại.</div>')]]),
+
+cs:()=>tabs('cs',[['Yêu cầu hỗ trợ',()=>card('Hộp thư hỗ trợ','c',`<div class="filters">${sel('Mọi loại','Khiếu nại','Sửa sản phẩm','Hoàn tiền','Bản quyền')}${sel('Mọi trạng thái','Chưa ai nhận','Của tôi','Chờ bộ phận khác','Đã đóng')}</div>`+tbl(['Mã','Loại','Khách','Đơn','Phụ trách','Chờ trả lời'],[['KN-251225-7F2A','Lời không đúng mô tả',U[4][1],'c03d5571be90','Chưa ai nhận','<span class="due">3 giờ</span>'],['KN-251224-1C9D','Muốn hoàn tiền',U[1][1],'e8812cc93b16','Lan','<span class="due late">14 giờ</span>'],['KN-251224-88B0','Yêu cầu sửa lời',U[0][1],'d5597ab1f204','Minh','đã trả lời']],()=>'cs/1'))],
+ ['Hiệu suất',()=>card('Thời gian phản hồi và hài lòng','d2',kp([['2 giờ 10','trả lời lần đầu, giữa'],['9 giờ 30','xử lý xong, giữa'],['91%','trả lời trong 12 giờ'],['4,6 / 5','hài lòng, 34 lượt chấm']])+'<div class="note">Điểm hài lòng lấy từ một câu hỏi trong email đóng yêu cầu.</div>'+tbl(['Nhân viên','#Đang giữ','#Đã đóng','#Trả lời đầu','#Hài lòng'],[['Lan',3,21,'1 giờ 40','4,7'],['Minh',2,13,'2 giờ 55','4,4']]))]]),
+
+money:()=>tabs('money',[['Kết quả',()=>`<div class="two">`+card('Lãi lỗ tạm tính 30 ngày','d1',kv([['Doanh thu',vnd(rev)],['Hoàn tiền','−'+vnd(refund)],['Chi phí AI','−'+vnd(ai*RATE)],['Máy chủ, phí cổng','−'+vnd(fix*RATE)],['Nhân sự',b('Chưa nhập','warn')],['<b>Lợi nhuận tạm tính</b>',`<b>${vnd(profit)}</b>`]])+`<div class="note">Quy đổi 1 USD = ${RATE.toLocaleString('vi-VN')}đ, sửa trong Cấu hình.</div>`)+card('Doanh thu theo dịch vụ','d1',hb(P.map(p=>[p[0],p[1]*p[2],vnd(p[1]*p[2])]).sort((x,y)=>y[1]-x[1]),17880000))+`</div>`],
+ ['Giao dịch và hoàn tiền',()=>card('Giao dịch VNPAY','c',tbl(['Mã giao dịch','Đơn','Lúc','#Số tiền','Trạng thái',''],[['SS251225112044','a1f0c2d49e77','25/12 11:21',vnd(648000),b('Đã thu','ok'),''],['SS251224183112','e8812cc93b16','24/12 18:31',vnd(149000),b('Đang hoàn','warn'),btn('Duyệt hoàn','Cần người khác với người lập đề nghị','ok')]]))],
+ ['Chi phí',()=>card('Chi phí AI, máy tự ghi','d2',tbl(['Việc','Nhà cung cấp','#30 ngày','#Tỷ trọng'],C.map(c=>[c[0],c[1],usd(c[2]),pct(c[2],ai)])))+card('Chi phí khác, nhập tay mỗi tháng','d2',tbl(['Khoản','Nhóm','#Số tiền',''],F.map(f=>[f[0],f[1],f[2]?usd(f[2]):'—',f[0].startsWith('Phí')?'<span class="tag2">tự tính</span>':btn('Nhập','Nhập số tiền tháng này, kèm hoá đơn')])))],
+ ['Đối soát',()=>card('Đối soát với VNPAY','d2',`<div class="row">${btn('Tải tệp VNPAY lên','Chọn tệp đối soát tải từ cổng VNPAY','pri')}${btn('Xuất báo cáo tháng','Tải báo cáo CSV')}</div>`+tbl(['Kết quả','#Giao dịch','#Số tiền'],[[b('Khớp','ok'),119,vnd(rev-149000)],[b('Có ở VNPAY, thiếu ở Solsong','bad'),0,'0đ'],[b('Có ở Solsong, thiếu ở VNPAY','warn'),1,vnd(149000)]]))]]),
+
+ai:()=>tabs('ai',[['Nhà cung cấp',()=>card('Tình trạng và số dư','c',tbl(['Dịch vụ','Dùng cho','Tình trạng','Số dư','Key'],[['RunningHub','Tạo nhạc, quay video',b('Sắp hết tiền','bad'),'$9.40',b('Đã đặt','ok')],['OpenAI','Viết lời',b('Đang chạy','ok'),'<span class="masked">OpenAI không cho đọc</span>',b('Đã đặt','ok')],['Modal','Tách giọng, ghép video',b('Đang chạy','ok'),'<span class="masked">không đọc được</span>',b('Đã đặt','ok')],['VNPAY','Thanh toán',b('Đang chạy','ok'),'—',b('Đã đặt','ok')],['Gmail','Gửi email',b('Đang chạy','ok'),'—',b('Đã đặt','ok')]])+'<div class="note">Trang này chỉ báo key đã đặt hay chưa và có dùng được không. Giá trị key không bao giờ hiện ở đây, đổi key vẫn làm bằng lệnh trên máy quản trị.</div>')],
+ ['Lượt gọi và lỗi',()=>card('Lượt gọi trong 30 ngày','d2',tbl(['Dịch vụ','#Lượt gọi','#Lỗi','#Trả lời, giữa','#Token','#Chi phí'],[['RunningHub · tạo nhạc',260,'2,3%','48 giây','—',usd(C[0][2])],['RunningHub · quay video',187,'3,7%','8,6 phút','—',usd(C[1][2])],['OpenAI · viết lời',391,'0,5%','30 giây','2,9 triệu',usd(C[2][2])],['RunningHub · giọng',96,'6,2%','1,9 phút','—',usd(C[3][2])]])+'<div class="note">Bắt đầu ghi từ ngày lên bản này, không có số cũ.</div>')],
+ ['Chi phí từng đơn',()=>card('Đơn tốn nhiều nhất','d1',tbl(['Đơn','Loại','#Nhạc','#Video','#Tổng','#Khách trả'],[['a1f0c2d49e77','Video','$0.24','$14.28','$14.52',vnd(648000)],['d5597ab1f204','Video','$0.33','$0.02','$0.35',vnd(248000)],['b72e19c0aa31','Music Only','$0.24','—','$0.24',vnd(198000)]],i=>'orders/'+[0,3,1][i]))],
+ ['Ngân sách',()=>card('Cảnh báo tiền','d2',set('Ngân sách AI mỗi tháng','Báo khi dùng tới 80% và 100%','<input type="number" value="500" aria-label="Ngân sách USD"> USD')+set('Ví RunningHub cần để ý','Báo vàng khi số dư dưới mức này','<input type="number" value="45" aria-label="Mức vàng"> USD')+set('Ví RunningHub báo lỗi','Báo đỏ khi số dư dưới mức này','<input type="number" value="15" aria-label="Mức đỏ"> USD')+`<h3>Tháng này</h3><div class="meter"><i style="width:${ai/500*100}%"></i></div><div class="note">${usd(ai)} trên $500</div>`)]]),
+
+stats:()=>`<div class="filters" style="margin:0">${sel('Theo ngày','Theo tháng','Theo quý')}${btn('Xuất CSV','Tải số liệu đang xem')}</div>`+card('Doanh thu 14 ngày gần nhất','d1',`<div class="bars">${[.9,1.1,.8,1.4,1.2,1,1.3,1.7,1.2,1.5,1.9,2.3,2.1,1.6].map((v,i)=>`<div class="${i===13?'cur':''}" title="${v} triệu" style="height:${v/2.3*100}%"></div>`).join('')}</div><div class="bars-x">${Array.from({length:14},(_,i)=>`<span>${i+12}</span>`).join('')}</div><div class="note">Tháng 12, đơn vị triệu đồng. Cao nhất 2,3 triệu ngày 23.</div>`)+
+ card('Lợi nhuận theo sản phẩm','d2',tbl(['Sản phẩm','#Số đơn','#Doanh thu','#Chi phí AI mỗi đơn','#Lãi gộp mỗi đơn'],P.map(p=>{const c={'Bài hát':songCost,'Video bạn hát':14.28,'Acoustic':.08,'Video ảnh':.02,'Karaoke':.1}[p[0]]??0;return [p[0],p[2],vnd(p[1]*p[2]),usd(c),vnd(p[1]-c*RATE)]}))+'<div class="note">Chưa trừ chi phí của các bài tạo xong mà khách không mua.</div>')+
+ `<div class="two">`+card('Từ lúc tạo bài tới lúc trả tiền','d1',hb([['Tạo bài xong',O.made,`${O.made} bài`],['Bấm thanh toán',141,'141'],['Đã trả tiền',O.paid,`${O.paid} (${pct(O.paid,O.made)})`]],O.made)+'<div class="note">Số người xem trang mà chưa tạo bài cần gắn công cụ đo và xin đồng ý của khách, nên chưa có.</div>')+card('Hiệu suất xử lý','d1',kp([['3 phút 5','tạo xong bài hát, giữa'],['14 phút','quay xong video, giữa'],['96%','đơn giao đúng hạn']]))+`</div>`,
+
+sec:()=>tabs('sec',[['Vai trò và quyền',()=>card('Vai trò nào thấy mục nào','q',tbl(['Vai trò',...NAV.map((n,i)=>String(i+1).padStart(2,'0'))],Object.values(ROLES).map(r=>[r[0],...NAV.map(n=>r[1].includes(n[0])?'●':'<span class="masked">·</span>')]))+`<div class="note">${NAV.map((n,i)=>`${String(i+1).padStart(2,'0')} ${n[1]}`).join(' · ')}</div>`)],
+ ['Duyệt hai người',()=>card('Đề nghị chờ duyệt','c',tbl(['Việc','Đối tượng','Người lập','Lúc',''],[['Đổi giá bán','Video bạn hát: 499.000đ → 599.000đ','Nguyễn Văn Mẫu','25/12 09:30',btn('Duyệt','Người lập không tự duyệt được','ok')]]))+card('Ủy quyền có thời hạn','c',tbl(['Người nhận','Quyền','Trần tiền','Hết hạn'],[['Lan (ví dụ)','Duyệt hoàn tiền',vnd(1000000),'31/12/2026']]))],
+ ['Nhật ký',()=>card('Nhật ký đăng nhập và thao tác','c',`<div class="filters">${sel('Mọi loại','Đăng nhập','Xem thông tin khách','Thay đổi dữ liệu','Bị từ chối')}${sel('Mọi nhân viên','Minh','Lan')}</div>`+tbl(['Lúc','Ai','Việc','Đối tượng','Trước → sau'],[['25/12 09:30','Nguyễn Văn Mẫu','Đề nghị đổi giá','Video bạn hát','499.000đ → 599.000đ'],['25/12 09:02','Lan','Xem email khách','Đơn e8812cc93b16','—'],['25/12 07:55','Minh','Đăng nhập','Việt Nam','—']]))],
+ ['Bất thường',()=>card('Cảnh báo bất thường','d2',tbl(['Lúc','Cảnh báo','Ai',''],[['24/12 23:48','Đăng nhập từ nước lạ','Minh',btn('Khoá phiên','Đăng xuất Minh khỏi mọi máy','bad')],['24/12 16:10','Xem email của 32 khách trong 10 phút','Lan',btn('Đã xem','Ghi vào nhật ký')]])+'<div class="note">Báo thêm vào nhóm Telegram.</div>')]]),
+
+cfg:()=>tabs('cfg',[['Sản phẩm và giá',()=>card('Giá bán','d3',tbl(['Sản phẩm','#Giá hiện tại','Đang bán',''],P.map(p=>[p[0],vnd(p[1]),sw(1),btn('Đổi giá','Lập đề nghị đổi giá, người thứ hai duyệt mới có hiệu lực')]))+'<div class="note">Đơn đã tạo mã thanh toán vẫn tính giá cũ.</div>')],
+ ['Quy trình',()=>card('Xử lý đơn','d3',set('Tạo lại tự động khi lỗi','Số lần máy tự thử trước khi báo nhân viên',sel('3 lần','2 lần','1 lần'))+set('Hạn giao bài hát','Quá hạn thì đơn hiện đỏ',sel('15 phút','30 phút','1 giờ'))+set('Hạn giao video bạn hát','Quá hạn thì đơn hiện đỏ',sel('60 phút','90 phút'))+set('Dừng video nghi lỗi để người duyệt','Tắt thì giao thẳng cho khách',sw(1)))],
+ ['Thông báo và email',()=>card('Mẫu email','d3',tbl(['Email','Gửi khi','Bật',''],[['Bài hát đã xong','Tạo xong bài',sw(1),btn('Sửa','Mở trình sửa có xem trước')],['Video đã xong','Ghép xong video',sw(1),btn('Sửa','Mở trình sửa có xem trước')],['Đã nhận yêu cầu hỗ trợ','Khách gửi yêu cầu',sw(1),btn('Sửa','Mở trình sửa có xem trước')]]))+card('Bot Telegram','c','<div class="note">Loại tin, chuông, giờ yên, ngưỡng ví như trang cài đặt hiện có.</div>')],
+ ['Hoàn tiền',()=>card('Chính sách hoàn tiền','q',set('Thời hạn yêu cầu hoàn','Tính từ lúc nhận bài',sel('6 giờ','24 giờ','3 ngày'))+set('Hạn xử lý','Quá hạn thì báo người phụ trách',sel('72 giờ','48 giờ'))+set('Cần người thứ hai duyệt','Luôn bật, không tắt được','<input type="checkbox" class="sw" checked disabled aria-label="Luôn bật">')+'<div class="note">Đổi ở đây phải khớp với điều khoản đang đăng trên web.</div>')],
+ ['Vận hành',()=>card('Tham số','d3',set('Tỷ giá USD','Dùng để quy đổi chi phí',`<input type="number" value="${RATE}" aria-label="Tỷ giá">`)+set('Số lượt tạo lại miễn phí','Áp dụng cho đơn mới',sel('2 lượt','1 lượt','3 lượt'))+set('Nhận đơn Video bạn hát','Tắt khi nhà cung cấp gặp sự cố',sw(1)))]]),
+};
+function userView(i){const u=U[i];if(!u)return'';const bad=u[8]==='bad';return `<a class="back" href="#users">‹ Danh sách khách hàng</a>`+card(`${u[0]} ${bad?b('Đã khoá','bad'):b('Hoạt động','ok')}`,'d1',kp([[u[5],'đơn đã trả'],[vnd(u[6]),'tổng chi'],[u[7],'nhóm khách']]))+`<div class="detail"><div class="col">`+card('Lịch sử đơn hàng và thanh toán','d1',(l=>l.length?tbl(['Đơn','Lúc','Gói','#Tiền','Trạng thái'],l.map(([o])=>[`<span class="mono">${o[0]}</span>`,o[1],o[3],vnd(o[6]),b(...o[5])]),j=>'orders/'+l[j][1]):'<div class="empty">Chưa có đơn gần đây.</div>')(OR.map((o,k)=>[o,k]).filter(([o])=>o[2]===i)))+card('Lịch sử hỗ trợ','c','<div class="note">Mở từ mục Chăm sóc khách hàng.</div>')+`</div><div class="col">`+card('Liên hệ','q',kv([['Email',eye(u[1],u[2])],['Điện thoại',u[4]==='—'?'—':eye(u[3],u[4])],['Tham gia','02/12/2026'],['Đăng nhập gần nhất','25/12 08:44']]))+card('Quản lý tài khoản','d1',`<div class="form" style="grid-template-columns:1fr"><input aria-label="Lý do" placeholder="Lý do (bắt buộc)"></div><div class="row" style="margin-top:10px">${bad?btn('Mở khoá','Khách đăng nhập lại được','ok'):btn('Khoá tài khoản','Khách bị đăng xuất, bài đã mua vẫn giữ nguyên','bad')}</div>`)+`</div></div>`}
+function orderView(i){const o=OR[i];if(!o)return'';const bad=o[5][1]==='bad';return `<a class="back" href="#orders">‹ Danh sách đơn</a>`+card(`<span class="mono" style="font-size:16px">${o[0]}</span> ${b(...o[5])}`,'c',`<div class="states"><div class="state">Loại<b>${o[4]}</b></div><div class="state">Khách trả<b>${vnd(o[6])}</b></div><div class="state">Hạn giao<b>${o[8]}</b></div><div class="state">Phụ trách<b>${o[7]}</b></div></div>`)+`<div class="detail"><div class="col">`+card('Yêu cầu của khách','q',kv([['Dịp','Sinh nhật'],['Phong cách','Ballad, giọng nữ'],['Tên người nhận',eye('••••','Bé Na (ví dụ)')],['Câu chuyện',eye('Nội dung riêng của khách','Nội dung ví dụ. Mỗi lần mở được ghi nhật ký.')]]))+card('Dòng thời gian','c',`<ul class="tl"><li><span class="tm">${o[1]}</span><span class="dot sys"></span><span>Tạo đơn<div class="who">Khách</div></span></li><li><span class="tm">+ 1 phút</span><span class="dot pay"></span><span>Đã thu ${vnd(o[6])}<div class="who">VNPAY</div></span></li><li><span class="tm">+ 3 phút</span><span class="dot ${bad?'err':'sys'}"></span><span>${o[5][0]}<div class="who">Hệ thống</div></span></li></ul>`)+`</div><div class="col">`+card('Xử lý','d2',`<div class="row">${bad?btn('Chạy lại','Chạy lại bước tạo nhạc, khoảng $0.08','pri'):''}${btn('Tạo lại miễn phí','Tặng khách một lượt tạo lại')}${btn('Huỷ đơn','Cần lý do. Đã trả tiền thì lập đề nghị hoàn','bad')}</div>`)+card('Giao việc','c',`<div class="form" style="grid-template-columns:1fr">${sel('Chọn nhân viên','Minh','Lan')}<input aria-label="Ghi chú" placeholder="Việc cần làm"></div><div class="row" style="margin-top:10px">${btn('Giao việc','Đã giao, nhân viên thấy ở Tổng quan','pri')}</div>`)+card('Chi phí tạo đơn này','d1',kv([['Nhạc','$0.24'],...(o[3].includes('bạn hát')?[['Video','$8.64 (đang quay)']]:o[4]==='Video'?[['Video','$0.02']]:[])]))+`</div></div>`}
+S.csOne=()=>`<a class="back" href="#cs">‹ Hộp thư hỗ trợ</a><div class="detail"><div class="col">`+card('KN-251225-7F2A · Lời không đúng mô tả','c',`<div class="chat"><div>Lời bài hát nhắc nhầm quê của mẹ tôi, nhờ sửa giúp.<small>Khách, 25/12 09:12</small></div><div class="me2">Solsong đã nhận và sẽ tạo lại bài trong hôm nay.<small>Lan, 25/12 10:02 · đã gửi email</small></div></div><div class="form" style="grid-template-columns:1fr;margin-top:12px"><textarea aria-label="Trả lời" placeholder="Trả lời khách"></textarea></div><div class="row" style="margin-top:10px">${btn('Gửi','Gửi email cho khách','pri')}${btn('Ghi chú nội bộ','Khách không thấy')}</div>`)+`</div><div class="col">`+card('Xử lý','c',kv([['Phụ trách',sel('Lan','Minh')],['Trạng thái',sel('Đang xử lý','Chờ bộ phận khác','Đã đóng')],['Đơn','<a class="link mono" href="#orders/2">c03d5571be90</a>'],['Khách','<a class="link" href="#users/4">Đỗ Giả Định</a>']]))+card('Yêu cầu sửa sản phẩm','d2',`<div class="row">${btn('Tặng lượt tạo lại','Khách nhận email kèm nút tạo lại')}${btn('Chuyển vận hành','Đơn vào hàng chờ của vận hành')}</div>`)+`</div></div>`;
+
+// ── Doi chieu tung y trong danh sach ──
+const COV=[['01 Tổng quan',[['Đơn, bài đã tạo, bài đang xử lý','d1'],['Doanh thu, chi phí, lợi nhuận','d1','Chi phí máy chủ và nhân sự nhập tay, ở đợt 2'],['Khách mới, khách quay lại','d1'],['Tỷ lệ hoàn thành, lỗi, hoàn tiền','d1'],['Tách Video và Music Only','d1']]],
+['02 Người dùng',[['Danh sách khách hàng','d1'],['Hồ sơ, liên hệ, lịch sử dùng','q','Có cho nhân viên xem email, số điện thoại không'],['Khoá, mở khoá tài khoản','d1'],['Phân loại khách','d1','Tự động: mới, quay lại, chưa mua'],['Lịch sử đơn và thanh toán','d1'],['Tài khoản nhân sự','c']]],
+['03 Đơn hàng',[['Danh sách và chi tiết đơn','c'],['Phân loại Video, Music Only','d1'],['Theo dõi trạng thái','c'],['Thông tin khách nhập, yêu cầu','q','Hiện đang che toàn bộ'],['Giao việc','c'],['Tiến độ, hạn bàn giao','d1'],['Xử lý đơn lỗi, huỷ, làm lại','d2','Chạy lại sẽ tốn tiền AI']]],
+['04 Sản xuất',[['Quy trình bài hát, video, từng công đoạn','d1'],['Phiên bản bài hát, video','d1'],['Kiểm duyệt, phê duyệt trước khi giao','q','Duyệt tất cả hay chỉ sản phẩm máy nghi lỗi'],['Lưu tệp và lịch sử sửa','d1']]],
+['05 Chăm sóc khách hàng',[['Yêu cầu hỗ trợ, khiếu nại','c'],['Yêu cầu sửa sản phẩm','d2'],['Lịch sử trao đổi','c'],['Phân công nhân viên','c'],['Thời gian phản hồi, xử lý','d2'],['Mức hài lòng','d2','Hỏi khách trong email đóng yêu cầu']]],
+['06 Tài chính',[['Giao dịch, đề nghị hoàn tiền','c'],['Doanh thu theo dịch vụ','d1'],['Chi phí tạo nhạc, video','d2','Đợt 1 dùng số đã lưu theo đơn'],['Chi phí máy chủ, nhân sự, vận hành','d2','Nhập tay mỗi tháng'],['Đối soát, báo cáo tài chính','d2'],['Chi phí trung bình mỗi bài','d1']]],
+['07 AI & API',[['Nhà cung cấp, tình trạng, số dư','c'],['Lượt gọi, token, lỗi, thời gian trả lời','d2','Phải bắt đầu ghi mới, không có số cũ'],['Chi phí từng bài, video','d1'],['Quản lý API key','q','Đề xuất chỉ hiện đã đặt hay chưa'],['Cảnh báo ngân sách, hạn mức','d2','Cảnh báo ví RunningHub đã có']]],
+['08 Báo cáo',[['Doanh thu ngày, tháng, quý','d1'],['Số đơn theo dịch vụ','d1'],['Tỷ lệ chuyển đổi','d1','Tính từ lúc tạo bài. Lượt xem trang chưa đo'],['Chi phí trung bình, lợi nhuận theo sản phẩm','d2'],['Hiệu suất xử lý đơn','d1'],['Hiệu quả dùng API','d2']]],
+['09 Bảo mật',[['Vai trò, phân quyền','q','Mở thêm quyền cho Điều hành, Quản trị truy cập'],['Nhật ký đăng nhập, thao tác','c'],['Lịch sử thay đổi dữ liệu','d2','Thêm giá trị trước và sau'],['Duyệt hai người','c'],['Ủy quyền có hạn','c'],['Cảnh báo bất thường','d2']]],
+['10 Cấu hình',[['Sản phẩm, gói, giá bán','d3','Đang nằm trong code'],['Quy trình xử lý đơn','d3'],['Thông báo tự động','d3','Bot Telegram đã có'],['Mẫu email, nội dung thông báo','d3'],['Chính sách hoàn tiền','q','Phải khớp điều khoản trên web'],['Tham số vận hành','d3']]]];
+S.cov=()=>{const all=COV.flatMap(x=>x[1]),n=k=>all.filter(x=>x[1]===k).length;return card('Danh sách yêu cầu và trạng thái','',kp([[n('c'),'đã có'],[n('d1'),'đợt 1'],[n('d2'),'đợt 2'],[n('d3'),'đợt 3'],[n('q'),'cần chốt']])+'<div class="note">Đợt 1: dùng dữ liệu đã có. Đợt 2: phải ghi thêm dữ liệu mới hoặc thêm thao tác tốn tiền. Đợt 3: đưa giá, email, quy trình từ code ra trang cấu hình.</div>')+COV.map(([t,l])=>card(t,'',tbl(['Yêu cầu','Trạng thái','Ghi chú'],l.map(x=>[x[0],b(ST[x[1]],{c:'ok',d1:'info',d2:'info',d3:'none',q:'warn'}[x[1]]),x[2]??'']))) ).join('')};
+
+function draw(){const [k,id='']=(location.hash.slice(1)||'home').split('/');const mine=ROLES[role][1];
+ $('#nav').innerHTML=NAV.map((n,i)=>mine.includes(n[0])?`<a href="#${n[0]}" class="${n[0]===k?'on':''}"><span class="no">${String(i+1).padStart(2,'0')}</span>${n[1]}${n[2]?`<span class="n">${n[2]}</span>`:''}</a>`:'').join('');
+ $('#merole').textContent=ROLES[role][0];
+ const n=NAV.find(x=>x[0]===k);$('#h').textContent=k==='cov'?'Bảng đối chiếu':n?.[1]??'';
+ $('#c').innerHTML=k==='cov'?S.cov():!n||!mine.includes(k)?`<div class="card"><div class="empty">Vai trò ${ROLES[role][0]} không mở được mục này.</div></div>`:k==='cs'&&id?S.csOne():S[k](id);}
+function say(t){document.querySelector('.toast')?.remove();const d=document.createElement('div');d.className='toast';d.setAttribute('role','status');d.textContent='Mockup: '+t;$('.admin').append(d);setTimeout(()=>d.remove(),3000)}
+$('#role').innerHTML=Object.entries(ROLES).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('');
+$('#role').onchange=e=>{role=e.target.value;location.hash='home';draw()};
+const nt=()=>document.body.classList.toggle('notes',$('#notes').checked);$('#notes').onchange=nt;nt();
+$('#cov').onclick=()=>location.hash='cov';
+$('#days').onclick=e=>{if(e.target.tagName==='BUTTON'){[...$('#days').children].forEach(x=>x.classList.toggle('on',x===e.target));say('đổi kỳ xem, số ví dụ giữ nguyên')}};
+$('#sf').onsubmit=e=>{e.preventDefault();say('tìm trong đơn, khách và giao dịch')};
+document.addEventListener('click',e=>{const t=e.target.closest('[data-tab],[data-say],[data-eye],[data-go]');if(!t)return;if(t.dataset.tab){const[k,i]=t.dataset.tab.split(':');tab[k]=+i;draw()}else if(t.dataset.say)say(t.dataset.say);else if(t.dataset.eye){t.previousElementSibling.textContent=t.dataset.eye;t.remove();say('đã ghi nhật ký người xem')}else if(!e.target.closest('a'))location.hash=t.dataset.go});
+addEventListener('hashchange',()=>{draw();scrollTo(0,0)});draw();
+</script></body></html>

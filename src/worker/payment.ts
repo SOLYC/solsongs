@@ -1,6 +1,6 @@
 import {PRICES} from '../shared/catalog';
 
-export type ProductId = 'song' | 'download' | 'acoustic' | 'karaoke';
+export type ProductId = 'song' | 'download' | 'acoustic' | 'karaoke' | 'slideshow' | 'sing';
 export type PaymentProduct = {id: ProductId; title: string; unitAmount: number; quantity: 1};
 export type PaymentSelection = {chosen: number; products: ProductId[]};
 export type VnpayConfig = {
@@ -13,10 +13,10 @@ export type VnpayConfig = {
 export type PaymentEnvironment = 'local' | 'test';
 
 const PRODUCT_TITLE: Record<ProductId, string> = {
-  song: 'Mở khoá bài hát', download: 'Gói tải xuống', acoustic: 'Bản acoustic', karaoke: 'Karaoke',
+  song: 'Mở khoá bài hát', download: 'Gói tải xuống', acoustic: 'Bản acoustic', karaoke: 'Karaoke', slideshow: 'Video ảnh kỷ niệm', sing: 'Video bạn hát',
 };
 const PRICE: Record<ProductId, number> = {
-  song: PRICES.song, download: PRICES.download, acoustic: PRICES.acoustic, karaoke: PRICES.karaoke,
+  song: PRICES.song, download: PRICES.download, acoustic: PRICES.acoustic, karaoke: PRICES.karaoke, slideshow: PRICES.slideshow, sing: PRICES.sing,
 };
 const HASH_FIELDS = new Set(['vnp_SecureHash', 'vnp_SecureHashType']);
 const HEX = /^[0-9a-f]{128}$/i;
@@ -37,7 +37,10 @@ export function paymentConfig(env: Record<string, unknown>) {
   const returnUrl = String(env.VNPAY_RETURN_URL ?? '');
   const ipnUrl = String(env.VNPAY_IPN_URL ?? '');
   const baseUrl = String(env.APP_BASE_URL ?? '');
-  const envConsistent = (appEnv === 'local' || appEnv === 'test') && vnpayEnv === 'test';
+  // Ban thu v1 (APP_ENV=staging) dung cong sandbox, ghi so nhu 'test' (CHECK cua payment_attempts chi nhan local/test).
+  // Chi khi VNPAY_ENV=test; moi to hop khac van CONFIG_REQUIRED.
+  const environment = appEnv === 'staging' && vnpayEnv === 'test' ? 'test' : appEnv;
+  const envConsistent = (environment === 'local' || environment === 'test') && vnpayEnv === 'test';
   let safePaymentHost = false;
   try { safePaymentHost = new URL(paymentUrl).origin === new URL(TEST_PAYMENT_URL).origin; } catch { /* configuration is incomplete */ }
   const safeAppUrl = (value: string) => {
@@ -49,16 +52,24 @@ export function paymentConfig(env: Record<string, unknown>) {
   };
   const ready = enabled && provider === 'vnpay' && envConsistent && safePaymentHost &&
     !!tmnCode && !!hashSecret && safeAppUrl(returnUrl) && safeAppUrl(ipnUrl);
+  // Thanh toan gia lap: bam la mo khoa, khong qua cong. Chi ban thu v1 (APP_ENV=staging); solsong.ai (APP_ENV=test) bat co cung khong chay.
+  const simulated = enabled && mockEnabled && provider === 'vnpay' && appEnv === 'staging' && vnpayEnv === 'test';
   return {
-    environment: appEnv as PaymentEnvironment,
+    environment: environment as PaymentEnvironment,
     provider,
     enabled: ready,
     status: !enabled ? 'DISABLED' : ready ? 'READY' : 'CONFIG_REQUIRED',
     config: ready ? {tmnCode, hashSecret, paymentUrl, returnUrl, ipnUrl} satisfies VnpayConfig : null,
     queryUrl: vnpayEnv === 'test' ? TEST_QUERY_URL : '',
-    mockEnabled,
+    simulated,
+    tmnCode,
   };
 }
+
+/** Hai san pham video. Chi mo ban khi VIDEO_ENABLED = "true"; thieu bien thi khach thay "Sap ra mat" va may chu khong nhan don. */
+const VIDEO_PRODUCTS: ReadonlySet<string> = new Set<ProductId>(['slideshow', 'sing']);
+export const videoEnabled = (env: {VIDEO_ENABLED?: unknown}) => env.VIDEO_ENABLED === 'true';
+export const videoBlocked = (env: {VIDEO_ENABLED?: unknown}, items: {id: string}[]) => !videoEnabled(env) && items.some(i => VIDEO_PRODUCTS.has(i.id));
 
 export function canonicalVnpayData(params: URLSearchParams | Record<string, string>): string {
   const pairs: [string, string][] = params instanceof URLSearchParams ? [...params.entries()] : Object.entries(params);

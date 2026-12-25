@@ -2,7 +2,7 @@ import {useEffect, useRef, useState} from 'react';
 import {EMPTY_ANSWERS, type Answers, type OrderView, type RegenMode} from '../shared/catalog';
 import {parseOwnLyrics} from '../shared/ownLyrics';
 import {AlbumPublic, AlbumStudio} from './Album';
-import {buyDownload, buyKaraoke, createOrder, createPayment, getOrder, getPaymentReadiness, getPaymentStatus, MOCK, OrderAccessError, pickTake, startRegen, unlockOrder, type PaymentAttemptView} from './api';
+import {buyDownload, buyKaraoke, buySing, buySlideshow, createOrder, createPayment, getOrder, getPaymentReadiness, getPaymentStatus, MOCK, OrderAccessError, pickTake, startRegen, unlockOrder, type PaymentAttemptView} from './api';
 import {Home, type StartPrefill} from './Home';
 import {Listen} from './Listen';
 import {MvStudio} from './MvStudio';
@@ -144,6 +144,9 @@ function Studio() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [payError, setPayError] = useState<string | null>(null);
   const [paymentEnabled, setPaymentEnabled] = useState(false);
+  // Video da mo ban chua (VIDEO_ENABLED cua worker). Ban mock: ?soon=1 de xem luc chua mo
+  const [videoOpen, setVideoOpen] = useState(MOCK && !new URLSearchParams(location.search).has('soon'));
+  const [paymentSimulated, setPaymentSimulated] = useState(false);
   const [paymentResult, setPaymentResult] = useState<PendingPayment | null>(readPendingPayment);
   /** Bo theo doi thanh toan dang cho (khach roi bai do: ve trang chu, mo bai khac, tao bai moi). Ket qua van ve qua IPN cua VNPAY. */
   const dropPendingPayment = (keep?: string) => {
@@ -202,7 +205,7 @@ function Studio() {
   useEffect(() => {
     if (MOCK) { setPaymentEnabled(false); return; }
     let active = true;
-    void getPaymentReadiness().then(r => { if (active) setPaymentEnabled(r.enabled); }).catch(() => { if (active) setPaymentEnabled(false); });
+    void getPaymentReadiness().then(r => { if (active) { setPaymentEnabled(r.enabled); setPaymentSimulated(!!r.simulated); setVideoOpen(!!r.videoOpen); } }).catch(() => { if (active) setPaymentEnabled(false); });
     return () => { active = false; };
   }, []);
 
@@ -277,10 +280,12 @@ function Studio() {
         return;
       }
       if (!paymentEnabled) throw new Error('Thanh toán VNPAY TEST hiện chưa được kích hoạt.');
-      const products: ('song' | 'download' | 'acoustic' | 'karaoke')[] = ['song'];
+      const products: ('song' | 'download' | 'acoustic' | 'karaoke' | 'slideshow' | 'sing')[] = ['song'];
       if (p.download) products.push('download');
       if (p.acoustic) products.push('acoustic');
       if (p.karaoke) products.push('karaoke');
+      if (p.slideshow) products.push('slideshow');
+      if (p.sing) products.push('sing');
       const attempt = await createPayment(order.id, p.chosen, products, p.bankCode, p.forceNew);
       sessionStorage.setItem(PAYMENT_KEY, JSON.stringify({paymentId: attempt.paymentId, orderId: attempt.orderId}));
       setPaymentResult({paymentId: attempt.paymentId, orderId: attempt.orderId});
@@ -318,6 +323,24 @@ function Studio() {
       }
       if (!paymentEnabled) throw new Error('Thanh toán VNPAY TEST hiện chưa được kích hoạt.');
       const attempt = await createPayment(order.id, order.chosen ?? 0, ['karaoke'], bankCode);
+      sessionStorage.setItem(PAYMENT_KEY, JSON.stringify({paymentId: attempt.paymentId, orderId: attempt.orderId}));
+      location.assign(attempt.paymentUrl);
+    } catch (e) {
+      setPayError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  /** Mua them 1 san pham video sau khi da mo khoa. */
+  const payVideo = async (product: 'slideshow' | 'sing', bankCode?: 'VNPAYQR') => {
+    if (!order) return;
+    setPayError(null);
+    try {
+      if (MOCK) {
+        setOrder(await (product === 'sing' ? buySing : buySlideshow)(order.id));
+        return;
+      }
+      if (!paymentEnabled) throw new Error('Thanh toán VNPAY TEST hiện chưa được kích hoạt.');
+      const attempt = await createPayment(order.id, order.chosen ?? 0, [product], bankCode);
       sessionStorage.setItem(PAYMENT_KEY, JSON.stringify({paymentId: attempt.paymentId, orderId: attempt.orderId}));
       location.assign(attempt.paymentUrl);
     } catch (e) {
@@ -647,10 +670,14 @@ function Studio() {
           onPay={pay}
           onBuyDownload={payDownload}
           onBuyKaraoke={payKaraoke}
+          onBuySlideshow={bank => payVideo('slideshow', bank)}
+          onBuySing={bank => payVideo('sing', bank)}
           onPick={take => void pick(take)}
           onRegen={regen}
           payError={payError}
+          videoOpen={videoOpen}
           paymentEnabled={paymentEnabled}
+          paymentSimulated={paymentSimulated}
           paymentMessage={paymentMessage}
           onNew={() => reset()}
           onHome={goHome}

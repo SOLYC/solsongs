@@ -2,11 +2,15 @@
 import type {HomeBlock, HomeTask, HomeView, Role} from '../../shared/admin';
 import {REFUND_LABEL} from '../../shared/admin';
 import {paymentConfig} from '../payment';
+import {readBoard} from '../../shared/health';
+import {loadBoard} from '../health';
 import type {Env} from '../pipeline';
 import {claimBadge} from './claims';
 import {type Ctx, has, need, type Staff} from './guard';
 import {FAILED, MAKING, UNDELIVERED, undeliveredRows} from './orders';
 import {moneyKpis, payCounts, periodDays, periodStart, refundViews} from './payments';
+import {heldTasks} from './make';
+import {overview} from './reports';
 import {visibleApprovals} from './staff';
 import {APPROVAL_LABEL} from '../../shared/admin';
 
@@ -14,7 +18,6 @@ const HOUR = 3600_000;
 const DAY = 24 * HOUR;
 const vnd = (n: number) => `${n.toLocaleString('vi-VN')}₫`;
 const k = (v: number | string, l: string) => ({v: typeof v === 'number' ? v.toLocaleString('vi-VN') : v, l});
-const dur = (ms: number) => (ms < 60_000 ? `${Math.round(ms / 1000)} giây` : ms < HOUR ? `${Math.floor(ms / 60_000)}′${String(Math.round((ms % 60_000) / 1000)).padStart(2, '0')}″` : `${Math.round(ms / HOUR)} giờ`);
 const ago = (t: number | null | undefined) => (t ? (Date.now() - t < HOUR ? `${Math.max(1, Math.round((Date.now() - t) / 60_000))} phút` : Date.now() - t < 2 * DAY ? `${Math.round((Date.now() - t) / HOUR)} giờ` : `${Math.round((Date.now() - t) / DAY)} ngày`) : '—');
 const none = (code: string, name: string, note: string): HomeBlock => ({code, name, src: null, note});
 const one = async <T extends object>(env: Env, sql: string, ...args: unknown[]) => (await env.DB.prepare(sql).bind(...args).first<T>())!;
@@ -39,16 +42,12 @@ type Part = {tasks: HomeTask[]; blocks: HomeBlock[]};
 const ORDER_SRC = 'orders, payment_attempts, entitlements';
 
 const BUILD: Record<Role, (env: Env, s: Staff, days: number) => Promise<Part>> = {
-  /** Gop tu trang chu cac bo phan, chi giu khoi co so lieu toan he thong (khong lay khoi "cua toi"). */
+  /** So tong o overview; o day chi gop viec cua cac bo phan. */
   async AD(env, s, days) {
-    const [dh, qv, tc, qt, rt, mine] = await Promise.all([BUILD.DH(env, s, days), BUILD.QV(env, s, days), BUILD.TC(env, s, days), BUILD.QT(env, s, days), BUILD.RT(env, s, days), claimTasks(env, 'assignee = ?', s.id)]);
-    const all = [dh, qv, tc, qt, rt].flatMap(p => p.blocks);
+    const [dh, qv, tc, qt, mine] = await Promise.all([BUILD.DH(env, s, days), BUILD.QV(env, s, days), BUILD.TC(env, s, days), BUILD.QT(env, s, days), claimTasks(env, 'assignee = ?', s.id)]);
     // Duyet da co o DH; mot vu viec co the vua cho bo phan vua cua minh: giu mot dong
     const tasks = [...dh.tasks, ...qv.tasks, ...tc.tasks, ...qt.tasks, ...mine];
-    return {
-      tasks: tasks.filter((t, i) => t.tag !== 'Khiếu nại' || tasks.findIndex(x => x.go === t.go) === i),
-      blocks: ['DH1', 'DH3', 'DH4', 'DH5', 'QV1', 'QV2', 'QV3', 'TC3', 'TC4', 'RT2', 'RT4', 'QT1'].map(code => all.find(b => b.code === code)!),
-    };
+    return {tasks: tasks.filter((t, i) => t.tag !== 'Khiếu nại' || tasks.findIndex(x => x.go === t.go) === i), blocks: []};
   },
   async QV(env) {
     const [rows, n, p, cl, wait, t] = await Promise.all([
@@ -122,27 +121,9 @@ const BUILD: Record<Role, (env: Env, s: Staff, days: number) => Promise<Part>> =
       ],
     };
   },
-  async DH(env, s, days) {
-    const from = periodStart(days);
-    const [m, bars, made, cost, u, ap] = await Promise.all([
-      moneyKpis(env, days), revenueBars(env, days),
-      env.DB.prepare('SELECT ready_at - created_at AS t FROM orders WHERE ready_at >= ? ORDER BY t LIMIT 5000').bind(from).all<{t: number}>(),
-      one<{song: number; mv: number}>(env, 'SELECT (SELECT COALESCE(SUM(cost_usd), 0) FROM orders WHERE created_at >= ?) AS song, (SELECT COALESCE(SUM(cost_usd), 0) FROM mvs WHERE created_at >= ?) AS mv', from, from),
-      one<{paid: number; open: number}>(env, `SELECT COUNT(*) AS paid, COALESCE(SUM(${UNDELIVERED}), 0) AS open FROM orders o WHERE o.stage != 'deleted' AND EXISTS (SELECT 1 FROM payment_attempts p WHERE p.order_id = o.id AND p.status IN ('PAID','PARTIALLY_REFUNDED'))`),
-      visibleApprovals(env, s),
-    ]);
-    const wait = ap.filter(a => a.canDecide);
-    const times = made.results.map(r => r.t);
-    return {
-      tasks: wait.map(a => ({tone: 'info' as const, tag: 'Duyệt quyền', title: a.target, sub: `${APPROVAL_LABEL[a.kind]} · lập bởi ${a.createdBy}`, at: a.createdAt, go: 'approvals'})),
-      blocks: [
-        {code: 'DH1', name: 'Dòng tiền', src: 'payment_attempts, refund_requests', kpis: [k(vnd(m.gross), 'thu'), k(vnd(m.net), 'thu sau hoàn'), k(m.orders, 'đơn trả tiền')], bars, note: 'Thu sau hoàn không phải lợi nhuận.'},
-        none('DH2', 'Chuyển đổi', 'Chưa thu sự kiện hành vi. Cần chốt cách xin đồng ý và thời hạn lưu trước.'),
-        {code: 'DH3', name: 'Trải nghiệm', src: ORDER_SRC, kpis: [k(u.paid ? `${Math.round(((u.paid - u.open) / u.paid) * 100)}%` : 'không áp dụng', 'đơn trả tiền đã giao đủ'), k(times.length ? dur(times[times.length >> 1]) : '—', 'tạo bài (trung vị)'), k(u.open, 'đã trả, chưa nhận')], note: times.length ? `Thời gian tạo tính trên ${times.length} bài có mốc.` : 'Chưa có bài nào có mốc thời gian trong kỳ.'},
-        {code: 'DH4', name: 'Chi phí', src: 'orders, mvs', kpis: [k(`$${cost.song.toFixed(2)}`, 'RunningHub · bài hát'), k(`$${cost.mv.toFixed(2)}`, 'RunningHub · MV')], note: 'Chưa có số của OpenAI, Modal, Cloudflare.'},
-        {code: 'DH5', name: 'Quyết định', src: 'approvals', kpis: [k(wait.length, 'chờ tôi duyệt')], go: 'approvals'},
-      ],
-    };
+  async DH(env, s) {
+    const wait = (await visibleApprovals(env, s)).filter(a => a.canDecide);
+    return {tasks: wait.map(a => ({tone: 'info' as const, tag: 'Duyệt quyền', title: a.target, sub: `${APPROVAL_LABEL[a.kind]} · lập bởi ${a.createdBy}`, at: a.createdAt, go: 'approvals'})), blocks: []};
   },
   async QT(env, s) {
     const now = Date.now();
@@ -153,10 +134,11 @@ const BUILD: Record<Role, (env: Env, s: Staff, days: number) => Promise<Part>> =
       one<{n: number}>(env, "SELECT COUNT(*) AS n FROM staff_audit WHERE perm = 'LOGIN' AND result = 'deny' AND at > ?", now - DAY),
       visibleApprovals(env, s),
     ]);
+    const odd = (await one<{n: number}>(env, 'SELECT COUNT(*) AS n FROM staff_alerts WHERE seen_at IS NULL')).n;
     const soon = dl.results.filter(d => d.expires_at < now + 14 * DAY);
     const open = ap.filter(a => a.status === 'pending');
     return {
-      tasks: soon.map(d => ({tone: 'warn' as const, tag: 'Ủy quyền sắp hết', title: d.name, sub: `${d.perm} · hết hạn ${new Date(d.expires_at + 7 * HOUR).toISOString().slice(0, 10)}`, at: null, go: 'staff'})),
+      tasks: [...(odd ? [{tone: 'bad' as const, tag: 'Bất thường', title: `${odd} cảnh báo chưa xem`, sub: 'Hoạt động lạ của tài khoản nhân viên', at: null, go: 'alerts'}] : []), ...soon.map(d => ({tone: 'warn' as const, tag: 'Ủy quyền sắp hết', title: d.name, sub: `${d.perm} · hết hạn ${new Date(d.expires_at + 7 * HOUR).toISOString().slice(0, 10)}`, at: null, go: 'staff'}))],
       blocks: [
         {code: 'QT1', name: 'Nhân sự', src: 'staff', kpis: [k(st.active, 'hoạt động'), k(st.invited, 'chưa kích hoạt'), k(st.locked, 'đã khoá')], go: 'staff'},
         {code: 'QT2', name: 'Đề nghị quyền', src: 'approvals', kpis: [k(open.length, 'chờ duyệt')], go: 'approvals'},
@@ -208,17 +190,32 @@ export async function homeView(c: Ctx) {
   await need(c, 'R01', 'Mở trang chủ');
   const s = c.get('staff');
   const env = c.env;
-  const [part, burst] = await Promise.all([
-    BUILD[s.role](env, s, periodDays(c.req.query('days'))),
+  const days = periodDays(c.req.query('days'));
+  const [part, held, view, burst, board] = await Promise.all([
+    BUILD[s.role](env, s, days),
+    has(s, 'M02') ? heldTasks(env, s) : [],
+    overview(env, s, days),
     one<{n: number}>(env, `SELECT COUNT(*) AS n FROM orders o WHERE ${FAILED} AND o.updated_at > ?`, Date.now() - HOUR),
+    has(s, 'R02') ? loadBoard(env) : null,
   ]);
   const alerts: HomeView['alerts'] = [];
+  if (board) {
+    const {lost, bad, warn} = readBoard(board);
+    const say = (l: typeof bad) => l.map(i => (i.note ? `${i.label}: ${i.note}` : i.label)).join('. ');
+    if (lost) alerts.push({tone: 'p2', tag: 'Để ý', text: 'Hệ thống tự kiểm tra đang không báo về.', go: 'system'});
+    else {
+      if (bad.length) alerts.push({tone: 'p1', tag: 'Lỗi', text: say(bad), go: 'system'});
+      if (warn.length) alerts.push({tone: 'p2', tag: 'Để ý', text: say(warn), go: 'system'});
+    }
+  }
   if (burst.n >= 3 && ['AD', 'QV', 'VH', 'CS', 'DH'].includes(s.role)) alerts.push({tone: 'p2', tag: 'P2', text: `${burst.n} đơn tạo bài bị lỗi trong 1 giờ qua.`});
   if (['AD', 'TC', 'QV', 'DH'].includes(s.role)) {
     const pay = paymentConfig(env as unknown as Record<string, unknown>);
-    if (!pay.config) alerts.push({tone: 'p2', tag: 'VNPAY', text: 'Cổng thanh toán chưa bật được trên bản này: khách chưa trả tiền được, không tra soát và hoàn được.'});
+    if (pay.simulated) alerts.push({tone: 'stale', tag: 'Môi trường', text: 'Thanh toán giả lập: khách bấm là mở khoá, không có tiền thật.'});
+    else if (!pay.config) alerts.push({tone: 'p2', tag: 'VNPAY', text: 'Cổng thanh toán chưa bật được trên bản này: khách chưa trả tiền được, không tra soát và hoàn được.'});
     else if (env.VNPAY_ENV !== 'production') alerts.push({tone: 'stale', tag: 'Môi trường', text: 'VNPAY đang chạy sandbox: mọi số tiền là tiền thử.'});
   }
+  part.tasks.push(...held);
   part.tasks.sort((a, b) => ({bad: 0, warn: 1, info: 2, ok: 3, none: 4})[a.tone] - ({bad: 0, warn: 1, info: 2, ok: 3, none: 4})[b.tone] || (a.at ?? 0) - (b.at ?? 0));
-  return c.json({tasks: part.tasks.slice(0, 10), taskTotal: part.tasks.length, blocks: part.blocks, alerts, at: Date.now()} satisfies HomeView);
+  return c.json({overview: view, tasks: part.tasks.slice(0, 10), taskTotal: part.tasks.length, blocks: part.blocks, alerts, at: Date.now()} satisfies HomeView);
 }

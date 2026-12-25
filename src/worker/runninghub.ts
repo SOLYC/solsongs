@@ -30,6 +30,9 @@ export class RhError extends Error {
 /** Vi RunningHub het tien: phai dung ca MV (bao ro rang), khong lui ve anh tinh. */
 export const isBalanceError = (e: unknown) => e instanceof Error && /insufficient balance|balance is insufficient|top up|recharge|余额不足/i.test(e.message);
 
+/** Het cho xep hang phia RunningHub (gui qua nhieu task cung luc): cho roi gui lai, khong tinh la loi. */
+export const isBusyError = (e: unknown) => e instanceof Error && /queue|concurren|too many|rate limit|TASK_QUEUE_MAXED/i.test(e.message);
+
 export const BALANCE_MESSAGE = 'Ví RunningHub hết tiền, cần nạp thêm rồi dựng lại MV.';
 
 /** Nem lai loi het tien de dung pipeline; loi khac thi bo qua cho ham goi xu ly. */
@@ -98,6 +101,14 @@ export async function uploadMedia(apiKey: string, bytes: ArrayBuffer, mime: stri
   const url = res?.data?.download_url;
   if (res?.code !== 0 || !url) throw new RhError(`Upload lên RunningHub lỗi: ${res?.msg || res?.message || JSON.stringify(res).slice(0, 120)}`, false);
   return String(url);
+}
+
+/** So tien USD con trong vi (API tai khoan cua RunningHub, ngoai pham vi kit). */
+export async function walletUsd(apiKey: string): Promise<number> {
+  const res = await send('https://www.runninghub.ai/uc/openapi/accountStatus', json(apiKey, {apikey: apiKey}));
+  const n = Number(res?.data?.remainMoney);
+  if (res?.code !== 0 || res?.data?.remainMoney == null || !Number.isFinite(n)) throw new RhError(`RunningHub không trả số dư (${res?.code ?? 'không rõ'})`, false);
+  return n;
 }
 
 /** Luu response cuoi cung (de tra loi sau) vao KV 30 ngay. */
@@ -190,6 +201,42 @@ export function submitSeedance25(
   });
 }
 
+/**
+ * alibaba/happywan-standard/reference-to-video (tai lieu API RunningHub 545792530, chua co trong registry cua kit):
+ * anh tham chieu (Image 1, 2... theo thu tu) + 1 doan tieng 2-45 giay (Audio 1) -> video khop mieng.
+ */
+export function submitHappyWan(apiKey: string, o: {prompt: string; images: string[]; audio: string; seconds: number}): Promise<string> {
+  return submit(apiKey, 'alibaba/happywan-standard/reference-to-video', {
+    prompt: o.prompt,
+    imageUrls: o.images,
+    audioUrls: [o.audio],
+    referenceTaskType: 'reference',
+    resolution: '720p',
+    aspectRatio: '16:9',
+    duration: String(o.seconds),
+    audio: true,
+    returnLastFrame: false,
+    outputFormat: 'mp4',
+    watermark: false,
+  });
+}
+
+/**
+ * minimax/hailuo-h3/multimodal-to-video: anh tham chieu + 1 doan tieng (WAV/MP3 2-15 giay) -> video khop mieng.
+ * Thoi luong la so giay tron 5-15.
+ */
+export function submitHailuoH3(apiKey: string, o: {prompt: string; images: string[]; audio: string; seconds: number}): Promise<string> {
+  return submit(apiKey, 'minimax/hailuo-h3/multimodal-to-video', {
+    prompt: o.prompt,
+    imageUrls: o.images,
+    audioUrls: [o.audio],
+    resolution: '2K',
+    duration: String(o.seconds),
+    ratio: '16:9',
+    aigc_watermark: false,
+  });
+}
+
 // ── LLM proxy ───────────────────────────────────────────────────────────────
 export type LlmUsage = {input: number; output: number};
 
@@ -207,21 +254,21 @@ export class LlmError extends Error {
  */
 export async function chatText(
   apiKey: string,
-  o: {model: string; system: string; user: string; maxTokens?: number},
+  o: {model: string; system: string; user: string; effort: string; maxTokens: number; imageUrl?: string; signal?: AbortSignal},
 ): Promise<{text: string; usage: LlmUsage}> {
   const r = await fetch(`${LLM_BASE}/chat/completions`, {
     method: 'POST',
+    signal: o.signal,
     headers: {'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}`},
     body: JSON.stringify({
       model: o.model,
-      max_tokens: o.maxTokens ?? 6000,
-      // Duong www mac dinh bat suy nghi, tieu het token truoc khi viet: tat di, nhu duong llm.runninghub.ai cu
-      reasoning_effort: 'none',
+      max_tokens: o.maxTokens,
+      reasoning_effort: o.effort,
       stream: true,
       stream_options: {include_usage: true},
       messages: [
         {role: 'system', content: o.system},
-        {role: 'user', content: o.user},
+        {role: 'user', content: o.imageUrl ? [{type: 'text', text: o.user}, {type: 'image_url', image_url: {url: o.imageUrl}}] : o.user},
       ],
     }),
   });

@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Watchdog: worker rieng, tu vao kiem tra web va bao vao nhom chat. Tach khoi web de web sap van bao duoc.
+  // Deploy: npm run deploy:watchdog (sau khi worker duoc theo doi da co entrypoint Health).
+  "name": "solsongs-watchdog",
+  "account_id": "ea28840f37798a375f2c269f7b3ba709",
+  "main": "src/watchdog/index.ts",
+  "compatibility_date": "2026-11-01",
+  // fetch toi v1.solsong.ai phai di qua cua truoc nhu khach that
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  // Mo workers.dev cho Telegram goi vao /telegram (co ma bi mat); duong khac tra 404
+  "workers_dev": true, "preview_urls": false,
+  // Secret TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID: dat bang `npm run telegram`. Chua dat thi chi bao trong /admin.
+  // Them ban live: them binding o day va mot dong trong TARGETS (src/watchdog/index.ts).
+  "services": [
+    {"binding": "V1", "service": "songreel-staging", "entrypoint": "Health"}
+  ],
+  "durable_objects": {"bindings": [{"name": "WATCH", "class_name": "Watch"}]},
+  "migrations": [{"tag": "v1", "new_sqlite_classes": ["Watch"]}],
+  "triggers": {"crons": ["* * * * *"]},
+  "observability": {"enabled": true}
+}

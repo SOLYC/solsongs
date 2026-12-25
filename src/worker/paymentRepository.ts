@@ -1,3 +1,8 @@
+import type {ProductId} from './payment';
+
+/** San pham moi (sau slideshow) ghi vao bang *_ext, xem migrations/0021_sing_video.sql; doc luon qua view *_all. */
+const EXT: ReadonlySet<ProductId> = new Set<ProductId>(['sing']);
+
 export type PaymentAttemptRow = {
   payment_id: string; order_id: string; txn_ref: string; idempotency_key: string; amount_vnd: number;
   currency: string; chosen: number; status: string; expires_at: number; tmn_code: string;
@@ -17,14 +22,14 @@ export async function findPayment(db: D1, txnRef: string) {
 }
 
 export async function hasEntitlement(db: D1, orderId: string, product: string): Promise<boolean> {
-  const row = await db.prepare('SELECT 1 AS yes FROM entitlements WHERE order_id = ? AND product_id = ? LIMIT 1').bind(orderId, product).first<{yes: number}>();
+  const row = await db.prepare('SELECT 1 AS yes FROM entitlements_all WHERE order_id = ? AND product_id = ? LIMIT 1').bind(orderId, product).first<{yes: number}>();
   return !!row;
 }
 
-export async function ownedProducts(db: D1, orderId: string): Promise<('song' | 'download' | 'acoustic' | 'karaoke')[]> {
-  const {results} = await db.prepare('SELECT product_id FROM entitlements WHERE order_id = ?').bind(orderId).all<{product_id: 'song' | 'download' | 'acoustic' | 'karaoke'}>();
+export async function ownedProducts(db: D1, orderId: string): Promise<ProductId[]> {
+  const {results} = await db.prepare('SELECT product_id FROM entitlements_all WHERE order_id = ?').bind(orderId).all<{product_id: ProductId}>();
   const row = await db.prepare('SELECT unlocked_at, dl_paid, acoustic, karaoke_paid FROM orders WHERE id = ?').bind(orderId).first<{unlocked_at: number | null; dl_paid: number; acoustic: string | null; karaoke_paid: number}>();
-  const legacy: ('song' | 'download' | 'acoustic' | 'karaoke')[] = [];
+  const legacy: ProductId[] = [];
   if (row?.unlocked_at) legacy.push('song');
   if (row?.dl_paid) legacy.push('download');
   if (row?.karaoke_paid) legacy.push('karaoke');
@@ -36,7 +41,7 @@ export async function ownedProducts(db: D1, orderId: string): Promise<('song' | 
 export async function createAttempt(db: D1, args: {
   paymentId: string; orderId: string; environment: string; tmnCode: string; txnRef: string;
   idempotencyKey: string; amount: number; chosen: number; now: number; expiresAt: number;
-  items: {id: 'song' | 'download' | 'acoustic' | 'karaoke'; title: string; amount: number}[];
+  items: {id: ProductId; title: string; amount: number}[];
 }) {
   const statements = [
     db.prepare(`INSERT INTO payment_attempts
@@ -44,7 +49,7 @@ export async function createAttempt(db: D1, args: {
       VALUES (?, ?, 'vnpay', ?, ?, ?, ?, ?, 'VND', ?, 'CREATED', ?, ?)
       ON CONFLICT(order_id, idempotency_key) DO NOTHING`)
       .bind(args.paymentId, args.orderId, args.environment, args.tmnCode, args.txnRef, args.idempotencyKey, args.amount, args.chosen, args.now, args.expiresAt),
-    ...args.items.map(item => db.prepare(`INSERT INTO payment_items(payment_id, product_id, title_snapshot, unit_amount_vnd)
+    ...args.items.map(item => db.prepare(`INSERT INTO ${EXT.has(item.id) ? 'payment_items_ext' : 'payment_items'}(payment_id, product_id, title_snapshot, unit_amount_vnd)
       SELECT payment_id, ?, ?, ? FROM payment_attempts WHERE payment_id = ? ON CONFLICT(payment_id, product_id) DO NOTHING`)
       .bind(item.id, item.title, item.amount, args.paymentId)),
   ];
@@ -53,8 +58,8 @@ export async function createAttempt(db: D1, args: {
 }
 
 export async function itemsForPayment(db: D1, paymentId: string) {
-  const {results} = await db.prepare('SELECT product_id, title_snapshot, unit_amount_vnd, quantity FROM payment_items WHERE payment_id = ?').bind(paymentId).all<{
-    product_id: 'song' | 'download' | 'acoustic' | 'karaoke'; title_snapshot: string; unit_amount_vnd: number; quantity: number;
+  const {results} = await db.prepare('SELECT product_id, title_snapshot, unit_amount_vnd, quantity FROM payment_items_all WHERE payment_id = ?').bind(paymentId).all<{
+    product_id: ProductId; title_snapshot: string; unit_amount_vnd: number; quantity: number;
   }>();
   return results;
 }
@@ -70,26 +75,26 @@ export async function settlePayment(db: D1, attempt: PaymentAttemptRow, event: {
     db.prepare(`UPDATE payment_attempts SET status = CASE
         WHEN status IN ('FAILED','CANCELLED','EXPIRED') THEN 'REVIEW_REQUIRED'
         WHEN EXISTS (
-          SELECT 1 FROM payment_items incoming
-          JOIN entitlements existing ON existing.order_id = payment_attempts.order_id AND existing.product_id = incoming.product_id
+          SELECT 1 FROM payment_items_all incoming
+          JOIN entitlements_all existing ON existing.order_id = payment_attempts.order_id AND existing.product_id = incoming.product_id
           WHERE incoming.payment_id = payment_attempts.payment_id AND existing.payment_id != payment_attempts.payment_id
         ) THEN 'REVIEW_REQUIRED' ELSE 'PAID' END,
         paid_at = COALESCE(paid_at, ?), provider_transaction_no = COALESCE(provider_transaction_no, ?), response_code = ?, transaction_status = ?
       WHERE payment_id = ? AND status IN ('CREATED','PENDING','FAILED','CANCELLED','EXPIRED') AND amount_vnd = ? AND tmn_code = ? AND (provider_transaction_no IS NULL OR provider_transaction_no = ?)`)
       .bind(event.now, event.transactionNo, event.responseCode, event.transactionStatus, attempt.payment_id, event.amount, attempt.tmn_code, event.transactionNo),
-    db.prepare(`INSERT OR IGNORE INTO entitlements(order_id, product_id, payment_id, granted_at)
-      SELECT p.order_id, i.product_id, p.payment_id, ? FROM payment_attempts p JOIN payment_items i ON i.payment_id = p.payment_id
+    ...['', '_ext'].map(t => db.prepare(`INSERT OR IGNORE INTO entitlements${t}(order_id, product_id, payment_id, granted_at)
+      SELECT p.order_id, i.product_id, p.payment_id, ? FROM payment_attempts p JOIN payment_items${t} i ON i.payment_id = p.payment_id
       WHERE p.payment_id = ? AND p.status = 'PAID'`)
-      .bind(event.now, attempt.payment_id),
+      .bind(event.now, attempt.payment_id)),
     db.prepare(`UPDATE orders SET unlocked_at = COALESCE(unlocked_at, ?), chosen = COALESCE(chosen, ?), pick = COALESCE(pick, ?), share_code = COALESCE(share_code, ?), updated_at = ?
-      WHERE id = ? AND EXISTS (SELECT 1 FROM entitlements WHERE order_id = ? AND product_id = 'song')`)
+      WHERE id = ? AND EXISTS (SELECT 1 FROM entitlements_all WHERE order_id = ? AND product_id = 'song')`)
       .bind(event.now, attempt.chosen, String(attempt.chosen), crypto.randomUUID().replace(/-/g, '').slice(0, 8), event.now, attempt.order_id, attempt.order_id),
-    db.prepare(`UPDATE orders SET dl_paid = 1, updated_at = ? WHERE id = ? AND EXISTS (SELECT 1 FROM entitlements WHERE order_id = ? AND product_id = 'download')`)
+    db.prepare(`UPDATE orders SET dl_paid = 1, updated_at = ? WHERE id = ? AND EXISTS (SELECT 1 FROM entitlements_all WHERE order_id = ? AND product_id = 'download')`)
       .bind(event.now, attempt.order_id, attempt.order_id),
-    db.prepare(`UPDATE orders SET karaoke_paid = MAX(karaoke_paid, 1), updated_at = ? WHERE id = ? AND EXISTS (SELECT 1 FROM entitlements WHERE order_id = ? AND product_id = 'karaoke')`)
+    db.prepare(`UPDATE orders SET karaoke_paid = MAX(karaoke_paid, 1), updated_at = ? WHERE id = ? AND EXISTS (SELECT 1 FROM entitlements_all WHERE order_id = ? AND product_id = 'karaoke')`)
       .bind(event.now, attempt.order_id, attempt.order_id),
     db.prepare(`INSERT OR IGNORE INTO fulfillment_jobs(job_id, order_id, payment_id, product_id, status, created_at, updated_at)
-      SELECT ?, p.order_id, p.payment_id, 'acoustic', 'QUEUED', ?, ? FROM payment_attempts p JOIN payment_items i ON i.payment_id = p.payment_id
+      SELECT ?, p.order_id, p.payment_id, 'acoustic', 'QUEUED', ?, ? FROM payment_attempts p JOIN payment_items_all i ON i.payment_id = p.payment_id
       WHERE p.payment_id = ? AND p.status = 'PAID' AND i.product_id = 'acoustic'`)
       .bind(crypto.randomUUID(), event.now, event.now, attempt.payment_id),
   ];

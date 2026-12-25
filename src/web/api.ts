@@ -1,6 +1,6 @@
 import type {AlbumInput, AlbumView, LyricTiming, ShareView} from '../shared/album';
 import {ownTitle, parseOwnLyrics} from '../shared/ownLyrics';
-import {EMPTY_ANSWERS, type AgentKey, type Answers, type OrderView, type RegenMode, type RegenView, type Take} from '../shared/catalog';
+import {EMPTY_ANSWERS, MAX_REGENS, type AgentKey, type Answers, type OrderView, type RegenMode, type RegenView, type Take} from '../shared/catalog';
 
 // ?mock=1: gia lap don hang (khong goi AI, khong ton tien), dung de demo giao dien.
 export const MOCK = new URLSearchParams(location.search).has('mock');
@@ -91,7 +91,7 @@ export async function requestAcoustic(id: string): Promise<OrderView> {
 }
 
 const mockAcoustic = new Map<string, number>();
-const mockUnlock = new Map<string, {chosen: number; dlPaid: boolean; karaokePaid: boolean}>();
+const mockUnlock = new Map<string, {chosen: number; dlPaid: boolean; karaokePaid: boolean; slideshowPaid?: boolean; singPaid?: boolean}>();
 
 const errorOf = async (r: Response) => ((await r.json().catch(() => null)) as {error?: string} | null)?.error ?? `Lỗi ${r.status}`;
 
@@ -109,7 +109,7 @@ export type PaymentAttemptView = {
 };
 
 /** Create a provider payment attempt; the server computes all amounts. */
-export async function createPayment(id: string, chosen: number, products: ('song' | 'download' | 'acoustic' | 'karaoke')[], bankCode?: 'VNPAYQR', forceNew = false) {
+export async function createPayment(id: string, chosen: number, products: ('song' | 'download' | 'acoustic' | 'karaoke' | 'slideshow' | 'sing')[], bankCode?: 'VNPAYQR', forceNew = false) {
   const keyName = `solsongs_payment_key_${id}_${chosen}_${[...products].sort().join('_')}_${bankCode ?? 'card'}`;
   let key = '';
   if (!forceNew) {
@@ -148,16 +148,16 @@ export async function getPaymentStatus(paymentId: string, orderId: string) {
 
 export async function getPaymentReadiness() {
   const r = await fetch('/api/payments/readiness');
-  if (!r.ok) return {status: 'CONFIG_REQUIRED', enabled: false, provider: 'vnpay', environment: ''};
-  return r.json() as Promise<{status: string; enabled: boolean; provider: string; environment: string}>;
+  if (!r.ok) return {status: 'CONFIG_REQUIRED', enabled: false, provider: 'vnpay', environment: '', simulated: false, videoOpen: false};
+  return r.json() as Promise<{status: string; enabled: boolean; provider: string; environment: string; simulated: boolean; videoOpen: boolean}>;
 }
 
 /** Payment is never simulated in the live API path. */
-export async function unlockOrder(_id: string, _o: {chosen: number; download: boolean; acoustic: boolean; karaoke: boolean}): Promise<OrderView> {
+export async function unlockOrder(_id: string, _o: {chosen: number; download: boolean; acoustic: boolean; karaoke: boolean; slideshow?: boolean; sing?: boolean}): Promise<OrderView> {
   if (MOCK) {
     const id = _id;
     const o = _o;
-    mockUnlock.set(id, {chosen: o.chosen, dlPaid: o.download, karaokePaid: o.karaoke});
+    mockUnlock.set(id, {chosen: o.chosen, dlPaid: o.download, karaokePaid: o.karaoke, slideshowPaid: !!o.slideshow, singPaid: !!o.sing});
     mockPick.set(id, String(o.chosen));
     if (o.acoustic) mockAcoustic.set(id, Date.now());
     return mockView(id);
@@ -220,6 +220,23 @@ export async function buyKaraoke(id: string): Promise<OrderView> {
   throw new Error('PAYMENT_NOT_CONFIGURED');
 }
 
+/** Mua video anh ky niem sau khi da mo khoa (chi gia lap; that thi qua cong thanh toan). */
+export async function buySlideshow(id: string): Promise<OrderView> {
+  if (MOCK) {
+    const u = mockUnlock.get(id) ?? {chosen: 0, dlPaid: false, karaokePaid: false};
+    mockUnlock.set(id, {...u, slideshowPaid: true});
+    return mockView(id);
+  }
+  throw new Error('PAYMENT_NOT_CONFIGURED');
+}
+
+/** Mua "Video ban hat" sau khi da mo khoa (chi gia lap). */
+export async function buySing(id: string): Promise<OrderView> {
+  if (!MOCK) throw new Error('PAYMENT_NOT_CONFIGURED');
+  mockUnlock.set(id, {...(mockUnlock.get(id) ?? {chosen: 0, dlPaid: false, karaokePaid: false}), singPaid: true});
+  return mockView(id);
+}
+
 /** Moc loi tung cau, tung chu cua 1 ban nhac. */
 export async function getTiming(orderId: string, take: string, dur: number, lyrics?: OrderView['lyrics'], shareCode?: string): Promise<LyricTiming> {
   if (MOCK) return mockTiming(lyrics ?? MOCK_LYRICS ?? [], dur);
@@ -234,7 +251,11 @@ export async function getTiming(orderId: string, take: string, dur: number, lyri
 export async function getShare(code: string): Promise<ShareView> {
   if (MOCK) {
     return {code, orderId: 'demo', title: 'Mẹ Ơi, Mừng Sinh Nhật', recipient: 'Mẹ Lan', sender: 'Con gái Mai', dedication: 'Chúc mẹ tuổi mới luôn khoẻ',
-      lyrics: MOCK_LYRICS ?? [], audioUrl: '/mock/take1.mp3', coverUrl: '/mock/cover1.jpg', take: '0', dlPaid: true};
+      lyrics: MOCK_LYRICS ?? [], audioUrl: '/mock/take1.mp3', coverUrl: '/mock/cover1.jpg', take: '0', dlPaid: true,
+      // ?mock=1&video=1: nguoi gui da mua video anh ky niem
+      ...(new URLSearchParams(location.search).has('video') ? {slideshowUrl: '/home/sample.mp4', slideshowRatio: '9:16' as const} : {}),
+      // ?mock=1&sing=1: co them "Video ban hat"
+      ...(new URLSearchParams(location.search).has('sing') ? {sing: {url: '/mock/sing.mp4', start: 5, end: 45}} : {})};
   }
   const r = await fetch(`/api/s/${encodeURIComponent(code)}`);
   if (!r.ok) throw new Error(await errorOf(r));
@@ -352,6 +373,7 @@ function mockView(id: string): OrderView {
         ]
       : [],
     regens,
+    regensMax: MAX_REGENS,
     // Gia lap: dung lai file ban 1 lam ban acoustic
     acoustic:
       acAt === undefined
@@ -364,6 +386,8 @@ function mockView(id: string): OrderView {
     dlPaid: !!mockUnlock.get(id)?.dlPaid,
     karaokePaid: !!mockUnlock.get(id)?.karaokePaid,
     karaokeFree: false,
+    slideshowPaid: !!mockUnlock.get(id)?.slideshowPaid,
+    singPaid: !!mockUnlock.get(id)?.singPaid,
     shareCode: mockUnlock.has(id) ? 'demo1234' : null,
     sender: o.answers.sender || 'Con gái Mai',
     dedication: o.answers.dedication || 'Chúc mẹ tuổi mới luôn khoẻ',
@@ -455,4 +479,11 @@ export async function getKaraoke(id: string, take: string, retry = false): Promi
 /** Che do gia lap: cac don da tao trong phien nay (cho trang tai khoan). */
 export function mockSongs(): OrderView[] {
   return [...mockOrders.keys()].reverse().map(mockView);
+}
+
+/** Bao cao bai hat vi pham tu trang nguoi nhan (/s, /a). */
+export async function sendReport(r: {share: string; reason: string; note: string; email: string}, turnstile: string): Promise<void> {
+  if (MOCK) return new Promise(res => setTimeout(res, 500));
+  const res = await fetch('/api/reports', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Turnstile': turnstile}, body: JSON.stringify(r)});
+  if (!res.ok) throw new Error(await errorOf(res));
 }

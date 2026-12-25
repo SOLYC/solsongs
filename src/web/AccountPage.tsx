@@ -14,7 +14,7 @@ const tsec = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).
 /** So tien da tra (gia lap): bai + goi tai ve + ban acoustic. */
 const spentOf = (o: OrderView) =>
   o.unlocked
-    ? PRICES.song + (o.dlPaid ? PRICES.download : 0) + (o.acoustic ? PRICES.acoustic : 0) + (o.karaokePaid && !o.karaokeFree ? PRICES.karaoke : 0)
+    ? PRICES.song + (o.dlPaid ? PRICES.download : 0) + (o.acoustic ? PRICES.acoustic : 0) + (o.karaokePaid && !o.karaokeFree ? PRICES.karaoke : 0) + (o.slideshowPaid ? PRICES.slideshow : 0) + (o.singPaid ? PRICES.sing : 0)
     : 0;
 
 /** File nhac cua ban gui di; chua mo khoa thi doan nghe thu 40 giay may chu cat san (ban 1). */
@@ -374,7 +374,7 @@ export function AccountPage({user, ids, onUser, onOpen, onNew, onLogout, onHome,
                 {o.unlocked ? (
                   <>
                     <div className="badges">
-                      <span>Link chia sẻ</span>
+                      {o.shareRemoved ? <span style={{background: '#fde3d6', color: '#9a3b12'}}>Đã gỡ khỏi link chia sẻ</span> : <span>Link chia sẻ</span>}
                       {o.dlPaid && <span>Tải chất lượng cao</span>}
                       {o.acoustic && <span>Bản acoustic</span>}
                       {o.karaokePaid && <span>Karaoke</span>}
@@ -382,7 +382,7 @@ export function AccountPage({user, ids, onUser, onOpen, onNew, onLogout, onHome,
                     </div>
                     <div className="ft">
                       <button type="button" onClick={() => onOpen(o.id)}>Chi tiết</button>
-                      {o.shareCode && (
+                      {o.shareCode && !o.shareRemoved && (
                         <button type="button" onClick={() => void copy(o)}>
                           {copied === o.id ? 'Đã chép ✓' : 'Chép link'}
                         </button>

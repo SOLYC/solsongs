@@ -89,16 +89,13 @@ export const moodOptions: Option[] = Object.entries(MOODS).map(([value, m]) => (
 export const decadeOptions: Option[] = Object.entries(DECADES).map(([value, d]) => ({value, label: d[0]}));
 export const instOptions: Option[] = Object.entries(INSTRUMENTS).map(([value, i]) => ({value, label: i[0]}));
 
-/** Model viet loi. `sol` la mac dinh (bang hoi khong cho chon). Bench skill sol-songwriting 06/12/2026 (tools/bench_skill.ts):
- * GPT-6.2 Sol dat khung 2 verse ngay lan dau ~36 giay; 6.1 Sol 94–330 giay; Gemini 4 Neon nhanh nhung lech bang/trac sau 3 lan;
- * Claude Opus 5.5 / Fable 5.2 het token o max 6000 va 60–90 giay moi lan. */
+/** Nguoi viet ghi trong don. Moi don deu viet bang `sol` (src/worker/llm.ts); hai muc sau chi con o don cu. */
 export const WRITERS = {
-  sol: {label: 'GPT-6.2 Sol', model: 'openai/gpt-6.2-sol', description: 'Khớp khung 2 verse và vần tốt nhất (~40 giây).'},
-  claude: {label: 'Claude Sonnet 5.5', model: 'anthropic/claude-sonnet-5.5', description: 'Hình ảnh đời thường, giàu cảm xúc. Nhanh (~10 giây).'},
-  gemini: {label: 'Gemini 4 Hydrogen', model: 'google/gemini-4-hydrogen', description: 'Nhanh nhất (~5 giây), lời đơn giản hơn.'},
+  sol: {label: 'GPT-6.2 Sol'},
+  claude: {label: 'Claude Sonnet 5.5'},
+  gemini: {label: 'Gemini 4 Hydrogen'},
 } as const;
 export type WriterKey = keyof typeof WRITERS;
-export const writerOptions: Option[] = Object.entries(WRITERS).map(([value, w]) => ({value, label: w.label}));
 
 export type Answers = {
   writer: WriterKey;
@@ -182,7 +179,7 @@ export const MAX_REGENS = 2;
 export type AcousticView = {status: OrderStatus; take: Take | null; error: string | null};
 
 /** Gia ban (VND) theo v1.8. Thanh toan van la gia lap. `film` chi con cho Xuong MV (dang an). */
-export const PRICES = {song: 149_000, download: 99_000, acoustic: 49_000, karaoke: 49_000, film: 299_000};
+export const PRICES = {song: 149_000, download: 99_000, acoustic: 49_000, karaoke: 49_000, slideshow: 99_000, sing: 499_000, film: 299_000};
 
 export type OrderView = {
   id: string;
@@ -201,6 +198,8 @@ export type OrderView = {
   acoustic: AcousticView | null;
   /** Cac luot tao lai (luot that bai van hien de bao loi, khong tinh vao so luot). */
   regens: RegenView[];
+  /** So luot tao lai cua don nay, gom luot duoc tang. */
+  regensMax: number;
   createdAt: number;
   /** Da mo khoa (thanh toan gia lap, luu o server). */
   unlocked: boolean;
@@ -216,6 +215,12 @@ export type OrderView = {
   karaokePaid: boolean;
   /** Karaoke tang kem (bai mo khoa khi karaoke con mien phi), khong tinh tien. */
   karaokeFree: boolean;
+  /** Da mua video anh ky niem (slideshow). */
+  slideshowPaid?: boolean;
+  /** Da mua "Video ban hat". */
+  singPaid?: boolean;
+  /** Link chia se da bi go do bao cao vi pham (chi chu bai thay). */
+  shareRemoved?: boolean;
   /** Ma trang nghe /s/<code>, co sau khi mo khoa. */
   shareCode: string | null;
   sender: string;

@@ -1,12 +1,9 @@
 // Music Director: phan tich cau chuyen truoc khi viet loi, dao dien am nhac sau khi chot loi.
 // AI chi goi y; code kiem, cat gon va ghep. Loi o buoc nao thi bo buoc do, dung bang style cu (pipeline.direct).
 import type {LyricSection} from '../shared/catalog';
-import {lyricsText} from './llm';
+import {askLlm} from './llm';
 import {ANALYST_SYSTEM, analystUser, DIRECTOR_SYSTEM, directorUser, type DirectorInput} from './prompts';
 import type {Brief, Env} from './pipeline';
-
-/** Model cho 2 buoc nay: nhanh, viet mo ta am thanh tieng Anh tot. Loi tam thoi thi lyricsText tu chuyen OpenAI. */
-export const DIRECTOR_MODEL = 'anthropic/claude-sonnet-5.5';
 
 export type StoryAnalysis = {narrator: string; recipient: string; emotion: string; details: string[]; message: string};
 
@@ -39,7 +36,7 @@ export function clean(s: unknown, max: number): string {
 /** Phan tich cau chuyen. Tra null neu AI loi hoac tra sai dang (khong chan viec viet loi). */
 export async function analyzeStory(env: Env, b: Brief): Promise<{analysis: StoryAnalysis; tokens: number} | null> {
   try {
-    const out = await lyricsText(env, {model: DIRECTOR_MODEL, system: ANALYST_SYSTEM, user: analystUser(b)});
+    const out = await askLlm(env, 'analyze', {system: ANALYST_SYSTEM, user: analystUser(b)});
     const o = jsonOf(out.text);
     const one = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, 240);
     const analysis: StoryAnalysis = {
@@ -71,7 +68,7 @@ export type DirectInput = DirectorInput & {
 /** Dao dien am nhac. Tra null neu AI loi; ham goi dung bang style cu. */
 export async function directMusic(env: Env, d: DirectInput): Promise<{direction: Direction; tokens: number} | null> {
   try {
-    const out = await lyricsText(env, {model: DIRECTOR_MODEL, system: DIRECTOR_SYSTEM, user: directorUser(d)});
+    const out = await askLlm(env, 'direct', {system: DIRECTOR_SYSTEM, user: directorUser(d)});
     const o = jsonOf(out.text);
     const style = clean(o.style, 480);
     if (style.split(',').length < 4) return null;

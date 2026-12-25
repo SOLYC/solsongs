@@ -121,6 +121,9 @@ export async function verifyCode(env: Env, body: {email?: unknown; code?: unknow
     await env.DB.prepare('UPDATE login_codes SET tries = tries + 1 WHERE email = ?').bind(email).run();
     throw new AuthError(row.tries + 1 >= MAX_TRIES ? 'Nhập sai quá 5 lần, hãy gửi lại mã mới.' : 'Mã chưa đúng, kiểm tra lại email nhé.');
   }
+  if (await env.DB.prepare('SELECT 1 FROM users WHERE email = ? AND locked_at IS NOT NULL').bind(email).first()) {
+    throw new AuthError('Tài khoản này đang bị khoá. Bạn liên hệ Solsong ở trang Hỗ trợ để được mở lại nhé.');
+  }
   const now = Date.now();
   let user = await getUser(env, email);
   if (!user) {
@@ -148,7 +151,7 @@ export async function verifyCode(env: Env, body: {email?: unknown; code?: unknow
 export async function sessionUser(env: Env, token: string | undefined): Promise<User | null> {
   if (!token) return null;
   const now = Date.now();
-  const r = await env.DB.prepare(`SELECT ${USER_COLS} FROM sessions s JOIN users u ON u.email = s.email WHERE s.token_hash = ? AND s.expires_at > ?`)
+  const r = await env.DB.prepare(`SELECT ${USER_COLS} FROM sessions s JOIN users u ON u.email = s.email WHERE s.token_hash = ? AND s.expires_at > ? AND u.locked_at IS NULL`)
     .bind(await sha256(token), now)
     .first<UserRow>();
   if (!r) return null;

@@ -16,15 +16,28 @@ Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI vi�
 - `tools/check_branch.mjs` chặn deploy khi code không khớp `origin/main` (solsong.ai) hoặc `origin/v1` (v1).
 - Nhánh `release` không dùng nữa. PR #58–#61 và #63–#66 chỉ có trên `v1`.
 - Luôn kèm `CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709`.
+- D1/KV: solsong.ai dùng `songreel` / `0be48f4b…` (dữ liệu khách thật), v1 đang dùng `songreel-staging` / `cca1bd0f…`.
+- Migration: chạy trên DB của bản sắp deploy (`wrangler d1 migrations apply songreel-staging --remote --env staging` hoặc `songreel --remote`).
+- Link trong email, link tải, link chia sẻ lấy theo `APP_BASE_URL` của từng bản (`appOrigin()` trong `pipeline.ts`), không ghi cứng tên miền.
+- Bản thử thiếu secret `SMTP_GMAIL_USER`, `SMTP_GMAIL_APP_PASSWORD` (gửi mã email) và `VNPAY_HASH_SECRET` (thanh toán sandbox): ai có giá trị thì `wrangler secret put <TÊN> --env staging`. Các secret khác lấy từ `.dev.vars`.
+- **Đưa v1 sang bản chính (2026-12-25, nhánh `feat/release-to-main`):** `main` nhận toàn bộ code v1, riêng video chưa mở bán.
+  - Công tắc `VIDEO_ENABLED` (`wrangler.jsonc`, `videoEnabled()` trong `payment.ts`): chỉ `"true"` mới bán Video ảnh kỷ niệm và Video bạn hát. `env.staging` đặt `true`; bản chính không đặt nên khách thấy "Sắp ra mắt" và `POST /api/payments/vnpay/create` trả 409 cho đơn có video. Mở bán: thêm `"VIDEO_ENABLED": "true"` vào `vars` rồi `npm run deploy`. Xem thử giao diện: `?mock=1&soon=1`. Mockup `mockups/video-sap-ra-mat.html`.
+  - Trước khi deploy solsong.ai: `npx wrangler d1 migrations apply songreel --remote` (`0022`–`0024`, chỉ thêm bảng và cột).
+  - Sau deploy, cron tự thu bản acoustic cho đơn đã mua mà chưa có (ngày 25/12 có 1 đơn).
+  - Watchdog và bot Telegram vẫn chỉ theo dõi v1; thêm bản chính bằng một dòng trong `TARGETS` (`src/watchdog/index.ts`) và một binding trong `wrangler.watchdog.jsonc`, làm sau khi bản chính đã có entrypoint `Health`.
+  - Merge xong thì merge `main` ngược về `v1`.
+- **Thanh toán trên v1 là giả lập** (`PAYMENT_MOCK_ENABLED=true`, 2026-12-22): bấm thanh toán là mở khoá, không qua VNPAY, không cần `VNPAY_HASH_SECRET`; sổ ghi mã giao dịch `GIALAP…`. Chỉ có tác dụng khi `APP_ENV=staging`, nên solsong.ai không bị ảnh hưởng. Bản acoustic và tạo lại vẫn tốn tiền Suno thật. Bỏ cờ này thì v1 quay về cổng sandbox như dòng dưới.
+- VNPAY trên bản thử: `APP_ENV=staging` cùng `VNPAY_ENV=test` được `paymentConfig` coi là môi trường `test` (ghi `payment_attempts.environment = 'test'`, không cần migration). `VNPAY_ENV` khác `test`, `APP_ENV` lạ (kể cả `production`) hoặc URL cổng không phải sandbox vẫn báo `CONFIG_REQUIRED`. Kiểm tra: `node tools/payment_env_test.mjs` (Miniflare, secret giả, chặn mọi request ra ngoài). Chưa thử với cổng sandbox thật trên v1: cần deploy và đặt `VNPAY_HASH_SECRET`; IPN của mã `SOLYCTT1` chỉ trỏ về một worker nên v1 chốt đơn qua Return URL.
+- 2026-12-21: solsong.ai về bản 19/12 (PR #57) cộng sửa chữ 20/12 và sửa link (version `9c10d53c`). Video ảnh kỷ niệm (#58), trang báo cáo (#59), Music Director (#60) chỉ có ở v1. Worker `songreel-v2` (bản 04/12) không còn gắn tên miền.
 
 ## Bỏ mã truy cập, đóng Xưởng MV (2026-12-22)
 
 - Không còn mã truy cập (`POC_PASSCODE`, header `X-Passcode`) ở web lẫn API. Việc tốn tiền hoặc đổi đơn cần đăng nhập (`denied` trong `index.ts`). Các đoạn bên dưới còn nhắc "cần mã truy cập" là lịch sử.
 - Xưởng MV đóng: `POST /api/mv` và `POST /api/mv/:id/approve` trả 410. Link cũ `?mv=<id>` vẫn xem và xuất được; `?studio=1` mở màn kết quả bình thường. Muốn mở lại thì phải có bước kiểm thanh toán gói MV ở máy chủ trước.
 - Gỡ trang `?uat=1` và `POST /api/test/fixture-order`.
-- Gỡ `POST /api/admin/payments/querydr` và `/refund`: tra soát, hoàn tiền làm trên trang quản trị của VNPAY cho tới khi trang admin (đang ở `v1`) được đưa sang. Hoàn tiền bên VNPAY không tự cập nhật trạng thái trong D1.
+- Gỡ `POST /api/admin/payments/querydr` và `/refund`: tra soát, hoàn tiền làm trong trang quản trị (mục Quản trị `/admin`).
 - Gỡ `tools/e2e_orders.py`, `e2e_mv.py`, `e2e_v18.py` (chạy bằng mã truy cập).
-- Sau khi deploy: xoá secret bằng `npx wrangler secret delete POC_PASSCODE`.
+- Áp dụng cho cả hai bản: `v1` nhận thay đổi này khi merge `main` ngược lại (2026-12-23). Sau khi deploy mỗi bản: xoá secret bằng `npx wrangler secret delete POC_PASSCODE` (v1 thêm `--env staging`).
 
 - **Trang chủ:** `src/web/Home.tsx` + `home.css`, lấy theo `ref/solsongs-v1.6.1.html` (logo sóng âm, lưới dịp tặng 3D ở `homeOccArt.ts`, giai điệu mẫu ở `homeBed.ts`). `?start=1` vào thẳng bảng hỏi.
 - **Deploy gần nhất:** 2026-12-04, version `5b2d9ca5` lên **account tổ chức SOLYC** (nhánh `hide-tech-info`: phần âm nhạc theo v1.8, đã ẩn thông tin kỹ thuật khỏi giao diện khách). Migration `0005` đã chạy trên D1 remote. Secret `RUNNINGHUB_API_KEY`, `POC_PASSCODE` lấy từ `.dev.vars`; **chưa có `OPENAI_API_KEY`** nên mốc lời là ước lượng.
@@ -42,7 +55,7 @@ Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI vi�
   - Cron chạy mỗi phút để xử lý tiếp các đơn mà khách đã đóng tab.
 - **D1 `songreel`** (`1acf107e-…`): bảng `orders` và `mvs`, xem `migrations/`. `0003_acoustic.sql` thêm cột `orders.acoustic`; `0004_mv_story.sql` thêm `mvs.story` và `mvs.approved_at`; `0007_regens.sql` thêm `orders.regens` (tạo lại); `0010_karaoke_paid.sql` thêm `orders.karaoke_paid` (karaoke trả phí). **Deploy bản có cột mới phải chạy `wrangler d1 migrations apply songreel --remote` trước.**
 - **KV `songreel-blobs`** (`0be48f4b…`): lưu mp3 và ảnh bìa. Dùng KV vì token wrangler không có quyền R2.
-- **Secrets:** `RUNNINGHUB_API_KEY` (key của RoomCraft, tiền trừ ví RoomCraft), `OPENAI_API_KEY` (Whisper đo mốc lời, xem "Mốc lời đo thật"; prod chưa có) và `SMTP_GMAIL_USER` / `SMTP_GMAIL_APP_PASSWORD` (gửi email bài xong). Bản local nằm trong `.dev.vars` (đã gitignore).
+- **Secrets:** `RUNNINGHUB_API_KEY`, `OPENAI_API_KEY` (LLM và Whisper); từ 2026-12-25 bản chính và v1 dùng key riêng, ví RunningHub vẫn chung và `SMTP_GMAIL_USER` / `SMTP_GMAIL_APP_PASSWORD` (gửi email bài xong). Bản local nằm trong `.dev.vars` (đã gitignore).
 - **Workers AI** (binding `AI`): Whisper `@cf/openai/whisper` đo mốc lời, tính vào account SOLYC (10.000 neuron/ngày miễn phí, ~41 neuron/phút audio).
 - **Gói Cloudflare:** account SOLYC đang ở gói **Free** (CPU 10 ms/request, không có Containers). Bước đo mốc lời cần ~0,7s CPU nên chỉ chạy được khi lên Workers Paid; trên gói Free nó thử 2 lần rồi quay về mốc ước lượng.
 - **RunningHub** (`src/worker/runninghub.ts`) theo developer kit chính thức: https://github.com/HM-RunningHub/ComfyUI_RH_OpenAPI/tree/main/developer-kit (`llms.txt`, `rh-api-contract.md`).
@@ -54,16 +67,19 @@ Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI vi�
 ## Pipeline (`src/worker/pipeline.ts`)
 
 1. **Brief:** chuẩn hoá bảng hỏi, chặn nội dung vi phạm bằng regex `BLOCK`, tự chọn giọng khi khách để "Chọn giúp tôi".
-2. **Lyricist:** gọi LLM qua `www.runninghub.ai/llm/v1` (từ 2026-12-11, `llm.runninghub.ai` chặn request từ Cloudflare; đường www mặc định bật suy nghĩ nên gửi kèm `reasoning_effort: "none"`) với model khách chọn (`WRITERS` trong `src/shared/catalog.ts`):
-   - Dự phòng (`src/worker/llm.ts`): RunningHub LLM lỗi tạm thời (5xx, 429, đứt giữa chừng, mất kết nối) thì gọi thẳng OpenAI `gpt-6.2-sol` bằng `OPENAI_API_KEY` (`reasoning_effort: low`, model này không nhận `none`). Cả hai cùng lỗi tạm thời thì đơn không bị tính lượt viết, chờ 30 giây rồi thử lại, tối đa 10 phút từ lúc tạo đơn. Lượt tạo lại cũng đi qua dự phòng này.
-   - `sol` = `openai/gpt-6.2-sol` (mặc định, đổi từ 6.1 ngày 2026-12-06 theo bench bên dưới)
-   - `claude` = `anthropic/claude-sonnet-5.5`
-   - `gemini` = `google/gemini-4-hydrogen`
+2. **Lyricist:** từ 2026-12-24 mọi việc cần LLM (phân tích, viết lời, phối nhạc, soát ảnh, kịch bản MV) gọi qua `askLlm` trong `src/worker/llm.ts`, một model duy nhất **GPT-6.2 Sol**. **Từ 2026-12-25 OpenAI là đường chính (tạm thời)**, RunningHub bản `gpt-6.2-sol-saver` là dự phòng (giá 35% giá gốc), vì cổng LLM của RunningHub trả 502/504. Đổi lại: `MAIN` trong file đó. Khoảng $0.083 mỗi bài. Mức suy nghĩ, tốc độ, hạn giờ của từng việc nằm trong bảng `TASKS` ở file đó. Số đo và lý do: `docs/research/llm-sol.md`.
+   - Viết lời: `medium`; qua OpenAI thì thêm chế độ nhanh (`service_tier: priority`, giá gấp đôi). Việc khác: `low`.
+   - Soát ảnh chân dung vẫn gọi OpenAI trước (`openaiFirst`), RunningHub dự phòng: RunningHub không nói rõ bản saver chạy ở đâu và giữ dữ liệu thế nào.
+   - Saver chỉ nhận kiểu stream, gọi thường thì trả 400.
+   - Đường chính gọi thẳng OpenAI (`OPENAI_API_KEY`); hỏng (mọi loại lỗi) hoặc quá giờ thì sang `www.runninghub.ai/llm/v1`. Cả hai cùng lỗi tạm thời thì đơn không bị tính lượt viết, chờ 30 giây rồi thử lại, tối đa 10 phút từ lúc tạo đơn.
+   - Ngày 24/12 cổng `www` của RunningHub trả 502; cổng `llm.runninghub.ai/v1` chạy từ máy cá nhân nhưng chặn Cloudflare (403), nên hiện mọi bài đều nhảy sang OpenAI (khoảng $0.084 mỗi bài thay vì $0.015).
+   - "Viết lời mới" khi tạo lại chạy ở lần hỏi tiếp của trang hoặc cron, không chạy trong `waitUntil` (bị ngắt sau ~30 giây).
+   - `writer` trong đơn luôn là `sol`; `claude`, `gemini` chỉ còn ở đơn cũ, viết lại cũng dùng Sol.
    - Prompt nằm ở `src/worker/prompts.ts`, chỉ phía server.
    - Nếu model trả JSON hỏng, server tự cắt bớt rồi parse lại.
-3. **Critic** (`src/worker/critic.ts`, theo skill `ref/sol-songwriting`, 2026-12-06): đủ 10 phần, 24–34 câu, câu tối đa 9 tiếng, tên người nhận trong điệp khúc, và **Verse 1/2 + Pre-Chorus 1/2 khớp số câu, số tiếng, bằng/trắc từng vị trí** (port phần so cặp của `scripts/check_lyrics.py`, cho kết quả giống script trên bài mẫu). Lỗi trả về chỉ rõ câu và vị trí tiếng để AI sửa. Thanh cuối câu khác nhau và ít vần chỉ ghi chú. Vi phạm thì sửa, tối đa 3 lần gọi tổng cộng; hết lượt vẫn gửi Suno.
+3. **Critic** (`src/worker/critic.ts`, theo skill `ref/sol-songwriting`, 2026-12-06): đúng 5 phần của bài 2 phút, 16–20 câu, câu tối đa 9 tiếng, tên người nhận trong điệp khúc, và **Verse 1/2 khớp số câu, số tiếng, bằng/trắc từng vị trí** (port phần so cặp của `scripts/check_lyrics.py`, cho kết quả giống script trên bài mẫu). Lỗi trả về chỉ rõ câu và vị trí tiếng để AI sửa. Thanh cuối câu khác nhau và ít vần chỉ ghi chú. Vi phạm thì sửa, tối đa 3 lần gọi tổng cộng; hết lượt vẫn gửi Suno.
 4. **Music Director:** ghép style tags (thể loại, cảm xúc, thời đại, giọng, nhạc cụ, BPM) và gắn tag cho lời (`[Verse 1]`, `[Pre-Chorus 1]`, `[Chorus]`, `[Bridge]`, `[Final Chorus]`, `[Outro]`, cuối là `[End]`).
-   - **Bài ~3 phút, đủ 10 phần theo skill sol-songwriting** (2026-12-06, thay bố cục 2 phút của v1.8): Intro (1 câu hát), Verse 1 (4), Pre-Chorus 1 (2), Chorus (4), Verse 2 (4, cùng khung Verse 1), Pre-Chorus 2 (2), Chorus, Bridge (2), Final Chorus, Outro (1–2), khoảng 29 câu, mỗi câu 5–8 tiếng (tối đa 9). Gửi Suno `duration: 180` (`FULL_SONG_SECONDS`), cả bản acoustic. Lời ≤ 22 câu (đơn cũ tạo lại) vẫn 120 giây; lời khách dán ≤ 28 câu ép 120, dài hơn thì để Suno tự quyết.
+   - **Bài tối đa 2 phút** (2026-12-25, thay bố cục 10 phần ~3 phút): Verse 1 (4 câu), Chorus (4), Verse 2 (4, cùng khung Verse 1), Chorus, Outro (2), tổng 18 câu, mỗi câu 5–8 tiếng (tối đa 9). Gửi Suno `duration: 117` (`SONG_SECONDS`; Suno lệch tối đa ~2,5 giây), cả bản acoustic và tạo lại. Lời khách dán: tối đa 28 câu (`OWN_LONG_LINES`), dài hơn thì báo rút bớt; đo thật 16 và 23 câu ra 119,6–122,3 giây với `duration: 120`, 24–28 câu chưa đo. Đơn cũ lời 29 câu tạo lại giữ lời / thu acoustic vẫn 180 giây vì ép 2 phút sẽ cắt lời. Thử 8 câu chuyện mẫu với LLM thật (OpenAI, `bench_llm.ts medfast`): 8/8 đạt đúng 18 câu, 6/8 đạt ngay lượt đầu, giữa 30 giây, $0.083 mỗi bài. Đo thật với `duration: 117` (2026-12-25, 1 lần tạo): 117,07 và 117,26 giây, đủ 18 câu, $0.08.
    - Bench lời (`npx tsx tools/bench_skill.ts`, 2 brief, prompt + critic thật, tối đa 3 lần viết, kết quả `out/bench/skill-*.json`): **GPT-6.2 Sol** đạt khung ngay lần đầu cả 2 brief, ~36 giây, script của skill báo PASS. GPT-6.1 Sol 94–330 giây (có lần JSON hỏng). Gemini 4 Neon ~5 giây/lần nhưng 3 lần vẫn lệch bằng/trắc. Claude Opus 5.5 và Fable 5.2 hết token ở `max_tokens` 6000, 60–90 giây/lần.
    - Đo thật trên local 2026-12-06 (Ballad, GPT-6.2 Sol, `duration: 180`): lời đạt lần đầu sau 31 giây, Suno 48 giây, tổng ~80 giây; 2 bản 179,6 và 181,2 giây, $0.08. Bản 1 nhỏ dần đều; bản 0 còn -13 dB ở giây 176 rồi tắt trong ~2 giây, **chưa nghe kiểm** có bị cắt đoạn Outro không.
    - Trước đó, không ép `duration` với câu 9–10 tiếng (GPT-6.1 Sol, 3 lần viết, ~6 phút): 2 bản 4:17 và 4:20.
@@ -74,6 +90,8 @@ Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI vi�
    - Khoá `busy_until` trong D1 chặn 2 request gọi trùng một bước.
 7. **Bản acoustic (mua kèm):** `POST /api/orders/:id/acoustic` (cần mã truy cập) gửi Suno thu lại cùng lời với style guitar/piano mộc (`ACOUSTIC_STYLE`), giữ nhịp và giọng của bản chính.
    - Suno ra 2 bản, chỉ giữ bản đầu, lưu KV `audio/<id>/acoustic`. Trạng thái nằm trong cột `orders.acoustic` (JSON).
+   - **Tự thu sau khi trả tiền** (`fulfillAcoustic`, 2026-12-25): chốt thanh toán ghi 1 dòng `fulfillment_jobs` (`QUEUED`); server lấy ra làm khi khách mở đơn và trong cron, không cần trình duyệt gọi `/acoustic`. Lỗi thì thử lại sau 1, 5, 15, 60, 180 phút rồi mới báo khách; ví hết tiền thì chờ nạp, không tính lượt. Trước đó không có chỗ nào xử lý dòng này nên mua xong không có bài.
+   - `songsOf` (`song.ts`): một task Suno có lúc trả 1 bài `.mp3` + 1 bài `.mp4`, phải lấy cả hai. Bản cũ thấy mp3 là bỏ mp4 nên lượt tạo chỉ ra 1 bài.
    - `GET /api/orders/:id` và cron hỏi tiếp khi đang thu. Lỗi thì gọi lại endpoint để thu lần nữa.
    - Đo thật trên local: xong sau khoảng 50 giây.
 
@@ -96,7 +114,7 @@ Endpoint video: `bytedance/seedance-2.5-token/multimodal-video` (omni reference,
 1. **`timing`:** mốc lời đo thật bằng `lyricSync.ts` (tách giọng + Whisper, xem "Mốc lời đo thật"). Bước này nhiều lượt: đang chờ tách giọng thì giữ stage `timing`, cron hỏi tiếp. Ra danh sách **beat**: mỗi câu hát 1 beat, nhạc dạo dài thành beat riêng (`planShots`).
    - Không đo được thì dùng mốc ước lượng; lý do ghi ở `story.timingNote`.
    - Kiểm tra căn lời trên 1 kết quả Whisper: `node --experimental-strip-types tools/align_check.ts <whisper.json> <lyrics.txt> <duration>`.
-2. **`script`:** GPT-6.1 Sol (`MV_STORY_SYSTEM` trong `prompts.ts`, theo skill cam-mv-scriptwriter / cam-sq-breakdown / cam-asset-minimizer / cam-shot-designer):
+2. **`script`:** GPT-6.2 Sol (chưa đo, đổi từ 6.1 khi gom LLM; MV đang đóng) (`MV_STORY_SYSTEM` trong `prompts.ts`, theo skill cam-mv-scriptwriter / cam-sq-breakdown / cam-asset-minimizer / cam-shot-designer):
    - Trục chuyện 5 bước (setup → desire → obstacle → reversal → payoff), logline, final image. Không minh hoạ từng câu hát.
    - Gom beat thành **SQ** 5–15 giây, liền mạch, phủ hết bài. `sq.ts` kiểm tra; AI chia sai thì gom tự động (`greedyGroups`). Kiểm tra: `node --experimental-strip-types tools/sq_check.ts`.
    - Asset tối thiểu: `chr_01` (luôn là người nhận) tới tối đa 4 nhân vật, 2–4 bối cảnh, tối đa 2 đạo cụ.
@@ -225,6 +243,7 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 
 - **Cấu trúc:** web `admin.html` + `src/web/admin/` (bundle riêng, CSS dưới `.admin`), API `src/worker/admin/` gắn ở `/api/admin`, vai trò và ma trận quyền ở `src/shared/admin.ts`, migration `0019_admin.sql`. `public/_headers` đặt CSP, chặn iframe và noindex cho `/admin`. Chạy dev thì mở `/admin.html`.
 - **Cổng ngoài (Cloudflare Access):** ngoài máy dev (`APP_ENV` khác `local`), mọi `/api/admin/*` phải có JWT `Cf-Access-Jwt-Assertion` hợp lệ. Worker tự kiểm chữ ký theo JWKS của team, `aud`, `iss`, hạn (`src/worker/admin/access.ts`), nên vào thẳng `*.workers.dev` cũng bị chặn. Email Access phải trùng email nhân viên của phiên. Lượt bị chặn ghi `staff_audit` (perm `ACCESS`). Cần var/secret `CF_ACCESS_TEAM_DOMAIN` (vd `solyc.cloudflareaccess.com`) và `CF_ACCESS_AUD` (Application Audience tag).
+- **v1 đăng nhập giả lập (từ 2026-12-23):** var `ADMIN_LOGIN_MOCK=true` và `APP_ENV=staging` thì `/admin` không cần Access hay mã, chọn vai trò là vào bằng tài khoản thử (`<vai trò>1|2@thu.invalid`, mỗi vai trò 2 người để thử luật hai người). Vì ai có link cũng vào được: API quản trị không gửi email nào và che mọi email thật. Bản chính không bật được (code kiểm `APP_ENV`). **Phải bỏ var này trước khi v1 dùng chung D1 với bản chính**; `tools/check_branch.mjs` chặn deploy nếu quên.
 - **Đóng khi thiếu cấu hình:** ngoài `local`, thiếu `ADMIN_SECRET` (≥32 ký tự), SMTP hoặc hai biến Access thì mọi API admin trả 503.
 - **Đăng nhập:** tài khoản nhân viên (bảng `staff`) tách khỏi khách. Cloudflare Access xác minh email, rồi vào thẳng mã TOTP bắt buộc (`POST /login/start` cấp vé theo email trong JWT; lần đầu quét QR). Sai tối đa 10 lần mỗi ngày, tải lại trang không tính lại. Mã email 6 số chỉ còn cho máy dev (`APP_ENV=local`, không có Access), hiện trên màn hình khi localhost + `DEV_LOGIN_CODES=1`. Phiên 8 giờ, tối đa 2 phiên mỗi người, cookie `__Host-ss_admin`. Khoá TOTP mã hoá bằng `ADMIN_SECRET`: đổi secret này thì mọi người phải đặt lại mã ứng dụng.
 - **Quyền:** mỗi API tự gọi `need()`; vai trò và trạng thái đọc lại từ D1 mỗi request nên khoá hoặc thu hồi có hiệu lực ngay. Quyền `U` cần ủy quyền còn hạn. Mọi lượt ghi, lượt mở chi tiết và lượt bị từ chối vào `staff_audit` (trigger chặn sửa, xoá).
@@ -232,14 +251,43 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - **Không trả ra API:** câu chuyện, lời, tên bài, prompt, owner token. Email khách che bớt. Nội dung khiếu nại và ảnh chỉ mở cho người phụ trách.
 - **Hai người:** người lập đề nghị hoàn không tự duyệt, người duyệt không tự gửi lệnh; sửa đề nghị thì phải duyệt lại. Nhân sự: QT lập, DH có ủy quyền A03 duyệt. Gỡ bài: RT lập, RT khác có C09 duyệt (nút trong email báo cáo vẫn chạy như cũ).
 - **Hoàn VNPAY:** lệnh gửi đúng một lần. Cổng không trả lời rõ thì thành "chưa rõ", không gửi lại; TC xác nhận kèm bằng chứng mới thành "đã hoàn". Hai API cũ `/api/admin/payments/querydr` và `/refund` (khoá bằng `POC_PASSCODE`) đã bỏ.
-- **Đang chạy trên solsong.ai:** migration `0018`–`0021` đã chạy trên D1 `songreel`. Ứng dụng Access "Solsong Admin (solsong.ai)" (tài khoản Cloudflare SOLYC) chặn `solsong.ai/admin*` và `solsong.ai/api/admin*`, chỉ cho từng email trong policy "Solsong admin - ba nhan vien"; đăng nhập bằng mã một lần qua email (One-time PIN) hoặc tài khoản Cloudflare. `ADMIN_SECRET`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD` đặt bằng secret của worker. AD, DH, QT đầu tiên tạo bằng `tools/admin_bootstrap.mjs`.
+- **Đang chạy trên solsong.ai:** migration `0018`–`0021` đã chạy trên D1 `songreel`. Ứng dụng Access "Solsong Admin (solsong.ai)" (tài khoản Cloudflare SOLYC) chặn `solsong.ai/admin*` và `solsong.ai/api/admin*`, chỉ cho từng email trong policy "Solsong admin - ba nhan vien" (hiện có 4 email); đăng nhập bằng mã một lần qua email (One-time PIN) hoặc tài khoản Cloudflare. `ADMIN_SECRET`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD` đặt bằng secret của worker. AD, DH, QT đầu tiên tạo bằng `tools/admin_bootstrap.mjs`.
 - **Thêm nhân viên:** mời trong `/admin` rồi thêm email đó vào policy Access ở trên; thiếu một trong hai thì không vào được. Thôi việc thì khoá trong `/admin` và xoá khỏi policy.
 - **Địa chỉ `*.workers.dev`:** không qua cổng Access nên trang `/admin` (chỉ là khung đăng nhập) vẫn mở được, còn API trả 403 vì worker tự kiểm JWT.
 - **Kiểm tra:** `node tools/admin_test.mjs` (Miniflare, dữ liệu giả, VNPAY giả, chặn mọi request ra ngoài). Thêm `--serve` để giữ server ở :8787 và xem giao diện.
-- **Chưa làm:** bù lượt, sự cố, sự kiện chuyển đổi, chi phí OpenAI/Modal/Cloudflare, kết kỳ, báo cáo AI, xuất tệp, chọn kỳ tuỳ ý. Khối chưa có nguồn ghi "Chưa có nguồn". Lịch giờ làm việc chưa chốt nên hạn khiếu nại tính giờ đồng hồ.
-- **0021 và các view:** admin đọc `payment_items_all`, `entitlements_all` do `0021_sing_video.sql` tạo. Phần thanh toán của khách trên `main` vẫn dùng bảng gốc.
-- **Không đưa từ v1 sang:** nút báo cáo cho người nghe (hàng chờ "Báo cáo bài hát" vì thế trống), thanh toán giả lập, trang `admin-huong-dan.html`. Bài bị gỡ thì link chia sẻ báo không tìm thấy; chủ bài nhận email.
+- **Đủ 10 mục, đợt 1 (2026-12-25, mockup `mockups/admin-day-du.html`, chưa có trên `main`):**
+  - Menu 10 mục khai ở `src/web/admin/nav.ts`; mỗi mục gồm một hoặc nhiều màn, link `#...` cũ giữ nguyên (`#system/bot` mở `#bot`). API mới: `customers.ts`, `make.ts`, `reports.ts`, `ai.ts` trong `src/worker/admin/`.
+  - Migration `0022_admin_full.sql` chỉ THÊM: `users.ref/locked_at/locked_by/lock_reason`, bảng `api_spend`. **Phải chạy trước khi deploy.**
+  - Khách: email, số điện thoại, tên người nhận và câu chuyện che sẵn; bấm Hiện mới trả (quyền U02) và ghi `staff_audit`. Tìm khách phải đúng cả email hoặc số. Khoá khách (U03) xoá phiên, chặn đăng nhập; bài đã mua và link chia sẻ giữ nguyên.
+  - Đơn Video = có mua Video bạn hát hoặc Video ảnh, còn lại Music Only. Hạn giao `DUE_MIN`: bài hát 15 phút, video bạn hát 60 phút.
+  - Kiểm duyệt: video bạn hát có đoạn máy đo nghi lệch (`suspect` trong `src/shared/singLab.ts`: miệng không khớp, hoặc từ 2 chỗ lệch từ 60 ms) dừng ở stage `review`. QV/VH giao luôn hoặc quay lại đúng các đoạn đó; sau 24 giờ không ai duyệt thì cron tự giao. Khách thấy "đang xem lại lần cuối". Sản phẩm khác vẫn giao thẳng.
+  - Chi tiêu từng key: `src/worker/spend.ts` cộng mỗi lượt gọi vào `api_spend` theo ngày, nhà cung cấp, dấu vân tay key, loại việc. RunningHub là tiền họ trả về; OpenAI tính từ token và bảng giá trong `llm.ts` (đổi model thì sửa giá). Chỉ có số từ lúc deploy, lượt hỏng giữa chừng không tính. Mỗi site chỉ thấy key của mình. Dấu vân tay không trả ra API.
+  - Lợi nhuận tạm tính = doanh thu − hoàn tiền − chi phí AI, tỷ giá `USD_VND` = 26.000.
+  - v1 giả lập: tên khách, liên hệ, nội dung, video chờ duyệt đều che; không tìm được theo email; không cho bấm quay lại vì tốn tiền.
+- **Đợt 2 (2026-12-25, chưa có trên `main`):**
+  - Migration `0023_admin_full_2.sql` chỉ THÊM cột và bảng. **Phải chạy trước khi deploy**, nếu không danh sách đơn và `save()` của pipeline lỗi.
+  - Xử lý đơn (`orders.ts`): Chạy lại (M03, chỉ đơn lỗi, tối đa 3 lần, chạy đúng bước hỏng, giữ chỗ trước khi gọi RunningHub), Tặng lượt tạo lại (M04, `orders.bonus_regens`, tối đa 5, gửi email; tổng lượt ở `regensMax()`), Huỷ (O10, QV). Huỷ đơn đã trả tiền chỉ lập đề nghị hoàn, vẫn qua luật hai người. Đơn đã giao đủ thì không huỷ được. Trên v1 giả lập nút Chạy lại bị chặn vì tốn tiền.
+  - Đơn huỷ là `stage = 'failed'` kèm `cancelled_at`; `save()` không ghi đè đơn đã huỷ. Điều kiện `FAILED` đã loại đơn huỷ.
+  - CSKH: chuyển vận hành làm lại đặt `orders.redo_at` (lọc "Cần làm lại"). Email đóng yêu cầu có link `/danh-gia/<token>` (`src/worker/rate.ts`, 30 ngày, GET không ghi điểm, chỉ POST mới ghi).
+  - Lượt gọi: `logSpend(..., ms)` và `logFail()` ghi `api_calls` (nhóm lỗi, không ghi lỗi gốc hay prompt), giữ 100 ngày. Bài thử của watchdog không tính vào bảng này.
+  - Chi phí (`bills.ts`): nhập tay theo tháng (F09, TC), chia đều theo ngày vào lãi lỗ; phí cổng ước 1,1%. Đối soát đọc CSV trên trình duyệt (`src/shared/vnpayFile.ts`), chỉ gửi mã giao dịch và số tiền. **Tên cột tệp VNPAY thật chưa được thử.**
+  - Ngân sách AI lưu chung cài đặt bot (`WatchSettings.budget`, mặc định 500 USD). Health có thêm 3 mục: `budget` (80%), `budget-full` (100%), `staff` (bất thường). Câu chữ riêng cho ba mục nằm trong watchdog nên cần `npm run deploy:watchdog` mới có.
+  - Bất thường (`alerts.ts`): nước lạ, 10 khách trong 10 phút, sai mã 5 lần. Khoá phiên là đăng xuất, không khoá tài khoản. v1 giả lập không báo Telegram.
+  - `staff_audit` có `old_value`, `new_value`; không ghi nội dung hay liên hệ của khách vào đó.
+- **Đợt 3 chưa làm:** sửa giá, mẫu email, quy trình, chính sách hoàn, tỷ giá từ Admin.
+- **Xoá bài và video (2026-12-25, chưa có trên `main`)**, mockup `mockups/admin-xoa-noi-dung.html`:
+  - Migration `0024_admin_trash.sql` thêm bảng `trash`. **Phải chạy trước khi deploy** (danh sách đơn đọc bảng này).
+  - Quyền O11, chỉ AD: danh sách đơn có ảnh bìa, tên bài; nghe, xem, xoá tối đa 50 đơn một lần. Vai trò khác không nhận trường `song`. Mỗi lần mở nghe, xem, xoá, khôi phục ghi `staff_audit`, không ghi tên bài.
+  - `src/worker/trash.ts`: xoá cả bài đặt `stage = 'deleted'` (link nghe, link chia sẻ, media tắt ngay); xoá chỉ video thay `sing_video` bằng trạng thái đã xoá (giữ số lượt, chi phí) và bỏ `slideshow`, bản cũ nằm trong `trash.data`. Không xoá đơn đang tạo, đang quay hoặc đang chờ thanh toán. Đơn đã trả tiền phải gửi `paidOk`; tiền không tự hoàn.
+  - `getRow` không trả đơn đã xoá; chỗ nào cần cả đơn đã xoá thì dùng `anyRow` (chỉ admin và thùng rác).
+  - Quá 7 ngày `sweepTrash` (cron, mỗi 10 phút, 3 mục) xoá hẳn tệp và nội dung bằng `eraseOrders`, giữ dòng đơn, chi phí và giao dịch. Khách đã làm video mới thì không khôi phục đè, và lúc xoá hẳn giữ tệp của video mới.
+  - v1 giả lập: che tên bài, ảnh bìa, không mở nghe hay xem; xoá và khôi phục thử được, không bao giờ xoá hẳn (`purge_at` NULL).
+- **Chưa làm:** sự cố, số người xem trang, kết kỳ, báo cáo AI, chọn kỳ tuỳ ý. Khối chưa có nguồn ghi "Chưa có nguồn". Lịch giờ làm việc chưa chốt nên hạn khiếu nại tính giờ đồng hồ.
+- **0021 và các view:** admin đọc `payment_items_all`, `entitlements_all` do `0021_sing_video.sql` tạo. Phần thanh toán của khách trên `main` vẫn dùng bảng gốc, trên `v1` thì dùng các view này.
+- **Chỉ có ở v1, không có trên `main`:** nút báo cáo cho người nghe (trên `main` hàng chờ "Báo cáo bài hát" vì thế trống, bài bị gỡ chỉ báo không tìm thấy), thanh toán giả lập, đăng nhập giả lập, trang `admin-huong-dan.html`.
 - **Chưa kiểm chứng:** gửi email thật (lời mời, trả lời khách), đăng nhập thật qua Access rồi TOTP, hoàn tiền với VNPAY sandbox thật.
+- **Thanh toán giả lập (v1):** giao dịch mã `GIALAP…` hiện "Giao dịch giả lập (bản thử)", không tra soát, không hoàn.
+
 ## Xưng hô theo quan hệ (mockup `mockups/xung-ho.html`, 2026-12-22)
 
 - Chương 1 của bảng hỏi: chọn quan hệ xong hiện khung hỏi phần chưa rõ (người ấy là anh/chị/em, người hát là bố/mẹ/cô/chú…), rồi chọn cặp xưng hô hoặc tự ghi. Bảng lựa chọn, kiểm tra dữ liệu dùng chung web và worker: `src/shared/address.ts`. Chọn quan hệ không còn tự nhảy sang chương 2.
@@ -247,19 +295,66 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - Worker (`src/worker/address.ts`): `relationText` ghi rõ quan hệ cho AI; `checkAddress` soát lời, sai cặp xưng hô thì vào lỗi của critic để AI viết lại (chỉ đơn có `you`). Giọng "Chọn giúp tôi" theo cách người hát xưng.
 - Kiểm tra: `npx tsx tools/address_test.ts` (không tốn tiền), thêm `--ai` để viết lời thật 4 quan hệ (chỉ LLM). 2026-12-22: cả 4 bài không lỗi xưng hô ngay lượt đầu, dù lời kể dùng "mình".
 
+## Báo cáo bài hát vi phạm (mockup `mockups/bao-cao-vi-pham.html`, 2026-12-21)
+
+- Trang nghe `/s/…` và album `/a/…` có dòng "⚑ Báo cáo bài hát này" (`src/web/ReportSheet.tsx`). Lý do trong `src/shared/reports.ts`. Không cần đăng nhập; có Turnstile, mỗi IP tối đa 5 báo cáo/ngày, mỗi người chỉ tính một lần mỗi bài (IP lưu dạng băm).
+- Server `src/worker/reports.ts`, migration `0018_song_reports.sql` (bảng `song_reports`; `orders.removed_at`, `removed_by`, `report_cleared_at`). `POST /api/reports`.
+- Đủ `AUTO_HIDE_REPORTERS` (3) người khác nhau thì tự gỡ tạm khỏi link chia sẻ (`removed_by='auto'`). Đặt 0 để tắt.
+- Email về `CLAIMS_EMAIL` (mặc định support@solsong.ai) kèm nút Nghe bài / Gỡ bài / Không vi phạm: link ký bằng owner token của đơn, hạn 30 ngày; GET chỉ hiện trang xác nhận, POST mới làm (máy quét link trong email không tự gỡ bài).
+- Gỡ bài: `getByShareCode` và album bỏ bài đó (link, nhạc, mốc lời), `/api/s/:code` trả 410 `REMOVED` để trang hiện "Bài hát này không còn khả dụng". Chủ bài thấy nhãn "Đã gỡ khỏi link chia sẻ" (tài khoản, trang kết quả) và nhận email kèm lý do (khi team gỡ). Không xoá dữ liệu. "Không vi phạm" mở lại link và chỉ tính báo cáo mới từ lúc đó.
+
 ## Music Director (2026-12-21)
 
-- `src/worker/director.ts`, prompt trong `prompts.ts` (`ANALYST_SYSTEM`, `DIRECTOR_SYSTEM`), theo skill `cam-suno-custom-director`. Model `anthropic/claude-sonnet-5.5` qua `lyricsText` (RunningHub lỗi tạm thời thì sang OpenAI).
+- `src/worker/director.ts`, prompt trong `prompts.ts` (`ANALYST_SYSTEM`, `DIRECTOR_SYSTEM`), theo skill `cam-suno-custom-director`. Gọi qua `askLlm` (việc `analyze`, `direct`).
 - Bước 1, trước lượt viết lời đầu: phân tích câu chuyện (người hát, người nhận, cảm xúc, chi tiết riêng, thông điệp) → `brief.analysis`, đưa vào lời nhắn cho nhạc sĩ AI. Chạy một lần (`brief.analysisTried`).
 - Bước 2, khi lời đạt (cả lời khách dán trong studio): AI chọn dòng nhạc con, nhạc cụ, nhịp, giọng, phối khí từng đoạn, exclude. Code ghép: thể loại khách chọn luôn đứng đầu, giữ mô tả giọng và exclude theo luật cũ, BPM trong ±8% (studio giữ đúng BPM và key), lọc tên nghệ sĩ và ký tự lạ. Phối khí gắn vào nhãn đoạn: `[Verse 1: spare felt piano]`. Kết quả lưu `brief.direction`; lượt tạo lại dùng lại. Bản acoustic giữ style acoustic cũ.
 - AI lỗi ở bước nào thì bỏ bước đó, dùng bảng style cũ (`direct()`). Tắt hẳn: var `MUSIC_DIRECTOR=off`.
-- Thử 2026-12-21 trên bản v1: mỗi bước AI khoảng 6–7 giây.
+- Thử 2026-12-21: cột E trong trang nghe `/bao-cao/suno-ab-…`; mỗi bước AI khoảng 6–7 giây.
+
+## Trang báo cáo nội bộ `/bao-cao/<slug>/` (2026-12-21)
+
+- Worker đọc file từ KV `report/<slug>/...` (HTML, mp3...), có Range để tua nhạc, gắn `X-Robots-Tag: noindex`. File không nằm trong repo; slug dài ngẫu nhiên là chìa khoá, ai có link mới xem được.
+- Tải lên: `wrangler kv bulk put <file.json> --binding BLOBS --remote` (mỗi mục `{key, value (base64), base64: true, metadata: {contentType}}`).
+- Đang có: so sánh style Suno (3 thể loại × 4 cấu hình), slug `suno-ab-…` (link gửi riêng, không ghi ở đây).
 
 ## Gửi lại bài lỗi (2026-12-19)
 
 - "Sửa thông tin" trên màn bài lỗi rồi gửi lại vẫn tạo đơn mới, nhưng web gửi kèm header `X-Replaces: <id đơn lỗi>`. Máy chủ ghi `replaced_by` cho đơn lỗi (chỉ đơn `failed` của chính tài khoản đó).
 - Đơn có `replaced_by` không hiện trong tài khoản (`/api/me/songs`) và không tính vào giới hạn bài mỗi ngày. Dữ liệu vẫn giữ trong D1 để tra lỗi.
 - Migration `0016_order_replaced.sql` ẩn luôn các đơn lỗi cũ đã có bài gửi lại sau đó (cùng tài khoản, cùng người nhận, dịp, kiểu lời).
+
+## Video ảnh kỷ niệm (slideshow, mockup `mockups/slideshow.html`, đề xuất `docs/research/slideshow.md`, làm 2026-12-19)
+
+- Mua thêm 99.000đ (`PRICES.slideshow`, sản phẩm `slideshow` trong VNPAY): ô chọn ở khung thanh toán hoặc dòng khoá trong thẻ "Đã mở khoá" (`paySlideshow` trong `App.tsx`, như karaoke). Migration `0017_slideshow.sql` thêm `slideshow` vào CHECK của `payment_items`/`entitlements` (dựng lại 2 bảng) và cột `orders.slideshow` (JSON trạng thái), `orders.slides_busy` (khoá).
+- Khách tải 5–30 ảnh (chỉ ảnh, không nhận video). Trình duyệt thu về cạnh dài 1920 px JPEG (`slidesApi.ts` `preparePhoto`), lưu KV `slide/<order>/<pid>`. Chọn thứ tự (kéo thả hoặc nút), điểm chính mỗi ảnh, kiểu Dịu dàng / Sôi động / Polaroid, khung 9:16 hoặc 16:9, bật/tắt lời. Xem trước trên canvas (`slidePaint.ts`) dùng chung công thức với bản dựng (`src/shared/slideshow.ts`, bản Python ở `tools/modal/slides_render.py`; sửa một bên phải sửa bên kia).
+- Mỗi bài 3 lần tạo video (`SLIDE_RENDERS`), tính theo bộ ảnh (`version`): làm thêm khung khác cho cùng bộ ảnh (`from`) không tính lượt, thử lại sau lỗi không tính lượt.
+- Dựng trên Modal app `solsongs-slides` (`tools/modal/slides_app.py`, Pillow vẽ khung + ffmpeg libx264/AAC, lời karaoke bằng phụ đề ASS `\kf`). Worker đẩy file lên volume (`PUT /job/<id>/file/<name>`), gọi `render`, hỏi kết quả, kéo MP4 về KV theo phần 16 MB `slidemp4/<order>/<job>/<i>`, xoá job trên Modal. Các bước ở `src/worker/slideshow.ts` (`timing → uploading → rendering → saving → ready|failed`), đẩy tiếp khi khách mở trang (`GET /api/orders/:id/slides`) và cron (`sweepSlides`). Bước `timing` chờ đo mốc lời tối đa 8 phút. Xong thì gửi email 1 lần.
+- MP4 phát qua `GET /api/slides/:id/video/<9x16|16x9>` (chữ ký 30 phút cho chủ đơn, hoặc `?share=<mã chia sẻ>`), hỗ trợ Range, `&dl=1` để tải. Trang người nhận (`Listen.tsx`) thay khung chữ chạy bằng video (tắt tiếng, chạy theo nhạc) và có nút tải MP4 khi chủ đơn bật "Hiện trên trang người nhận".
+- Xoá dữ liệu cá nhân xoá luôn `slide/` và `slidemp4/` (`privacy.ts`).
+- **Đã deploy 2026-12-19** (từ nhánh `claude/feat-photo-slideshow-a26326`, PR #58 chưa merge): Modal app `solsongs-slides` (`https://nduydung--solsongs-slides-api.us-east.modal.run`, var `SLIDES_URL` trong `wrangler.jsonc`, token `SVC_TOKEN`), migration `0017` đã chạy remote, worker `songreel-poc` version `dc6aadb9`. Phải merge PR #58 trước lần deploy sau từ `main`, không thì mất tính năng. Deploy lại app dựng: `modal deploy tools/modal/slides_app.py`.
+- Đã thử: `?mock=1` hết luồng (mua → tải ảnh → xem trước → dựng → bản ngang → trang người nhận). Local thật 2026-12-19 với `modal serve` (bản dev): đơn mẫu, 6 ảnh, nhạc 192 s, Polaroid 9:16 → dựng ~2 phút 20 giây từ lúc bấm, MP4 8,9 MB, Range 206 đúng, tải về có tên file, link chia sẻ sai bị 403. Chưa thử: Safari/iPhone (HEIC, video), ảnh 30 tấm, đơn thật có đo mốc lời, email báo xong, `modal deploy`.
+
+
+## Video bạn hát (lipsync, mockup `mockups/video-ban-hat.html`, làm 2026-12-22, chỉ trên v1)
+
+- Mua thêm 499.000đ (`PRICES.sing`, sản phẩm `sing`). Khách tải 1 ảnh chân dung → AI soát ảnh → xác nhận hai ô về người trong ảnh → chọn 1 trong 11 phòng thu (`public/studio/`, chọn sẵn theo dịp tặng) và đoạn hát (tối đa 2 phút) → quay 3 góc máy → ghép với nhạc gốc. Quay lại 1 góc: 1 lần.
+- **Model quay từ 2026-12-25: MiniMax H3 chính hãng, 2K** (`minimax/hailuo-h3/multimodal-to-video`, `submitHailuoH3`). Model chỉ nhận đoạn 5–15 giây nên `planCuts` chia bài thành 8–12 clip, ba góc máy luân phiên (`angleOf`: đoạn i dùng góc i % 3), mọi clip quay cùng lúc. "Quay lại một góc" quay lại mọi đoạn của góc đó. Prompt `h3Prompt`: thân chung của người làm workflow, chỉ khác phần CAMERA theo góc. Giá niêm yết $0.12 mỗi giây, video 2 phút khoảng $15; mỗi đơn tối đa 30 lần gửi. RunningHub báo hết chỗ xếp hàng (`isBusyError`) thì chờ gửi lại, không tính là lỗi. Bước ghép tự chọn khung ra theo clip đầu: 2K ra 2560×1440, H.264 level 5.1, trần 10 Mb/s. **Deploy Modal `lipsync_app.py` trước rồi mới tới Worker** (bản Modal cũ chỉ nhận đúng 3 đoạn; bản mới vẫn nhận đơn cũ). Chưa quay thật clip 2K nào: mới thử 1 clip 768P 15 giây (6–7 phút, miệng khớp, tiếng giữ nguyên, máy quay tự xoay nên prompt mới khoá máy chặt hơn).
+- Đơn quay trước 2026-12-25 (`shoot.model` trống) quay lại vẫn dùng HappyWan với prompt cũ, vì đoạn dài tới 44 giây. Model cũ: `alibaba/happywan-standard/reference-to-video` trên RunningHub (`submitHappyWan`), 720p 16:9, tham chiếu **thẳng ảnh khách** + phòng thu + đoạn nhạc (từ 2026-12-23, bỏ bước vẽ tờ nhân vật, mockup `mockups/video-ban-hat-anh-khach.html`). Ba góc quay riêng nên lúc soát ảnh AI ghi luôn mô tả trang phục (`look`), `cameraPrompt` đưa cùng mô tả đó vào cả ba góc. Đơn cũ đã có tờ nhân vật (`shoot.sheet`) thì quay lại góc vẫn dùng tờ đó. Chưa có trong registry của kit, tham số theo tài liệu API 545792530. Prompt ở `src/worker/singerPrompts.ts`: **bí mật, chỉ import trong worker**.
+- Trạng thái: JSON ở `orders.sing_video`, khoá `sing_busy` (`src/worker/singVideo.ts`): `timing → prep → shoot → join → save (→ review) → ready|failed`, chạy từ `GET /api/orders/:id/sing` và cron `sweepSing`. Mọi thao tác ghi có điều kiện (`swap`) nên bấm đúp không quay 2 lần; `gen` tăng khi khách xoá để bỏ việc đang chạy. Mỗi góc tự thử lại tối đa 3 lần, cả đơn tối đa 9 lần gửi; lỗi rồi bấm thử lại thì giữ các góc đã xong.
+- Chọn đoạn và chỗ đổi góc: `src/shared/singVideo.ts` (`planRange`, `planCuts`), cắt ở khoảng nghỉ giữa hai câu.
+- Modal app riêng `solsongs-lipsync` (`tools/modal/lipsync_app.py`, var `LIPSYNC_URL`, token `SVC_TOKEN`): cắt nhạc, ghép thẳng 3 góc ở 24 hình/giây, tiếng chỉ lấy từ bài gốc, in chữ "Tạo bằng AI · Solsong" vào hình.
+- **Phát video trên iPhone (2026-12-24):** server phải trả đủ khoảng byte được xin, kể cả qua ranh giới phần 16 MB (`partsResponse`); bước ghép phải ghi `-r 24 -level 4.0`, thiếu thì file mang level 6.2. Link phát sống 30 phút, `OwnerVideo.tsx` tự xin link mới.
+- **Trang Xưởng video** (`/xuong-video`, mockup `mockups/xuong-video.html`, code `src/web/lab/`, `src/worker/singLab.ts`, 2026-12-24): người làm workflow xem lại từng góc trước khi ghép, nghe cùng bài gốc hoặc tiếng model trả về, xem prompt, ảnh, đoạn nhạc, thời gian, tiền. Chỉ xem. Đây là chỗ duy nhất trả prompt ra ngoài worker, nên không dùng đăng nhập quản trị (v1 đang giả lập) mà vào bằng **link bí mật** `/xuong-video#k=<mã>`: mã ở KV `lab/key` (từ 24 ký tự), ai có link là vào, đổi mã thì link cũ hết tác dụng. Cách thứ hai: tài khoản Solsong (mã qua email) có trong KV `lab/emails`, mỗi email một dòng. Ghi bằng `npx wrangler kv key put lab/key --path <file> --namespace-id <BLOBS> --remote`. Không có cả hai thì không ai vào được. Đừng ghi mã vào repo.
+- **Độ lệch tiếng** (`measure_sync` trong `lipsync_app.py`, đo lúc ghép, lưu ở `cams[i].clip.sync`): model có lúc tự hát lại dù prompt cấm, khi đó miệng khớp với tiếng khác và lệch khi ghép với bài gốc. Ngưỡng ở `src/shared/singLab.ts`. Đo 9 góc thật: 7 góc khớp, 1 góc tự hát lại, 1 góc trôi 80–120 ms. Chưa làm: tự quay lại góc lệch.
+- Prompt mỗi lần quay lưu ở KV `singclip/<đơn>/prompt-<mã task>` (xoá cùng clip). Clip quay trước 2026-12-24 không có prompt, mã task và thời gian; trang dựng lại prompt từ bản hiện tại và ghi rõ.
+- Migration `0021_sing_video.sql` chỉ THÊM: 2 cột, bảng `payment_items_ext` / `entitlements_ext` và view `payment_items_all` / `entitlements_all`. Sản phẩm mới ghi vào bảng `_ext` (hai bảng cũ có CHECK liệt kê sản phẩm); **code đọc sổ thanh toán và quyền phải dùng view `_all`**.
+- Video mặc định không hiện cho người nhận; chủ bài bật thì trang `/s/` phát hình đúng đoạn, ngoài đoạn đó hiện khung chữ chạy.
+- Ví RunningHub hết tiền: lần gửi đó không tính lượt, góc đang quay vẫn được chờ và giữ lại, khách thấy "Phòng quay đang tạm nghỉ". Video 2 phút cần ví còn khoảng $16.
+- Kiểm tra: `node tools/sing_test.mjs` (trọn luồng, dịch vụ giả, ~10 giây). Giao diện: `?mock=1&order=demo`, trang người nhận `/s/demo1234?mock=1&sing=1&video=1`.
+- **Gửi clip đi ghép** (2026-12-23): video 2 phút có 6 phần 16 MB, gửi mất hơn 30 giây nên bước chạy nền bị ngắt và trước đây lặp lại từ đầu mãi. Giờ `shoot.sent` ghi từng phần đã gửi, lượt sau gửi tiếp; mỗi lượt dừng gửi sau 15 giây. Đơn thật đầu tiên: quay 3 góc dài ~40 giây mất 36 phút, $15.6.
+- **Quay thẳng từ ảnh, thử thật 2026-12-23** (gương mặt AI, ảnh chỉ có phần đầu, 3 góc × 5 giây, $1.95, chờ khoảng 5 phút): trang phục và tóc giống nhau ở cả 3 góc. Áo không có trong ảnh thì AI tự chọn một áo trơn. Chưa thử ảnh người thật, chưa thử 3 góc dài.
+- **Kiểm tra ví trước khi quay** (`checkMoney` trong `singVideo.ts`): ví phải đủ cho phần chưa quay của video này cộng các video đang quay dở, dư $1. Thiếu thì trả 503, không gửi clip nào, không mất lượt, và gọi watchdog xem ví. Không hỏi được số dư thì vẫn cho quay. Giá ước tính ở `USD_PER_SEC` (H3 $0.12 mỗi giây, đo trên đơn thật 2026-12-25: 119 giây $14.28, chờ 14 phút).
+- **Đã thử thật 2026-12-22** (gương mặt AI, bài 121 giây, đoạn 40 giây): 3 góc 23 + 8 + 9 giây hết $5.20, tức **$0.13 mỗi giây**; chờ 15 / 3 / 6 phút. Video đủ 2 phút ước $15.6, quay lại góc dài nhất thêm khoảng $5. Cắt và ghép qua Modal đã deploy: 39,96 giây hình trên 40 giây tiếng. Soát ảnh gọi thẳng OpenAI (`gpt-6.2-sol`, ~3 giây), lỗi mới qua proxy LLM của RunningHub (lúc thử proxy trả 502/504). Chưa thử: một lượt trọn vẹn qua web với đơn thật, đoạn 40 giây một góc, ảnh chụp thật, Safari/iPhone.
 
 ## "Giọng của tôi" (thiết kế `ref/solsongs-v3.4-v3.html` bước 3 studio, mockup `mockups/giong-cua-toi.html`, làm 2026-12-10)
 
@@ -324,12 +419,51 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 npm install
 npm run dev            # Vite :5180, proxy /api -> wrangler dev :8787
 npm run dev:worker     # wrangler dev (doc .dev.vars)
-CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm run deploy
+CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm run deploy:staging   # v1.solsong.ai, tu nhanh v1
+git checkout main && CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm run deploy   # solsong.ai, chi ban da duyet
+CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm run deploy:watchdog   # watchdog (xem duoi)
 ```
+
+## Watchdog (2026-12-24, theo dõi v1 trước)
+
+Worker riêng `solsongs-watchdog` (`src/watchdog/`, `wrangler.watchdog.jsonc`), tách khỏi web nên web sập vẫn báo được. Chạy mỗi phút.
+
+- **Báo ở đâu:** v1 báo trong `/admin`: dải đỏ/vàng ở trang chủ và trang **Tình trạng hệ thống** (`#system`, quyền R02: DH, QT, QV, VH, AD), mockup `mockups/tinh-trang-he-thong.html`. Watchdog lập bảng rồi gửi qua `Health.report`, web giữ trong KV `health/board`; im quá 15 phút thì admin báo mất tín hiệu. Web sập thì admin cũng không mở được, nên bản live cần thêm nhóm Telegram.
+- **Nhóm Telegram** (`src/watchdog/telegram.ts`): mặc định tin đỏ có chuông, tin khác gửi im lặng. Lệnh `/tinhtrang`, `/donloi`, `/homnay`, `/sodu`, `/banmoi`, `/khacnhau`, `/kiemtra` (danh sách ở `COMMANDS`; thêm lệnh thì deploy watchdog, menu trong nhóm tự cập nhật). `/donloi`, `/homnay`, `/banmoi` hỏi thẳng worker web qua `Health`, nên deploy web trước; không trả email hay nội dung của khách. Nút **Tôi xử lý** ghi tên người nhận (hiện cả trong admin) và ngừng nhắc lại lỗi đó. Chỉ trả lời đúng nhóm đã nối; không deploy hay đổi key được từ nhóm. Telegram gọi vào `https://solsongs-watchdog.quan-dv.workers.dev/telegram`, có mã bí mật suy từ token. Nhóm bật Topics và bot là admin thì mỗi bản một chủ đề.
+- **Nội dung tin lỗi** (`src/watchdog/alert.ts`): tin đỏ gồm nguyên nhân, ảnh hưởng, việc cần làm, giờ phát hiện, kèm nút mở trang nạp tiền và trang tình trạng. Thêm mục kiểm tra mới thì thêm một dòng trong `RULES` (thứ tự trong bảng là mức nặng, mục đứng trước quyết định dòng đầu của tin). Tin vàng chỉ có danh sách và việc nên làm.
+- **`/khacnhau`** (`src/worker/compare.ts`) đọc thẳng bảng so sánh v1 với bản chính ở trang báo cáo nội bộ (KV `report/v1-khac-ban-chinh-…/index.html`), nên sửa bảng là lệnh trả lời theo ngay, không phải deploy. Không tính từ git được: nhiều phần lên `main` bằng PR riêng nên lịch sử hai nhánh không khớp. Mỗi lần sửa bảng phải đổi `<meta name="sha">` thành 7 ký tự đầu của commit v1 mà bảng đã tính tới: bot dựa vào đó để cảnh báo thay đổi nào lên v1 sau khi sửa bảng. Phần `main` có mà v1 chưa nhận chỉ tính lúc deploy v1. Giữ nguyên cấu trúc hàng của bảng (`<th scope="row">` rồi bản chính, v1).
+- **Tin bản mới** (`src/watchdog/release.ts`): kể từng PR từ bản đang chạy trước đó tới bản này. `tools/deploy.mjs` đọc 30 lần merge gần nhất (`tools/release_notes.mjs`, cần `gh` đăng nhập) rồi ghi KV `release/notes` trước khi deploy. Nội dung là tên PR và các gạch đầu dòng trong mục **Có gì** của PR, tối đa 5 dòng mỗi PR, nên viết mục đó cho người không làm code cũng hiểu. `/banmoi` hiện lại danh sách này. Quay về bản cũ hoặc không đọc được PR thì chỉ báo tên bản.
+- **Cài đặt bot** (`#system/bot`, mockup `mockups/cai-dat-bot.html`, kiểu và mặc định ở `src/shared/watchSettings.ts`): loại tin nào gửi, loại nào có chuông, bao lâu nhắc lại, tin tình trạng định kỳ (mặc định mỗi giờ), bản tin tổng kết ngày (8:00), giờ yên, ngưỡng ví, giờ tạo bài thử, nút gửi tin thử, nút mở nhóm. Nút mở nhóm cần bot là quản trị viên nhóm có quyền mời người dùng; link do bot tạo, người ngoài bấm vào phải được duyệt. Xem cần quyền R02, sửa cần R03 (QT, AD), mỗi lần sửa ghi nhật ký. Lưu ở KV `health/settings`; watchdog đọc mỗi phút qua `Health.plan`, web sập thì dùng bản đã nhớ. Tin lỗi không tắt được. Token và nhóm không nằm trong admin. Trên v1 (đăng nhập giả lập, ai cũng vào được) thì cài đặt chỉ để xem thử: lưu ở `health/settings-demo`, bot thật không đọc, nút gửi tin thử không gửi. Bot của v1 vì vậy chạy theo giá trị mặc định trong code.
+- **Nối nhóm:** tạo bot ở @BotFather, thêm vào nhóm, chạy `npm run telegram` (nhập token ẩn, tự tìm nhóm, gửi tin thử rồi lưu secret `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`). Phải deploy watchdog trước.
+
+| Kiểm tra | Nhịp | Gồm |
+|---|---|---|
+| Từ ngoài như khách (`web.ts`) | 5 phút | trang chủ và file giao diện, đăng nhập, trang nghe và phát nhạc, thanh toán, trang quản trị |
+| Database, KV | 5 phút | đọc thử |
+| Key | 30 phút | Gmail (đăng nhập rồi thoát, không gửi thư), ví RunningHub (mặc định vàng dưới $45, đỏ dưới $15 vì một video bạn hát 2 phút tốn ~$14; xem ngay trong ~1 phút khi web vừa dừng một video vì thiếu tiền, `src/worker/wallet.ts`), Turnstile |
+| LLM | 30 phút | gọi thử một câu ngắn qua RunningHub và OpenAI. Hỏng một đường thì báo vàng, hỏng cả hai thì báo đỏ |
+| Đơn | 30 phút | đơn hỏng trong 1 giờ (trừ nội dung bị từ chối), video bạn hát quay hỏng trong 1 giờ, đơn chạy quá 30 phút, email bài xong gửi hỏng trong 7 ngày |
+| Modal | 6 giờ | 3 app còn sống, đúng token. Thưa vì mỗi lần gọi là đánh thức máy, tính tiền ~5 phút |
+| Bài hát thử | mỗi ngày, mặc định 7:00 | tạo thật từ lời tới email (~$0,13), email về chính hộp thư gửi, xong thì xoá đơn. Ví cạn thì hoãn tới khi nạp |
+
+- **Báo khi nào:** lỗi lặp lại ở lần kiểm tra sau (~2 phút) mới báo; ví, đơn hỏng, bài thử thì báo ngay. Hết lỗi báo một lần. Còn lỗi thì nhắc lại, mặc định sau 6 giờ (vàng: 1 ngày).
+- **Có bản mới hoặc đổi secret:** nhận ra qua `version_metadata` (binding `CF_VERSION`), kiểm tra hết ngay và nhắn kết quả. Tên người deploy và commit lấy từ tag do `tools/deploy.mjs` ghi, nên luôn deploy bằng `npm run deploy…`.
+- **Phần tự kiểm tra** nằm trong worker web: entrypoint `Health` (`src/worker/health.ts`), chỉ gọi được qua service binding, không có đường công khai, không trả khóa, email khách hay lỗi gốc.
+- **Trạng thái** lưu trong Durable Object `Watch`. Xem trực tiếp: `npx wrangler tail --config wrangler.watchdog.jsonc`.
+- **Cài lần đầu:** deploy worker web trước (phải có `Health`), rồi `npm run deploy:watchdog`. Chưa nối Telegram thì chỉ báo trong admin và log.
+- **Thêm solsong.ai:** `main` có `Health` và đã deploy, thêm binding `LIVE` trong `wrangler.watchdog.jsonc` và một dòng trong `TARGETS`.
+- **Không phát hiện được:** Cloudflare sập toàn bộ (watchdog cũng nằm ở đó); số dư OpenAI và Modal (không có API cho key thường), chỉ biết khi đã cạn.
+- Test: `node tools/watchdog_test.mjs` (Miniflare, dịch vụ giả, không tốn tiền).
+
+### Đổi key
+
+Luôn dùng `npm run key -- <TÊN_KEY> <v1|live>`: nhập key ẩn, **thử key mới trước**, chạy được mới ghi đè key cũ. Thử được: `SMTP_GMAIL_APP_PASSWORD`, `RUNNINGHUB_API_KEY`, `OPENAI_API_KEY`, `TURNSTILE_SECRET`. Không gõ thẳng `wrangler secret put` cho các key này.
 
 ## Công cụ (`tools/`)
 
 - `suno_test.py`: gọi thử Suno trực tiếp, tải mp3 về `out/suno/`.
+- `llm_test.ts` (đường gọi, dự phòng, hạn giờ), `lyrics_flow_test.mjs` (đơn mới, AI hỏng rồi sống lại, viết lời mới): API giả, không tốn tiền.
+- `bench_llm.ts`: benchmark cả chuỗi LLM của một bài (phân tích, viết lời, phối nhạc) bằng code của worker; kết quả và phương án chuyển sang GPT-6.2 Sol ở `docs/research/llm-sol.md`.
 - `bench_lyrics.py`: benchmark viết lời nhiều model, xuất JSON + HTML vào `out/bench/`.
 - `align_check.ts`: kiểm tra căn lời và chia shot trên 1 kết quả Whisper.
 - `sq_check.ts`: kiểm tra gom beat thành SQ (không gọi API).
@@ -353,7 +487,10 @@ CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm run deploy
 1. Tách giọng: RunningHub `mureka-ai/stem-song`, model `audio-separation-1` (~30s, $0.06). Không dùng `audio-separation-2` ($0.70, không hơn).
 2. Kết quả là zip ~100 MB. Worker đọc riêng `vocals.wav` bằng HTTP Range (`zipRange.ts`, COS của RunningHub có hỗ trợ), giải nén `deflate-raw`, hạ về 16 kHz mono (`wav.ts`, lọc FIR; bản lọc trung bình đơn giản làm OpenAI căn kém hơn).
 3. Cùng lúc cho OpenAI `whisper-1` (có lời bài làm gợi ý) và Cloudflare `@cf/openai/whisper` (không gợi ý) nghe giọng tách, căn lời từng bên bằng `align.ts`, lấy bên căn được nhiều câu hơn (bằng nhau thì OpenAI).
-4. Hỏng hết thì trả null, nơi gọi dùng mốc ước lượng.
+4. RunningHub tách lỗi 2 lần (hay gặp "model busy"): tách bằng Demucs trên Modal (`slides_app.py`, `POST /stem`, GPU T4, `modalStem`) rồi làm tiếp bước 3. Cần `SLIDES_URL` và `SVC_TOKEN`.
+5. Hỏng hết thì trả null, nơi gọi dùng mốc ước lượng (lệch 5–15 giây, đo trên 4 bài). Sau 30 phút có người mở lại thì đo lại, tối đa 3 đợt; bản hỏng từ trước cũng được đo lại.
+- **Tìm lỗi phụ đề:** `node tools/sync_log.mjs <mã đơn> [bản] [--live]` in **tách bằng gì** (trường `stemBy`: RunningHub hay Modal Demucs) và nhật ký từng bước: bên nào làm (RunningHub, Modal, OpenAI, Cloudflare), được hay lỗi, lý do, số giây, mã task. Nhật ký nằm trong KV `sync/<order>/<take>` (trường `log`, giữ qua các đợt đo lại, 60 dòng cuối, 60 ngày). Cùng nội dung in ra log Worker (`"log":"lyric-sync"`); log Modal bắt đầu bằng `stem <đơn>/<bản>`.
+- So trên 2 bài đã có mốc chuẩn (2026-12-25, Cloudflare Whisper): mốc đầu câu từ giọng Modal lệch trung vị 0,00 giây, 90% câu dưới 0,24 và 0,84 giây.
 - Trạng thái lưu KV `sync/<order>/<take>` (metadata `status` để cron liệt kê). Cron `sweepSync` đẩy tối đa 5 bản mỗi phút. Bước nặng ghi `processTries` trước khi chạy, quá 2 lần thì bỏ (để không kẹt nếu worker chết vì hết CPU).
 - **Cần gói Workers Paid**: bước 2–3 tốn ~0,7s CPU (đo bằng node: giải nén ~0,1s, hạ mẫu ~0,6s).
 - Chi phí mỗi bản: ~$0.06 tách giọng + ~$0.012 OpenAI + Cloudflare gần như miễn phí. Chỉ đo khi mở khoá, đổi bản gửi đi, xem trang nghe / video lyric, hoặc dựng MV.

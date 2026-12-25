@@ -48,5 +48,8 @@ export async function accessEmail(env: Env, token: string | undefined, now = Dat
   }
 }
 
-/** Ngoai may dev, Access la bat buoc. */
-export const accessRequired = (env: Env) => env.APP_ENV !== 'local';
+/** Dang nhap gia lap: CHI ban thu v1 (APP_ENV=staging) va phai bat ADMIN_LOGIN_MOCK. Ban chinh khong bao gio.
+ *  Ai cung vao duoc, nen khong duoc bat khi v1 dung chung database voi ban chinh (tools/check_branch.mjs chan deploy). */
+export const mockLogin = (env: Env) => env.APP_ENV === 'staging' && env.ADMIN_LOGIN_MOCK === 'true';
+/** Ngoai may dev va ban thu dang gia lap, Access la bat buoc. */
+export const accessRequired = (env: Env) => env.APP_ENV !== 'local' && !mockLogin(env);

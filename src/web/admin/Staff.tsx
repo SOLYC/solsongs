@@ -1,5 +1,6 @@
 import {useState} from 'react';
-import {APPROVAL_LABEL, type ApprovalKind, type ApprovalView, type AuditRow, delegable, type Perm, PERMS, type Role, ROLES, type StaffRow} from '../../shared/admin';
+import {APPROVAL_LABEL, type ApprovalKind, type ApprovalView, type AlertRow, type AuditView, delegable, type Perm, PERMS, type Role, ROLES, scopeOf, type StaffRow} from '../../shared/admin';
+import {number, type Section, SECTIONS} from './nav';
 import {api, B, Card, day, Empty, Err, fromLocal, go, KV, Loading, Seg, reveal, useAction, useLoad, vnd, when} from './ui';
 
 const STATUS: Record<StaffRow['status'], {tone: 'ok' | 'warn' | 'none'; text: string}> = {active: {tone: 'ok', text: 'Hoạt động'}, invited: {tone: 'warn', text: 'Chờ kích hoạt'}, locked: {tone: 'none', text: 'Đã khoá'}};
@@ -140,22 +141,73 @@ export function Approvals() {
   return data.length ? <div className="grid" style={{gridTemplateColumns: 'repeat(auto-fill,minmax(min(100%,420px),1fr))'}}>{data.map(a => <Approval key={a.id} a={a} onChange={reload} />)}</div> : <div className="card"><Empty>Chưa có đề nghị nào.</Empty></div>;
 }
 
+const AUDIT_F: [string, string][] = [['', 'Mọi việc'], ['login', 'Đăng nhập'], ['views', 'Xem thông tin khách'], ['change', 'Thay đổi dữ liệu'], ['deny', 'Bị từ chối']];
 export function Audit({query}: {query: URLSearchParams}) {
-  const f = query.get('f') === 'deny' ? 'deny' : 'all';
+  const f = query.get('f') ?? '';
+  const who = query.get('s') ?? '';
   const [before, setBefore] = useState<number | null>(null);
-  const {data, error, reload} = useLoad<AuditRow[]>(`/audit?f=${f}${before ? `&before=${before}` : ''}`);
+  const {data, error, reload} = useLoad<AuditView>(`/audit?f=${encodeURIComponent(f)}&s=${encodeURIComponent(who)}${before ? `&before=${before}` : ''}`);
   if (!data) return <Loading error={error} reload={reload} />;
+  const {rows} = data;
+  const pick = (ff: string, ss: string) => {
+    setBefore(null);
+    go(`audit?${new URLSearchParams({...(ff ? {f: ff} : {}), ...(ss ? {s: ss} : {})})}`);
+  };
   return (
     <div className="card">
       <div className="src">Không ai sửa hoặc xoá được nhật ký từ Admin. Ghi cả lượt bị từ chối. Không lưu nội dung khách, dữ liệu thẻ hay prompt.</div>
-      <div className="filters"><Seg value={f} onPick={v => { setBefore(null); go(v === 'deny' ? 'audit?f=deny' : 'audit'); }} items={[['all', 'Tất cả'], ['deny', 'Bị từ chối']]} /></div>
-      {!data.length ? <Empty>Không có dòng nào.</Empty> : (
+      <div className="filters">
+        <select aria-label="Loại việc" value={f} onChange={e => pick(e.target.value, who)}>{AUDIT_F.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+        <select aria-label="Nhân viên" value={who} onChange={e => pick(f, e.target.value)}><option value="">Mọi nhân viên</option>{data.staff.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+      </div>
+      {!rows.length ? <Empty>Không có dòng nào.</Empty> : (
         <div className="tw"><table className="tbl">
-          <thead><tr><th>Lúc</th><th>Người</th><th>Quyền</th><th>Hành động</th><th>Đối tượng</th><th>Kết quả</th></tr></thead>
-          <tbody>{data.map((r, i) => <tr key={i}><td>{when(r.at)}</td><td>{r.who}{r.role ? ` (${r.role})` : ''}</td><td className="mono">{r.perm}</td><td>{r.action}{r.ok && r.reason ? <div className="note" style={{margin: 0}}>{r.reason}</div> : null}</td><td className="mono">{r.target ?? '—'}</td><td><B b={r.ok ? {tone: 'ok', text: 'Cho phép'} : {tone: 'bad', text: `Từ chối${r.reason ? ` · ${r.reason}` : ''}`}} /></td></tr>)}</tbody>
+          <thead><tr><th>Lúc</th><th>Người</th><th>Quyền</th><th>Hành động</th><th>Đối tượng</th><th>Trước → sau</th><th>Kết quả</th></tr></thead>
+          <tbody>{rows.map((r, i) => <tr key={i}><td>{when(r.at)}</td><td>{r.who}{r.role ? ` (${r.role})` : ''}</td><td className="mono">{r.perm}</td><td>{r.action}{r.ok && r.reason ? <div className="note" style={{margin: 0}}>{r.reason}</div> : null}</td><td className="mono">{r.target ?? '—'}</td><td>{r.from !== null ? `${r.from} → ${r.to ?? ''}` : (r.to ?? '—')}</td><td><B b={r.ok ? {tone: 'ok', text: 'Cho phép'} : {tone: 'bad', text: `Từ chối${r.reason ? ` · ${r.reason}` : ''}`}} /></td></tr>)}</tbody>
         </table></div>
       )}
-      <div className="pager">{before ? <button className="btn" onClick={() => setBefore(null)}>Mới nhất</button> : <span />}{data.length === 50 && <button className="btn" onClick={() => setBefore(data[data.length - 1].at)}>Cũ hơn ›</button>}</div>
+      <div className="pager">{before ? <button className="btn" onClick={() => setBefore(null)}>Mới nhất</button> : <span />}{rows.length === 50 && <button className="btn" onClick={() => setBefore(rows[rows.length - 1].at)}>Cũ hơn ›</button>}</div>
     </div>
+  );
+}
+
+export function Alerts() {
+  const {data, error, reload, setData} = useLoad<AlertRow[]>('/alerts');
+  const act = useAction();
+  if (!data) return <Loading error={error} reload={reload} />;
+  const post = (id: string, how: 'lock' | 'seen') => act.run(async () => setData(await api<AlertRow[]>(`/alerts/${id}`, {how})));
+  return (
+    <Card title="Cảnh báo bất thường">
+      <Err text={act.error} />
+      {!data.length ? <Empty>Chưa có cảnh báo nào.</Empty> : (
+        <div className="tw"><table className="tbl">
+          <thead><tr><th>Lúc</th><th>Cảnh báo</th><th>Ai</th><th /></tr></thead>
+          <tbody>{data.map(r => <tr key={r.id}><td>{when(r.at)}</td><td>{r.what}</td><td>{r.who}</td><td>{r.seen ?? <div className="row">{r.canLock && <button className="btn bad" disabled={act.busy} title={`Đăng xuất ${r.who} khỏi mọi máy`} onClick={() => post(r.id, 'lock')}>Khoá phiên</button>}<button className="btn" disabled={act.busy} onClick={() => post(r.id, 'seen')}>Đã xem</button></div>}</td></tr>)}</tbody>
+        </table></div>
+      )}
+      <div className="note">Báo khi đăng nhập từ nước lạ, mở thông tin từ 10 khách trong 10 phút, hoặc nhập sai mã từ 5 lần trong 10 phút. Khoá phiên là đăng xuất người đó khỏi mọi máy, họ vẫn đăng nhập lại được. Báo thêm vào nhóm Telegram.</div>
+    </Card>
+  );
+}
+
+/** Vai tro nao mo duoc muc nao. Doc thang tu bang quyen dang chay, khong ghi tay. */
+export function Matrix() {
+  const opens = (role: Role, s: Section) => s.leaves.some(l => l.any.some(p => scopeOf(role, p)));
+  return (
+    <>
+      <Card title="Vai trò nào thấy mục nào">
+        <div className="tw"><table className="tbl mtx">
+          <thead><tr><th>Vai trò</th>{SECTIONS.map(s => <th key={s.key} title={s.label}>{number(s)}</th>)}</tr></thead>
+          <tbody>{ROLE_LIST.map(([k, r]) => <tr key={k}><td>{r.label}</td>{SECTIONS.map(s => <td key={s.key} aria-label={opens(k, s) ? 'có' : 'không'}>{opens(k, s) ? '●' : <span className="masked">·</span>}</td>)}</tr>)}</tbody>
+        </table></div>
+        <div className="note">{SECTIONS.map(s => `${number(s)} ${s.label}`).join(' · ')}</div>
+      </Card>
+      <Card title="Từng quyền">
+        <div className="tw"><table className="tbl">
+          <thead><tr><th>Mã</th><th>Quyền</th><th>Vai trò có quyền</th></tr></thead>
+          <tbody>{(Object.keys(PERMS) as Perm[]).map(p => <tr key={p}><td className="mono">{p}</td><td>{PERMS[p].label}</td><td>{ROLE_LIST.filter(([k]) => scopeOf(k, p)).map(([k, r]) => `${r.label}${scopeOf(k, p) === 'H' ? ' (việc được giao)' : scopeOf(k, p) === 'U' ? ' (khi có ủy quyền)' : ''}`).join(', ')}</td></tr>)}</tbody>
+        </table></div>
+      </Card>
+    </>
   );
 }

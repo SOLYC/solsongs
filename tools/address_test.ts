@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {registerHooks} from 'node:module';
 import {ADDRESS, addressError, addressOf, pickAddress, relLabel, walkAddress} from '../src/shared/address';
-import {EMPTY_ANSWERS, RELS, WRITERS, type Answers, type LyricSection} from '../src/shared/catalog';
+import {EMPTY_ANSWERS, RELS, type Answers, type LyricSection} from '../src/shared/catalog';
 import {checkAddress, isCouple} from '../src/worker/address';
 import {critique} from '../src/worker/critic';
 import type {Env} from '../src/worker/pipeline';
@@ -60,7 +60,7 @@ assert.deepEqual(chk(['Tớ và cậu', 'Tớ hát'], 'ban_than', []), []);
 console.log(`\nOK: ${n} cặp xưng hô`);
 
 if (process.argv.includes('--ai')) {
-  const {lyricsText} = await import('../src/worker/llm'); // RunningHub loi thi sang OpenAI, nhu ban that
+  const {askLlm} = await import('../src/worker/llm');
   const vars = readFileSync('.dev.vars', 'utf-8');
   const get = (k: string) => vars.match(new RegExp(`^${k}\\s*=\\s*"?([^"\\r\\n]+)`, 'm'))?.[1];
   const env = {RUNNINGHUB_API_KEY: get('RUNNINGHUB_API_KEY'), OPENAI_API_KEY: get('OPENAI_API_KEY')} as unknown as Env;
@@ -77,7 +77,7 @@ if (process.argv.includes('--ai')) {
     let prev: LyricSection[] | undefined;
     const log: string[] = [];
     for (let r = 1; r <= 3; r++) {
-      const out = await lyricsText(env, {model: WRITERS.sol.model, system: LYRICIST_SYSTEM, user: lyricistUser(b, feedback, prev)});
+      const out = await askLlm(env, 'write', {system: LYRICIST_SYSTEM, user: lyricistUser(b, feedback, prev)});
       const o = JSON.parse(out.text.slice(out.text.indexOf('{'), out.text.lastIndexOf('}') + 1));
       prev = o.sections as LyricSection[];
       const wrong = checkAddress(prev, {you: b.you, me: b.me, name: b.name, couple: isCouple(a.rel), facts: [...b.memories, b.qualities].join(' ')});

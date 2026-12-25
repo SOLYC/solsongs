@@ -60,7 +60,7 @@ export async function privacyView(env: Env, user: User): Promise<PrivacyView> {
     env.DB.prepare('SELECT id, created_at, expires_at FROM data_exports WHERE email = ? ORDER BY created_at DESC LIMIT 1')
       .bind(email)
       .first<{id: string; created_at: number; expires_at: number}>(),
-    env.DB.prepare('SELECT SUM(CASE WHEN unlocked_at IS NOT NULL THEN 1 ELSE 0 END) AS songs, SUM(CASE WHEN unlocked_at IS NULL THEN 1 ELSE 0 END) AS drafts FROM orders WHERE owner_email = ?')
+    env.DB.prepare('SELECT SUM(CASE WHEN unlocked_at IS NOT NULL THEN 1 ELSE 0 END) AS songs, SUM(CASE WHEN unlocked_at IS NULL THEN 1 ELSE 0 END) AS drafts FROM orders WHERE owner_email = ? AND stage != \'deleted\'')
       .bind(email)
       .first<{songs: number | null; drafts: number | null}>(),
   ]);
@@ -259,7 +259,7 @@ async function* exportEntries(env: Env, email: string, u: Record<string, unknown
   const logs = await db.prepare('SELECT action, old_value, new_value, at, ip FROM profile_log WHERE email = ? ORDER BY at').bind(email).all<Record<string, unknown>>();
   yield {name: 'lich-su-ho-so.csv', data: csv(['thoi_gian', 'thao_tac', 'gia_tri_cu', 'gia_tri_moi', 'ip'], logs.results.map(r => [iso(r.at as number), r.action, r.old_value, r.new_value, r.ip]))};
 
-  const orders = (await db.prepare('SELECT * FROM orders WHERE owner_email = ? ORDER BY created_at').bind(email).all<OrderRow>()).results;
+  const orders = (await db.prepare("SELECT * FROM orders WHERE owner_email = ? AND stage != 'deleted' ORDER BY created_at").bind(email).all<OrderRow>()).results;
   yield {
     name: 'bai-hat.csv',
     data: csv(
@@ -290,7 +290,7 @@ async function* exportEntries(env: Env, email: string, u: Record<string, unknown
     ? (
         await db
           .prepare(
-            `SELECT p.payment_id, p.order_id, p.amount_vnd, p.status, p.created_at, p.paid_at, (SELECT group_concat(title_snapshot, ' + ') FROM payment_items i WHERE i.payment_id = p.payment_id) AS items
+            `SELECT p.payment_id, p.order_id, p.amount_vnd, p.status, p.created_at, p.paid_at, (SELECT group_concat(title_snapshot, ' + ') FROM payment_items_all i WHERE i.payment_id = p.payment_id) AS items
              FROM payment_attempts p WHERE p.order_id IN (${ids.map(() => '?').join(',')}) ORDER BY p.created_at`,
           )
           .bind(...ids)
@@ -364,21 +364,21 @@ export async function cancelDelete(env: Env, user: User, meta: ReqMeta) {
 }
 
 /** Cac tien to KV gan voi mot don (file nhac, anh, video, moc loi...). */
-const ORDER_PREFIXES = ['audio', 'cover', 'preview', 'download', 'beat', 'beatpart', 'timing', 'sync', 'voicejob'];
+export const ORDER_PREFIXES = ['audio', 'cover', 'preview', 'download', 'beat', 'beatpart', 'timing', 'sync', 'voicejob', 'slide', 'slidemp4', 'singphoto', 'singsheet', 'singclip', 'singmp4'];
 
-async function deletePrefix(env: Env, prefix: string) {
+/** keep: tep nao tra true thi de lai. */
+export async function deletePrefix(env: Env, prefix: string, keep?: (name: string) => boolean) {
   let cursor: string | undefined;
   do {
     const r = await env.BLOBS.list({prefix, cursor});
-    await Promise.all(r.keys.map(k => env.BLOBS.delete(k.name)));
+    await Promise.all(r.keys.filter(k => !keep?.(k.name)).map(k => env.BLOBS.delete(k.name)));
     cursor = r.list_complete ? undefined : r.cursor;
   } while (cursor);
 }
 
-/** Xoa han: ho so, cau chuyen, loi, nhac, anh, tin nhan, mau giong. Giao dich giu lai nhung bo noi dung va email (nghia vu ke toan). */
-export async function hardDelete(env: Env, email: string, reason: 'request' | 'inactive') {
+/** Xoa han noi dung cac don: tep, MV, album, tin nhan, thung rac. keepRows: giu dong trong ca khi don khong co giao dich. */
+export async function eraseOrders(env: Env, orders: {id: string; answers: string}[], keepRows = false) {
   const db = env.DB;
-  const orders = (await db.prepare('SELECT id, answers FROM orders WHERE owner_email = ?').bind(email).all<{id: string; answers: string}>()).results;
   for (const o of orders) {
     for (const p of ORDER_PREFIXES) await deletePrefix(env, `${p}/${o.id}/`);
     try {
@@ -407,12 +407,21 @@ export async function hardDelete(env: Env, email: string, reason: 'request' | 'i
     await db
       .prepare(
         `UPDATE orders SET stage = 'deleted', owner_email = NULL, owner_token = NULL, share_code = NULL, answers = '{}', brief = '{}', lyrics = NULL, critic = NULL, feedback = NULL,
-         title = NULL, tags = NULL, takes = NULL, acoustic = NULL, pick = NULL, regens = NULL, error = NULL, rh_task_id = NULL, email_error = NULL, updated_at = ? WHERE id IN (${marks})`,
+         title = NULL, tags = NULL, takes = NULL, acoustic = NULL, pick = NULL, regens = NULL, slideshow = NULL,
+         sing_video = CASE WHEN json_valid(sing_video) AND json_extract(sing_video, '$.cost') > 0 THEN json_object('gen', 0, 'active', json('false'), 'photos', 0, 'submits', 0, 'reshoots', 0, 'onShare', json('false'), 'cost', json_extract(sing_video, '$.cost')) END, error = NULL, rh_task_id = NULL, email_error = NULL, updated_at = ? WHERE id IN (${marks})`,
       )
       .bind(Date.now(), ...ids)
       .run();
-    await db.prepare(`DELETE FROM orders WHERE id IN (${marks}) AND NOT EXISTS (SELECT 1 FROM payment_attempts p WHERE p.order_id = orders.id)`).bind(...ids).run();
+    await db.prepare(`UPDATE trash SET data = NULL, purged_at = COALESCE(purged_at, ?) WHERE restored_at IS NULL AND order_id IN (${marks})`).bind(Date.now(), ...ids).run();
+    if (!keepRows) await db.prepare(`DELETE FROM orders WHERE id IN (${marks}) AND NOT EXISTS (SELECT 1 FROM payment_attempts p WHERE p.order_id = orders.id)`).bind(...ids).run();
   }
+}
+
+/** Xoa han: ho so, cau chuyen, loi, nhac, anh, tin nhan, mau giong. Giao dich giu lai nhung bo noi dung va email (nghia vu ke toan). */
+export async function hardDelete(env: Env, email: string, reason: 'request' | 'inactive') {
+  const db = env.DB;
+  const orders = (await db.prepare('SELECT id, answers FROM orders WHERE owner_email = ?').bind(email).all<{id: string; answers: string}>()).results;
+  await eraseOrders(env, orders);
   // Khieu nai: giu ma va noi dung xu ly, bo thong tin lien lac; xoa anh dinh kem
   const claims = (await db.prepare('SELECT id FROM claims WHERE email = ? OR user_email = ?').bind(email, email).all<{id: string}>()).results;
   for (const c of claims) await deletePrefix(env, `claim/${c.id}/`);

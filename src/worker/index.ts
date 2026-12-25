@@ -1,4 +1,5 @@
 import type {ChatThread} from '../shared/chat';
+import {actionPage, applyAction, cleanReport, createReport, ReportError, sendReportMail, verifyAction} from './reports';
 import {cutPreview, PREVIEW_FROM} from './mp3Preview';
 import {Hono, type Context} from 'hono';
 import {deleteCookie, getCookie, setCookie} from 'hono/cookie';
@@ -9,7 +10,7 @@ import {advanceMv, getMvRow, sweepMv, toMvView} from './mv';
 import {albumView, createAlbum, parseAlbumInput, updateAlbum} from './album';
 import {
   appOrigin,
-  advance, advanceAcoustic, advanceRegen, lyricsOf, startRegen, sentTake, type OrderRow, createOrder, deliverReadyEmail, retryReadyEmail, getByShareCode, getRow, pickTake, shareView, startAcoustic, sweep, toView, validateAnswers,
+  acousticPending, advance, advanceAcoustic, advanceRegen, fulfillAcoustic, lyricsOf, startRegen, sentTake, type OrderRow, createOrder, deliverReadyEmail, retryReadyEmail, getByShareCode, getRow, pickTake, shareView, startAcoustic, sweep, toView, validateAnswers,
   type Env,
 } from './pipeline';
 import {kickSync, linesOf, songTiming} from './timing';
@@ -19,15 +20,26 @@ import {songReadyEmail} from './email';
 import {storyTimeline} from './mvStory';
 import {sharePage} from './sharePreview';
 import {hasSample, SAMPLE_MAX_BYTES, saveSample, svcConfigured} from './myVoice';
-import {amountOf, createVnpayUrl, generateVnpayQr, normalizeSelection, paymentConfig, paymentIdFromOrderInfo, paymentOrderInfo, paymentRef, providerPaid, verifyVnpay, type ProductId} from './payment';
+import {amountOf, createVnpayUrl, generateVnpayQr, normalizeSelection, paymentConfig, paymentIdFromOrderInfo, paymentOrderInfo, paymentRef, providerPaid, verifyVnpay, type ProductId, videoBlocked, videoEnabled} from './payment';
 import {ipnIpAllowed, logVnpay} from './vnpayGuard';
 import {createAttempt, findPayment, hasEntitlement, ownedProducts, paymentItemsByAttempt, paymentStatus, settlePayment} from './paymentRepository';
 import {admin} from './admin';
+import {lab} from './singLab';
 import {taggedMp3} from './download';
 import {TURNSTILE_FAIL, TURNSTILE_HEADER, turnstileOk} from './turnstile';
+import {ratePage} from './rate';
+import {trimCalls} from './spend';
 import {CLAIM_FILE_TTL_MS, ClaimError, checkFiles, cleanClaim, createClaim, sendClaimMails} from './claims';
+import {sweepTrash} from './trash';
 import {cancelDelete, changeEmail, createExport, exportResponse, type Purpose, privacyView, requestDelete, sendActionCode, setPhone, sweepPrivacy} from './privacy';
 import {recordTerms} from './auth';
+import {addPhoto, advanceSlides, photoResponse, sharedRatio, SlideError, slidesView, startRender, sweepSlides, updateCfg, videoResponse} from './slideshow';
+import type {SlideRatio} from '../shared/slideshow';
+import {advanceSing, confirmPhoto, deleteSing, reshoot, setPhoto, sharedSing, SingError, singMedia, singMediaKey, singView, startShoot, sweepSing, updateSing} from './singVideo';
+import {SING_PHOTO_BYTES} from '../shared/singVideo';
+
+/** Cho worker watchdog goi qua service binding. */
+export {Health} from './health';
 
 const MAX_COVER_BYTES = 6 * 1024 * 1024;
 const COVER_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -66,8 +78,8 @@ async function ownerView(env: Env, row: OrderRow) {
     audioUrl: products.includes('song') && products.includes('acoustic') ? await signedMediaUrl(env, row, view.acoustic.take.audioUrl) : null,
     coverUrl: await signedMediaUrl(env, row, view.acoustic.take.coverUrl),
     downloadUrl: products.includes('song') && products.includes('download') && products.includes('acoustic') ? await signedMediaUrl(env, row, `/api/media/download/${row.id}/acoustic`, `download/${row.id}/acoustic`) : null,
-  }} : view.acoustic;
-  return {...view, takes, acoustic};
+  }} : products.includes('acoustic') && await acousticPending(env, row.id) ? {status: 'running' as const, take: null, error: null} : view.acoustic;
+  return {...view, takes, acoustic, slideshowPaid: products.includes('slideshow'), singPaid: products.includes('sing'), shareRemoved: !!row.removed_at};
 }
 async function verifyMediaSig(row: OrderRow, key: string, expires: number, sig: string): Promise<boolean> {
   if (!Number.isSafeInteger(expires) || expires < Date.now() || expires > Date.now() + MEDIA_URL_TTL_MS + 60_000 || !/^[0-9a-f]{64}$/i.test(sig)) return false;
@@ -85,7 +97,7 @@ function isOwner(token: string | undefined, email: string | null | undefined, ro
   return tokenMatches(token, row.owner_token) || (!!email && !!row.owner_email && email === row.owner_email);
 }
 async function ownerOk(c: Ctx, id: string) {
-  const row = await c.env.DB.prepare('SELECT owner_token, owner_email, created_at FROM orders WHERE id = ?').bind(id).first<{owner_token: string | null; owner_email: string | null; created_at: number}>();
+  const row = await c.env.DB.prepare("SELECT owner_token, owner_email, created_at FROM orders WHERE id = ? AND stage != 'deleted'").bind(id).first<{owner_token: string | null; owner_email: string | null; created_at: number}>();
   if (!row) return false;
   return isOwner(c.req.header('X-Order-Token'), row.owner_email ? (await me(c))?.email : null, row);
 }
@@ -380,7 +392,7 @@ app.post('/api/me/songs', async c => {
   if (!u) return c.json({error: DENIED}, 401);
   const b = (await c.req.json().catch(() => ({}))) as {ids?: unknown};
   await claimIds(c.env, u.email, b.ids);
-  const {results} = await c.env.DB.prepare('SELECT * FROM orders WHERE owner_email = ? AND replaced_by IS NULL ORDER BY created_at DESC LIMIT 100').bind(u.email).all<OrderRow>();
+  const {results} = await c.env.DB.prepare("SELECT * FROM orders WHERE owner_email = ? AND replaced_by IS NULL AND stage != 'deleted' ORDER BY created_at DESC LIMIT 100").bind(u.email).all<OrderRow>();
   // Link nhac/anh bia co chu ky nhu trang bai hat: link tran bi /api/media tu choi
   return c.json({songs: await Promise.all(results.map(r => ownerView(c.env, r)))});
 });
@@ -451,10 +463,11 @@ app.post('/api/orders/:id/owner-token', c => c.json({error: 'OWNER_TOKEN_RECOVER
 app.get('/api/orders/:id', async c => {
   const id = c.req.param('id');
   // Khong co don: 404 de trang hien "Khong tim thay" thay vi "Chua mo duoc"
-  if (!(await c.env.DB.prepare('SELECT 1 FROM orders WHERE id = ?').bind(id).first())) return c.json({error: 'Không tìm thấy đơn.'}, 404);
+  if (!(await c.env.DB.prepare("SELECT 1 FROM orders WHERE id = ? AND stage != 'deleted'").bind(id).first())) return c.json({error: 'Không tìm thấy đơn.'}, 404);
   if (!await ownerOk(c, id)) return c.json({error: 'Không có quyền xem đơn này.'}, 403);
   // Chay buoc tiep theo ngay trong request (viet loi co the mat ~40s), cron lo don bi bo do
   await advance(c.env, id);
+  await fulfillAcoustic(c.env, id);
   await advanceAcoustic(c.env, id);
   await advanceRegen(c.env, id);
   let row = await getRow(c.env, id);
@@ -516,8 +529,8 @@ app.post('/api/orders/:id/regen', async c => {
   } catch (e) {
     return c.json({error: e instanceof Error ? e.message : String(e)}, 400);
   }
-  // Viet loi moi mat ~30-60s: chay sau khi tra loi, cron / lan hoi sau lam tiep neu bi ngat
-  c.executionCtx.waitUntil(advanceRegen(c.env, id));
+  // Viet loi moi lau hon ~30 giay ma waitUntil duoc phep: de lan hoi tiep cua trang (hoac cron) chay
+  if (b.mode === 'music') c.executionCtx.waitUntil(advanceRegen(c.env, id));
   const row = await getRow(c.env, id);
   return row ? c.json(await ownerView(c.env, row)) : c.json({error: 'Không tìm thấy đơn.'}, 404);
 });
@@ -527,12 +540,16 @@ app.post('/api/orders/:id/unlock', c => c.json({error: 'PAYMENT_DISABLED'}, 503)
 
 app.get('/api/payments/readiness', c => {
   const readiness = paymentConfig(c.env as unknown as Record<string, unknown>);
-  return c.json({status: readiness.status, enabled: readiness.enabled, provider: readiness.provider, environment: readiness.environment});
+  // Tra APP_ENV that (khong phai moi truong ghi so)
+  return c.json({
+    status: readiness.simulated ? 'SIMULATED' : readiness.status, enabled: readiness.enabled || readiness.simulated, provider: readiness.provider,
+    environment: c.env.APP_ENV ?? 'local', simulated: readiness.simulated, videoOpen: videoEnabled(c.env),
+  });
 });
 
 app.post('/api/payments/vnpay/create', async c => {
   const readiness = paymentConfig(c.env as unknown as Record<string, unknown>);
-  if (!readiness.enabled || !readiness.config) return c.json({error: readiness.status === 'DISABLED' ? 'PAYMENT_DISABLED' : 'PAYMENT_NOT_CONFIGURED'}, 503);
+  if (!readiness.simulated && (!readiness.enabled || !readiness.config)) return c.json({error: readiness.status === 'DISABLED' ? 'PAYMENT_DISABLED' : 'PAYMENT_NOT_CONFIGURED'}, 503);
   const body = await c.req.json().catch(() => null) as {orderId?: unknown; chosen?: unknown; products?: unknown; bankCode?: unknown} | null;
   if (!body || typeof body.orderId !== 'string' || typeof body.chosen !== 'number' || !Array.isArray(body.products)) return c.json({error: 'Yêu cầu thanh toán không hợp lệ.'}, 400);
   const order = await getRow(c.env, body.orderId);
@@ -543,6 +560,7 @@ app.post('/api/payments/vnpay/create', async c => {
   let items;
   try { items = normalizeSelection({chosen: body.chosen, products: body.products}, takes.length, owned); }
   catch (e) { return c.json({error: e instanceof Error ? e.message : 'Lựa chọn không hợp lệ.'}, 400); }
+  if (videoBlocked(c.env, items)) return c.json({error: 'Video sắp ra mắt, hiện chưa mua được.'}, 409);
   const amount = amountOf(items);
   if (body.bankCode !== undefined && body.bankCode !== null && body.bankCode !== 'VNPAYQR') return c.json({error: 'Phương thức thanh toán không hợp lệ.'}, 400);
   const idempotencyKey = c.req.header('Idempotency-Key')?.trim() ?? '';
@@ -552,7 +570,7 @@ app.post('/api/payments/vnpay/create', async c => {
   const txnRef = paymentRef();
   const expiryMinutes = Math.min(60, Math.max(5, Number(c.env.VNPAY_PAYMENT_EXPIRY_MINUTES ?? 15) || 15));
   const attempt = await createAttempt(c.env.DB, {
-    paymentId, orderId: order.id, environment: readiness.environment, tmnCode: readiness.config.tmnCode,
+    paymentId, orderId: order.id, environment: readiness.environment, tmnCode: readiness.tmnCode,
     txnRef, idempotencyKey, amount, chosen: body.chosen, now, expiresAt: now + expiryMinutes * 60_000,
     items: items.map(i => ({id: i.id, title: i.title, amount: i.unitAmount})),
   });
@@ -560,8 +578,22 @@ app.post('/api/payments/vnpay/create', async c => {
   const snapItems = await paymentItemsByAttempt(c.env.DB, attempt.payment_id);
   if (attempt.amount_vnd !== amount || attempt.chosen !== body.chosen || snapItems.length !== items.length || snapItems.some(i => !items.some(x => x.id === i.product_id && x.unitAmount === i.unit_amount_vnd))) return c.json({error: 'Idempotency-Key đã được dùng cho lựa chọn khác.'}, 409);
   if (!['CREATED', 'PENDING'].includes(attempt.status) || attempt.expires_at <= now) return c.json({error: 'Giao dịch không còn hiệu lực, hãy tạo lần thử mới.'}, 409);
+  if (readiness.simulated) {
+    // Ban thu v1: chot ngay bang dung luong cua giao dich that, ma giao dich GIALAP... de phan biet trong so.
+    const paid = await settlePayment(c.env.DB, attempt, {
+      eventId: `simulated:${attempt.txn_ref}`, responseCode: '00', transactionStatus: '00', transactionNo: `GIALAP${attempt.txn_ref}`,
+      amount: attempt.amount_vnd, now,
+    });
+    if (!paid) return c.json({error: 'Không chốt được giao dịch giả lập.'}, 409);
+    return c.json({
+      paymentId: attempt.payment_id, orderId: order.id, txnRef: attempt.txn_ref, status: 'PAID', amountVnd: attempt.amount_vnd, expiresAt: attempt.expires_at,
+      paymentUrl: `/?${new URLSearchParams({paymentId: attempt.payment_id, orderId: order.id})}`,
+    });
+  }
+  const config = readiness.config;
+  if (!config) return c.json({error: 'PAYMENT_NOT_CONFIGURED'}, 503);
   const ipAddress = c.req.header('CF-Connecting-IP') ?? '127.0.0.1';
-  const url = await createVnpayUrl(readiness.config, {
+  const url = await createVnpayUrl(config, {
     paymentRef: attempt.txn_ref, amountVnd: attempt.amount_vnd, orderInfo: paymentOrderInfo(attempt.payment_id),
     ipAddress, bankCode: body.bankCode === 'VNPAYQR' ? 'VNPAYQR' : undefined, now: new Date(now), expiresInMinutes: expiryMinutes,
   });
@@ -569,7 +601,7 @@ app.post('/api/payments/vnpay/create', async c => {
   let qrMode: 'merchant_hosted' | 'redirect_fallback' | undefined;
   let qrFallbackReason: string | undefined;
   if (body.bankCode === 'VNPAYQR') {
-    const qr = await generateVnpayQr(readiness.config, {
+    const qr = await generateVnpayQr(config, {
       paymentRef: attempt.txn_ref, amountVnd: attempt.amount_vnd, orderInfo: paymentOrderInfo(attempt.payment_id),
       ipAddress, now: new Date(now), expiresInMinutes: expiryMinutes,
     });
@@ -598,7 +630,7 @@ app.get('/api/payments/status/:paymentId', async c => {
   return c.json({paymentId: status.payment_id, orderId: status.order_id, txnRef: status.txn_ref, amountVnd: status.amount_vnd, currency: status.currency, status: status.status, createdAt: status.created_at, expiresAt: status.expires_at, paidAt: status.paid_at, responseCode: status.response_code, entitlements: await ownedProducts(c.env.DB, order.id)});
 });
 
-const PRODUCT_ORDER = ['song', 'download', 'acoustic', 'karaoke'];
+const PRODUCT_ORDER = ['song', 'download', 'acoustic', 'karaoke', 'slideshow', 'sing'];
 /** Mo ta ma phan hoi VNPAY (vnp_ResponseCode) cho man hinh ket qua. */
 const VNPAY_RESPONSE_TEXT: Record<string, string> = {
   '00': 'Giao dịch thành công',
@@ -749,6 +781,8 @@ app.get('/api/payments/vnpay/ipn', async c => {
 
 // Tra soat (QueryDr) va hoan tien: src/worker/admin/payments.ts, can dang nhap nhan vien va nguoi thu hai duyet.
 app.route('/api/admin', admin);
+// Trang Xuong video (/xuong-video): cho nguoi lam workflow quay, chi email duoc duyet
+app.route('/api/lab', lab);
 
 // Legacy simulated add-on purchase is disabled.
 app.post('/api/orders/:id/download', c => c.json({error: 'PAYMENT_DISABLED'}, 503));
@@ -868,11 +902,167 @@ app.get('/api/orders/:id/email', async c => {
 // Trang nghe cong khai cho nguoi nhan
 app.get('/api/s/:code', async c => {
   const row = await getByShareCode(c.env, c.req.param('code'));
-  if (!row) return c.json({error: 'Không tìm thấy bài hát.'}, 404);
+  if (!row) {
+    // Bai bi go do bao cao vi pham: trang nghe hien man "khong con kha dung"
+    const gone = await c.env.DB.prepare("SELECT 1 FROM orders WHERE share_code = ? AND (removed_at IS NOT NULL OR stage = 'deleted')").bind(c.req.param('code')).first();
+    return gone ? c.json({error: 'REMOVED'}, 410) : c.json({error: 'Không tìm thấy bài hát.'}, 404);
+  }
   const key = `audio/${row.id}/${sentTake(row)}`;
   const expires = Date.now() + MEDIA_URL_TTL_MS;
   const sig = await mediaSignature(row.owner_token, key, expires);
-  return c.json({...shareView(row), audioUrl: `/api/media/audio/${row.id}/${sentTake(row)}?expires=${expires}&sig=${sig}&share=${encodeURIComponent(row.share_code!)}`});
+  // Video anh ky niem: chu bai da mua va bat "Hien tren trang nguoi nhan"
+  const ratio = (await hasEntitlement(c.env.DB, row.id, 'slideshow')) ? sharedRatio(row) : null;
+  const slideshowUrl = ratio ? `/api/slides/${row.id}/video/${ratio.replace(':', 'x')}?share=${encodeURIComponent(row.share_code!)}` : null;
+  const sing = (await hasEntitlement(c.env.DB, row.id, 'sing')) ? sharedSing(row) : null;
+  return c.json({...shareView(row), audioUrl: `/api/media/audio/${row.id}/${sentTake(row)}?expires=${expires}&sig=${sig}&share=${encodeURIComponent(row.share_code!)}`,
+    slideshowUrl, slideshowRatio: ratio, sing: sing && {...sing, url: `/api/sing/${row.id}/video?share=${encodeURIComponent(row.share_code!)}`}});
+});
+
+// ── Bao cao bai hat vi pham (trang /s va /a) ──
+app.post('/api/reports', async c => {
+  if (!(await turnstileOk(c.env, c.req.header(TURNSTILE_HEADER), c.req.header('CF-Connecting-IP')))) return c.json({error: TURNSTILE_FAIL}, 403);
+  try {
+    const saved = await createReport(c.env, cleanReport(await c.req.json().catch(() => null)), c.req.header('CF-Connecting-IP') ?? null);
+    if (saved) c.executionCtx.waitUntil(sendReportMail(c.env, saved).catch(() => {}));
+    return c.json({ok: true});
+  } catch (e) {
+    if (e instanceof ReportError) return c.json({error: e.message}, e.status);
+    return c.json({error: 'Chưa gửi được báo cáo, bạn thử lại sau ít phút nhé.'}, 500);
+  }
+});
+/** Link Go bai / Khong vi pham trong email cho team: GET hien trang xac nhan, POST moi lam. */
+const reportAct = async (c: Ctx, run: boolean) => {
+  const q = new URL(c.req.url).search.slice(1);
+  const v = await verifyAction(c.env, c.req.query('o') ?? '', c.req.query('a') ?? '', Number(c.req.query('e')), c.req.query('s') ?? '');
+  if (!v) return c.html('<!doctype html><meta charset="utf-8"><p style="font-family:Arial">Link không hợp lệ hoặc đã hết hạn.</p>', 403);
+  if (run) await applyAction(c.env, v.row, v.act);
+  return c.html(actionPage(run ? (await getRow(c.env, v.row.id))! : v.row, v.act, run, q), 200, {'X-Robots-Tag': 'noindex', 'Cache-Control': 'no-store'});
+};
+app.get('/api/reports/act', c => reportAct(c, false));
+app.post('/api/reports/act', c => reportAct(c, true));
+
+// ── Video anh ky niem (slideshow, mua them) ──
+const slideSigner = (row: OrderRow) => async (path: string, key: string) => {
+  const expires = Date.now() + MEDIA_URL_TTL_MS;
+  return `${path}?expires=${expires}&sig=${await mediaSignature(row.owner_token, key, expires)}`;
+};
+const ratioParam = (x: string): SlideRatio | null => (x === '9x16' ? '9:16' : x === '16x9' ? '16:9' : null);
+const slideFail = (c: Ctx, e: unknown) =>
+  e instanceof SlideError ? c.json({error: e.message}, e.status) : c.json({error: 'Có lỗi, bạn thử lại sau ít phút nhé.'}, 500);
+/** Chu don da mua video anh. Tra row hoac loi. */
+async function slideOwner(c: Ctx): Promise<OrderRow | Response> {
+  const row = await getRow(c.env, c.req.param('id')!);
+  if (!row || !isOwner(c.req.header('X-Order-Token'), row.owner_email ? (await me(c))?.email : null, row)) return c.json({error: 'Không có quyền dùng đơn này.'}, 403);
+  if (!row.unlocked_at || !(await hasEntitlement(c.env.DB, row.id, 'slideshow'))) return c.json({error: 'Mua video ảnh kỷ niệm để dùng tính năng này.'}, 403);
+  return row;
+}
+
+app.get('/api/orders/:id/slides', async c => {
+  const row = await slideOwner(c);
+  if (row instanceof Response) return row;
+  // Dang dung thi day them 1 buoc (sau khi tra loi) de khong phai cho cron
+  c.executionCtx.waitUntil(advanceSlides(c.env, row.id).catch(() => {}));
+  return c.json(await slidesView(row, slideSigner(row)));
+});
+
+app.post('/api/orders/:id/slides/photos', async c => {
+  const row = await slideOwner(c);
+  if (row instanceof Response) return row;
+  const type = (c.req.header('Content-Type') ?? '').split(';')[0].trim();
+  const len = Number(c.req.header('Content-Length') ?? 0);
+  if (len > 4 * 1024 * 1024) return c.json({error: 'Ảnh quá lớn.'}, 413);
+  try {
+    await addPhoto(c.env, row, await c.req.arrayBuffer(), type, Number(c.req.query('w')), Number(c.req.query('h')));
+    return c.json(await slidesView((await getRow(c.env, row.id))!, slideSigner(row)));
+  } catch (e) {
+    return slideFail(c, e);
+  }
+});
+
+app.put('/api/orders/:id/slides', async c => {
+  const row = await slideOwner(c);
+  if (row instanceof Response) return row;
+  try {
+    await updateCfg(c.env, row, (await c.req.json().catch(() => ({}))) as Record<string, unknown>);
+    return c.json(await slidesView((await getRow(c.env, row.id))!, slideSigner(row)));
+  } catch (e) {
+    return slideFail(c, e);
+  }
+});
+
+app.post('/api/orders/:id/slides/render', async c => {
+  const row = await slideOwner(c);
+  if (row instanceof Response) return row;
+  const b = (await c.req.json().catch(() => ({}))) as {ratio?: string; dur?: number; from?: string};
+  const ratio = b.ratio === '9:16' || b.ratio === '16:9' ? b.ratio : null;
+  const from = b.from === '9:16' || b.from === '16:9' ? b.from : undefined;
+  if (!ratio) return c.json({error: 'Khung hình không hợp lệ.'}, 400);
+  try {
+    await startRender(c.env, row, ratio, Number(b.dur), from);
+    c.executionCtx.waitUntil(advanceSlides(c.env, row.id).catch(() => {}));
+    return c.json(await slidesView((await getRow(c.env, row.id))!, slideSigner(row)));
+  } catch (e) {
+    return slideFail(c, e);
+  }
+});
+
+app.get('/api/slides/:id/photo/:pid', async c => {
+  const {id, pid} = c.req.param();
+  const row = await getRow(c.env, id);
+  if (!row || !await verifyMediaSig(row, `slide/${id}/${pid}`, Number(c.req.query('expires')), c.req.query('sig') ?? '')) return c.json({error: 'MEDIA_ACCESS_DENIED'}, 403);
+  return (await photoResponse(c.env, id, pid)) ?? c.notFound();
+});
+
+/** MP4: chu bai (link co chu ky) hoac nguoi nhan qua link chia se (khi chu bai bat hien tren trang nghe). `dl=1` tai ve. */
+app.get('/api/slides/:id/video/:ratio', async c => {
+  const {id} = c.req.param();
+  const ratio = ratioParam(c.req.param('ratio'));
+  const row = await getRow(c.env, id);
+  if (!row || !ratio || !(await hasEntitlement(c.env.DB, id, 'slideshow'))) return c.json({error: 'MEDIA_ACCESS_DENIED'}, 403);
+  const share = c.req.query('share');
+  const shareRow = share ? await getByShareCode(c.env, share) : null;
+  const shareOk = !!shareRow && shareRow.id === id && sharedRatio(shareRow) === ratio;
+  if (!shareOk && !await verifyMediaSig(row, `slidemp4/${id}/${ratio}`, Number(c.req.query('expires')), c.req.query('sig') ?? '')) return c.json({error: 'MEDIA_ACCESS_DENIED'}, 403);
+  return (await videoResponse(c.env, row, ratio, c.req.header('Range'), c.req.query('dl') === '1')) ?? c.notFound();
+});
+
+// ── "Video ban hat" (mua them) ──
+/** Chay 1 thao tac cua chu don da mua, day viec them 1 buoc roi tra trang thai moi. */
+async function singRun(c: Ctx, act?: (row: OrderRow) => Promise<unknown>) {
+  const row = await getRow(c.env, c.req.param('id')!);
+  if (!row || !isOwner(c.req.header('X-Order-Token'), row.owner_email ? (await me(c))?.email : null, row)) return c.json({error: 'Không có quyền dùng đơn này.'}, 403);
+  if (!row.unlocked_at || !(await hasEntitlement(c.env.DB, row.id, 'sing'))) return c.json({error: 'Mua Video bạn hát để dùng tính năng này.'}, 403);
+  try {
+    await act?.(row);
+  } catch (e) {
+    return e instanceof SingError ? c.json({error: e.message}, e.status) : c.json({error: 'Có lỗi, bạn thử lại sau ít phút nhé.'}, 500);
+  }
+  c.executionCtx.waitUntil(advanceSing(c.env, row.id).catch(() => {}));
+  return c.json(await singView((await getRow(c.env, row.id))!, slideSigner(row)));
+}
+const singBody = async (c: Ctx) => (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+app.get('/api/orders/:id/sing', c => singRun(c));
+app.put('/api/orders/:id/sing', c => singRun(c, async row => updateSing(c.env, row, await singBody(c))));
+app.delete('/api/orders/:id/sing', c => singRun(c, row => deleteSing(c.env, row)));
+app.post('/api/orders/:id/sing/photo', c => singRun(c, async row => {
+  if (Number(c.req.header('Content-Length') ?? 0) > SING_PHOTO_BYTES) throw new SingError('Ảnh quá lớn.', 413);
+  await setPhoto(c.env, row, await c.req.arrayBuffer(), (c.req.header('Content-Type') ?? '').split(';')[0].trim());
+}));
+app.post('/api/orders/:id/sing/confirm', c => singRun(c, async row => confirmPhoto(c.env, row, await singBody(c))));
+app.post('/api/orders/:id/sing/shoot', c => singRun(c, async row => startShoot(c.env, row, await singBody(c))));
+app.post('/api/orders/:id/sing/reshoot', c => singRun(c, async row => reshoot(c.env, row, Number((await singBody(c)).cam))));
+
+/** Anh, nhan vat: chi chu bai (link co chu ky). Video: them nguoi nhan qua link chia se khi chu bai bat hien. */
+app.get('/api/sing/:id/:kind{photo|video}', async c => {
+  const {id, kind} = c.req.param();
+  const row = await getRow(c.env, id);
+  const key = row && singMediaKey(row, kind);
+  if (!row || !key || !(await hasEntitlement(c.env.DB, id, 'sing'))) return c.json({error: 'MEDIA_ACCESS_DENIED'}, 403);
+  const share = kind === 'video' ? c.req.query('share') : undefined;
+  const shareRow = share ? await getByShareCode(c.env, share) : null;
+  const shareOk = !!shareRow && shareRow.id === id && !!sharedSing(shareRow);
+  if (!shareOk && !await verifyMediaSig(row, key, Number(c.req.query('expires')), c.req.query('sig') ?? '')) return c.json({error: 'MEDIA_ACCESS_DENIED'}, 403);
+  return (await singMedia(c.env, row, kind, key, c.req.header('Range'), c.req.query('dl') === '1')) ?? c.notFound();
 });
 
 // ── Album ──
@@ -1082,7 +1272,41 @@ app.get('/api/media/:kind/:id/:n', async c => {
   return new Response(value, {headers: {...headers, 'Content-Length': String(size)}});
 });
 
+app.on(['GET', 'POST'], '/danh-gia/:token', c => ratePage(c.env, c.req.param('token'), c.req.raw));
+
 app.all('/api/*', c => c.json({error: 'Không có API này.'}, 404));
+
+/**
+ * Trang bao cao noi bo (vd nghe thu so sanh style nhac): file nam trong KV `report/<slug>/...`, khong nam trong repo.
+ * Slug dai, ngau nhien, la "chia khoa": ai co link moi xem duoc. Khong cho may tim kiem lap chi muc.
+ * Tai len: `wrangler kv key put --binding BLOBS --remote report/<slug>/<file> --path <file> --metadata '{"contentType":"..."}'`.
+ */
+const REPORT_TYPES: Record<string, string> = {html: 'text/html; charset=utf-8', mp3: 'audio/mpeg', css: 'text/css', js: 'text/javascript', json: 'application/json', png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp'};
+app.get('/bao-cao/:slug/*', async c => {
+  const slug = c.req.param('slug');
+  // Link khong co dau / cuoi: chuyen ve thu muc de duong dan tuong doi (audio/...) dung
+  if (c.req.path === `/bao-cao/${slug}`) return c.redirect(`/bao-cao/${slug}/`, 301);
+  const rest = decodeURIComponent(c.req.path.slice(`/bao-cao/${slug}/`.length)) || 'index.html';
+  if (!/^[a-z0-9-]{16,64}$/.test(slug) || !/^[\w.-]+(\/[\w.-]+)*$/.test(rest) || rest.includes('..')) return c.notFound();
+  const {value, metadata} = await c.env.BLOBS.getWithMetadata<{contentType?: string}>(`report/${slug}/${rest}`, 'arrayBuffer');
+  if (!value) return c.notFound();
+  const size = value.byteLength;
+  const headers: Record<string, string> = {
+    'Content-Type': metadata?.contentType ?? REPORT_TYPES[rest.split('.').pop() ?? ''] ?? 'application/octet-stream',
+    'Cache-Control': 'private, max-age=300',
+    'X-Robots-Tag': 'noindex, nofollow',
+    'Accept-Ranges': 'bytes',
+  };
+  // Tua nhac can Range
+  const range = c.req.header('Range')?.match(/bytes=(\d*)-(\d*)/);
+  if (range) {
+    const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+    const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+    if (start >= size || start > end) return new Response(null, {status: 416, headers: {'Content-Range': `bytes */${size}`}});
+    return new Response(value.slice(start, end + 1), {status: 206, headers: {...headers, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': String(end - start + 1)}});
+  }
+  return new Response(value, {headers: {...headers, 'Content-Length': String(size)}});
+});
 
 // Share links: index.html with og: tags (cover, title) so Zalo/Messenger show a preview
 app.get('/:kind{s|a}/:code{[A-Za-z0-9]{4,16}}', c => sharePage(c.env, c.req.raw, c.req.param('kind') as 's' | 'a', c.req.param('code')));
@@ -1093,6 +1317,6 @@ export default {
   fetch: app.fetch,
   scheduled: (e: ScheduledController, env: Env, ctx: ExecutionContext) => {
     const tenth = new Date(e.scheduledTime).getUTCMinutes() % 10 === 0;
-    ctx.waitUntil(Promise.all([sweep(env), sweepMv(env), sweepSync(env, (id, take) => orderLines(env, id, take)), sweepBeat(env), tenth ? sweepPrivacy(env) : null]));
+    ctx.waitUntil(Promise.all([sweep(env), sweepMv(env), sweepSync(env, (id, take) => orderLines(env, id, take)), sweepBeat(env), sweepSlides(env), sweepSing(env), tenth ? sweepTrash(env) : null, tenth ? sweepPrivacy(env) : null, tenth ? trimCalls(env) : null]));
   },
 } satisfies ExportedHandler<Env>;

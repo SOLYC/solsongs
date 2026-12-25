@@ -3,7 +3,7 @@ import {outputsOf, type RhResult} from './runninghub';
 
 /**
  * Suno phai tra mp3 (audioFormat: 'mp3'), nhung RunningHub co luc tra Opus trong .mp4.
- * Nghe thu, tai ve, karaoke va video deu can mp3 that: khac mp3 thi nho Modal doi (app solsongs-slides, POST /mp3, ma nguon tools/modal/slides_app.py o nhanh v1).
+ * Nghe thu, tai ve, karaoke va video deu can mp3 that: khac mp3 thi nho Modal doi (tools/modal/slides_app.py, /mp3).
  */
 
 /** Doi dinh dang tam hong: bai van con ben RunningHub, thu lai sau. */
@@ -11,10 +11,17 @@ export class SongRetry extends Error {}
 
 const CONVERT_TIMEOUT_MS = 60_000;
 
-/** Cac ban nhac cua mot task Suno, ke ca khi file mang duoi video. */
+/**
+ * 2 ban nhac cua mot task Suno, theo thu tu tra ve (khop voi thu tu anh bia).
+ * Co task tra 1 ban .mp3 va 1 ban .mp4: ca hai deu la bai hat, khong duoc bo ban nao.
+ */
 export function songsOf(res: RhResult): {url: string}[] {
   const audios = outputsOf(res, 'audio');
-  return audios.length ? audios : outputsOf(res, 'video');
+  if (audios.length >= 2) return audios.slice(0, 2);
+  return (res.results ?? []).flatMap(r => {
+    const one = {...res, results: [r]};
+    return [...outputsOf(one, 'audio'), ...outputsOf(one, 'video')].slice(0, 1);
+  }).slice(0, 2);
 }
 
 /** Nhin noi dung, khong tin duoi file: the ID3 hoac khung MPEG layer III. */
@@ -51,6 +58,6 @@ export async function putSong(env: Env, key: string, url: string): Promise<Uint8
   if (!r.ok) throw new Error(`Tải file kết quả lỗi ${r.status}`);
   let buf = await r.arrayBuffer();
   if (!isMp3(new Uint8Array(buf))) buf = await toMp3(env, buf);
-  await env.BLOBS.put(key, buf, {metadata: {contentType: 'audio/mpeg'}});
+  await env.BLOBS.put(key, buf, {metadata: {contentType: 'audio/mpeg', size: buf.byteLength, at: Date.now()}});
   return new Uint8Array(buf);
 }

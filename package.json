@@ -6,8 +6,11 @@
     "dev": "vite",
     "dev:worker": "wrangler dev",
     "build": "vite build",
-    "deploy": "node tools/check_branch.mjs main && vite build && wrangler deploy",
-    "deploy:staging": "node tools/check_branch.mjs v1 && vite build && wrangler deploy --env staging",
+    "deploy": "node tools/check_branch.mjs main && vite build && node tools/deploy.mjs",
+    "deploy:staging": "node tools/check_branch.mjs v1 && vite build && node tools/deploy.mjs --env staging",
+    "deploy:watchdog": "wrangler deploy --config wrangler.watchdog.jsonc",
+    "key": "node tools/set_key.mjs",
+    "telegram": "node tools/telegram_setup.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
