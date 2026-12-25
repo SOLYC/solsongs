@@ -91,7 +91,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
   modules: true, script: readFileSync(`${OUT}/index.js`, 'utf8'), compatibilityDate: '2026-11-01', port: 0, d1Databases: {DB: 'sing-test'}, kvNamespaces: ['BLOBS'],
   serviceBindings: {ASSETS: () => new R(new Uint8Array(3000))},
   bindings: {
-    APP_ENV: 'staging', APP_BASE_URL: 'https://v1.test', PAYMENT_PROVIDER: 'vnpay', PAYMENT_ENABLED: 'true', PAYMENT_MOCK_ENABLED: 'true', VNPAY_ENV: 'test', VNPAY_TMN_CODE: 'FAKE',
+    VIDEO_ENABLED: 'true', APP_ENV: 'staging', APP_BASE_URL: 'https://v1.test', PAYMENT_PROVIDER: 'vnpay', PAYMENT_ENABLED: 'true', PAYMENT_MOCK_ENABLED: 'true', VNPAY_ENV: 'test', VNPAY_TMN_CODE: 'FAKE',
     RUNNINGHUB_API_KEY: 'k', LIPSYNC_URL: 'https://lipsync.test', SVC_TOKEN: 'svc',
   },
   outboundService,

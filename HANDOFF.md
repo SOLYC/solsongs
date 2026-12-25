@@ -20,6 +20,12 @@ Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI vi�
 - Migration: chạy trên DB của bản sắp deploy (`wrangler d1 migrations apply songreel-staging --remote --env staging` hoặc `songreel --remote`).
 - Link trong email, link tải, link chia sẻ lấy theo `APP_BASE_URL` của từng bản (`appOrigin()` trong `pipeline.ts`), không ghi cứng tên miền.
 - Bản thử thiếu secret `SMTP_GMAIL_USER`, `SMTP_GMAIL_APP_PASSWORD` (gửi mã email) và `VNPAY_HASH_SECRET` (thanh toán sandbox): ai có giá trị thì `wrangler secret put <TÊN> --env staging`. Các secret khác lấy từ `.dev.vars`.
+- **Đưa v1 sang bản chính (2026-12-25, nhánh `feat/release-to-main`):** `main` nhận toàn bộ code v1, riêng video chưa mở bán.
+  - Công tắc `VIDEO_ENABLED` (`wrangler.jsonc`, `videoEnabled()` trong `payment.ts`): chỉ `"true"` mới bán Video ảnh kỷ niệm và Video bạn hát. `env.staging` đặt `true`; bản chính không đặt nên khách thấy "Sắp ra mắt" và `POST /api/payments/vnpay/create` trả 409 cho đơn có video. Mở bán: thêm `"VIDEO_ENABLED": "true"` vào `vars` rồi `npm run deploy`. Xem thử giao diện: `?mock=1&soon=1`. Mockup `mockups/video-sap-ra-mat.html`.
+  - Trước khi deploy solsong.ai: `npx wrangler d1 migrations apply songreel --remote` (`0022`–`0024`, chỉ thêm bảng và cột).
+  - Sau deploy, cron tự thu bản acoustic cho đơn đã mua mà chưa có (ngày 25/12 có 1 đơn).
+  - Watchdog và bot Telegram theo dõi cả hai bản (xem mục Watchdog). Deploy watchdog sau khi bản chính đã lên bản có entrypoint `Health`.
+  - Merge xong thì merge `main` ngược về `v1`.
 - **Thanh toán trên v1 là giả lập** (`PAYMENT_MOCK_ENABLED=true`, 2026-12-22): bấm thanh toán là mở khoá, không qua VNPAY, không cần `VNPAY_HASH_SECRET`; sổ ghi mã giao dịch `GIALAP…`. Chỉ có tác dụng khi `APP_ENV=staging`, nên solsong.ai không bị ảnh hưởng. Bản acoustic và tạo lại vẫn tốn tiền Suno thật. Bỏ cờ này thì v1 quay về cổng sandbox như dòng dưới.
 - VNPAY trên bản thử: `APP_ENV=staging` cùng `VNPAY_ENV=test` được `paymentConfig` coi là môi trường `test` (ghi `payment_attempts.environment = 'test'`, không cần migration). `VNPAY_ENV` khác `test`, `APP_ENV` lạ (kể cả `production`) hoặc URL cổng không phải sandbox vẫn báo `CONFIG_REQUIRED`. Kiểm tra: `node tools/payment_env_test.mjs` (Miniflare, secret giả, chặn mọi request ra ngoài). Chưa thử với cổng sandbox thật trên v1: cần deploy và đặt `VNPAY_HASH_SECRET`; IPN của mã `SOLYCTT1` chỉ trỏ về một worker nên v1 chốt đơn qua Return URL.
 - 2026-12-21: solsong.ai về bản 19/12 (PR #57) cộng sửa chữ 20/12 và sửa link (version `9c10d53c`). Video ảnh kỷ niệm (#58), trang báo cáo (#59), Music Director (#60) chỉ có ở v1. Worker `songreel-v2` (bản 04/12) không còn gắn tên miền.
@@ -418,7 +424,7 @@ git checkout main && CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm 
 CLOUDFLARE_ACCOUNT_ID=ea28840f37798a375f2c269f7b3ba709 npm run deploy:watchdog   # watchdog (xem duoi)
 ```
 
-## Watchdog (2026-12-24, theo dõi v1 trước)
+## Watchdog (theo dõi solsong.ai và v1.solsong.ai)
 
 Worker riêng `solsongs-watchdog` (`src/watchdog/`, `wrangler.watchdog.jsonc`), tách khỏi web nên web sập vẫn báo được. Chạy mỗi phút.
 
@@ -445,7 +451,7 @@ Worker riêng `solsongs-watchdog` (`src/watchdog/`, `wrangler.watchdog.jsonc`), 
 - **Phần tự kiểm tra** nằm trong worker web: entrypoint `Health` (`src/worker/health.ts`), chỉ gọi được qua service binding, không có đường công khai, không trả khóa, email khách hay lỗi gốc.
 - **Trạng thái** lưu trong Durable Object `Watch`. Xem trực tiếp: `npx wrangler tail --config wrangler.watchdog.jsonc`.
 - **Cài lần đầu:** deploy worker web trước (phải có `Health`), rồi `npm run deploy:watchdog`. Chưa nối Telegram thì chỉ báo trong admin và log.
-- **Thêm solsong.ai:** `main` có `Health` và đã deploy, thêm binding `LIVE` trong `wrangler.watchdog.jsonc` và một dòng trong `TARGETS`.
+- **Hai bản theo dõi** (`TARGETS` trong `src/watchdog/index.ts`): `live` (binding `LIVE`, worker `songreel-poc`) và `v1` (binding `V1`, worker `songreel-staging`). Mỗi bản một Durable Object, nên lỗi, cài đặt, tin định kỳ và bài hát thử tách riêng; tin nào cũng ghi tên bản. Lệnh trong nhóm trả lời cho cả hai, live đứng trước; `/khacnhau` chỉ v1 trả lời. Cài đặt bot của live sửa ở `solsong.ai/admin#system/bot`, còn ở v1 chỉ là giả lập. Bản được theo dõi phải deploy trước watchdog, vì thiếu entrypoint `Health` thì không gắn được binding.
 - **Không phát hiện được:** Cloudflare sập toàn bộ (watchdog cũng nằm ở đó); số dư OpenAI và Modal (không có API cho key thường), chỉ biết khi đã cạn.
 - Test: `node tools/watchdog_test.mjs` (Miniflare, dịch vụ giả, không tốn tiền).
 

@@ -14,9 +14,21 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const isShooting = (v: SingView) => !!v.shoot && v.shoot.stage !== 'ready' && v.shoot.stage !== 'failed';
 
-export function SingVideoBox({order, onBuy}: {order: OrderView; onBuy: () => Promise<void>}) {
+export function SingVideoBox({order, open, onBuy}: {order: OrderView; open: boolean; onBuy: () => Promise<void>}) {
   const [buying, setBuying] = useState(false);
   if (order.singPaid) return <Paid order={order} />;
+  if (!open) return (
+    <div className="dlbox">
+      <div className="lock ss-lockrow">
+        <div className="ss-thumb" aria-hidden="true">🎤</div>
+        <div style={{flex: 1}}>
+          <b>Video bạn hát</b>
+          <small>Từ một ảnh chân dung, Solsong quay video người trong ảnh hát bài này.</small>
+        </div>
+        <em className="soontag">Sắp ra mắt</em>
+      </div>
+    </div>
+  );
   return (
     <div className="dlbox">
       <img className="sg-demo" src="/studio/demo.jpg" alt="Ví dụ một video do AI tạo: người trong ảnh hát trong phòng thu" loading="lazy" />

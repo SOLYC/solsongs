@@ -7,11 +7,12 @@ import {COMMANDS, hookSecret, tg} from './telegram';
 import {changes} from './release';
 import {webChecks} from './web';
 
-type Env = {WATCH: DurableObjectNamespace<Watch>; TELEGRAM_BOT_TOKEN?: string; TELEGRAM_CHAT_ID?: string; V1: HealthApi};
+type Env = {WATCH: DurableObjectNamespace<Watch>; TELEGRAM_BOT_TOKEN?: string; TELEGRAM_CHAT_ID?: string; V1: HealthApi; LIVE: HealthApi};
 type Target = {name: string; origin: string; api: (env: Env) => HealthApi};
 
-/** Cac ban dang theo doi. Them live: {name: 'solsong.ai', origin: 'https://solsong.ai', api: env => env.LIVE}. */
+/** Cac ban dang theo doi, ban chinh dung truoc trong cau tra loi. Khoa la ten dung trong `npm run key` va ten Durable Object: khong doi. */
 const TARGETS: Record<string, Target> = {
+  live: {name: 'solsong.ai', origin: 'https://solsong.ai', api: env => env.LIVE},
   v1: {name: 'v1.solsong.ai', origin: 'https://v1.solsong.ai', api: env => env.V1},
 };
 

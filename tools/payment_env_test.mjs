@@ -20,6 +20,7 @@ const staging = {...unstable_readConfig({config: 'wrangler.jsonc', env: 'staging
 const main = {...unstable_readConfig({config: 'wrangler.jsonc'}).vars, VNPAY_HASH_SECRET: SECRET};
 check('wrangler staging vars', [staging.APP_ENV, staging.VNPAY_ENV, staging.PAYMENT_MOCK_ENABLED], ['staging', 'test', 'true']);
 check('main has no simulated flag', main.PAYMENT_MOCK_ENABLED, undefined);
+check('video sales: staging on, main off', [staging.VIDEO_ENABLED, main.VIDEO_ENABLED], ['true', undefined]);
 
 // Gia lap chi chay o staging
 for (const appEnv of ['local', 'test', 'staging', 'production', undefined]) for (const vnpayEnv of ['test', 'production']) {
@@ -68,12 +69,13 @@ async function prepare(mf) {
 }
 const mf = start({...staging, PAYMENT_MOCK_ENABLED: 'false'});
 const {VNPAY_HASH_SECRET: _secret, ...noSecret} = staging;
+const live = start(main); // bien cua ban chinh: video chua mo ban
 const sim = start(noSecret); // dung nhu v1: co gia lap, khong co secret VNPAY
 try {
   const db = await prepare(mf);
   const call = (path, init = {}) => mf.dispatchFetch(`https://v1.solsong.ai${path}`, {redirect: 'manual', ...init});
 
-  check('readiness', await (await call('/api/payments/readiness')).json(), {status: 'READY', enabled: true, provider: 'vnpay', environment: 'staging', simulated: false});
+  check('readiness', await (await call('/api/payments/readiness')).json(), {status: 'READY', enabled: true, provider: 'vnpay', environment: 'staging', simulated: false, videoOpen: true});
 
   const created = await call('/api/payments/vnpay/create', {
     method: 'POST', headers: {'Content-Type': 'application/json', 'X-Order-Token': 'tok', 'Idempotency-Key': 'payment-env-test-0001'},
@@ -108,7 +110,7 @@ try {
     method: 'POST', headers: {'Content-Type': 'application/json', 'X-Order-Token': token, 'Idempotency-Key': key},
     body: JSON.stringify({orderId: 'o1', chosen: 1, products, bankCode: 'VNPAYQR'}),
   });
-  check('sim readiness', await (await scall('/api/payments/readiness')).json(), {status: 'SIMULATED', enabled: true, provider: 'vnpay', environment: 'staging', simulated: true});
+  check('sim readiness', await (await scall('/api/payments/readiness')).json(), {status: 'SIMULATED', enabled: true, provider: 'vnpay', environment: 'staging', simulated: true, videoOpen: true});
   check('sim, not the owner', (await buy(['song'], 'payment-env-test-0002', 'other')).status, 403);
   check('sim, nothing granted', (await sdb.prepare('SELECT COUNT(*) AS n FROM entitlements').first()).n, 0);
   const s1 = await buy(['song', 'karaoke'], 'payment-env-test-0003');
@@ -121,8 +123,24 @@ try {
   check('sim result page', (await (await scall(`/api/payments/result/${s1b.paymentId}`)).json()).status, 'PAID');
   check('sim add-on', (await buy(['download'], 'payment-env-test-0004')).status, 200);
   check('sim add-on granted', (await sdb.prepare('SELECT dl_paid FROM orders').first()).dl_paid, 1);
+  check('sim video on sale', (await buy(['slideshow'], 'payment-env-test-0005')).status, 200);
+
+  // ── 4. Ban chinh: video "Sap ra mat", may chu tu choi, khong ghi giao dich ──
+  const ldb = await prepare(live);
+  const lcall = (path, init = {}) => live.dispatchFetch(`https://solsong.ai${path}`, {redirect: 'manual', ...init});
+  let n = 0;
+  const lbuy = products => lcall('/api/payments/vnpay/create', {
+    method: 'POST', headers: {'Content-Type': 'application/json', 'X-Order-Token': 'tok', 'Idempotency-Key': `payment-env-live-${String(++n).padStart(4, '0')}`},
+    body: JSON.stringify({orderId: 'o1', chosen: 0, products}),
+  });
+  check('live readiness', await (await lcall('/api/payments/readiness')).json(), {status: 'READY', enabled: true, provider: 'vnpay', environment: 'test', simulated: false, videoOpen: false});
+  for (const products of [['song', 'sing'], ['song', 'slideshow'], ['song', 'karaoke', 'slideshow', 'sing']]) check(`live refuses ${products}`, (await lbuy(products)).status, 409);
+  check('live, nothing written', (await ldb.prepare('SELECT COUNT(*) AS n FROM payment_attempts').first()).n, 0);
+  check('live still sells the rest', (await lbuy(['song', 'download', 'acoustic', 'karaoke'])).status, 200);
+  await ldb.prepare("UPDATE orders SET unlocked_at = 1").run();
+  check('live refuses a video add-on', (await lbuy(['song', 'sing'])).status, 409);
   check('no outside requests', outside, []);
 } finally {
-  await Promise.all([mf.dispose(), sim.dispose()]);
+  await Promise.all([mf.dispose(), sim.dispose(), live.dispose()]);
 }
 console.log(`${passed} checks passed`);
