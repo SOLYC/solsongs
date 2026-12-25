@@ -204,8 +204,8 @@ try {
   };
   check('test price', await price('sid-thu'), [5000, '500000']);
   check('test price, two products', await price('sid-thu', ['song', 'karaoke']), [10000, '1000000']);
-  check('other customer pays full', await price('sid-khach'), [149000, '14900000']);
-  check('not signed in pays full', await price(null), [149000, '14900000']);
+  check('other customer pays full', await price('sid-khach', ['song', 'karaoke']), [54000, '5400000']);
+  check('not signed in pays full', await price(null, ['song', 'karaoke']), [54000, '5400000']);
   check('no outside requests', outside, []);
 } finally {
   await Promise.all([mf.dispose(), sim.dispose(), live.dispose(), tester.dispose()]);

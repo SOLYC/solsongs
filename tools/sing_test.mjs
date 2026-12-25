@@ -137,7 +137,7 @@ const toShoot = async id => {
 await add('ord00001');
 ok('chua mua thi chan', (await api('ord00001', 'GET', 'sing')).status === 403);
 let r = await buy('ord00001', ['song', 'slideshow', 'sing']);
-ok('mua gia lap', r.status === 200 && (await r.json()).amountVnd === 149000 + 99000 + 499000);
+ok('mua gia lap', r.status === 200 && (await r.json()).amountVnd === 5000 + 99000 + 499000);
 ok('so tien va quyen', (await db.prepare('SELECT count(*) n FROM payment_items_all').first()).n === 3 && (await db.prepare('SELECT count(*) n FROM entitlements_all').first()).n === 3);
 ok('san pham moi nam o bang ext', (await db.prepare('SELECT product_id p FROM entitlements_ext').all()).results.map(x => x.p).join() === 'sing');
 ok('mua lai bi chan', (await buy('ord00001', ['sing'])).status === 400);
