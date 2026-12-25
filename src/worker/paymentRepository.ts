@@ -39,16 +39,16 @@ export async function ownedProducts(db: D1, orderId: string): Promise<ProductId[
 }
 
 export async function createAttempt(db: D1, args: {
-  paymentId: string; orderId: string; environment: string; tmnCode: string; txnRef: string;
+  paymentId: string; orderId: string; environment: string; gateway: string; tmnCode: string; txnRef: string;
   idempotencyKey: string; amount: number; chosen: number; now: number; expiresAt: number;
   items: {id: ProductId; title: string; amount: number}[];
 }) {
   const statements = [
     db.prepare(`INSERT INTO payment_attempts
-      (payment_id, order_id, provider, environment, tmn_code, txn_ref, idempotency_key, amount_vnd, currency, chosen, status, created_at, expires_at)
-      VALUES (?, ?, 'vnpay', ?, ?, ?, ?, ?, 'VND', ?, 'CREATED', ?, ?)
+      (payment_id, order_id, provider, environment, gateway, tmn_code, txn_ref, idempotency_key, amount_vnd, currency, chosen, status, created_at, expires_at)
+      VALUES (?, ?, 'vnpay', ?, ?, ?, ?, ?, ?, 'VND', ?, 'CREATED', ?, ?)
       ON CONFLICT(order_id, idempotency_key) DO NOTHING`)
-      .bind(args.paymentId, args.orderId, args.environment, args.tmnCode, args.txnRef, args.idempotencyKey, args.amount, args.chosen, args.now, args.expiresAt),
+      .bind(args.paymentId, args.orderId, args.environment, args.gateway, args.tmnCode, args.txnRef, args.idempotencyKey, args.amount, args.chosen, args.now, args.expiresAt),
     ...args.items.map(item => db.prepare(`INSERT INTO ${EXT.has(item.id) ? 'payment_items_ext' : 'payment_items'}(payment_id, product_id, title_snapshot, unit_amount_vnd)
       SELECT payment_id, ?, ?, ? FROM payment_attempts WHERE payment_id = ? ON CONFLICT(payment_id, product_id) DO NOTHING`)
       .bind(item.id, item.title, item.amount, args.paymentId)),
