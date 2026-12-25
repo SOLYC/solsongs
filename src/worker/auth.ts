@@ -73,6 +73,17 @@ export class AuthError extends Error {
   }
 }
 
+/** Loi gui ma: ghi loi that vao log (khong kem email khach); chi bao kiem tra dia chi khi may chu mail tu choi nguoi nhan. */
+export function codeMailError(e: unknown): AuthError {
+  const message = e instanceof Error ? e.message : String(e);
+  console.error('login code mail failed:', message);
+  return new AuthError(
+    /\((501|550|553)\)/.test(message)
+      ? 'Chưa gửi được mã tới email này. Kiểm tra lại địa chỉ hoặc thử lại sau.'
+      : 'Hệ thống gửi email đang gặp sự cố, chưa gửi được mã. Thử lại sau ít phút nhé.',
+  );
+}
+
 /** Gui ma dang nhap. Tra ve email da co tai khoan chua; `devCode` chi co khi DEV_LOGIN_CODES=1 (chay local). */
 export async function requestCode(env: Env, rawEmail: unknown): Promise<{known: boolean; devCode?: string}> {
   const email = normEmail(rawEmail);
@@ -92,8 +103,8 @@ export async function requestCode(env: Env, rawEmail: unknown): Promise<{known: 
     const password = env.SMTP_GMAIL_APP_PASSWORD;
     if (!user || !password) throw new AuthError('Chưa gửi được mã đăng nhập. Thử lại sau ít phút.');
     const mail = loginEmail(code);
-    await sendGmailSmtp({user, password, recipient: email, fromName: 'Solsong', subject: mail.subject, text: mail.text, html: mail.html}).catch(() => {
-      throw new AuthError('Chưa gửi được mã tới email này. Kiểm tra lại địa chỉ hoặc thử lại sau.');
+    await sendGmailSmtp({user, password, recipient: email, fromName: 'Solsong', subject: mail.subject, text: mail.text, html: mail.html}).catch(e => {
+      throw codeMailError(e);
     });
   }
   await env.DB.prepare(

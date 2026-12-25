@@ -26,8 +26,14 @@ Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI vi�
   - Sau deploy, cron tự thu bản acoustic cho đơn đã mua mà chưa có (ngày 25/12 có 1 đơn).
   - Watchdog và bot Telegram vẫn chỉ theo dõi v1; thêm bản chính bằng một dòng trong `TARGETS` (`src/watchdog/index.ts`) và một binding trong `wrangler.watchdog.jsonc`, làm sau khi bản chính đã có entrypoint `Health`.
   - Merge xong thì merge `main` ngược về `v1`.
+- **VNPAY tiền thật trên solsong.ai (2026-12-25, nhánh `feat/vnpay-live`):** `APP_ENV=production` + `VNPAY_ENV=production` + mã `SOLSONG1` + `https://pay.vnpay.vn/vpcpay.html`. Lệch một thứ thì `CONFIG_REQUIRED`. v1 vẫn giả lập, local vẫn sandbox.
+  - Trình tự lên bản chính: `npx wrangler d1 migrations apply songreel --remote` (`0025` thêm cột `payment_attempts.gateway`: `sandbox`/`live`), đặt `VNPAY_HASH_SECRET` là khoá live, rồi `npm run deploy` ngay. Thiếu migration thì không tạo được giao dịch.
+  - Bản live chỉ mở khoá khi nhận IPN (Return URL không chốt đơn), nên VNPAY phải khai IPN `https://solsong.ai/api/payments/vnpay/ipn` cho `SOLSONG1` trước khi bán.
+  - QR trên bản live chuyển hướng sang cổng VNPAY, không gọi `genqr`.
+  - Tra soát và hoàn tiền qua cổng cần `VNPAY_QUERY_URL` (đang chờ VNPAY xác nhận địa chỉ); chưa có thì `/admin` báo chưa cấu hình.
+  - Báo cáo doanh thu trong `/admin` chưa lọc theo `gateway`: đơn trả thử trước ngày chạy thật vẫn được cộng vào.
 - **Thanh toán trên v1 là giả lập** (`PAYMENT_MOCK_ENABLED=true`, 2026-12-22): bấm thanh toán là mở khoá, không qua VNPAY, không cần `VNPAY_HASH_SECRET`; sổ ghi mã giao dịch `GIALAP…`. Chỉ có tác dụng khi `APP_ENV=staging`, nên solsong.ai không bị ảnh hưởng. Bản acoustic và tạo lại vẫn tốn tiền Suno thật. Bỏ cờ này thì v1 quay về cổng sandbox như dòng dưới.
-- VNPAY trên bản thử: `APP_ENV=staging` cùng `VNPAY_ENV=test` được `paymentConfig` coi là môi trường `test` (ghi `payment_attempts.environment = 'test'`, không cần migration). `VNPAY_ENV` khác `test`, `APP_ENV` lạ (kể cả `production`) hoặc URL cổng không phải sandbox vẫn báo `CONFIG_REQUIRED`. Kiểm tra: `node tools/payment_env_test.mjs` (Miniflare, secret giả, chặn mọi request ra ngoài). Chưa thử với cổng sandbox thật trên v1: cần deploy và đặt `VNPAY_HASH_SECRET`; IPN của mã `SOLYCTT1` chỉ trỏ về một worker nên v1 chốt đơn qua Return URL.
+- VNPAY trên bản thử: `APP_ENV=staging` cùng `VNPAY_ENV=test` được `paymentConfig` coi là môi trường `test` (ghi `payment_attempts.environment = 'test'`, không cần migration). `VNPAY_ENV` khác `test`, `APP_ENV` lạ hoặc URL cổng không phải sandbox vẫn báo `CONFIG_REQUIRED`. Kiểm tra: `node tools/payment_env_test.mjs` (Miniflare, secret giả, chặn mọi request ra ngoài). Chưa thử với cổng sandbox thật trên v1: cần deploy và đặt `VNPAY_HASH_SECRET`; IPN của mã `SOLYCTT1` chỉ trỏ về một worker nên v1 chốt đơn qua Return URL.
 - 2026-12-21: solsong.ai về bản 19/12 (PR #57) cộng sửa chữ 20/12 và sửa link (version `9c10d53c`). Video ảnh kỷ niệm (#58), trang báo cáo (#59), Music Director (#60) chỉ có ở v1. Worker `songreel-v2` (bản 04/12) không còn gắn tên miền.
 
 ## Bỏ mã truy cập, đóng Xưởng MV (2026-12-22)
