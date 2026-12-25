@@ -25,7 +25,7 @@ export function periodStart(days: number, now = Date.now()): number {
 export const periodDays = (v: string | undefined) => (v === '1' ? 1 : v === '30' ? 30 : 7);
 
 /** Ban thu v1 chot thanh toan gia lap voi ma giao dich GIALAP...: khong co o VNPAY nen khong tra soat, khong hoan. */
-const SIM_PREFIX = 'GIALAP';
+export const SIM_PREFIX = 'GIALAP';
 const PAY_BADGE: Record<string, Badge> = {
   CREATED: {tone: 'warn', text: 'Mới tạo'}, PENDING: {tone: 'warn', text: 'Chờ cổng'}, PAID: {tone: 'ok', text: 'Đã thu'},
   FAILED: {tone: 'none', text: 'Thất bại'}, CANCELLED: {tone: 'none', text: 'Huỷ'}, EXPIRED: {tone: 'none', text: 'Hết hạn'},
@@ -213,6 +213,17 @@ function refundInput(b: Record<string, unknown>) {
   return {amount, reason, customerAt: when(b.customerAt), basisAt: when(b.basisAt)};
 }
 
+/** Lap de nghi hoan; null neu khoan thu dang co de nghi mo hoac khong con gi de hoan. */
+export async function proposeRefund(env: Env, s: Staff, ref: string, input: {amount: number; reason: string; customerAt: number | null; basisAt: number | null}): Promise<string | null> {
+  const id = dayId('HT');
+  // Chi muc duy nhat refund_requests_open chan hai de nghi mo cung luc cho mot khoan thu
+  const r = await env.DB.prepare(`INSERT OR IGNORE INTO refund_requests (id, payment_id, amount_vnd, reason, customer_at, basis_at, created_by, created_at, edited_by)
+    SELECT ?, p.payment_id, ?, ?, ?, ?, ?, ?, ? FROM payment_attempts p WHERE p.txn_ref = ? AND p.status IN ('PAID','REVIEW_REQUIRED','PARTIALLY_REFUNDED')
+      AND ? + (SELECT COALESCE(SUM(d.amount_vnd), 0) FROM refund_requests d WHERE d.payment_id = p.payment_id AND d.status = 'done') <= p.amount_vnd`)
+    .bind(id, input.amount, input.reason, input.customerAt, input.basisAt, s.id, Date.now(), s.id, ref, input.amount).run();
+  return r.meta.changes === 1 ? id : null;
+}
+
 export async function createRefund(c: Ctx) {
   const b = await body(c);
   const ref = oneLine(b.ref, 80);
@@ -221,14 +232,8 @@ export async function createRefund(c: Ctx) {
   const [p] = await paymentRows(c.env, 'p.txn_ref = ?', [ref]);
   if (!p) return refuse(c, 'F05', 'Lập đề nghị hoàn', ref, 'Không có giao dịch', HIDDEN, 404);
   if (input.amount > p.refundable) throw new AdminError(p.refundable ? `Chỉ còn hoàn được tối đa ${p.refundable.toLocaleString('vi-VN')}₫.` : 'Giao dịch này không còn khoản nào để hoàn, hoặc đang có đề nghị mở.', 409);
-  const s = c.get('staff');
-  const id = dayId('HT');
-  // Chi muc duy nhat refund_requests_open chan hai de nghi mo cung luc cho mot khoan thu
-  const r = await c.env.DB.prepare(`INSERT OR IGNORE INTO refund_requests (id, payment_id, amount_vnd, reason, customer_at, basis_at, created_by, created_at, edited_by)
-    SELECT ?, p.payment_id, ?, ?, ?, ?, ?, ?, ? FROM payment_attempts p WHERE p.txn_ref = ? AND p.status IN ('PAID','REVIEW_REQUIRED','PARTIALLY_REFUNDED')
-      AND ? + (SELECT COALESCE(SUM(d.amount_vnd), 0) FROM refund_requests d WHERE d.payment_id = p.payment_id AND d.status = 'done') <= p.amount_vnd`)
-    .bind(id, input.amount, input.reason, input.customerAt, input.basisAt, s.id, Date.now(), s.id, ref, input.amount).run();
-  if (r.meta.changes !== 1) throw new AdminError('Giao dịch này vừa có đề nghị hoàn khác.', 409);
+  const id = await proposeRefund(c.env, c.get('staff'), ref, input);
+  if (!id) throw new AdminError('Giao dịch này vừa có đề nghị hoàn khác.', 409);
   await audit(c, {perm: 'F05', action: `Lập đề nghị hoàn ${id}`, target: ref});
   return answer(c, id);
 }

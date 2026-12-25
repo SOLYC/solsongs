@@ -17,7 +17,7 @@ import {cameraPrompt, FACE_CHECK_PROMPT, FACE_CHECK_SYSTEM, h3Prompt} from './si
 import {PART, partsResponse, sendVideoReady, type Signer} from './slideshow';
 import {kickSync, songTiming} from './timing';
 import {canAfford, markShort} from './wallet';
-import {logSpend} from './spend';
+import {logFail, logSpend} from './spend';
 
 const LOCK_MS = 90_000;
 const STEP_BUDGET_MS = 25_000;
@@ -439,10 +439,11 @@ async function stepCams(env: Env, row: OrderRow, s: State, v: Shoot, save: Save,
         s.cost += clip.cost!;
         Object.assign(c, {clip, task: undefined, error: undefined});
         await save();
-        await logSpend(env, 'runninghub', 'sing', clip.cost!);
+        await logSpend(env, 'runninghub', 'sing', clip.cost!, undefined, clip.to! - (c.at ?? clip.to!));
       } else if (isFailure(res.status)) {
         c.task = undefined;
         c.error = (res.errorMessage ?? res.status).slice(0, 300);
+        await logFail(env, 'runninghub', 'sing', new Error(c.error), Date.now() - (c.at ?? Date.now()));
       }
     }
     if (c.clip || c.task) continue;
@@ -472,6 +473,7 @@ async function stepCams(env: Env, row: OrderRow, s: State, v: Shoot, save: Save,
         c.error = msg(e);
         return void (await save());
       }
+      await logFail(env, 'runninghub', 'sing', e);
       if (isBalanceError(e)) {
         // Vi het tien: lan gui nay khong tinh. Con goc dang quay thi cho no xong da, khong bo phi hinh da tra tien
         c.tries--;

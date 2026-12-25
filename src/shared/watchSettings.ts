@@ -28,6 +28,8 @@ export type WatchSettings = {
   quietTo: number;
   walletLow: number;
   walletEmpty: number;
+  /** Ngan sach AI moi thang (USD), bao khi dung toi 80% va 100%; 0 = khong dat. */
+  budget: number;
   probe: boolean;
   probeAt: number;
 };
@@ -40,6 +42,7 @@ export const DEFAULT_SETTINGS: WatchSettings = {
   quiet: false, quietFrom: 22, quietTo: 7,
   // Mot video ban hat 2 phut ton khoang $15: do la khong du 1 video, vang la con khoang 3 video
   walletLow: 45, walletEmpty: 15,
+  budget: 500,
   probe: true, probeAt: 7,
 };
 
@@ -68,6 +71,10 @@ export function parseSettings(raw: unknown): WatchSettings | string {
   for (const f of ['walletLow', 'walletEmpty'] as const) {
     if (typeof r[f] !== 'number' || !(r[f] >= 0 && r[f] <= 10_000)) return 'Ngưỡng ví phải là số từ 0 đến 10.000.';
     out[f] = r[f];
+  }
+  if (r.budget !== undefined) {
+    if (typeof r.budget !== 'number' || !(r.budget >= 0 && r.budget <= 100_000)) return 'Ngân sách phải là số từ 0 đến 100.000.';
+    out.budget = r.budget;
   }
   if (out.walletEmpty >= out.walletLow) return 'Ngưỡng báo lỗi của ví phải thấp hơn ngưỡng cần để ý.';
   if (out.quiet && out.quietFrom === out.quietTo) return 'Giờ yên phải có giờ bắt đầu khác giờ kết thúc.';

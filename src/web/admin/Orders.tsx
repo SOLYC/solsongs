@@ -24,7 +24,7 @@ export function Orders({me, query}: {me: Me; query: URLSearchParams}) {
           <>
             <select aria-label="Loại đơn" value={query.get('k') ?? ''} onChange={e => set('k', e.target.value)}><option value="">Video và Music Only</option><option value="video">Video</option><option value="music">Music Only</option></select>
             <select aria-label="Trạng thái" value={query.get('f') ?? 'all'} onChange={e => set('f', e.target.value)}>
-              <option value="all">Mọi trạng thái</option><option value="making">Đang xử lý</option><option value="failed">Lỗi</option><option value="undelivered">Đã trả, chưa nhận đủ</option><option value="delivered">Đã giao đủ</option>
+              <option value="all">Mọi trạng thái</option><option value="making">Đang xử lý</option><option value="failed">Lỗi</option><option value="undelivered">Đã trả, chưa nhận đủ</option><option value="delivered">Đã giao đủ</option><option value="redo">Cần làm lại</option><option value="cancelled">Đã huỷ</option>
             </select>
             <select aria-label="Gói" value={query.get('p') ?? ''} onChange={e => set('p', e.target.value)}><option value="">Mọi gói</option>{PRODUCTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
             <select aria-label="Thanh toán" value={query.get('pay') ?? ''} onChange={e => set('pay', e.target.value)}><option value="">Thanh toán: tất cả</option>{PAY.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
@@ -74,6 +74,35 @@ function Wish({o}: {o: OrderDetail}) {
   );
 }
 
+type Post = (path: string, body: unknown, done: string) => Promise<void>;
+function Handle({o, busy, post}: {o: OrderDetail; busy: boolean; post: Post}) {
+  const [ask, setAsk] = useState<'gift' | 'cancel' | null>(null);
+  const [reason, setReason] = useState('');
+  const c = o.can;
+  if (!c.rerun && !c.gift && !c.cancel && !c.redoDone && !o.redo && !o.cancelled) return null;
+  const paid = o.payments.some(p => p.refundable > 0);
+  return (
+    <Card title="Xử lý">
+      {o.cancelled && <div className="callout" style={{marginTop: 8}}>Đã huỷ lúc {when(o.cancelled.at)}. Lý do: {o.cancelled.reason}</div>}
+      {o.redo && <div className="callout warn" style={{marginTop: 8}}>Cần làm lại từ {when(o.redo.at)}. {o.redo.note}</div>}
+      <div className="row" style={{marginTop: 8}}>
+        {c.rerun && <button className="btn pri" disabled={busy} title="Chạy lại đúng bước bị hỏng, khoảng $0.08" onClick={() => post('rerun', {}, 'Đã chạy lại. Tải lại trang sau vài phút để xem kết quả.')}>Chạy lại</button>}
+        {c.redoDone && <button className="btn" disabled={busy} onClick={() => post('redo-done', {}, 'Đã bỏ khỏi hàng chờ làm lại.')}>Đã làm lại xong</button>}
+        {c.gift && <button className="btn" disabled={busy} onClick={() => setAsk('gift')}>Tạo lại miễn phí</button>}
+        {c.cancel && <button className="btn bad" disabled={busy} onClick={() => setAsk('cancel')}>Huỷ đơn</button>}
+      </div>
+      {ask === 'gift' && c.gift && <div className="callout" style={{marginTop: 10}}>Khách có thêm một lượt tạo lại và nhận email kèm nút tạo lại.<div className="row" style={{marginTop: 8}}><button className="btn pri" disabled={busy} onClick={() => post('gift', {}, 'Đã tặng khách một lượt tạo lại.').then(() => setAsk(null))}>Tặng</button><button className="btn" onClick={() => setAsk(null)}>Thôi</button></div></div>}
+      {ask === 'cancel' && c.cancel && (
+        <div className="callout bad" style={{marginTop: 10}}>
+          {paid ? 'Khách đã trả tiền: huỷ xong máy lập đề nghị hoàn cho Tài chính duyệt.' : 'Khách sẽ thấy đơn đã được huỷ.'} Không mở lại đơn đã huỷ được.
+          <div className="form" style={{gridTemplateColumns: '1fr', marginTop: 8}}><input aria-label="Lý do huỷ" placeholder="Lý do (không ghi thông tin khách)" maxLength={200} value={reason} onChange={e => setReason(e.target.value)} /></div>
+          <div className="row" style={{marginTop: 8}}><button className="btn bad" disabled={busy || reason.trim().length < 5} onClick={() => post('cancel', {reason}, 'Đã huỷ đơn.').then(() => setAsk(null))}>Huỷ đơn</button><button className="btn" onClick={() => setAsk(null)}>Thôi</button></div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 export function Order({me, id}: {me: Me; id: string}) {
   const {data: o, error, reload, setData} = useLoad<OrderDetail>(`/orders/${encodeURIComponent(id)}`);
   const act = useAction();
@@ -119,6 +148,7 @@ export function Order({me, id}: {me: Me; id: string}) {
           </Card>
         </div>
         <div className="col">
+          <Handle o={o} busy={act.busy} post={post} />
           <Card title="Tổng quan"><div style={{marginTop: 8}}><KV rows={o.facts} /></div></Card>
           {o.cost && <Card title="Chi phí tạo đơn này"><div style={{marginTop: 8}}><KV rows={[['Nhạc', `$${o.cost.music.toFixed(2)}`], ...(o.cost.video ? [['Video bạn hát', `$${o.cost.video.toFixed(2)}`] as [string, string]] : [])]} /></div><div className="note">Chưa gồm tiền viết lời.</div></Card>}
           {o.can.assign && (

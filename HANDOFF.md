@@ -256,10 +256,21 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
   - Đơn Video = có mua Video bạn hát hoặc Video ảnh, còn lại Music Only. Hạn giao `DUE_MIN`: bài hát 15 phút, video bạn hát 60 phút.
   - Kiểm duyệt: video bạn hát có đoạn máy đo nghi lệch (`suspect` trong `src/shared/singLab.ts`: miệng không khớp, hoặc từ 2 chỗ lệch từ 60 ms) dừng ở stage `review`. QV/VH giao luôn hoặc quay lại đúng các đoạn đó; sau 24 giờ không ai duyệt thì cron tự giao. Khách thấy "đang xem lại lần cuối". Sản phẩm khác vẫn giao thẳng.
   - Chi tiêu từng key: `src/worker/spend.ts` cộng mỗi lượt gọi vào `api_spend` theo ngày, nhà cung cấp, dấu vân tay key, loại việc. RunningHub là tiền họ trả về; OpenAI tính từ token và bảng giá trong `llm.ts` (đổi model thì sửa giá). Chỉ có số từ lúc deploy, lượt hỏng giữa chừng không tính. Mỗi site chỉ thấy key của mình. Dấu vân tay không trả ra API.
-  - Lợi nhuận tạm tính = doanh thu − hoàn tiền − chi phí AI, tỷ giá `USD_VND` = 26.000. Chưa trừ máy chủ, phí cổng, nhân sự.
+  - Lợi nhuận tạm tính = doanh thu − hoàn tiền − chi phí AI, tỷ giá `USD_VND` = 26.000.
   - v1 giả lập: tên khách, liên hệ, nội dung, video chờ duyệt đều che; không tìm được theo email; không cho bấm quay lại vì tốn tiền.
-- **Đợt 2, 3 chưa làm:** nhật ký từng lượt gọi API, nhập chi phí tay, đối soát, chạy lại hoặc huỷ đơn, mức hài lòng, cảnh báo bất thường, ngân sách; sửa giá, email, quy trình từ Admin.
-- **Chưa làm:** bù lượt, sự cố, số người xem trang, chi phí Modal/Cloudflare, kết kỳ, báo cáo AI, chọn kỳ tuỳ ý. Khối chưa có nguồn ghi "Chưa có nguồn". Lịch giờ làm việc chưa chốt nên hạn khiếu nại tính giờ đồng hồ.
+- **Đợt 2 (2026-12-25, chưa có trên `main`):**
+  - Migration `0023_admin_full_2.sql` chỉ THÊM cột và bảng. **Phải chạy trước khi deploy**, nếu không danh sách đơn và `save()` của pipeline lỗi.
+  - Xử lý đơn (`orders.ts`): Chạy lại (M03, chỉ đơn lỗi, tối đa 3 lần, chạy đúng bước hỏng, giữ chỗ trước khi gọi RunningHub), Tặng lượt tạo lại (M04, `orders.bonus_regens`, tối đa 5, gửi email; tổng lượt ở `regensMax()`), Huỷ (O10, QV). Huỷ đơn đã trả tiền chỉ lập đề nghị hoàn, vẫn qua luật hai người. Đơn đã giao đủ thì không huỷ được. Trên v1 giả lập nút Chạy lại bị chặn vì tốn tiền.
+  - Đơn huỷ là `stage = 'failed'` kèm `cancelled_at`; `save()` không ghi đè đơn đã huỷ. Điều kiện `FAILED` đã loại đơn huỷ.
+  - CSKH: chuyển vận hành làm lại đặt `orders.redo_at` (lọc "Cần làm lại"). Email đóng yêu cầu có link `/danh-gia/<token>` (`src/worker/rate.ts`, 30 ngày, GET không ghi điểm, chỉ POST mới ghi).
+  - Lượt gọi: `logSpend(..., ms)` và `logFail()` ghi `api_calls` (nhóm lỗi, không ghi lỗi gốc hay prompt), giữ 100 ngày. Bài thử của watchdog không tính vào bảng này.
+  - Chi phí (`bills.ts`): nhập tay theo tháng (F09, TC), chia đều theo ngày vào lãi lỗ; phí cổng ước 1,1%. Đối soát đọc CSV trên trình duyệt (`src/shared/vnpayFile.ts`), chỉ gửi mã giao dịch và số tiền. **Tên cột tệp VNPAY thật chưa được thử.**
+  - Ngân sách AI lưu chung cài đặt bot (`WatchSettings.budget`, mặc định 500 USD). Health có thêm 3 mục: `budget` (80%), `budget-full` (100%), `staff` (bất thường). Câu chữ riêng cho ba mục nằm trong watchdog nên cần `npm run deploy:watchdog` mới có.
+  - Bất thường (`alerts.ts`): nước lạ, 10 khách trong 10 phút, sai mã 5 lần. Khoá phiên là đăng xuất, không khoá tài khoản. v1 giả lập không báo Telegram.
+  - `staff_audit` có `old_value`, `new_value`; không ghi nội dung hay liên hệ của khách vào đó.
+- **Đợt 3 chưa làm:** sửa giá, mẫu email, quy trình, chính sách hoàn, tỷ giá từ Admin.
+- **Chờ duyệt:** xoá bài và video từ Admin, mockup `mockups/admin-xoa-noi-dung.html`.
+- **Chưa làm:** sự cố, số người xem trang, kết kỳ, báo cáo AI, chọn kỳ tuỳ ý. Khối chưa có nguồn ghi "Chưa có nguồn". Lịch giờ làm việc chưa chốt nên hạn khiếu nại tính giờ đồng hồ.
 - **0021 và các view:** admin đọc `payment_items_all`, `entitlements_all` do `0021_sing_video.sql` tạo. Phần thanh toán của khách trên `main` vẫn dùng bảng gốc, trên `v1` thì dùng các view này.
 - **Chỉ có ở v1, không có trên `main`:** nút báo cáo cho người nghe (trên `main` hàng chờ "Báo cáo bài hát" vì thế trống, bài bị gỡ chỉ báo không tìm thấy), thanh toán giả lập, đăng nhập giả lập, trang `admin-huong-dan.html`.
 - **Chưa kiểm chứng:** gửi email thật (lời mời, trả lời khách), đăng nhập thật qua Access rồi TOTP, hoàn tiền với VNPAY sandbox thật.

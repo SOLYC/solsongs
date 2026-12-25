@@ -445,7 +445,7 @@ async function emailReady(env: Env, row: OrderRow, s: SlideState, ratio: SlideRa
 }
 
 /** Email bao 1 video cua bai da xong (video anh, video ban hat). Thieu SMTP hoac don khong co email thi bo qua. */
-export async function sendVideoReady(env: Env, row: OrderRow, m: {kicker: string; name: string; subject: string; body: string}) {
+export async function sendVideoReady(env: Env, row: OrderRow, m: {kicker: string; name: string; subject: string; body: string; /** Tieu de va nut khi khong phai tin bao video xong. */ head?: string; button?: string}) {
   const user = env.SMTP_GMAIL_USER?.trim();
   const password = env.SMTP_GMAIL_APP_PASSWORD;
   if (!row.owner_email || !user || !password) return;
@@ -456,10 +456,10 @@ export async function sendVideoReady(env: Env, row: OrderRow, m: {kicker: string
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:28px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#fbf6ee;border-radius:20px">
 <tr><td style="padding:28px 28px 8px;font:700 12px Arial;letter-spacing:2px;color:#d4682a">${m.kicker}</td></tr>
-<tr><td style="padding:0 28px;font:700 24px 'Times New Roman',serif;color:#1d2a44">Video cho “${esc(title)}” đã xong 🎬</td></tr>
+<tr><td style="padding:0 28px;font:700 24px 'Times New Roman',serif;color:#1d2a44">${m.head ? esc(m.head) : `Video cho “${esc(title)}” đã xong 🎬`}</td></tr>
 <tr><td style="padding:12px 28px 4px;font:15px/1.6 Arial;color:#33405a">${esc(m.body)}</td></tr>
-<tr><td style="padding:18px 28px 28px"><a href="${url}" style="display:inline-block;background:#d4682a;color:#ffffff;text-decoration:none;font:700 15px Arial;padding:13px 24px;border-radius:999px">Xem video</a></td></tr>
+<tr><td style="padding:18px 28px 28px"><a href="${url}" style="display:inline-block;background:#d4682a;color:#ffffff;text-decoration:none;font:700 15px Arial;padding:13px 24px;border-radius:999px">${m.button ?? 'Xem video'}</a></td></tr>
 </table></td></tr></table></body></html>`;
-  const text = `${m.name} cho "${title}" đã xong.\nXem và tải video: ${url}\n\nSolsong`;
+  const text = m.head ? `${m.head}\n${m.body}\n${url}\n\nSolsong` : `${m.name} cho "${title}" đã xong.\nXem và tải video: ${url}\n\nSolsong`;
   await sendGmailSmtp({user, password, recipient: row.owner_email, fromName: 'Solsong', subject: m.subject, text, html});
 }

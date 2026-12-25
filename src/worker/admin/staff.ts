@@ -1,5 +1,5 @@
 // Nhan su, uy quyen va hop duyet hai nguoi. Nguoi lap, nguoi huong quyen khong tu duyet.
-import type {ApprovalKind, ApprovalView, AuditRow, PrivacyRow, SongReportRow, StaffRow} from '../../shared/admin';
+import type {ApprovalKind, AlertRow, ApprovalView, AuditView, PrivacyRow, SongReportRow, StaffRow} from '../../shared/admin';
 import {APPROVAL_LABEL, delegable, isPerm, isRole, type Perm, PERMS, permsOf, type Role, ROLES} from '../../shared/admin';
 import {reportLabel} from '../../shared/reports';
 import {cleanName, isEmail, normEmail} from '../auth';
@@ -196,7 +196,7 @@ export async function staffAction(c: Ctx) {
   const reason = multiLine(b.reason, 300);
   if (reason.length < 5) throw new AdminError('Ghi lý do.');
   if (b.action === 'lock') {
-    await audit(c, {perm: 'A04', action: 'Khoá tài khoản', target: t.email, reason});
+    await audit(c, {perm: 'A04', action: 'Khoá tài khoản', target: t.email, reason, from: t.status === 'active' ? 'hoạt động' : t.status === 'invited' ? 'chưa kích hoạt' : 'đã khoá', to: 'đã khoá'});
     await c.env.DB.batch([c.env.DB.prepare("UPDATE staff SET status = 'locked', lock_reason = ? WHERE id = ?").bind(reason, id), ...strip(c.env, id)]);
   } else if (b.action === 'sessions') {
     await audit(c, {perm: 'A04', action: 'Thu hồi mọi phiên', target: t.email, reason});
@@ -210,15 +210,57 @@ export async function staffAction(c: Ctx) {
 }
 
 // ── Nhat ky ──
+/** Loc nhat ky. "change": viec doi du lieu, bo cac lan mo xem va xuat tep. */
+const AUDIT_F: Record<string, string> = {
+  login: "perm IN ('LOGIN','ACCESS')",
+  views: "perm = 'U02'",
+  change: "result = 'allow' AND perm NOT IN ('LOGIN','ACCESS','U02') AND action NOT LIKE 'Mở nội dung%' AND action NOT LIKE 'Mở khiếu nại%' AND action NOT LIKE 'Mở chi tiết%' AND action NOT LIKE 'Mở ảnh%' AND action NOT LIKE 'Xem %' AND action NOT LIKE 'Xuất %'",
+  deny: "result = 'deny'",
+};
 export async function auditLog(c: Ctx) {
   await need(c, 'A05', 'Xem nhật ký');
   // QT chi xem nhat ky truy cap va nhan su; KT xem het
   const mine = c.get('staff').role === 'QT' ? "(perm = 'LOGIN' OR perm LIKE 'A0%')" : '1';
-  const deny = c.req.query('f') === 'deny' ? "result = 'deny'" : '1';
+  const f = c.req.query('f') ?? '';
+  const who = oneLine(c.req.query('s'), 60);
   const before = Number(c.req.query('before')) || Date.now() + 1000;
-  const {results} = await c.env.DB.prepare(`SELECT at, staff_name, role, perm, action, target, result, reason FROM staff_audit WHERE ${mine} AND ${deny} AND at < ? ORDER BY at DESC LIMIT 50`).bind(before)
-    .all<{at: number; staff_name: string | null; role: string | null; perm: string; action: string; target: string | null; result: string; reason: string | null}>();
-  return c.json(results.map(r => ({at: r.at, who: r.staff_name ?? '—', role: r.role, perm: r.perm, action: r.action, target: r.target, ok: r.result === 'allow', reason: r.reason} satisfies AuditRow)));
+  const [{results}, names] = await Promise.all([
+    c.env.DB.prepare(`SELECT at, staff_name, role, perm, action, target, result, reason, old_value, new_value FROM staff_audit WHERE ${mine} AND ${Object.hasOwn(AUDIT_F, f) ? AUDIT_F[f] : '1'} AND (? = '' OR staff_id = ?) AND at < ? ORDER BY at DESC LIMIT 50`).bind(who, who, before)
+      .all<{at: number; staff_name: string | null; role: string | null; perm: string; action: string; target: string | null; result: string; reason: string | null; old_value: string | null; new_value: string | null}>(),
+    staffNames(c.env),
+  ]);
+  return c.json({
+    rows: results.map(r => ({at: r.at, who: r.staff_name ?? '—', role: r.role, perm: r.perm, action: r.action, target: r.target, ok: r.result === 'allow', reason: r.reason, from: r.old_value, to: r.new_value})),
+    staff: [...names].map(([id, name]) => ({id, name})),
+  } satisfies AuditView);
+}
+
+// ── Bat thuong ──
+type AlertRaw = {id: string; at: number; staff_id: string; detail: string; seen_by: string | null; seen_at: number | null; outcome: string | null};
+export async function listAlerts(c: Ctx) {
+  await need(c, 'A05', 'Xem cảnh báo bất thường');
+  const s = c.get('staff');
+  const [{results}, names] = await Promise.all([c.env.DB.prepare('SELECT * FROM staff_alerts ORDER BY seen_at IS NOT NULL, at DESC LIMIT 100').all<AlertRaw>(), staffNames(c.env)]);
+  return c.json(results.map(r => ({
+    id: r.id, at: r.at, what: r.detail, who: names.get(r.staff_id) ?? '(đã rời)', canLock: has(s, 'A04') && r.staff_id !== s.id,
+    seen: r.seen_at ? `${r.outcome === 'locked' ? 'Đã khoá phiên' : 'Đã xem'} · ${names.get(r.seen_by ?? '') ?? '(đã rời)'}` : null,
+  }) satisfies AlertRow));
+}
+export async function handleAlert(c: Ctx) {
+  const id = c.req.param('id') ?? '';
+  const lock = (await body(c)).how === 'lock';
+  const perm = lock ? 'A04' : 'A05';
+  await need(c, perm, 'Xử lý cảnh báo bất thường', id);
+  const s = c.get('staff');
+  const r = await c.env.DB.prepare('SELECT * FROM staff_alerts WHERE id = ?').bind(id).first<AlertRaw>();
+  if (!r) throw new AdminError(HIDDEN, 404);
+  if (r.staff_id === s.id) return refuse(c, perm, 'Xử lý cảnh báo bất thường', id, 'Cảnh báo về chính mình', 'Cảnh báo này về tài khoản của bạn, cần người khác xem.');
+  const who = (await staffNames(c.env)).get(r.staff_id) ?? '(đã rời)';
+  const u = await c.env.DB.prepare('UPDATE staff_alerts SET seen_by = ?, seen_at = ?, outcome = ? WHERE id = ? AND seen_at IS NULL').bind(s.id, Date.now(), lock ? 'locked' : 'seen', id).run();
+  if (u.meta.changes !== 1) throw new AdminError('Cảnh báo này đã có người xem.', 409);
+  await audit(c, {perm, action: lock ? 'Khoá phiên từ cảnh báo' : 'Đã xem cảnh báo', target: who, reason: r.detail});
+  if (lock) await c.env.DB.prepare('DELETE FROM staff_sessions WHERE staff_id = ?').bind(r.staff_id).run();
+  return listAlerts(c);
 }
 
 // ── Quyen rieng tu va noi dung ──

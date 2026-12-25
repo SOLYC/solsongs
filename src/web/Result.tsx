@@ -114,7 +114,7 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onBuySlidesho
   const roundCount = 1 + readyRegens.length;
   const showRounds = roundCount > 1 || !!runningRegen;
   const used = 1 + order.regens.filter(g => g.status !== 'failed').length;
-  const left = Math.max(0, 1 + MAX_REGENS - used);
+  const left = Math.max(0, 1 + order.regensMax - used);
   const roundKind = (r: number) => (r === 0 ? (order.ownLyrics ? 'Lời của bạn' : 'Lời gốc') : readyRegens[r - 1]?.mode === 'lyrics' ? 'Lời mới' : 'Giữ lời, nhạc mới');
   const roundOf = (i: number) => (i < order.takes.length ? (order.takes[i].round ?? 0) : 0);
   /** Loi cua ban dang chon: ban tao lai dung loi cua luot do, ban acoustic dung loi goc. */
@@ -431,11 +431,11 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onBuySlidesho
                   <>
                     <p>
                       {runningRegen ? (
-                        <>Đang tạo lượt {roundCount + 1} <Dots used={used} /><br />Bạn có thể đóng trang, bài xong sẽ hiện trong “Bài hát của bạn”.</>
+                        <>Đang tạo lượt {roundCount + 1} <Dots used={used} max={1 + order.regensMax} /><br />Bạn có thể đóng trang, bài xong sẽ hiện trong “Bài hát của bạn”.</>
                       ) : left ? (
-                        <>Chưa ưng? Còn <b>{left} lượt tạo lại</b>, mỗi lượt 2 bản mới <Dots used={used} /></>
+                        <>Chưa ưng? Còn <b>{left} lượt tạo lại</b>, mỗi lượt 2 bản mới <Dots used={used} max={1 + order.regensMax} /></>
                       ) : (
-                        <>Đã dùng hết {1 + MAX_REGENS} lượt tạo <Dots used={used} /></>
+                        <>Đã dùng hết {1 + order.regensMax} lượt tạo <Dots used={used} max={1 + order.regensMax} /></>
                       )}
                     </p>
                     <button
@@ -738,10 +738,10 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onBuySlidesho
 }
 
 /** Cham tron: so luot tao da dung tren tong so luot cua goi. */
-function Dots({used}: {used: number}) {
+function Dots({used, max}: {used: number; max: number}) {
   return (
-    <span className="dots" aria-label={`Đã dùng ${used}/${1 + MAX_REGENS} lượt`}>
-      {Array.from({length: 1 + MAX_REGENS}, (_, i) => <i key={i} className={i < used ? 'used' : ''} />)}
+    <span className="dots" aria-label={`Đã dùng ${used}/${max} lượt`}>
+      {Array.from({length: max}, (_, i) => <i key={i} className={i < used ? 'used' : ''} />)}
     </span>
   );
 }

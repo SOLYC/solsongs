@@ -15,7 +15,7 @@ import {songReadyEmail} from './email';
 import {sendGmailSmtp} from './gmailSmtp';
 import {askLlm, isTransientLlm} from './llm';
 import {analyzeStory, directMusic, directorOff, tagLyrics, type DirectInput, type Direction, type StoryAnalysis} from './director';
-import {logSpend} from './spend';
+import {logFail, logSpend, tracked} from './spend';
 import {isBalanceError, costOf, isFailure, isSuccess, keepRaw, outputsOf, queryTask, submitSunoCustom} from './runninghub';
 import {putSong, SongRetry, songsOf} from './song';
 import {getVoiceJob, startVoiceJob, stepVoiceJob, svcConfigured} from './myVoice';
@@ -159,10 +159,15 @@ type Row = {
   sing_busy?: number | null;
   /** Luc bai xong lan dau (migration 0019). Don cu: NULL. */
   ready_at?: number | null;
+  /** Nhan vien xu ly don (migration 0023): tang luot tao lai, chay lai buoc loi, huy. */
+  bonus_regens?: number;
+  reruns?: number;
+  rerun_at?: number | null;
+  cancelled_at?: number | null;
 };
 
 /** Trang thai ban acoustic luu trong cot orders.acoustic. */
-type Acoustic = {status: AcousticView['status']; task: string; submittedAt: number; take?: Take; error?: string};
+type Acoustic = {status: AcousticView['status']; task: string; submittedAt: number; take?: Take; error?: string; /** Tien thu ban nay; don truoc 2026-12-25 khong ghi. */ cost?: number};
 
 const MAX_ROUNDS = 3; // 1 lan viet + toi da 2 lan sua
 const SUNO_TIMEOUT_MS = 15 * 60_000;
@@ -443,7 +448,7 @@ async function lock(env: Env, id: string, ms: number) {
 
 async function save(env: Env, id: string, f: Partial<Row>) {
   const keys = Object.keys(f);
-  const sql = `UPDATE orders SET ${keys.map(k => `${k} = ?`).join(', ')}, updated_at = ?, busy_until = NULL WHERE id = ?`;
+  const sql = `UPDATE orders SET ${keys.map(k => `${k} = ?`).join(', ')}, updated_at = ?, busy_until = NULL WHERE id = ? AND cancelled_at IS NULL`;
   await env.DB.prepare(sql)
     .bind(...keys.map(k => (f as any)[k]), Date.now(), id)
     .run();
@@ -479,14 +484,14 @@ async function stepLyrics(env: Env, row: Row) {
     if (!sections.length) throw new Error('Không đọc được lời bài hát.');
     const title = ownTitle(a.ownTitle ?? '', sections) || `Bài hát cho ${brief.name}`;
     const m = await musicFor(env, a, brief, sections);
-    const taskId = await submitSunoCustom(env.RUNNINGHUB_API_KEY, {
+    const taskId = await tracked(env, 'song', submitSunoCustom(env.RUNNINGHUB_API_KEY, {
       title,
       lyrics: m.lyrics,
       tags: m.tags,
       negativeTags: m.negative,
       vocalGender: m.vocalGender,
       durationSec: songSeconds(a, sections),
-    });
+    }));
     await save(env, row.id, {
       stage: 'producer', round, lyrics: JSON.stringify({title, sections}), critic: null, title, tags: m.tags,
       brief: JSON.stringify({...brief, direction: m.direction}), llm_tokens: row.llm_tokens + m.tokens,
@@ -518,7 +523,7 @@ async function stepLyrics(env: Env, row: Row) {
     const msg = e instanceof Error ? e.message : String(e);
     // Dich vu AI tam loi (ca RunningHub lan du phong): khong tinh luot, cho 30 giay roi thu lai, toi da LLM_WAIT_MS tu luc tao don
     if (isTransientLlm(e)) {
-      if (Date.now() - row.created_at < LLM_WAIT_MS) {
+      if (Date.now() - Math.max(row.created_at, row.rerun_at ?? 0) < LLM_WAIT_MS) {
         await env.DB.prepare('UPDATE orders SET busy_until = ?, updated_at = ? WHERE id = ?').bind(Date.now() + LLM_RETRY_MS, Date.now(), row.id).run();
         return;
       }
@@ -543,14 +548,14 @@ async function stepLyrics(env: Env, row: Row) {
   // Loi dat (hoac het luot sua): Music Director buoc 2 chon phong cach, phoi khi roi gui Suno
   const m = await musicFor(env, a, brief, parsed.sections);
   const title = parsed.title || `Bài hát cho ${brief.name}`;
-  const taskId = await submitSunoCustom(env.RUNNINGHUB_API_KEY, {
+  const taskId = await tracked(env, 'song', submitSunoCustom(env.RUNNINGHUB_API_KEY, {
     title,
     lyrics: m.lyrics,
     tags: m.tags,
     negativeTags: m.negative,
     vocalGender: m.vocalGender,
     durationSec: songSeconds(a, parsed.sections),
-  });
+  }));
   await save(env, row.id, {
     stage: 'producer', round, lyrics: lyricsJson, critic: criticJson, title, tags: m.tags, llm_tokens: tokens + m.tokens,
     brief: JSON.stringify({...brief, direction: m.direction}),
@@ -568,9 +573,13 @@ async function songLater(env: Env, id: string, e: unknown, submittedAt: number):
 async function stepProducer(env: Env, row: Row) {
   const res = await queryTask(env.RUNNINGHUB_API_KEY, row.rh_task_id!);
   await keepRaw(env.BLOBS, res);
-  if (isFailure(res.status)) throw new Error(`Suno lỗi: ${res.errorMessage || res.errorCode || res.status}`);
+  const took = Date.now() - (row.submitted_at ?? row.updated_at);
+  const broken = isFailure(res.status) ? `Suno lỗi: ${res.errorMessage || res.errorCode || res.status}` : !isSuccess(res.status) && took > SUNO_TIMEOUT_MS ? 'Suno quá 15 phút chưa xong' : '';
+  if (broken) {
+    await logFail(env, 'runninghub', 'song', new Error(broken), took);
+    throw new Error(broken);
+  }
   if (!isSuccess(res.status)) {
-    if (Date.now() - (row.submitted_at ?? row.updated_at) > SUNO_TIMEOUT_MS) throw new Error('Suno quá 15 phút chưa xong');
     await env.DB.prepare('UPDATE orders SET busy_until = NULL WHERE id = ?').bind(row.id).run();
     return;
   }
@@ -604,7 +613,7 @@ async function stepProducer(env: Env, row: Row) {
   const mine = (JSON.parse(row.answers) as Answers).studio?.mine;
   const next: Stage = mine && svcConfigured(env) ? 'voice' : 'ready';
   await save(env, row.id, {stage: next, takes: JSON.stringify(takes), cost_usd: row.cost_usd + costOf(res), ...(next === 'voice' ? {submitted_at: Date.now()} : {ready_at: Date.now()})});
-  await logSpend(env, 'runninghub', 'song', costOf(res));
+  await logSpend(env, 'runninghub', 'song', costOf(res), undefined, took);
   if (next === 'ready') await deliverReadyEmail(env, row.id);
 }
 
@@ -713,14 +722,14 @@ export async function startAcoustic(env: Env, id: string): Promise<void> {
   const brief: Brief = JSON.parse(row.brief);
   const d = direct(a, brief.voice, true);
   const sections: LyricSection[] = JSON.parse(row.lyrics).sections;
-  const task = await submitSunoCustom(env.RUNNINGHUB_API_KEY, {
+  const task = await tracked(env, 'acoustic', submitSunoCustom(env.RUNNINGHUB_API_KEY, {
     title: `${row.title ?? `Bài hát cho ${brief.name}`} (Acoustic)`,
     lyrics: tagLyrics(sections),
     tags: d.tags,
     negativeTags: `${excludeStyles(a, brief.voice, true)}, drums`,
     vocalGender: d.vocalGender,
     durationSec: songSeconds(a, sections),
-  });
+  }));
   const acoustic: Acoustic = {status: 'running', task, submittedAt: Date.now()};
   await env.DB.prepare('UPDATE orders SET acoustic = ?, updated_at = ? WHERE id = ?').bind(JSON.stringify(acoustic), Date.now(), id).run();
 }
@@ -776,6 +785,7 @@ export async function advanceAcoustic(env: Env, id: string): Promise<void> {
     .run();
   if (locked.meta.changes !== 1) return;
   const finish = async (next: Acoustic, cost = 0) => {
+    if (next.status === 'failed') await logFail(env, 'runninghub', 'acoustic', new Error(next.error), now - ac.submittedAt);
     await env.DB.prepare('UPDATE orders SET acoustic = ?, cost_usd = cost_usd + ?, updated_at = ?, busy_until = NULL WHERE id = ?')
       .bind(JSON.stringify(next), cost, Date.now(), id)
       .run();
@@ -808,8 +818,8 @@ export async function advanceAcoustic(env: Env, id: string): Promise<void> {
       coverUrl = `/api/media/cover/${id}/acoustic`;
     }
     const take: Take = {audioUrl: `/api/media/${audioKey}`, coverUrl, durationSec: null};
-    await finish({...ac, status: 'ready', take}, costOf(res));
-    await logSpend(env, 'runninghub', 'acoustic', costOf(res));
+    await finish({...ac, status: 'ready', take, cost: costOf(res)}, costOf(res));
+    await logSpend(env, 'runninghub', 'acoustic', costOf(res), undefined, now - ac.submittedAt);
   } catch (e) {
     if (await songLater(env, id, e, ac.submittedAt)) return;
     await finish({...ac, status: 'failed', error: e instanceof Error ? e.message : String(e)});
@@ -830,6 +840,8 @@ type Regen = {
 const regensOf = (row: Row): Regen[] => (row.regens ? JSON.parse(row.regens) : []);
 /** Luot da dung: luot loi khong tinh. */
 const usedRegens = (row: Row) => regensOf(row).filter(r => r.status !== 'failed').length;
+/** Luot cua goi cong luot nhan vien tang. */
+export const regensMax = (row: Pick<Row, 'bonus_regens'>) => MAX_REGENS + (row.bonus_regens ?? 0);
 
 /** Loi cua 1 ban: ban tao lai dung loi cua luot do, con lai (va ban acoustic) dung loi goc. */
 export function lyricsOf(row: Row, take: string): LyricSection[] {
@@ -849,13 +861,13 @@ export async function startRegen(env: Env, id: string, mode: RegenMode): Promise
   if (!row.unlocked_at) throw new Error('Mở khoá bài hát trước khi tạo lại.');
   const list = regensOf(row);
   if (list.some(r => r.status === 'lyrics' || r.status === 'running')) throw new Error('Đang tạo lại, chờ xong lượt này nhé.');
-  if (usedRegens(row) >= MAX_REGENS) throw new Error('Đã dùng hết lượt tạo lại.');
+  if (usedRegens(row) >= regensMax(row)) throw new Error('Đã dùng hết lượt tạo lại.');
   if (mode === 'lyrics' && isOwn(JSON.parse(row.answers))) throw new Error('Bài dùng lời của bạn chỉ tạo lại giai điệu.');
   const kept = list.filter(r => r.status !== 'failed');
   let next: Regen;
   if (mode === 'music') {
     const sections = lyricsOf(row, sentTake(row));
-    const task = await submitRegen(env, row, sections);
+    const task = await tracked(env, 'regen', submitRegen(env, row, sections));
     next = {mode, status: 'running', task, submittedAt: Date.now(), lyrics: {title: row.title ?? '', sections}};
   } else {
     next = {mode, status: 'lyrics', submittedAt: Date.now()};
@@ -915,6 +927,7 @@ export async function advanceRegen(env: Env, id: string): Promise<void> {
     .run();
   if (locked.meta.changes !== 1) return;
   const put = async (next: Regen, extra: {takes?: Take[]; cost?: number; tokens?: number} = {}) => {
+    if (next.status === 'failed' && cur.status === 'running') await logFail(env, 'runninghub', 'regen', new Error(next.error), now - (cur.submittedAt ?? now));
     const all = list.map((r, j) => (j === i ? next : r));
     await env.DB.prepare(
       'UPDATE orders SET regens = ?, takes = COALESCE(?, takes), cost_usd = cost_usd + ?, llm_tokens = llm_tokens + ?, updated_at = ?, busy_until = NULL WHERE id = ?',
@@ -925,7 +938,7 @@ export async function advanceRegen(env: Env, id: string): Promise<void> {
   try {
     if (cur.status === 'lyrics') {
       const {parsed, tokens} = await writeNewLyrics(env, row);
-      const task = await submitRegen(env, row, parsed.sections);
+      const task = await tracked(env, 'regen', submitRegen(env, row, parsed.sections));
       await put({...cur, status: 'running', task, submittedAt: Date.now(), lyrics: {title: parsed.title, sections: parsed.sections}}, {tokens});
       return;
     }
@@ -954,7 +967,7 @@ export async function advanceRegen(env: Env, id: string): Promise<void> {
       takes.push({audioUrl: `/api/media/audio/${id}/${n}`, coverUrl, durationSec: null, round});
     }
     await put({...cur, status: 'ready'}, {takes, cost: costOf(res)});
-    await logSpend(env, 'runninghub', 'regen', costOf(res));
+    await logSpend(env, 'runninghub', 'regen', costOf(res), undefined, now - (cur.submittedAt ?? now));
   } catch (e) {
     if (cur.status === 'running' && (await songLater(env, id, e, cur.submittedAt ?? now))) return;
     await put({...cur, status: 'failed', error: e instanceof Error ? e.message : String(e)});
@@ -986,7 +999,8 @@ async function putUrl(env: Env, key: string, url: string, contentType: string) {
 
 // ── View cho client ─────────────────────────────────────────────────────────
 /** Loi do code minh viet cho khach (kiem tra noi dung, doc loi): giu nguyen. Con lai (nha cung cap, mang, model) thi khong lo ra. */
-const CUSTOMER_ERRORS = [/^Nội dung chưa phù hợp/, /^Không đọc được lời/, /^Bài dùng lời của bạn/];
+const CANCELLED = 'Đơn này đã được Solsong huỷ. Bạn cần hỗ trợ thì gửi yêu cầu ở trang Khiếu nại nhé.';
+const CUSTOMER_ERRORS = [/^Đơn này đã được Solsong huỷ/, /^Nội dung chưa phù hợp/, /^Không đọc được lời/, /^Bài dùng lời của bạn/];
 
 /** Loi hien cho khach. Loi goc van nam trong D1 (orders.error) de nguoi van hanh xem. */
 export function publicError(e: string | null): string | null {
@@ -1022,6 +1036,7 @@ export function toView(row: Row): OrderView {
     takes,
     acoustic: acousticView(row.acoustic),
     regens: regenViews(row),
+    regensMax: regensMax(row),
     createdAt: row.created_at,
     unlocked: !!row.unlocked_at,
     unlockedAt: row.unlocked_at,
@@ -1129,6 +1144,44 @@ export function shareView(row: Row) {
 }
 
 export type OrderRow = Row;
+
+// ── Nhan vien xu ly don (/admin) ────────────────────────────────────────────
+export const MAX_RERUNS = 3;
+/**
+ * Chay lai don loi tu dung buoc hong: co loi bai va phong cach roi thi chi gui lai buoc tao nhac, chua co thi viet loi lai.
+ * Giu cho truoc khi goi nha cung cap nen bam hai lan chi gui mot. Tra false: don khong con loi, hoac vua duoc chay lai.
+ */
+export async function rerunOrder(env: Env, id: string): Promise<boolean> {
+  const now = Date.now();
+  const r = await env.DB.prepare(`UPDATE orders SET reruns = reruns + 1, rerun_at = ? WHERE id = ? AND stage = 'failed' AND cancelled_at IS NULL AND replaced_by IS NULL
+    AND reruns < ? AND (rerun_at IS NULL OR rerun_at < ?)`).bind(now, id, MAX_RERUNS, now - 60_000).run();
+  if (r.meta.changes !== 1) return false;
+  const row = (await getRow(env, id))!;
+  try {
+    await resume(env, row, now);
+  } catch (e) {
+    // Gui khong duoc (vd vi het tien): khong tinh luot
+    await env.DB.prepare('UPDATE orders SET reruns = reruns - 1 WHERE id = ?').bind(id).run();
+    throw e;
+  }
+  return true;
+}
+async function resume(env: Env, row: Row, now: number) {
+  const id = row.id;
+  // Da co nhac, chi hong o buoc doi giong
+  if (row.takes) await save(env, id, {stage: 'voice', error: null, submitted_at: now});
+  else if (row.lyrics && row.tags) {
+    const task = await tracked(env, 'song', submitRegen(env, row, JSON.parse(row.lyrics).sections));
+    await save(env, id, {stage: 'producer', error: null, rh_task_id: task, submitted_at: Date.now()});
+  } else await save(env, id, {stage: 'lyrics', error: null, round: 0, feedback: null, lyrics: null, critic: null});
+}
+/** Huy: dua ve trang thai loi co cau bao rieng, moi buoc chay ngam dung tai day. Khong xoa gi. */
+export async function cancelOrder(env: Env, id: string, reason: string): Promise<boolean> {
+  const now = Date.now();
+  const r = await env.DB.prepare(`UPDATE orders SET stage = 'failed', error = ?, cancelled_at = ?, cancel_reason = ?, redo_at = NULL, updated_at = ?
+    WHERE id = ? AND cancelled_at IS NULL AND replaced_by IS NULL AND stage != 'deleted' AND COALESCE(json_extract(sing_video, '$.shoot.stage'), 'ready') IN ('ready','failed')`).bind(CANCELLED, now, reason, now, id).run();
+  return r.meta.changes === 1;
+}
 
 /** Cron: day cac don dang do (khach da dong tab). */
 export async function sweep(env: Env) {

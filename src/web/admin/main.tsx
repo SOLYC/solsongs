@@ -3,8 +3,10 @@ import {createRoot} from 'react-dom/client';
 import {type Me, type Role, ROLES} from '../../shared/admin';
 import './admin.css';
 import {Ai} from './Ai';
+import {Bills, Recon} from './Bills';
 import {BotSettings} from './BotSettings';
-import {Claim, Claims} from './Claims';
+import {Budget, Calls} from './Calls';
+import {Claim, Claims, Perf} from './Claims';
 import {Customer, Customers} from './Customers';
 import {Home} from './Home';
 import {Login} from './Login';
@@ -14,7 +16,7 @@ import {Order, Orders} from './Orders';
 import {Pay} from './Pay';
 import {Costs, Money, Stats} from './Reports';
 import {Privacy, Reports} from './Rights';
-import {Approvals, Audit, Matrix, Staff} from './Staff';
+import {Alerts, Approvals, Audit, Matrix, Staff} from './Staff';
 import {System} from './System';
 import {readBoard, type SystemView} from '../../shared/health';
 import {api, can, Err, go, Logo, Seg, useLoad} from './ui';
@@ -78,7 +80,7 @@ function Shell({me, onLogout}: {me: Me; onLogout: () => void}) {
           <h1>{sec ? (r.id && r.screen === 'orders' ? 'Chi tiết đơn' : sec.s.label) : 'Không mở được'}</h1>
           <span className="chip env">Môi trường <b>{me.env}</b>{me.sandbox && ' · VNPAY sandbox'}</span>
           <span className="chip">Phạm vi <b>{ROLES[me.role].scope}</b></span>
-          {((r.screen === 'home' && ['AD', 'DH', 'QV', 'TC', 'CS', 'RT', 'KT'].includes(me.role)) || ['pay', 'money', 'ai', 'costs'].includes(r.screen)) && <Seg value={days} onPick={setDays} items={[['1', 'Hôm nay'], ['7', '7 ngày'], ['30', '30 ngày']]} />}
+          {((r.screen === 'home' && ['AD', 'DH', 'QV', 'TC', 'CS', 'RT', 'KT'].includes(me.role)) || ['pay', 'money', 'ai', 'costs', 'bills', 'calls', 'perf'].includes(r.screen)) && <Seg value={days} onPick={setDays} items={[['1', 'Hôm nay'], ['7', '7 ngày'], ['30', '30 ngày']]} />}
           {searchable && <form className="search" onSubmit={e => { e.preventDefault(); find(); }}><input aria-label="Tìm theo mã" placeholder={me.role === 'RT' ? 'Mã khiếu nại…' : 'Mã đơn, mã giao dịch, mã KN…'} value={q} onChange={e => setQ(e.target.value)} /></form>}
         </header>
         <div className="content" key={`${r.screen}/${r.id}`}>
@@ -92,6 +94,12 @@ function Shell({me, onLogout}: {me: Me; onLogout: () => void}) {
             : r.screen === 'files' ? <Files key={r.query.toString()} me={me} query={r.query} />
             : r.screen === 'money' ? <Money days={days} />
             : r.screen === 'ai' ? <Ai days={days} />
+            : r.screen === 'bills' ? <Bills days={days} />
+            : r.screen === 'recon' ? <Recon />
+            : r.screen === 'calls' ? <Calls days={days} />
+            : r.screen === 'budget' ? <Budget />
+            : r.screen === 'perf' ? <Perf days={days} />
+            : r.screen === 'alerts' ? <Alerts />
             : r.screen === 'costs' ? <Costs days={days} />
             : r.screen === 'stats' ? <Stats query={r.query} />
             : r.screen === 'rights' ? <Matrix />

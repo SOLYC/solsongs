@@ -27,6 +27,8 @@ import {admin} from './admin';
 import {lab} from './singLab';
 import {taggedMp3} from './download';
 import {TURNSTILE_FAIL, TURNSTILE_HEADER, turnstileOk} from './turnstile';
+import {ratePage} from './rate';
+import {trimCalls} from './spend';
 import {CLAIM_FILE_TTL_MS, ClaimError, checkFiles, cleanClaim, createClaim, sendClaimMails} from './claims';
 import {cancelDelete, changeEmail, createExport, exportResponse, type Purpose, privacyView, requestDelete, sendActionCode, setPhone, sweepPrivacy} from './privacy';
 import {recordTerms} from './auth';
@@ -1268,6 +1270,8 @@ app.get('/api/media/:kind/:id/:n', async c => {
   return new Response(value, {headers: {...headers, 'Content-Length': String(size)}});
 });
 
+app.on(['GET', 'POST'], '/danh-gia/:token', c => ratePage(c.env, c.req.param('token'), c.req.raw));
+
 app.all('/api/*', c => c.json({error: 'Không có API này.'}, 404));
 
 /**
@@ -1311,6 +1315,6 @@ export default {
   fetch: app.fetch,
   scheduled: (e: ScheduledController, env: Env, ctx: ExecutionContext) => {
     const tenth = new Date(e.scheduledTime).getUTCMinutes() % 10 === 0;
-    ctx.waitUntil(Promise.all([sweep(env), sweepMv(env), sweepSync(env, (id, take) => orderLines(env, id, take)), sweepBeat(env), sweepSlides(env), sweepSing(env), tenth ? sweepPrivacy(env) : null]));
+    ctx.waitUntil(Promise.all([sweep(env), sweepMv(env), sweepSync(env, (id, take) => orderLines(env, id, take)), sweepBeat(env), sweepSlides(env), sweepSing(env), tenth ? sweepPrivacy(env) : null, tenth ? trimCalls(env) : null]));
   },
 } satisfies ExportedHandler<Env>;
