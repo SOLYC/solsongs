@@ -182,6 +182,58 @@ try {
   check('live ipn', await ipn(lq(), '113.52.45.78'), [200, '00']);
   check('live ipn replay', await ipn(lq(), '113.52.45.78'), [200, '02']);
   check('live paid', [(await lrow()).status, !!(await ldb.prepare('SELECT unlocked_at FROM orders').first()).unlocked_at], ['PAID', true]);
+  // Tien ve tre (don da EXPIRED) hoac thanh cong sau that bai: van mo khoa. Tra trung thi giu lai doi soat.
+  const VNP_IP = '113.52.45.78';
+  const fresh = async (id, products = ['song']) => {
+    await ldb.prepare(`INSERT INTO orders(id, created_at, updated_at, stage, writer, answers, brief, takes, owner_token) VALUES (?, ?, ?, 'ready', 'sol', '{}', '{}', '[{},{}]', ?)`).bind(id, Date.now(), Date.now(), `tok-${id}`).run();
+    return again(id, 'a', products);
+  };
+  const again = async (id, key, products = ['song']) => {
+    const p = await (await lcall('/api/payments/vnpay/create', {
+      method: 'POST', headers: {'Content-Type': 'application/json', 'X-Order-Token': `tok-${id}`, 'Idempotency-Key': `payment-env-late-${id}-${key}`},
+      body: JSON.stringify({orderId: id, chosen: 1, products}),
+    })).json();
+    const u = new URL(p.paymentUrl).searchParams;
+    const send = (o = {}) => ipn(lq({vnp_TxnRef: p.txnRef, vnp_Amount: u.get('vnp_Amount'), vnp_OrderInfo: u.get('vnp_OrderInfo'), ...o}), VNP_IP);
+    return {
+      send, fail: (no = '0') => send({vnp_ResponseCode: '24', vnp_TransactionStatus: '02', vnp_TransactionNo: no}),
+      expire: async () => {
+        await ldb.prepare('UPDATE payment_attempts SET expires_at = 1 WHERE payment_id = ?').bind(p.paymentId).run();
+        return (await (await lcall(`/api/payments/result/${p.paymentId}`)).json()).status;
+      },
+      row: () => ldb.prepare('SELECT status, provider_transaction_no AS no, response_code AS rc, paid_at IS NOT NULL AS paid FROM payment_attempts WHERE payment_id = ?').bind(p.paymentId).first(),
+      events: async () => (await ldb.prepare('SELECT response_code AS rc FROM payment_events WHERE payment_id = ? ORDER BY rc').bind(p.paymentId).all()).results.map(x => x.rc),
+      open: async () => !!(await ldb.prepare('SELECT unlocked_at AS u FROM orders WHERE id = ?').bind(id).first()).u,
+      grants: async () => (await ldb.prepare('SELECT product_id AS p FROM entitlements_all WHERE order_id = ? ORDER BY p').bind(id).all()).results.map(x => x.p),
+    };
+  };
+  const PAID = no => ({status: 'PAID', no, rc: '00', paid: 1});
+  const late = await fresh('late', ['song', 'download']);
+  check('late: closed after polling', [await late.expire(), await late.open()], ['EXPIRED', false]);
+  check('late: wrong amount refused', [await late.send({vnp_Amount: '100'}), (await late.row()).status], [[200, '04'], 'EXPIRED']);
+  check('late: money unlocks', [await late.send({vnp_TransactionNo: '900'}), await late.row(), await late.open(), await late.grants()], [[200, '00'], PAID('900'), true, ['download', 'song']]);
+  check('late: replay', [await late.send({vnp_TransactionNo: '900'}), await late.grants()], [[200, '02'], ['download', 'song']]);
+  // Ma giao dich luc that bai: khong co ('0'), khac, hoac trung voi luc thanh cong
+  for (const [id, before, after] of [['fail0', '0', '901'], ['failx', '902', '903'], ['fails', '904', '904']]) {
+    const f = await fresh(id);
+    check(`${id}: failure closes`, [await f.fail(before), (await f.row()).status, await f.open()], [[200, '00'], 'FAILED', false]);
+    check(`${id}: failure replay`, [await f.fail(before), (await f.row()).status], [[200, '02'], 'FAILED']);
+    check(`${id}: then success`, [await f.send({vnp_TransactionNo: after}), await f.row(), await f.open(), await f.events()], [[200, '00'], PAID(after), true, ['00', '24']]);
+    check(`${id}: late failure cannot undo`, [await f.fail(before), await f.row(), await f.open()], [[200, '02'], PAID(after), true]);
+  }
+  const both = await fresh('both');
+  await both.expire();
+  check('expired, failed, then success', [await both.fail('905'), await both.send({vnp_TransactionNo: '906'}), await both.row(), await both.open()], [[200, '00'], [200, '00'], PAID('906'), true]);
+  // Het han, khach mua lai va tra xong, roi tien cua luot cu moi ve: khong cap 2 lan, cho nhan vien hoan
+  for (const [id, close] of [['twice', a => a.expire()], ['twicef', a => a.fail()]]) {
+    const first = await fresh(id);
+    await close(first);
+    const second = await again(id, 'b');
+    check(`${id}: second attempt`, await second.send({vnp_TransactionNo: '910'}), [200, '00']);
+    check(`${id}: first one goes to review`, [await first.send({vnp_TransactionNo: '911'}), await first.row(), await second.row(), await first.grants()],
+      [[200, '04'], {status: 'REVIEW_REQUIRED', no: '911', rc: '00', paid: 1}, PAID('910'), ['song']]);
+  }
+
   // Lan thu cu tu thoi sandbox khong duoc dung lai
   await ldb.prepare('UPDATE orders SET unlocked_at = NULL').run();
   await ldb.prepare('DELETE FROM entitlements').run();
