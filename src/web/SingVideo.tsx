@@ -102,20 +102,26 @@ function Steps({at}: {at: 0 | 1 | 2}) {
 }
 
 // ── B. Tai anh ──
+const SEX = {male: 'nam', female: 'nữ'};
 function Photo({order, view, busy, run, onNext, onBack}: {order: OrderView; view: SingView; busy: boolean; run: Run; onNext: () => void; onBack: (() => void) | null}) {
   const input = useRef<HTMLInputElement>(null);
   const [checking, setChecking] = useState(false);
   const [mine, setMine] = useState(false);
   const [adult, setAdult] = useState(false);
+  // Anh da xac nhan truoc do thi khong hoi lai
+  const [keep, setKeep] = useState(view.confirmed);
   const pick = async (f: File | undefined) => {
     if (!f) return;
     setChecking(true);
     // Anh moi co the la nguoi khac: phai xac nhan lai
     setMine(false);
     setAdult(false);
+    setKeep(false);
     await run(async () => sendSingPhoto(order.id, (await preparePhoto(f)).blob));
     setChecking(false);
   };
+  const clash = checking ? null : view.clash;
+  const change = () => input.current?.click();
   return (
     <div className="ss-card">
       <Steps at={0} />
@@ -126,10 +132,22 @@ function Photo({order, view, busy, run, onNext, onBack}: {order: OrderView; view
         <div className="ss-drop" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); if (!busy) void pick(e.dataTransfer.files[0]); }}>
           <b>{checking ? 'Đang kiểm tra ảnh…' : 'Ảnh rõ mặt, nhìn thẳng'}</b>
           <small>JPG, PNG, WebP hoặc HEIC</small>
-          <div className="row"><button className={view.photoUrl ? 'btn outline sm' : 'btn primary sm'} disabled={busy} onClick={() => input.current?.click()}>{view.photoUrl ? 'Đổi ảnh' : 'Chọn ảnh'}</button></div>
+          <div className="row"><button className={view.photoUrl ? 'btn outline sm' : 'btn primary sm'} disabled={busy} onClick={change}>{view.photoUrl ? 'Đổi ảnh' : 'Chọn ảnh'}</button></div>
           <input ref={input} type="file" accept="image/*" hidden onChange={e => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
         </div>
       </div>
+      {clash && (keep ? (
+        <p className="ss-hint">✓ Bạn đã chọn dùng ảnh này với giọng {SEX[clash.song]}.</p>
+      ) : (
+        <div className="sg-ask" role="alert">
+          <b>Giọng hát và ảnh có vẻ không khớp</b>
+          <p>Bài này do <strong>giọng {SEX[clash.song]}</strong> hát, còn người trong ảnh có vẻ là <strong>{SEX[clash.photo]}</strong>. Video sẽ cho người trong ảnh hát bằng giọng {SEX[clash.song]}.</p>
+          <div className="ss-dl">
+            <button className="btn primary sm" disabled={busy} onClick={change}>Đổi ảnh</button>
+            <button className="btn outline sm" disabled={busy} onClick={() => setKeep(true)}>Vẫn dùng ảnh này</button>
+          </div>
+        </div>
+      ))}
       <ul className="sg-tips"><li>✓ Chỉ một người trong ảnh</li><li>✕ Đeo khẩu trang, kính đen</li><li>✓ Thấy rõ mắt và miệng</li><li>✕ Ảnh mờ, mặt quá nhỏ</li></ul>
       <p className="ss-hint"><b>Trang phục trong video theo đúng ảnh này.</b> Nên dùng ảnh từ ngực trở lên, thấy rõ áo.</p>
       <label className="sg-chk"><input type="checkbox" checked={mine} onChange={e => setMine(e.target.checked)} /><span>Người trong ảnh là tôi, hoặc đã đồng ý cho tôi dùng ảnh để tạo video này.</span></label>
@@ -137,8 +155,8 @@ function Photo({order, view, busy, run, onNext, onBack}: {order: OrderView; view
       <p className="ss-priv">Ảnh được gửi tới dịch vụ AI để tạo video và chỉ dùng cho việc này. Bạn xoá được ảnh và video bất cứ lúc nào.</p>
       <div className="ss-act">
         {onBack && <button className="btn ghost sm dark" disabled={busy} onClick={onBack}>← Quay lại</button>}
-        <button className="btn primary" disabled={busy || !view.photoUrl || !mine || !adult}
-          onClick={() => void run(() => confirmPhoto(order.id)).then(ok => ok && onNext())}>Tiếp tục</button>
+        <button className="btn primary" disabled={busy || !view.photoUrl || !mine || !adult || (!!clash && !keep)}
+          onClick={() => void run(() => confirmPhoto(order.id, keep)).then(ok => ok && onNext())}>Tiếp tục</button>
       </div>
     </div>
   );
