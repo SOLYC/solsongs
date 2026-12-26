@@ -371,7 +371,7 @@ export function sharedRatio(row: OrderRow): SlideRatio | null {
 export async function videoResponse(env: Env, row: OrderRow, ratio: SlideRatio, range: string | undefined, download: boolean) {
   const f = readState(row).videos[ratio]?.file;
   if (!f) return null;
-  return partsResponse(env, i => partKey(row.id, f.jobId, i), f, `${(row.title ?? 'Solsong').replace(/[\\/:*?"<>|]+/g, ' ').trim()} - video ${ratio === '9:16' ? 'doc' : 'ngang'}.mp4`, range, download);
+  return partsResponse(env, i => partKey(row.id, f.jobId, i), f, videoName(row.title, `video ${ratio === '9:16' ? 'dọc' : 'ngang'}`, f.jobId), range, download);
 }
 
 /** Doc byte start..end (ca hai dau) cua file chia phan, dua ra dan, khong giu ca phan trong bo nho. */
@@ -402,6 +402,9 @@ async function pumpParts(env: Env, key: (i: number) => string, start: number, en
   }
 }
 
+/** Ten file tai ve: ten bai, loai video va ma ban dung, de hai video khong trung ten. */
+export const videoName = (title: string | null, kind: string, jobId: string) => `${(title ?? 'Solsong').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Solsong'} - ${kind} - ${jobId.slice(0, 6)}.mp4`;
+
 /** Tra 1 file MP4 luu thanh cac phan PART byte trong KV. */
 export async function partsResponse(env: Env, key: (i: number) => string, f: {size: number; parts: number}, name: string, range: string | undefined, download: boolean) {
   const ascii = name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^\x20-\x7e]/g, '');
@@ -409,7 +412,8 @@ export async function partsResponse(env: Env, key: (i: number) => string, f: {si
     'Content-Type': 'video/mp4',
     'Accept-Ranges': 'bytes',
     'Cache-Control': 'private, max-age=600',
-    ...(download ? {'Content-Disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`} : {}),
+    // Ca luc phat cung ghi ten: tai tu menu cua trinh phat thi trinh duyet lay ten nay, khong thi thanh "video.mp4"
+    'Content-Disposition': `${download ? 'attachment' : 'inline'}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`,
   };
   const m = range?.match(/bytes=(\d*)-(\d*)/);
   if (m && !download) {

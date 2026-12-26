@@ -7,14 +7,14 @@
 // Thu tu: timing -> prep (cat nhac) -> shoot (cac clip cung luc) -> join -> save -> ready | failed.
 import type {Answers} from '../shared/catalog';
 import {angleOf, CAMERAS, planCuts, planRange, SING_MAX_SEC, SING_MIN_SEC, SING_PHOTO_BYTES, SING_PHOTOS_MAX, SING_RESHOOTS, STUDIOS,
-  type SingStage, type SingView} from '../shared/singVideo';
+  type Sex, type SingStage, type SingView} from '../shared/singVideo';
 import {askLlm} from './llm';
 import {suspect, type SyncWindow} from '../shared/singLab';
 import {canSync, syncResult} from './lyricSync';
-import {getRow, lyricsOf, sentTake, type Env, type OrderRow} from './pipeline';
+import {type Brief, getRow, lyricsOf, sentTake, type Env, type OrderRow} from './pipeline';
 import {costOf, type H3Resolution, isBalanceError, isBusyError, isFailure, isSuccess, keepRaw, outputsOf, queryTask, RhError, submitHailuoH3, submitHappyWan, uploadMedia} from './runninghub';
 import {cameraPrompt, FACE_CHECK_PROMPT, FACE_CHECK_SYSTEM, h3Prompt} from './singerPrompts';
-import {PART, partsResponse, sendVideoReady, type Signer} from './slideshow';
+import {PART, partsResponse, sendVideoReady, type Signer, videoName} from './slideshow';
 import {kickSync, songTiming} from './timing';
 import {canAfford, markShort} from './wallet';
 import {logFail, logSpend} from './spend';
@@ -69,6 +69,8 @@ export type State = {
   photos: number;
   /** Trang phuc, toc, phu kien thay trong anh (AI soat anh ghi lai), chi dung trong prompt. */
   look?: string;
+  /** Giong hop voi nguoi trong anh (AI soat anh doan). Trong: khong chac, hoac anh gui truoc 2026-12-26. */
+  presents?: Sex;
   consentAt?: number;
   /** Chi don cu: to nhan vat da ve. */
   sheet?: {id: string};
@@ -152,7 +154,7 @@ const editable = (s: State) => {
   if (s.file) throw new SingError('Video đã quay xong. Bạn có thể quay lại một góc máy.', 409);
 };
 
-type FaceCheck = {faces?: unknown; clear?: unknown; mouth?: unknown; large?: unknown; real?: unknown; look?: unknown};
+type FaceCheck = {faces?: unknown; clear?: unknown; mouth?: unknown; large?: unknown; real?: unknown; look?: unknown; presents?: unknown};
 /** Vi sao anh chua dung duoc, null neu dung duoc. */
 export function photoProblem(c: FaceCheck): string | null {
   const n = Number(c.faces);
@@ -202,18 +204,26 @@ export async function setPhoto(env: Env, row: OrderRow, bytes: ArrayBuffer, type
     old = [s.photo && key.photo(row.id, s.photo), s.sheet && key.sheet(row.id, s.sheet.id)].filter((x): x is string => !!x);
     s.photo = id;
     s.look = cleanLook(check.look);
+    s.presents = check.presents === 'male' || check.presents === 'female' ? check.presents : undefined;
     s.sheet = undefined;
     s.consentAt = undefined;
   });
   await Promise.all(old.map(k => env.BLOBS.delete(k)));
 }
 
+/** Giong hat cua bai khac voi nguoi trong anh. Song ca hoac khong doan chac thi null. */
+function voiceClash(row: OrderRow, s: State): SingView['clash'] {
+  const song = (JSON.parse(row.brief) as Partial<Brief>).voice;
+  return s.photo && s.presents && (song === 'male' || song === 'female') && song !== s.presents ? {song, photo: s.presents} : null;
+}
+
 /** Khach xac nhan 2 o ve nguoi trong anh; doi anh thi phai xac nhan lai. */
-export async function confirmPhoto(env: Env, row: OrderRow, body: {consent?: unknown; adult?: unknown}) {
+export async function confirmPhoto(env: Env, row: OrderRow, body: {consent?: unknown; adult?: unknown; keepPhoto?: unknown}) {
   await mutate(env, row.id, s => {
     editable(s);
     if (!s.photo) throw new SingError('Bạn tải ảnh lên trước nhé.');
     if (body.consent !== true || body.adult !== true) throw new SingError('Bạn cần đánh dấu cả hai ô xác nhận về người trong ảnh.');
+    if (voiceClash(row, s) && body.keepPhoto !== true) throw new SingError('Giọng hát của bài và người trong ảnh có vẻ không khớp. Bạn đổi ảnh, hoặc chọn vẫn dùng ảnh này nhé.', 409);
     s.consentAt = Date.now();
   });
 }
@@ -306,7 +316,7 @@ export async function reshoot(env: Env, row: OrderRow, cam: number) {
 export async function deleteSing(env: Env, row: OrderRow) {
   await mutate(env, row.id, s => {
     const used = !!s.file || s.submits > 0;
-    Object.assign(s, {gen: s.gen + 1, photo: undefined, look: undefined, consentAt: undefined, sheet: undefined, shoot: undefined, file: undefined, onShare: false, deleted: used || undefined});
+    Object.assign(s, {gen: s.gen + 1, photo: undefined, look: undefined, presents: undefined, consentAt: undefined, sheet: undefined, shoot: undefined, file: undefined, onShare: false, deleted: used || undefined});
   });
   for (const p of ['singphoto', 'singsheet', 'singclip', 'singmp4']) {
     let cursor: string | undefined;
@@ -621,6 +631,7 @@ export async function singView(row: OrderRow, sign: Signer): Promise<SingView> {
   return {
     photoUrl: s.photo ? await sign(`/api/sing/${row.id}/photo`, key.photo(row.id, s.photo)) : null,
     confirmed: !!s.photo && !!s.consentAt,
+    clash: voiceClash(row, s),
     studio: v?.studio ?? s.studio ?? occasionOf(row),
     range: v ? {start: v.start, end: v.end} : null,
     shoot: v ? {
@@ -648,7 +659,7 @@ export function singMediaKey(row: OrderRow, kind: string): string | null {
 export async function singMedia(env: Env, row: OrderRow, kind: string, k: string, range: string | undefined, download: boolean) {
   if (kind === 'video') {
     const f = readState(row).file!;
-    return partsResponse(env, i => `${k}/${i}`, f, `${(row.title ?? 'Solsong').replace(/[\\/:*?"<>|]+/g, ' ').trim()} - video hat.mp4`, range, download);
+    return partsResponse(env, i => `${k}/${i}`, f, videoName(row.title, 'video hát', f.jobId), range, download);
   }
   const {value, metadata} = await env.BLOBS.getWithMetadata<{contentType?: string}>(k, 'arrayBuffer');
   return value && new Response(value, {headers: {'Content-Type': metadata?.contentType ?? 'image/jpeg', 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff'}});
