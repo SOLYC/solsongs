@@ -10,6 +10,8 @@ export type TimedLine = LyricLine & {start: number; end: number; measured: boole
 
 const SEC_PER_SYLLABLE = 0.42;
 const MIN_MATCH_RATIO = 0.35;
+/** Hat nhanh nhat (giay moi chu). Khoang trong khong du giong cho muc nay thi cau do khong duoc hat. */
+const FASTEST = 0.12;
 
 /** Chu thuong, bo dau cau va ky hieu la (Whisper hay chen ky hieu nhac). */
 const norm = (w: string) => w.toLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}]+/gu, '');
@@ -19,6 +21,8 @@ const bare = (w: string) => w.normalize('NFD').replace(/\p{M}/gu, '').replace(/Ä
 /**
  * Can loi vao cac tu Whisper nghe duoc (quy hoach dong, giu dung thu tu).
  * Tra null neu khop qua it (khi do dung moc uoc luong).
+ * Co giong tach (`voice`): bo cac chu Whisper bia ra o doan khong co giong, va bo khoi ket qua nhung cau
+ * khong duoc hat (Suno hay bo han 1 doan cua bai), nen so cau tra ve co the it hon `lines`.
  */
 export function alignLyrics(lines: LyricLine[], words: TimedWord[], duration: number, voice?: Voice): TimedLine[] | null {
   // k: thu tu trong cac tu co chu; r: thu tu trong text.split(/\s+/) (de tra moc tung chu)
@@ -30,7 +34,7 @@ export function alignLyrics(lines: LyricLine[], words: TimedWord[], duration: nu
   );
   const heard = words
     .map(w => ({n: norm(w.word), start: Math.max(w.start, w.end - 1.2), end: w.end}))
-    .filter(w => w.n)
+    .filter(w => w.n && (!voice || voice.sung(w.start - 0.3, w.end + 0.3) > 0.05))
     .map(w => ({...w, b: bare(w.n)}));
   if (!lyr.length || !heard.length) return null;
 
@@ -102,7 +106,30 @@ export function alignLyrics(lines: LyricLine[], words: TimedWord[], duration: nu
   }
   const measured = out.filter(Boolean).length;
   if (measured / lines.length < MIN_MATCH_RATIO) return null;
-  return fillGaps(lines, out, duration);
+  if (!voice) return fillGaps(lines, out, duration);
+  const sung = sungLines(lines, out, duration, voice);
+  return fillGaps(sung.map(i => lines[i]), sung.map(i => out[i]), duration);
+}
+
+/** Thu tu cac cau co hat: cau do duoc, va cau chua do duoc ma khoang trong quanh no con du giong. */
+function sungLines(lines: LyricLine[], out: (TimedLine | null)[], duration: number, voice: Voice): number[] {
+  const keep: number[] = [];
+  let from = 0;
+  for (let i = 0; i < lines.length; ) {
+    if (out[i]) {
+      keep.push(i);
+      from = out[i]!.end;
+      i++;
+      continue;
+    }
+    let j = i;
+    let syl = 0;
+    while (j < lines.length && !out[j]) syl += rawWords(lines[j++].text).length;
+    const to = j < lines.length ? out[j]!.start : duration;
+    if (voice.sung(from, to) >= syl * FASTEST) for (let k = i; k < j; k++) keep.push(k);
+    i = j;
+  }
+  return keep;
 }
 
 /** Hai chu hat cach nhau it nhat bay nhieu giay. */
