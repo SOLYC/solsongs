@@ -19,7 +19,7 @@ Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI vi�
 - D1/KV: solsong.ai dùng `songreel` / `0be48f4b…` (dữ liệu khách thật), v1 đang dùng `songreel-staging` / `cca1bd0f…`.
 - Migration: chạy trên DB của bản sắp deploy (`wrangler d1 migrations apply songreel-staging --remote --env staging` hoặc `songreel --remote`).
 - Link trong email, link tải, link chia sẻ lấy theo `APP_BASE_URL` của từng bản (`appOrigin()` trong `pipeline.ts`), không ghi cứng tên miền.
-- Bản thử thiếu secret `SMTP_GMAIL_USER`, `SMTP_GMAIL_APP_PASSWORD` (gửi mã email) và `VNPAY_HASH_SECRET` (thanh toán sandbox): ai có giá trị thì `wrangler secret put <TÊN> --env staging`. Các secret khác lấy từ `.dev.vars`.
+- Gmail (mã đăng nhập, email bài xong): cả hai bản đã có `SMTP_GMAIL_USER`, `SMTP_GMAIL_APP_PASSWORD`. Cách hoạt động, xử lý lỗi 535, đổi key, gửi lại thư: `docs/GMAIL.md`. Bản thử dùng thanh toán mô phỏng nên không cần `VNPAY_HASH_SECRET`.
 - **Đưa v1 sang bản chính (2026-12-25, nhánh `feat/release-to-main`):** `main` nhận toàn bộ code v1, riêng video chưa mở bán.
   - Công tắc `VIDEO_ENABLED` (`wrangler.jsonc`, `videoEnabled()` trong `payment.ts`): chỉ `"true"` mới bán Video ảnh kỷ niệm và Video bạn hát. `env.staging` và bản chính đều đặt `true` (bản chính mở bán từ 2026-12-26). Bỏ biến này thì khách thấy "Sắp ra mắt" và `POST /api/payments/vnpay/create` trả 409 cho đơn có video. Ngừng bán: xoá dòng `"VIDEO_ENABLED"` trong `vars` rồi `npm run deploy`. Xem thử giao diện: `?mock=1&soon=1`. Mockup `mockups/video-sap-ra-mat.html`.
   - Trước khi deploy solsong.ai: `npx wrangler d1 migrations apply songreel --remote` (`0022`–`0024`, chỉ thêm bảng và cột).
@@ -63,7 +63,7 @@ Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI vi�
   - Cron chạy mỗi phút để xử lý tiếp các đơn mà khách đã đóng tab.
 - **D1 `songreel`** (`1acf107e-…`): bảng `orders` và `mvs`, xem `migrations/`. `0003_acoustic.sql` thêm cột `orders.acoustic`; `0004_mv_story.sql` thêm `mvs.story` và `mvs.approved_at`; `0007_regens.sql` thêm `orders.regens` (tạo lại); `0010_karaoke_paid.sql` thêm `orders.karaoke_paid` (karaoke trả phí). **Deploy bản có cột mới phải chạy `wrangler d1 migrations apply songreel --remote` trước.**
 - **KV `songreel-blobs`** (`0be48f4b…`): lưu mp3 và ảnh bìa. Dùng KV vì token wrangler không có quyền R2.
-- **Secrets:** `RUNNINGHUB_API_KEY`, `OPENAI_API_KEY` (LLM và Whisper); từ 2026-12-25 bản chính và v1 dùng key riêng, ví RunningHub vẫn chung và `SMTP_GMAIL_USER` / `SMTP_GMAIL_APP_PASSWORD` (gửi email bài xong). Bản local nằm trong `.dev.vars` (đã gitignore).
+- **Secrets:** `RUNNINGHUB_API_KEY`, `OPENAI_API_KEY` (LLM và Whisper); từ 2026-12-25 bản chính và v1 dùng key riêng, ví RunningHub vẫn chung và `SMTP_GMAIL_USER` / `SMTP_GMAIL_APP_PASSWORD` (gửi mọi email, xem `docs/GMAIL.md`). Bản local nằm trong `.dev.vars` (đã gitignore).
 - **Workers AI** (binding `AI`): Whisper `@cf/openai/whisper` đo mốc lời, tính vào account SOLYC (10.000 neuron/ngày miễn phí, ~41 neuron/phút audio).
 - **Gói Cloudflare:** account SOLYC đang ở gói **Free** (CPU 10 ms/request, không có Containers). Bước đo mốc lời cần ~0,7s CPU nên chỉ chạy được khi lên Workers Paid; trên gói Free nó thử 2 lần rồi quay về mốc ước lượng.
 - **RunningHub** (`src/worker/runninghub.ts`) theo developer kit chính thức: https://github.com/HM-RunningHub/ComfyUI_RH_OpenAPI/tree/main/developer-kit (`llms.txt`, `rh-api-contract.md`).
@@ -466,7 +466,7 @@ Worker riêng `solsongs-watchdog` (`src/watchdog/`, `wrangler.watchdog.jsonc`), 
 
 ### Đổi key
 
-Luôn dùng `npm run key -- <TÊN_KEY> <v1|live>`: nhập key ẩn, **thử key mới trước**, chạy được mới ghi đè key cũ. Thử được: `SMTP_GMAIL_APP_PASSWORD`, `RUNNINGHUB_API_KEY`, `OPENAI_API_KEY`, `TURNSTILE_SECRET`. Không gõ thẳng `wrangler secret put` cho các key này.
+Luôn dùng `npm run key -- <TÊN_KEY> <v1|live>`: nhập key ẩn, **thử key mới trước**, chạy được mới ghi đè key cũ. Thử được: `SMTP_GMAIL_APP_PASSWORD`, `RUNNINGHUB_API_KEY`, `OPENAI_API_KEY`, `TURNSTILE_SECRET`. Không gõ thẳng `wrangler secret put` cho các key này. Riêng Gmail: lệnh chỉ lưu mật khẩu, đổi hộp thư phải đặt thêm `SMTP_GMAIL_USER` (`docs/GMAIL.md` mục 4).
 
 ## Công cụ (`tools/`)
 

@@ -99,7 +99,7 @@ export async function requestCode(env: Env, rawEmail: unknown): Promise<{known: 
   const code = randomCode();
   const dev = env.DEV_LOGIN_CODES === '1';
   if (!dev) {
-    const user = env.SMTP_GMAIL_USER;
+    const user = env.SMTP_GMAIL_USER?.trim();
     const password = env.SMTP_GMAIL_APP_PASSWORD;
     if (!user || !password) throw new AuthError('Chưa gửi được mã đăng nhập. Thử lại sau ít phút.');
     const mail = loginEmail(code);

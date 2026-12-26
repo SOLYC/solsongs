@@ -30,7 +30,7 @@ const smtp = net.createServer(s => {
     if (t.startsWith('EHLO')) return s.write('250-x\r\n250 ok\r\n');
     if (t.startsWith('AUTH')) return (step = 1), s.write('334 a\r\n');
     if (step === 1) return (step = 2), s.write('334 b\r\n');
-    if (step === 2) return (step = 0), s.write(gmailOk ? '235 ok\r\n' : '535 no\r\n');
+    if (step === 2) return (step = 0), s.write(gmailOk ? '235 ok\r\n' : '535-5.7.8 Username and Password not accepted. For more information, go to\r\n535 5.7.8  https://support.google.com/mail/?p=BadCredentials box@test.vn abc123 - gsmtp\r\n');
     if (t.startsWith('MAIL')) mails++;
     s.write(t.startsWith('QUIT') ? '221 bye\r\n' : '250 ok\r\n');
   });
@@ -206,6 +206,7 @@ await tick(31);
 gmailOk = false;
 await tick(31);
 m = await tick(3);
+ok('Gmail hong ghi ma cua Google', m.includes('mã Google 5.7.8') && !m.includes('box@test.vn'), m);
 ok('Gmail hong', m.includes('Gmail từ chối đăng nhập (535)') && m.includes('khách không nhận được email') && m.includes('npm run key -- SMTP_GMAIL_APP_PASSWORD v1') && m.includes('Vẫn chạy: nghe bài, thanh toán'), m);
 gmailOk = true;
 ok('Gmail on lai', (await tick(31)).includes('Gửi email (Gmail) (sau'));
