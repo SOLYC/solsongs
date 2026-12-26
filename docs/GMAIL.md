@@ -38,7 +38,7 @@ Mỗi nơi lưu một bản riêng, đổi nơi này không đổi nơi kia:
 
 Dấu hiệu: bot báo "Gửi email (Gmail)" đỏ, hoặc khách thấy "Hệ thống gửi email đang gặp sự cố".
 
-**Bước 1. Xem còn lỗi không.** Mở `/admin`, phần hệ thống, dòng "Gửi email (Gmail)". Bot tự đăng nhập thử 30 phút một lần và sau mỗi lần đổi key hoặc deploy, không gửi thư nào. Vừa đổi key thì chờ khoảng 2 phút rồi hãy kết luận.
+**Bước 1. Xem còn lỗi không.** Mở `/admin`, phần hệ thống, dòng "Gửi email (Gmail)". Web tự đăng nhập thử 15 phút một lần và sau mỗi lần đổi key hoặc deploy, không gửi thư nào; bot đọc kết quả đó 30 phút một lần. Vừa đổi key thì chờ khoảng 2 phút rồi hãy kết luận.
 
 **Bước 2. Lấy lý do Google đưa ra.** Từ 2026-12-26 lỗi ghi kèm lời của Google, đã bỏ địa chỉ email. Xem ở một trong các chỗ:
 
@@ -114,12 +114,15 @@ Sửa Gmail xong, đơn đang `failed` **không tự gửi lại**. Vào `/admin
 |---|---|
 | 22 đến 23/12 | solsong.ai bị 535. Hai đơn `60bddce47533`, `030fa1b90e0a` hết 5 lượt thử |
 | 24/12 10:08 | Đặt lại cả hai key, gửi được trở lại |
-| 25/12 10:41 | Thư cuối cùng gửi thành công trước lần lỗi sau |
+| 25/12 19:25 | Bot bắt đầu theo dõi live, báo 535 ngay lần đầu |
+| 26/12 07:03 | Bài hát thử trên live gửi được email |
+| 26/12 08:15 | Có người đăng nhập trên live bằng mã gửi qua email |
 | 26/12 09:05 | Đặt lại App Password trên live |
 | 26/12 09:07 | Bot vẫn báo 535 |
 | 26/12 khoảng 09:54 | Live đăng nhập được 6 lần liền. v1 cũng tốt |
+| 26/12 10:00 | Bot vẫn báo 535, mã Google 5.7.8 |
 
-**Chưa rõ nguyên nhân của lần 26/12.** Khi đó web chỉ ghi số 535, không ghi lời của Google. Hai khả năng: bot kiểm tra trúng bản cũ ngay sau khi đổi key, hoặc Google từ chối tạm thời.
+**Lần 26/12 nhiều khả năng là bot báo nhầm:** web vẫn gửi được thư trong lúc bot báo đỏ. Nghi Google từ chối riêng nơi bot chạy, chưa chứng minh được. Từ bản sửa sau đó, web tự thử đăng nhập trong cron và bot chỉ đọc kết quả.
 
 Đã loại trừ: Google không chặn Cloudflare nói chung (cùng tài khoản đăng nhập được từ mạng Cloudflare). Nếu lỗi lại, làm từ mục 3 bước 2 để lấy mã của Google trước khi đổi key.
 

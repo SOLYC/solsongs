@@ -1,6 +1,10 @@
 // Video lyric 9:16 cua Album, chep tu alPaint() trong ref/solsongs-v1.8.html: anh bia trong khung polaroid,
-// loi chay theo tung chu, song am theo nhac, logo Solsong. Ve tren canvas 540x960 (xem truoc) hoac 720x1280 (xuat).
+// song am theo nhac, logo solsong.ai. Ve tren canvas 540x960 (xem truoc) hoac 720x1280 (xuat).
 import type {AlbumTheme, LyricTiming} from '../shared/album';
+
+/** Chu chay theo loi: tam tat tu 2026-12-26 vi moc loi chua khop deu voi giong hat. Tat thi anh bia phong to lap cho trong. */
+const SHOW_LYRICS: boolean = false;
+const BRAND = 'solsong.ai';
 
 export type Frame = {
   title: string;
@@ -110,15 +114,17 @@ export function paint(ax: CanvasRenderingContext2D, t: number, f: Frame) {
   const lines = f.lines ?? [];
   const first = lines[0]?.start ?? 3;
   const intro = Math.min(2.6, Math.max(1.6, first - 0.2));
+  // Khung anh: [rong, cao anh, le duoi, cach mep tren, co chu ten bai, y ten bai, co chu dong phu, y dong phu]
+  const [boxW, boxH, foot, topY, titleSize, titleY, subSize, subY] = SHOW_LYRICS ? [330, 300, 82, 88, 22, 36, 14, 60] : [430, 430, 94, 80, 28, 42, 17, 70];
   const pa = playing ? Math.min(1, Math.max(0, (t - intro + 0.4) / 0.8)) : 1;
 
   // Khung polaroid
   if (pa > 0) {
     ax.save();
     ax.globalAlpha = pa;
-    const fw = 330 * k;
-    const ph = 300 * k;
-    const fy = (88 + Math.sin(t * 0.8) * 4) * k + (1 - pa) * 20 * k;
+    const fw = boxW * k;
+    const ph = boxH * k;
+    const fy = (topY + Math.sin(t * 0.8) * 4) * k + (1 - pa) * 20 * k;
     const rot = ((-2.5 + Math.sin(t * 0.6) * 0.8) * Math.PI) / 180;
     ax.translate(W / 2, fy + 15 * k + ph / 2);
     ax.rotate(rot);
@@ -127,7 +133,7 @@ export function paint(ax: CanvasRenderingContext2D, t: number, f: Frame) {
     ax.shadowOffsetY = 14 * k;
     ax.fillStyle = '#fff';
     const top = -(15 * k + ph / 2);
-    ax.fillRect(-fw / 2, top, fw, 15 * k + ph + 82 * k);
+    ax.fillRect(-fw / 2, top, fw, 15 * k + ph + foot * k);
     ax.shadowColor = 'transparent';
     const px = -fw / 2 + 15 * k;
     const py = top + 15 * k;
@@ -155,12 +161,12 @@ export function paint(ax: CanvasRenderingContext2D, t: number, f: Frame) {
     ax.restore();
     ax.textAlign = 'center';
     ax.fillStyle = '#2B1E3F';
-    ax.font = `italic 500 ${22 * k}px Lora,Georgia,serif`;
-    ax.fillText(`“${f.title}”`, 0, py + ph + 36 * k, pw);
+    ax.font = `italic 500 ${titleSize * k}px Lora,Georgia,serif`;
+    ax.fillText(`“${f.title}”`, 0, py + ph + titleY * k, pw);
     if (f.sub) {
       ax.fillStyle = '#F0506E';
-      ax.font = `italic 500 ${14 * k}px Lora,Georgia,serif`;
-      ax.fillText(f.sub, 0, py + ph + 60 * k, pw);
+      ax.font = `italic 500 ${subSize * k}px Lora,Georgia,serif`;
+      ax.fillText(f.sub, 0, py + ph + subY * k, pw);
     }
     ax.restore();
   }
@@ -192,7 +198,7 @@ export function paint(ax: CanvasRenderingContext2D, t: number, f: Frame) {
     // Loi: cau dang hat, chu da hat dam, chu dang hat mau hong, cau sau mo
     const i = lines.findIndex((l, j) => t >= l.start - 0.2 && t < (lines[j + 1]?.start ?? l.end + 1.2) - 0.05);
     const L = lines[i];
-    if (L) {
+    if (L && SHOW_LYRICS) {
       ax.font = `700 ${30 * k}px "Be Vietnam Pro",Arial`;
       const rows = wrapWords(ax, L.words, 440 * k).slice(0, 3);
       const lh = 40 * k;
@@ -220,7 +226,7 @@ export function paint(ax: CanvasRenderingContext2D, t: number, f: Frame) {
     } else if (!playing) {
       ax.fillStyle = C.dim;
       ax.font = `600 ${20 * k}px "Be Vietnam Pro",Arial`;
-      ax.fillText(f.hint, W / 2, 580 * k);
+      ax.fillText(f.hint, W / 2, (SHOW_LYRICS ? 580 : 675) * k);
     }
   }
 
@@ -252,12 +258,12 @@ export function paint(ax: CanvasRenderingContext2D, t: number, f: Frame) {
   const bwid = 46 * k;
   const bgap = 12 * k;
   ax.font = `600 ${24 * k}px Sora,"Be Vietnam Pro",Arial`;
-  const tw = ax.measureText('Solsong').width;
+  const tw = ax.measureText(BRAND).width;
   const bx = (W - (bwid + bgap + tw)) / 2;
   drawMark(ax, bx, 850 * k, bwid, 14);
   ax.textAlign = 'left';
   ax.fillStyle = C.ink;
-  ax.fillText('Solsong', bx + bwid + bgap, 877 * k);
+  ax.fillText(BRAND, bx + bwid + bgap, 877 * k);
   ax.textAlign = 'center';
   ax.fillStyle = C.sub;
   ax.font = `500 ${9.5 * k}px "DM Sans","Be Vietnam Pro",Arial`;

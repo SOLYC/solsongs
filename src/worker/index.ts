@@ -39,6 +39,7 @@ import {advanceSing, confirmPhoto, deleteSing, reshoot, setPhoto, sharedSing, Si
 import {SING_PHOTO_BYTES} from '../shared/singVideo';
 
 /** Cho worker watchdog goi qua service binding. */
+import {sweepMail} from './health';
 export {Health} from './health';
 
 const MAX_COVER_BYTES = 6 * 1024 * 1024;
@@ -1324,6 +1325,6 @@ export default {
   fetch: app.fetch,
   scheduled: (e: ScheduledController, env: Env, ctx: ExecutionContext) => {
     const tenth = new Date(e.scheduledTime).getUTCMinutes() % 10 === 0;
-    ctx.waitUntil(Promise.all([sweep(env), sweepMv(env), sweepSync(env, (id, take) => orderLines(env, id, take)), sweepBeat(env), sweepSlides(env), sweepSing(env), tenth ? sweepTrash(env) : null, tenth ? sweepPrivacy(env) : null, tenth ? trimCalls(env) : null]));
+    ctx.waitUntil(Promise.all([sweep(env), sweepMv(env), sweepSync(env, (id, take) => orderLines(env, id, take)), sweepBeat(env), sweepSlides(env), sweepSing(env), sweepMail(env), tenth ? sweepTrash(env) : null, tenth ? sweepPrivacy(env) : null, tenth ? trimCalls(env) : null]));
   },
 } satisfies ExportedHandler<Env>;

@@ -68,6 +68,36 @@ async function one(key: string, label: string, run: () => Promise<Result>, sec =
 
 const missing = (name: string): Result => ({ok: false, now: true, note: `chưa đặt ${name}`});
 
+const MAIL_KEY = 'health/mail';
+/** Lan thu Gmail gan nhat cua cron. `v`: ma phien ban luc thu, doi key hay deploy thi phai thu lai. */
+type MailCheck = {v: string; at: number; error: string | null};
+/** Tot thi 15 phut thu lai, hong thi 5 phut. Bot chi tin ket qua chua qua 20 phut. */
+const MAIL_EVERY = 15 * MIN;
+const MAIL_RETRY = 5 * MIN;
+const MAIL_FRESH = 20 * MIN;
+
+/**
+ * Cron tu dang nhap Gmail (khong gui thu) roi ghi ket qua cho watchdog doc. Watchdog goi Health tu cho chay cua Durable Object;
+ * Google co the tu choi rieng cho do trong khi web van gui duoc, nen phai thu o dung noi web gui thu.
+ */
+export async function sweepMail(env: Env) {
+  const user = env.SMTP_GMAIL_USER?.trim();
+  const password = env.SMTP_GMAIL_APP_PASSWORD;
+  if (!user || !password) return;
+  try {
+    const v = env.CF_VERSION?.id ?? '';
+    const last = await env.BLOBS.get<MailCheck>(MAIL_KEY, 'json');
+    if (last?.v === v && Date.now() - last.at < (last.error ? MAIL_RETRY : MAIL_EVERY)) return;
+    const login = () => within(20, () => checkGmailLogin(user, password)).then(() => null, text);
+    // Loi thoang qua: thu lai mot lan truoc khi ghi la hong
+    const error = (await login()) && (await login());
+    if (error) console.error('gmail login check failed (cron):', error);
+    await env.BLOBS.put(MAIL_KEY, JSON.stringify({v, at: Date.now(), error} satisfies MailCheck));
+  } catch (e) {
+    console.error('gmail check:', text(e));
+  }
+}
+
 const GROUPS: Record<HealthGroup, (env: Env) => Promise<HealthCheck>[]> = {
   data: env => [
     one('db', 'Database', async () => void (await env.DB.prepare('SELECT id FROM orders LIMIT 1').first())),
@@ -78,6 +108,12 @@ const GROUPS: Record<HealthGroup, (env: Env) => Promise<HealthCheck>[]> = {
     one('gmail', 'Gửi email (Gmail)', async () => {
       const user = env.SMTP_GMAIL_USER?.trim();
       if (!user || !env.SMTP_GMAIL_APP_PASSWORD) return missing('tài khoản Gmail');
+      const web = await env.BLOBS.get<MailCheck>(MAIL_KEY, 'json');
+      if (web && web.v === (env.CF_VERSION?.id ?? '') && Date.now() - web.at < MAIL_FRESH) {
+        if (web.error) throw new Error(web.error);
+        return;
+      }
+      // Cron chua kip thu tren ban nay: thu thang tu day
       await checkGmailLogin(user, env.SMTP_GMAIL_APP_PASSWORD).catch(e => {
         console.error('gmail login check failed:', e instanceof Error ? e.message : String(e));
         throw e;

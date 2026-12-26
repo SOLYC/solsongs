@@ -694,7 +694,7 @@ export function Result({order, onPay, onBuyDownload, onBuyKaraoke, onBuySlidesho
 
         <div className="r-again stack">
           <button className="btn primary" onClick={onAlbum}>Tạo album từ bài hát này</button>
-          <small>Gom các bài đã tạo thành album có ảnh người ấy và video lyric</small>
+          <small>Gom các bài đã tạo thành album có ảnh người ấy và video</small>
           <button className="btn ghost" onClick={onNew}>Tạo bài hát khác</button>
         </div>
       </section>
