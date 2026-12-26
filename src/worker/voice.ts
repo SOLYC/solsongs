@@ -20,11 +20,15 @@ type Env = {
 /** align.ts chi import kieu nay (import type), de tools/*.ts chay bang node khong can bundler. */
 export type Voice = Env & {
   onsets: (a: number, b: number, minRise?: number) => {t: number; rise: number}[];
+  /** Nhu `onsets`, them cho doi am sac (hat lien hoi, sang chu moi ma tieng khong to len). `rise` cong ca hai. */
+  changes: (a: number, b: number) => {t: number; rise: number}[];
   offset: (from: number, limit: number) => number;
   /** So giay co giong hat that trong [a, b], so voi muc to cua ca bai. */
   sung: (a: number, b: number) => number;
   /** Cac doan co giong [dau, cuoi] (giay), bo doan im. */
   pieces: () => [number, number][];
+  /** Chu nam trong [a, b] ma phan dau gan nhu im: cho giong bat len manh. Khong co thi null. */
+  wake: (a: number, b: number) => number | null;
   /** Giong dang im o thoi diem t (giay). */
   quiet: (t: number) => boolean;
 };
@@ -39,6 +43,31 @@ export function voiceFromWav(wav: Uint8Array, rate = 16000): Voice {
 }
 
 export function voiceFromPcm(pcm: Int16Array, rate = 16000): Voice {
+  const {v, sm} = envelope(pcm, rate);
+  // Bot am tram de lo am sac: doi phu am/nguyen am giua tieng ngan thi phan cao doi manh du am luong giu nguyen
+  const high = new Int16Array(pcm.length);
+  for (let i = 1; i < pcm.length; i++) high[i] = Math.max(-32768, Math.min(32767, 2 * (pcm[i] - 0.97 * pcm[i - 1])));
+  const bright = envelope(high, rate).v;
+  const frames = sm.length;
+  // Muc to cua ca bai: khung thu 95% (it bi anh huong boi 1 tieng qua to)
+  const floor = (Float32Array.from(sm).sort()[Math.floor(frames * 0.95)] ?? 0) - SILENT_DB;
+  // cum[f]: so khung co giong truoc khung f
+  const cum = new Uint32Array(frames + 1);
+  for (let f = 0; f < frames; f++) cum[f + 1] = cum[f] + (sm[f] > floor ? 1 : 0);
+  const at = (t: number) => cum[Math.max(0, Math.min(frames, Math.round(t * FPS)))];
+  const sung = (a: number, b: number) => Math.max(0, at(b) - at(a)) / FPS;
+  return {
+    ...v, sung,
+    pieces: () => pieces(sm, floor),
+    onsets: (a, b, minRise) => onsets(v, a, b, minRise),
+    changes: (a, b) => changes(v, bright, a, b),
+    offset: (from, limit) => offset(v, from, limit),
+    wake: (a, b) => wake(v, a, b),
+    quiet: t => quiet(v, t),
+  };
+}
+
+function envelope(pcm: Int16Array, rate: number): {v: Env; sm: Float32Array} {
   const hop = Math.round(rate / FPS);
   const win = Math.round(rate * 0.025);
   const frames = Math.max(0, Math.floor((pcm.length - win) / hop));
@@ -74,15 +103,7 @@ export function voiceFromPcm(pcm: Int16Array, rate = 16000): Voice {
     const after = (rel[f + 1] + rel[f + 2] + rel[f + 3] + rel[f + 4]) / 4;
     rise[f] = after - lo;
   }
-  const v: Env = {rel, rise};
-  // Muc to cua ca bai: khung thu 95% (it bi anh huong boi 1 tieng qua to)
-  const floor = (Float32Array.from(sm).sort()[Math.floor(frames * 0.95)] ?? 0) - SILENT_DB;
-  // cum[f]: so khung co giong truoc khung f
-  const cum = new Uint32Array(frames + 1);
-  for (let f = 0; f < frames; f++) cum[f + 1] = cum[f] + (sm[f] > floor ? 1 : 0);
-  const at = (t: number) => cum[Math.max(0, Math.min(frames, Math.round(t * FPS)))];
-  const sung = (a: number, b: number) => Math.max(0, at(b) - at(a)) / FPS;
-  return {...v, sung, pieces: () => pieces(sm, floor), onsets: (a, b, minRise) => onsets(v, a, b, minRise), offset: (from, limit) => offset(v, from, limit), quiet: t => quiet(v, t)};
+  return {v: {rel, rise}, sm};
 }
 
 /** Cac diem giong bat len trong [a, b] giay: dinh cuc bo cua `rise`, du manh va ngay sau do dang hat. */
@@ -102,6 +123,30 @@ function onsets(v: Env, a: number, b: number, minRise = 6): {t: number; rise: nu
     out.push({t: g / FPS, rise: r});
   }
   return out;
+}
+
+function changes(v: Env, bright: Env, a: number, b: number): {t: number; rise: number}[] {
+  const all = [...onsets(v, a, b, 5), ...onsets(bright, a, b, 5).filter(o => !quiet(v, o.t + 0.03))].sort((x, y) => x.t - y.t);
+  const out: {t: number; rise: number}[] = [];
+  for (const o of all) {
+    const last = out[out.length - 1];
+    if (last && o.t - last.t <= 0.06) last.rise += o.rise;
+    else out.push({...o});
+  }
+  return out;
+}
+
+function wake(v: Env, a: number, b: number): number | null {
+  const mean = (x: number, y: number) => {
+    let s = 0;
+    let n = 0;
+    for (let f = Math.max(0, Math.round(x * FPS)); f < Math.min(v.rel.length, Math.round(y * FPS)); f++, n++) s += 10 ** (v.rel[f] / 10);
+    return 10 * Math.log10(s / Math.max(1, n) + 1e-10);
+  };
+  const on = onsets(v, a + 0.3, b - 0.1, 15);
+  const top = Math.max(...on.map(o => o.rise));
+  const hit = on.find(o => o.rise >= 0.8 * top);
+  return hit && mean(hit.t + 0.03, Math.min(b, hit.t + 0.3)) - mean(a + 0.1, hit.t) >= 12 ? hit.t : null;
 }
 
 function pieces(sm: Float32Array, floor: number): [number, number][] {
