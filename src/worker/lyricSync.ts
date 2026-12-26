@@ -4,6 +4,7 @@
 //   2. Lay vocals.wav trong zip bang HTTP Range, doi ve 16 kHz mono.
 //   3. Cung luc cho 2 ben nghe giong da tach: OpenAI whisper-1 (co loi bai lam goi y)
 //      va Cloudflare Workers AI @cf/openai/whisper (khong goi y). Can loi tung ben (align.ts), lay ben can duoc nhieu cau hon.
+//      Ca 2 ben khop kem (hay gap khi nhac dao dai: Whisper bia chu): cat rieng cac doan co giong, OpenAI nghe lai 1 lan.
 //   4. RunningHub khong tach duoc (hay bao qua tai): tach tren Modal cua minh (slides_app.py, /stem) roi lam tiep buoc 3.
 //   5. Hong het thi tra null: noi goi dung moc uoc luong. Sau RETRY_AFTER_MS co nguoi mo lai thi do lai.
 // Chay nhieu luot (task tach giong la bat dong bo): moi luot goi lyricSync() tien them 1 buoc, trang thai luu KV.
@@ -12,8 +13,8 @@ import {transcribeWords} from './openai';
 import {logFail, logSpend, WHISPER_USD_PER_MIN} from './spend';
 import type {Env} from './pipeline';
 import {costOf, isFailure, isSuccess, queryTask, submit, uploadMedia} from './runninghub';
-import {voiceFromWav} from './voice';
-import {toWhisperWav} from './wav';
+import {voiceFromWav, type Voice} from './voice';
+import {sliceWav, toWhisperWav} from './wav';
 import {zipEntries, zipRead} from './zipRange';
 
 const TTL_SEC = 60 * 86400;
@@ -21,6 +22,8 @@ const STEM_TIMEOUT_MS = 10 * 60_000;
 /** Buoc giai nen + Whisper nang: ghi so lan thu truoc khi chay, qua 2 lan (vd chet vi het CPU) thi bo. */
 const MAX_PROCESS_TRIES = 2;
 const MAX_STEM_TRIES = 2;
+/** Do duoc it hon ty le nay (tren so cau co hat) thi cho nghe lai theo tung doan. */
+const GOOD_RATIO = 0.8;
 /** Do hong thi bao lau sau duoc do lai, va toi da may dot. */
 const RETRY_AFTER_MS = 30 * 60_000;
 const MAX_ROUNDS = 3;
@@ -256,6 +259,24 @@ export async function lyricSync(env: Env, orderId: string, take: string, lines: 
     heard('openai', oa, nOa);
     heard('cloudflare', cf, nCf);
     const parts = [...(modalWav ? ['tách bằng Modal'] : []), `OpenAI ${oa.status === 'fulfilled' ? `${nOa}/${lines.length}` : 'lỗi'}`, `Cloudflare ${cf.status === 'fulfilled' ? `${nCf}/${lines.length}` : 'lỗi'}`];
+    const ratio = (t: TimedLine[] | null) => (t?.length ? count(t) / t.length : 0);
+    if (env.OPENAI_API_KEY && Math.max(ratio(tOa), ratio(tCf)) < GOOD_RATIO) {
+      const t1 = Date.now();
+      const cut = voice.pieces();
+      try {
+        const heardWords = await pieceWords(env.OPENAI_API_KEY, wav, cut, hint);
+        await logSpend(env, 'openai', 'whisper', (cut.reduce((a, [x, y]) => a + y - x, 0) / 60) * WHISPER_USD_PER_MIN, undefined, Date.now() - t1);
+        const again = alignLyrics(lines, heardWords, duration, voice);
+        const n = count(again);
+        note('nghe lời', 'openai', n > 0, `nghe lại ${cut.length} đoạn có giọng: ${heardWords.length} chữ, khớp ${n}/${lines.length} câu, bài hát ${again?.length ?? 0} câu`, t1);
+        parts.push(`nghe lại theo đoạn ${n}/${again?.length ?? lines.length}`);
+        // Hon ve so cau, hoac bang nhau ma it cau phai doan hon
+        if (n && (n > Math.max(nOa, nCf) || (n === Math.max(nOa, nCf) && ratio(again) > Math.max(ratio(tOa), ratio(tCf))))) return done(s, again, 'openai', parts.join(', '));
+      } catch (e) {
+        await logFail(env, 'openai', 'whisper', e, Date.now() - t1);
+        note('nghe lời', 'openai', false, `nghe lại theo đoạn: ${msg(e)}`, t1);
+      }
+    }
     if (!nOa && !nCf) return done(s, null, null, `Không khớp được lời (${parts.join(', ')})`);
     // Bang nhau thi uu tien OpenAI (co loi bai lam goi y, chu dung hon)
     return nOa >= nCf ? done(s, tOa, 'openai', parts.join(', ')) : done(s, tCf, 'cloudflare', parts.join(', '));
@@ -266,6 +287,14 @@ export async function lyricSync(env: Env, orderId: string, take: string, lines: 
     await put({...s, note: why});
     return {state: 'running'};
   }
+}
+
+/** OpenAI nghe rieng tung doan co giong, moc doi ve thoi gian ca bai. */
+async function pieceWords(apiKey: string, wav: Uint8Array, cut: ReturnType<Voice['pieces']>, hint: string): Promise<TimedWord[]> {
+  const all = await Promise.all(
+    cut.map(async ([a, b]) => (await transcribeWords(apiKey, sliceWav(wav, a, b).buffer, 'audio/wav', hint)).map(w => ({word: w.word, start: w.start + a, end: w.end + a}))),
+  );
+  return all.flat();
 }
 
 async function vocalsOf(zipUrl: string | null) {

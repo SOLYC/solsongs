@@ -5,6 +5,10 @@
 const FPS = 100;
 /** Duoi muc to nhat quanh do (±3s) bao nhieu dB thi coi la khong hat. */
 const QUIET_DB = 20;
+/** Duoi muc hat to cua ca bai bao nhieu dB thi coi la khong co giong (rel chi so voi ±3s nen doan nhac dao dai cung "to"). */
+const SILENT_DB = 32;
+/** Whisper bia chu khi gap doan im dai: cat rieng tung doan co giong, moi doan toi da bay nhieu giay. */
+const PIECE_SEC = 28;
 
 type Env = {
   /** dB tung khung 10 ms, tru di muc to nhat quanh do (<= 0). */
@@ -17,6 +21,10 @@ type Env = {
 export type Voice = Env & {
   onsets: (a: number, b: number, minRise?: number) => {t: number; rise: number}[];
   offset: (from: number, limit: number) => number;
+  /** So giay co giong hat that trong [a, b], so voi muc to cua ca bai. */
+  sung: (a: number, b: number) => number;
+  /** Cac doan co giong [dau, cuoi] (giay), bo doan im. */
+  pieces: () => [number, number][];
   /** Giong dang im o thoi diem t (giay). */
   quiet: (t: number) => boolean;
 };
@@ -67,7 +75,14 @@ export function voiceFromPcm(pcm: Int16Array, rate = 16000): Voice {
     rise[f] = after - lo;
   }
   const v: Env = {rel, rise};
-  return {...v, onsets: (a, b, minRise) => onsets(v, a, b, minRise), offset: (from, limit) => offset(v, from, limit), quiet: t => quiet(v, t)};
+  // Muc to cua ca bai: khung thu 95% (it bi anh huong boi 1 tieng qua to)
+  const floor = (Float32Array.from(sm).sort()[Math.floor(frames * 0.95)] ?? 0) - SILENT_DB;
+  // cum[f]: so khung co giong truoc khung f
+  const cum = new Uint32Array(frames + 1);
+  for (let f = 0; f < frames; f++) cum[f + 1] = cum[f] + (sm[f] > floor ? 1 : 0);
+  const at = (t: number) => cum[Math.max(0, Math.min(frames, Math.round(t * FPS)))];
+  const sung = (a: number, b: number) => Math.max(0, at(b) - at(a)) / FPS;
+  return {...v, sung, pieces: () => pieces(sm, floor), onsets: (a, b, minRise) => onsets(v, a, b, minRise), offset: (from, limit) => offset(v, from, limit), quiet: t => quiet(v, t)};
 }
 
 /** Cac diem giong bat len trong [a, b] giay: dinh cuc bo cua `rise`, du manh va ngay sau do dang hat. */
@@ -87,6 +102,42 @@ function onsets(v: Env, a: number, b: number, minRise = 6): {t: number; rise: nu
     out.push({t: g / FPS, rise: r});
   }
   return out;
+}
+
+function pieces(sm: Float32Array, floor: number): [number, number][] {
+  const n = sm.length;
+  const out: [number, number][] = [];
+  // Doan co giong, noi cac cho nghi duoi 2s
+  for (let f = 0; f < n; f++) {
+    if (sm[f] <= floor) continue;
+    const last = out[out.length - 1];
+    if (last && f - last[1] < 2 * FPS) last[1] = f + 1;
+    else out.push([f, f + 1]);
+  }
+  const max = PIECE_SEC * FPS;
+  const cut: [number, number][] = [];
+  for (const [a, b] of out) {
+    if (b - a < 0.3 * FPS) continue;
+    let from = a;
+    // Doan dai: cat o cho nho tieng nhat (trung binh 200 ms) trong nua sau
+    while (b - from > max) {
+      let best = from + max;
+      let low = Infinity;
+      for (let f = from + max / 2; f < from + max; f += 5) {
+        let s = 0;
+        for (let k = -10; k < 10; k++) s += sm[f + k];
+        if (s < low) [low, best] = [s, f];
+      }
+      cut.push([from, best]);
+      from = best;
+    }
+    cut.push([from, b]);
+  }
+  // Chua 0,3s hai dau, khong lan sang doan ben canh
+  return cut.map(([a, b], i) => [
+    Math.max(i ? cut[i - 1][1] : 0, a - 0.3 * FPS) / FPS,
+    Math.min(i + 1 < cut.length ? cut[i + 1][0] : n, b + 0.3 * FPS) / FPS,
+  ]);
 }
 
 function quiet(v: Env, t: number) {
