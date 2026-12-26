@@ -433,7 +433,7 @@ function Result({view, setView, shown, setShown, orderId, busy, onEdit, onStart}
         </div>
       )}
       <div className="ss-line">
-        <div><b>Hiện trên trang người nhận</b><small>Người mở link chia sẻ xem video thay cho hình chữ chạy, và tải được MP4</small></div>
+        <div><b>Hiện trên trang người nhận</b><small>Người mở link chia sẻ xem video thay cho khung ảnh bìa, và tải được MP4</small></div>
         <button className={`ss-sw${view.onShare ? '' : ' off'}`} role="switch" aria-checked={view.onShare} aria-label="Hiện trên trang người nhận" onClick={toggleShare} />
       </div>
       <p className="ss-left">
