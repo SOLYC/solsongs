@@ -171,7 +171,7 @@ const DH = await login('dh@staff.test', 'DH');
     for (const s of statements(bootstrapSql({qt: 'qt@staff.test|A', dh: 'dh@staff.test|B'}))) await d.prepare(s).run();
     const send = async (path, body, cookie = '', host = 'v1.test', jwt = '', method = body ? 'POST' : 'GET') => {
       const r = await m.dispatchFetch(`https://${host}/api/admin${path}`, {method, headers: {'X-Admin': '1', 'Content-Type': 'application/json', Cookie: cookie, ...(jwt ? {'Cf-Access-Jwt-Assertion': jwt} : {})}, body: body && JSON.stringify(body)});
-      return {status: r.status, json: await r.json(), cookie: r.headers.get('set-cookie')?.split(';')[0]};
+      return {status: r.status, json: await r.json().catch(() => null), cookie: r.headers.get('set-cookie')?.split(';')[0]};
     };
     await run(send, d, m);
     await m.dispose();
@@ -287,24 +287,28 @@ const DH = await login('dh@staff.test', 'DH');
       await d.prepare("INSERT INTO order_assignments (order_id, staff_id, assigned_by, assigned_at) VALUES ('thu-mail', 'st_thu_vh1', 'x', 1)").run();
       const rs = await send('/orders/thu-mail/resend', {}, vh.cookie);
       ok(rs.status === 409 && rs.json.error.startsWith('Bản thử'), 'v1 giả lập: không gửi lại email giao', rs);
-      // Ho so khach: ai cung vao duoc nen che ca ten, noi dung, video; khong cho bam viec ton tien
+      // Ho so khach: ai cung vao duoc nen che ca ten, noi dung; khong cho bam viec ton tien
       await d.prepare("INSERT INTO users (email, name, phone, created_at) VALUES ('that@khach.test', 'TENTHAT', '0909999888', 1)").run();
       await d.prepare("UPDATE orders SET answers = ?, sing_video = ? WHERE id = 'thu-mail'").bind(JSON.stringify({name: 'NHANTHAT', memories: 'CHUYENTHAT'}), JSON.stringify({gen: 0, active: false, submits: 3, reshoots: 0, cost: 0, shoot: {model: 'h3', stage: 'review', jobId: 'j', startedAt: 1, start: 0, end: 10, dur: 90, points: [0, 10], cams: [{tries: 1, clip: {id: 'k', parts: 1}}], parts: 1, size: 1, joinTries: 0, review: {at: Date.now(), cams: [0]}}})).run();
       const ls = await send('/customers/search', {}, cs.cookie);
       const who = ls.json.rows[0];
       const shown = [ls, await send(`/customers/${who.ref}`, null, cs.cookie), await send(`/customers/${who.ref}/reveal`, {what: 'phone'}, cs.cookie), await send('/orders/thu-mail/reveal', {}, vh.cookie), await send('/review', null, vh.cookie)];
-      ok(shown.every(x => x.status === 200) && !/TENTHAT|0909999888|NHANTHAT|CHUYENTHAT|that@khach/.test(JSON.stringify(shown)) && shown[4].json[0].videoUrl === null, 'v1 giả lập: che tên, liên hệ, nội dung khách', shown.map(x => x.json));
+      ok(shown.every(x => x.status === 200) && !/TENTHAT|0909999888|NHANTHAT|CHUYENTHAT|that@khach/.test(JSON.stringify(shown)) && shown[4].json[0].videoUrl === '/api/admin/review/thu-mail/video', 'v1 giả lập: che tên, liên hệ, nội dung khách', shown.map(x => x.json));
       ok((await send('/customers/search', {q: 'that@khach.test'}, cs.cookie)).status === 409, 'v1 giả lập: không dò được email khách');
-      ok((await send('/review/thu-mail/video', null, vh.cookie)).status === 409 && (await send('/review/thu-mail', {how: 'reshoot'}, vh.cookie)).status === 409, 'v1 giả lập: không mở video khách, không cho quay lại tốn tiền');
-      // Xoa: thu duoc, nhung che ten va khong tu xoa han
+      await (await m.getKVNamespace('BLOBS')).put('singmp4/thu-mail/j/0', 'v');
+      ok((await send('/review/thu-mail/video', null, vh.cookie)).status === 200 && (await send('/review/thu-mail', {how: 'reshoot'}, vh.cookie)).status === 409, 'v1 giả lập: mở đường xem video chờ duyệt, không cho quay lại tốn tiền');
+      // Ten bai, anh, nhac mo nhu ban chinh; xoa thu duoc nhung khong tu xoa han
       await d.prepare("INSERT INTO orders (id, created_at, updated_at, stage, writer, answers, brief, title, takes, owner_email) VALUES ('thu-xoa', 1, 1, 'ready', 'sol', '{}', '{}', 'TENBAITHAT', '[{\"coverUrl\":\"/api/media/cover/thu-xoa/0\"}]', 'that@khach.test')").run();
       const ad = await send('/login/mock', {role: 'AD', person: 1});
       const lo = await send('/orders?q=thu-xoa', null, ad.cookie);
-      ok(lo.status === 200 && lo.json.rows[0].song.title === 'Đã che trên bản thử' && !lo.json.rows[0].song.cover && !lo.json.rows[0].song.playable, 'v1 giả lập: che tên bài, ảnh bìa', lo.json);
-      ok((await send('/orders/thu-xoa/audio/0', null, ad.cookie)).status === 409 && (await send('/orders/thu-xoa/cover', null, ad.cookie)).status === 409, 'v1 giả lập: không mở bài của khách');
+      ok(lo.status === 200 && lo.json.rows[0].song.title === 'TENBAITHAT' && lo.json.rows[0].song.cover && !JSON.stringify(lo.json).includes('that@khach'), 'v1 giả lập: hiện tên bài, ảnh bìa, vẫn che email', lo.json);
+      const blobs = await m.getKVNamespace('BLOBS');
+      for (const k of ['audio', 'cover']) await blobs.put(`${k}/thu-xoa/0`, 'tep');
+      ok((await send('/orders/thu-xoa/audio/0', null, ad.cookie)).status === 200 && (await send('/orders/thu-xoa/cover', null, ad.cookie)).status === 200, 'v1 giả lập: nghe bài, xem ảnh bìa');
+      ok((await send('/orders/thu-xoa/audio/0', null, vh.cookie)).status === 403, 'v1 giả lập: vai trò khác vẫn không nghe được');
       const rm = await send('/trash', {ids: ['thu-xoa'], what: 'all', reason: 'thử nút xoá'}, ad.cookie);
       const bin = await send('/trash', null, ad.cookie);
-      ok(rm.json.done === 1 && bin.json.rows[0].purgeAt === null && !JSON.stringify(bin.json).includes('TENBAITHAT'), 'v1 giả lập: xoá được, không tự xoá hẳn', {rm, bin});
+      ok(rm.json.done === 1 && bin.json.rows[0].purgeAt === null && bin.json.rows[0].song.title === 'TENBAITHAT', 'v1 giả lập: xoá được, không tự xoá hẳn', {rm, bin});
       ok((await send(`/trash/${bin.json.rows[0].id}/restore`, {}, ad.cookie)).status === 200, 'v1 giả lập: khôi phục được');
     });
     await site({APP_ENV: appEnv, ADMIN_SECRET: 'short'}, async send => {
@@ -717,7 +721,7 @@ ok((await get(QV, '/orders?f=undelivered')).json.rows.some(r => r.id === 'aaaa00
   }
   ok(!/BAICUA_/.test((await get(QV, '/orders?q=aaaatrash001')).text + (await get(QV, '/orders/aaaatrash001')).text), 'Vai trò khác không thấy tên bài');
   const l1 = (await get(AD, '/orders?q=aaaatrash001')).json.rows[0];
-  ok(l1.song.title === 'BAICUA_aaaatrash001' && l1.song.cover && l1.song.takes === 2 && l1.song.sec === 118 && l1.song.videos.join() === 'sing,9:16' && l1.song.playable, 'AD thấy tên, ảnh bìa, số bản, video', l1.song);
+  ok(l1.song.title === 'BAICUA_aaaatrash001' && l1.song.cover && l1.song.takes === 2 && l1.song.sec === 118 && l1.song.videos.join() === 'sing,9:16', 'AD thấy tên, ảnh bìa, số bản, video', l1.song);
   // Nghe, xem
   const cov = await expect(get(AD, '/orders/aaaatrash001/cover'), 200, 'Ảnh bìa');
   ok(cov.headers.get('content-type') === 'image/png' && /no-store/.test(cov.headers.get('cache-control')), 'Ảnh bìa không lưu cache');

@@ -41,8 +41,7 @@ function Held({r, me, onDone}: {r: ReviewRow; me: Me; onDone: (msg: string) => v
       <h2><Id id={r.id} me={me} /> Video bạn hát <span className="due" style={{marginLeft: 'auto'}}>chờ {ago(r.at)}</span></h2>
       <div className="src">Dài {Math.round(r.dur)} giây. Không ai duyệt thì tự giao lúc {when(r.autoAt)}.</div>
       <div className="row">{r.clips.map(c => <span className="b warn" key={c.n}>Đoạn {c.n}: {c.why}</span>)}</div>
-      {r.videoUrl ? (open ? <video className="held" src={r.videoUrl} controls autoPlay playsInline /> : <div className="row" style={{marginTop: 10}}><button className="btn" onClick={() => setOpen(true)}>Xem video</button><span className="note" style={{margin: 0}}>Nhật ký ghi lại ai đã xem.</span></div>)
-        : <div className="note">Bản thử không mở video của khách.</div>}
+      {open ? <video className="held" src={r.videoUrl} controls autoPlay playsInline /> : <div className="row" style={{marginTop: 10}}><button className="btn" onClick={() => setOpen(true)}>Xem video</button><span className="note" style={{margin: 0}}>Nhật ký ghi lại ai đã xem.</span></div>}
       {!ask ? <div className="row" style={{marginTop: 10}}><button className="btn ok" disabled={act.busy} onClick={() => send('ok')}>Giao cho khách</button><button className="btn" disabled={act.busy} onClick={() => setAsk(true)}>Quay lại {r.clips.length} đoạn</button></div> : (
         <div className="callout warn" style={{marginTop: 10}}>Quay lại tốn khoảng ${r.reshootUsd.toFixed(2)} và khách phải chờ thêm.
           <div className="row" style={{marginTop: 8}}><button className="btn pri" disabled={act.busy} onClick={() => send('reshoot')}>Quay lại</button><button className="btn" disabled={act.busy} onClick={() => setAsk(false)}>Thôi</button></div>

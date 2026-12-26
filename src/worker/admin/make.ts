@@ -53,11 +53,10 @@ export async function heldTasks(env: Env, s: Staff): Promise<HomeTask[]> {
 }
 export async function reviewQueue(c: Ctx) {
   await need(c, 'M02', 'Xem hàng chờ kiểm duyệt');
-  const mock = mockLogin(c.env);
   return c.json((await held(c.env, c.get('staff'))).map(r => {
     const v = readState(r).shoot!;
     const w = v.review!;
-    return {id: r.id, at: w.at, autoAt: w.at + REVIEW_MAX_MS, dur: v.end - v.start, clips: w.cams.map(i => ({n: i + 1, why: verdict(v.cams[i].clip?.sync).label})), reshootUsd: reshootUsd(v), videoUrl: mock ? null : `/api/admin/review/${r.id}/video`} satisfies ReviewRow;
+    return {id: r.id, at: w.at, autoAt: w.at + REVIEW_MAX_MS, dur: v.end - v.start, clips: w.cams.map(i => ({n: i + 1, why: verdict(v.cams[i].clip?.sync).label})), reshootUsd: reshootUsd(v), videoUrl: `/api/admin/review/${r.id}/video`} satisfies ReviewRow;
   }));
 }
 async function heldRow(c: Ctx, action: string): Promise<OrderRow> {
@@ -69,8 +68,6 @@ async function heldRow(c: Ctx, action: string): Promise<OrderRow> {
 }
 export async function reviewFile(c: Ctx) {
   const row = await heldRow(c, 'Xem video chờ duyệt');
-  // Ai cung vao duoc ban thu: khong mo hinh khach that
-  if (mockLogin(c.env)) throw new AdminError('Bản thử không mở video của khách.', 409);
   const range = c.req.header('Range');
   // Trinh phat xin nhieu khoang: chi ghi nhat ky luc bat dau mo
   if (!range || /^bytes=0-/.test(range)) await audit(c, {perm: 'M02', action: 'Xem video chờ duyệt', target: row.id});

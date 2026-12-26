@@ -110,7 +110,7 @@ export const DUE_MIN = {song: 15, sing: 60};
 export type OrderKind = 'video' | 'music';
 export const KIND: Record<OrderKind, Badge> = {video: {tone: 'info', text: 'Video'}, music: {tone: 'none', text: 'Music Only'}};
 /** De nhan ra bai truoc khi xoa. videos: 'sing', '9:16', '16:9'. */
-export type SongInfo = {title: string | null; cover: boolean; occasion: string | null; takes: number; sec: number | null; acoustic: boolean; videos: string[]; playable: boolean};
+export type SongInfo = {title: string | null; cover: boolean; occasion: string | null; takes: number; sec: number | null; acoustic: boolean; videos: string[]};
 export type TrashView = {rows: {id: string; orderId: string; what: 'all' | 'video'; reason: string; by: string; at: number; /** null: khong tu xoa han (ban thu). */ purgeAt: number | null; song: SongInfo | null}[]};
 export type TrashResult = {done: number; skipped: {id: string; why: string}[]};
 export type OrderListRow = {id: string; createdAt: number; customer: string; products: string[]; pay: Badge; make: Badge | null; deliver: Badge; waitingSince: number | null; assignee: string | null;
@@ -212,7 +212,7 @@ export type CustomerDetail = CustomerRow & {
 // ── San xuat ──
 export type MakeJob = {id: string; badge: Badge; at: number; dueAt: number | null};
 export type MakeView = {lanes: {name: string; total: number; jobs: MakeJob[]}[]};
-export type ReviewRow = {id: string; at: number; /** Khong ai duyet thi tu giao luc nay. */ autoAt: number; dur: number; clips: {n: number; why: string}[]; reshootUsd: number; videoUrl: string | null};
+export type ReviewRow = {id: string; at: number; /** Khong ai duyet thi tu giao luc nay. */ autoAt: number; dur: number; clips: {n: number; why: string}[]; reshootUsd: number; videoUrl: string};
 export type FileRow = {orderId: string; name: string; kind: 'Nhạc' | 'Video'; at: number | null; size: number | null; inUse: boolean; note: string | null};
 export type FileList = {rows: FileRow[]; page: number; more: boolean};
 

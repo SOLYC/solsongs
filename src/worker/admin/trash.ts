@@ -10,20 +10,18 @@ import {mockLogin} from './access';
 import {AdminError, audit, body, type Ctx, HIDDEN, need, oneLine, refuse} from './guard';
 import {parse, reasonOf} from './orders';
 
-const HIDDEN_TEST = 'Đã che trên bản thử';
 const coverKey = (takes: Take[]) => takes.map(t => /^\/api\/media\/(cover\/[^?]+)/.exec(t.coverUrl ?? '')?.[1]).find(Boolean) ?? null;
 
 export async function songInfo(env: Env, ids: string[]): Promise<Map<string, SongInfo>> {
   if (!ids.length) return new Map();
-  const mock = mockLogin(env);
   const {results} = await env.DB.prepare(`SELECT id, title, takes, acoustic, sing_video, slideshow, answers FROM orders WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids)
     .all<Pick<OrderRow, 'id' | 'title' | 'takes' | 'acoustic' | 'sing_video' | 'slideshow' | 'answers'>>();
   return new Map(results.map(r => {
     const takes = parse<Take[]>(r.takes, []);
     const occ = parse<Partial<Answers>>(r.answers, {}).occ;
     return [r.id, {
-      title: r.title && mock ? HIDDEN_TEST : r.title, cover: !mock && !!coverKey(takes), occasion: (occ && OCCASIONS[occ]) || null, takes: takes.length, sec: takes[0]?.durationSec ?? null,
-      acoustic: parse<{status?: string}>(r.acoustic, {}).status === 'ready', videos: videosOf(r), playable: !mock,
+      title: r.title, cover: !!coverKey(takes), occasion: (occ && OCCASIONS[occ]) || null, takes: takes.length, sec: takes[0]?.durationSec ?? null,
+      acoustic: parse<{status?: string}>(r.acoustic, {}).status === 'ready', videos: videosOf(r),
     }];
   }));
 }
@@ -31,8 +29,6 @@ export async function songInfo(env: Env, ids: string[]): Promise<Map<string, Son
 async function open(c: Ctx, action: string): Promise<OrderRow> {
   const id = c.req.param('id') ?? '';
   await need(c, 'O11', action, id);
-  // Ai cung vao duoc ban thu: khong mo bai, anh cua khach that
-  if (mockLogin(c.env)) throw new AdminError('Bản thử không mở bài của khách.', 409);
   return (await anyRow(c.env, id)) ?? refuse(c, 'O11', action, id, 'Không có', HIDDEN, 404);
 }
 const gone = () => new AdminError('Không tìm thấy tệp này.', 404);

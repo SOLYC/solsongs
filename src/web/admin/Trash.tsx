@@ -11,7 +11,7 @@ function Thumb({id, song, tag = true}: {id: string; song: SongInfo; tag?: boolea
   const [bad, setBad] = useState(false);
   return (
     <span className="th">
-      {song.cover && !bad ? <img src={`/api/admin/orders/${id}/cover`} alt="" loading="lazy" onError={() => setBad(true)} /> : song.playable ? 'Không có ảnh' : 'Đã che'}
+      {song.cover && !bad ? <img src={`/api/admin/orders/${id}/cover`} alt="" loading="lazy" onError={() => setBad(true)} /> : 'Không có ảnh'}
       {tag && !!song.videos.length && <i>Video</i>}
     </span>
   );
@@ -38,13 +38,13 @@ export function Preview({o, onClose, onDelete}: {o: Pick & {createdAt: number}; 
       <div className="see">
         <Thumb id={id} song={song} tag={false} />
         <div>
-          {!takes.length ? <div className="note">Đơn này chưa có bài để nghe.</div> : !song.playable ? <div className="note">Bản thử che tên, ảnh và không mở bài của khách.</div>
+          {!takes.length ? <div className="note">Đơn này chưa có bài để nghe.</div>
             : takes.map(([n, l]) => <div key={n}><div className="note">{l}</div><audio controls preload="none" src={`/api/admin/orders/${id}/audio/${n}`} aria-label={l} /></div>)}
         </div>
       </div>
-      {song.playable && song.videos.map(v => <div key={v}><div className="note">{VIDEO[v]}</div><video controls playsInline preload="none" src={`/api/admin/orders/${id}/clip/${v.replace(':', 'x')}`} aria-label={VIDEO[v]} /></div>)}
+      {song.videos.map(v => <div key={v}><div className="note">{VIDEO[v]}</div><video controls playsInline preload="none" src={`/api/admin/orders/${id}/clip/${v.replace(':', 'x')}`} aria-label={VIDEO[v]} /></div>)}
       <div className="note">{about(song)} · {when(o.createdAt)} · <span className="mono">{id}</span></div>
-      {song.playable && !!takes.length && <div className="note">Nhật ký ghi lại ai đã nghe, xem.</div>}
+      {!!takes.length && <div className="note">Nhật ký ghi lại ai đã nghe, xem.</div>}
       <div className="row" style={{marginTop: 12}}><button className="btn bad" onClick={onDelete}>Xoá đơn này</button><button className="btn" onClick={onClose}>Đóng</button></div>
     </Dialog>
   );
