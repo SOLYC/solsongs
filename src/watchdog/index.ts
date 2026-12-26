@@ -3,6 +3,7 @@ import {DurableObject} from 'cloudflare:workers';
 import {readBoard, type Board, type BoardEvent, type BoardItem, type HealthApi, type HealthCheck, type HealthGroup, type ReleaseItem, type TroubleOrder} from '../shared/health';
 import {DEFAULT_SETTINGS, inQuiet, type MsgKind, vnHour, type WatchPlan, type WatchSettings} from '../shared/watchSettings';
 import {type Fault, type Link, LLM, needsOrders, type Orders, redAlert, todos} from './alert';
+import {readUsd, type Seen, totals, type Wallet, WALLET_SITE, walletCheck, walletNote} from './openaiWallet';
 import {COMMANDS, hookSecret, tg} from './telegram';
 import {changes} from './release';
 import {webChecks} from './web';
@@ -76,6 +77,9 @@ type State = {
   /** Thay doi cua ban dang chay, cho lenh /banmoi. */
   news?: {sha: string; text: string};
   bot?: {ok: boolean; group: string; name: string; link?: string; at: number};
+  /** So du OpenAI nguoi trong nhom nhap; chi Watch cua WALLET_SITE giu. */
+  wallet?: Wallet;
+  spent?: Seen;
 };
 
 const VN = 7 * HOUR;
@@ -215,7 +219,7 @@ export class Watch extends DurableObject<Env> {
   #mine = (chat: number) => String(chat) === String(this.#s.chat ?? this.env.TELEGRAM_CHAT_ID);
 
   /** Lenh go trong nhom. null: khong phai nhom cua minh, im lang. */
-  async command(id: string, chat: number, cmd: string): Promise<string | null> {
+  async command(id: string, chat: number, cmd: string, arg = '', name = 'Ai đó'): Promise<string | null> {
     if (!this.#mine(chat)) return null;
     const t = TARGETS[id];
     const s = this.#s;
@@ -224,8 +228,12 @@ export class Watch extends DurableObject<Env> {
     if (cmd === 'sodu') {
       const l = s.last.keys;
       const w = l?.checks.find(c => c.key === 'wallet');
-      return w ? `${t.name}: ví RunningHub ${w.note ?? 'không rõ'} (${span(now - l!.at)} trước)` : `${t.name}: chưa đọc được số dư.`;
+      const rh = w ? `${t.name}: ví RunningHub ${w.note ?? 'không rõ'} (${span(now - l!.at)} trước)` : `${t.name}: chưa đọc được số dư.`;
+      if (id !== WALLET_SITE) return rh;
+      await this.#spent(s);
+      return `Ví OpenAI, chung cho mọi bản: ${s.wallet ? `${walletNote(s.wallet, s.spent ?? {})} (ước tính từ số nhập ${clock(s.wallet.at)})` : 'chưa nhập số dư, gõ ví dụ /openai 12.5'}\n\n${rh}`;
     }
+    if (cmd === 'openai' || cmd === 'napopenai') return id === WALLET_SITE ? this.#setWallet(s, cmd === 'napopenai', arg, name, now) : null;
     if (cmd === 'kiemtra') {
       if (now - (s.forcedAt ?? 0) < 2 * MIN) return `${t.name}: vừa kiểm tra xong, chờ khoảng 2 phút rồi gọi lại.`;
       s.forcedAt = now;
@@ -239,6 +247,32 @@ export class Watch extends DurableObject<Env> {
       return ASK[cmd](t, t.api(this.env), s).catch(() => `${t.name}: chưa đọc được, web không trả lời. Gõ /tinhtrang để xem.`);
     }
     return null;
+  }
+
+  /** Doc so chi tieu OpenAI cua moi ban. Tra ten cac ban khong doc duoc. */
+  async #spent(s: State): Promise<string[]> {
+    const miss: string[] = [];
+    await Promise.all(Object.entries(TARGETS).map(async ([id, t]) => {
+      const x = await t.api(this.env).openaiSpend().catch(() => null);
+      if (x) s.spent = {...s.spent, [id]: x};
+      else miss.push(t.name);
+    }));
+    return miss;
+  }
+
+  /** /openai 12.5: so du dang thay. /napopenai 50: vua nap them. */
+  async #setWallet(s: State, add: boolean, arg: string, name: string, now: number): Promise<string> {
+    const usd = readUsd(arg);
+    if (usd === null || (add && !usd)) return add ? 'Gõ kèm số đô la vừa nạp, ví dụ /napopenai 50' : 'Gõ kèm số dư đang thấy trên trang Billing của OpenAI, ví dụ /openai 12.5';
+    if (add && !s.wallet) return 'Chưa có số dư để cộng thêm. Xem số dư trên trang Billing của OpenAI rồi gõ, ví dụ /openai 62.5';
+    const miss = await this.#spent(s);
+    // Thieu so cua mot ban thi moc sai: lan doc sau se tru ca chi tieu cu
+    if (!add && miss.length) return `Chưa ghi: không đọc được sổ chi tiêu của ${miss.join(', ')}. Thử lại sau ít phút.`;
+    s.wallet = add ? {...s.wallet!, usd: s.wallet!.usd + usd} : {usd, base: totals(s.spent ?? {}), at: now, by: name};
+    s.due.keys = 0;
+    addEvent(s, {at: now, tone: 'info', title: add ? `${name} nạp OpenAI $${usd}` : `${name} nhập số dư OpenAI $${usd}`});
+    await this.#save();
+    return `Đã ghi. Ví OpenAI ${walletNote(s.wallet, s.spent ?? {})}.`;
   }
 
   /** Nhom thuong len nhom lon (vd vua cho bot lam admin): doi sang ma moi, link cu bo. */
@@ -333,6 +367,7 @@ export class Watch extends DurableObject<Env> {
     const [d, orders] = await Promise.all([api.day(day ? 1 : 0).catch(() => null), api.trouble().catch(() => null)]);
     const off = items.filter(i => i.state === 'bad' || i.state === 'warn');
     const wallet = items.find(i => i.key === 'wallet')?.note;
+    const oa = s.wallet && items.find(i => i.key === 'openai-wallet')?.note;
     const score = `${items.filter(i => i.state === 'ok').length}/${items.length} mục đạt`;
     const when = day ? 'Hôm qua' : 'Hôm nay';
     push(s, now, 'plain', [
@@ -341,6 +376,7 @@ export class Watch extends DurableObject<Env> {
       ...(d ? [`${when}: ${d.made} bài (xong ${d.ready}, hỏng ${d.failed})${d.avgMs == null ? '' : `, trung bình ${took(d.avgMs)}`}`,
         `Đơn trả tiền: ${d.paid} · ${d.vnd.toLocaleString('vi-VN')}₫${d.simulated ? ' (thanh toán giả lập)' : ''}`] : [`${when}: chưa đọc được số liệu`]),
       ...(wallet && !off.some(i => i.key === 'wallet') ? [`Ví RunningHub: ${wallet}`] : []),
+      ...(oa && !off.some(i => i.key === 'openai-wallet') ? [`Ví OpenAI: ${oa}`] : []),
       ...(orders?.length ? [`Đơn cần xem: ${orders.length >= 50 ? 'từ 50' : orders.length}, gõ /donloi`] : orders && day ? ['Đơn cần xem: không có'] : []),
     ].join('\n'));
   }
@@ -482,7 +518,10 @@ export class Watch extends DurableObject<Env> {
     const run = async (job: Job): Promise<HealthCheck[]> => {
       if (job === 'web') return webChecks(t.origin, () => api.shareCode().catch(() => null));
       try {
-        return await api.check([job]);
+        const own = await api.check([job]);
+        if (job !== 'keys' || siteId(t) !== WALLET_SITE) return own;
+        await this.#spent(this.#s);
+        return [...own, walletCheck(this.#s.wallet, this.#s.spent ?? {})];
       } catch {
         return [{key: `rpc-${job}`, label: `Tự kiểm tra (${job})`, ok: false, note: 'worker không trả lời'}];
       }
@@ -594,6 +633,8 @@ export class Watch extends DurableObject<Env> {
 
 const same = (a: string, b: string) => a.length === b.length && [...a].reduce((d, ch, i) => d | (ch.charCodeAt(0) ^ b.charCodeAt(i)), 0) === 0;
 
+const who = (from?: {first_name?: string; last_name?: string}) => [from?.first_name, from?.last_name].filter(Boolean).join(' ').slice(0, 40) || 'Ai đó';
+
 /** Telegram goi vao day khi co lenh hoac bam nut. */
 async function telegramUpdate(u: any, env: Env, token: string) {
   const watch = (id: string) => env.WATCH.get(env.WATCH.idFromName(id));
@@ -601,18 +642,17 @@ async function telegramUpdate(u: any, env: Env, token: string) {
     await Promise.all(Object.keys(TARGETS).map(id => watch(id).moved(u.message.chat.id, u.message.migrate_to_chat_id)));
     return;
   }
-  const cmd = /^\/([a-z]+)(?:@\w+)?(?:\s|$)/.exec(u.message?.text ?? '')?.[1];
+  const [, cmd, arg] = /^\/([a-z]+)(?:@\w+)?(?:\s+([^\n]{0,40}))?/.exec(u.message?.text ?? '') ?? [];
   if (cmd) {
     const chat = u.message.chat.id;
-    const out = (await Promise.all(Object.keys(TARGETS).map(id => watch(id).command(id, chat, cmd)))).filter(Boolean);
+    const out = (await Promise.all(Object.keys(TARGETS).map(id => watch(id).command(id, chat, cmd, arg, who(u.message.from))))).filter(Boolean);
     if (out.length) await tg(token, 'sendMessage', {chat_id: chat, text: out.join('\n\n').slice(0, 4000), link_preview_options: {is_disabled: true}, ...(u.message.is_topic_message ? {message_thread_id: u.message.message_thread_id} : {})});
     return;
   }
   const q = u.callback_query;
   const id = /^take:(\w+)$/.exec(q?.data ?? '')?.[1];
   if (!q?.message || !id || !Object.hasOwn(TARGETS, id)) return;
-  const name = [q.from.first_name, q.from.last_name].filter(Boolean).join(' ').slice(0, 40) || 'Ai đó';
-  const r = await watch(id).take(q.message.chat.id, q.message.message_id, name);
+  const r = await watch(id).take(q.message.chat.id, q.message.message_id, who(q.from));
   if (!r) return;
   await Promise.all([
     tg(token, 'answerCallbackQuery', {callback_query_id: q.id, text: r.toast}),

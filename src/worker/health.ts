@@ -3,7 +3,7 @@ import {loadCompare} from './compare';
 import {WorkerEntrypoint} from 'cloudflare:workers';
 import {pickAddress, walkAddress} from '../shared/address';
 import {EMPTY_ANSWERS, type Answers} from '../shared/catalog';
-import type {Board, DayStats, HealthApi, HealthCheck, HealthGroup, ProbeState, Release, Compare, TroubleOrder, VersionInfo} from '../shared/health';
+import type {Board, DayStats, HealthApi, HealthCheck, HealthGroup, OpenAiSpend, ProbeState, Release, Compare, TroubleOrder, VersionInfo} from '../shared/health';
 import {type BotView, DEFAULT_SETTINGS, parseSettings, type WatchPlan} from '../shared/watchSettings';
 import {checkGmailLogin} from './gmailSmtp';
 import {viaOpenAI, viaRunningHub} from './llm';
@@ -14,6 +14,7 @@ import {isBalanceError, LlmError, walletUsd} from './runninghub';
 import {lastShort} from './wallet';
 import {mockLogin} from './admin/access';
 import {monthSpend} from './admin/reports';
+import {vnDay} from './spend';
 
 /** Chu cua bai hat thu: khong phai tai khoan that, de loc khoi thong ke va xoa dung bai. */
 export const PROBE_OWNER = 'watchdog@solsong.invalid';
@@ -315,6 +316,12 @@ export class Health extends WorkerEntrypoint<Env> implements HealthApi {
       this.env.DB.prepare('SELECT COUNT(DISTINCT order_id) AS paid, COALESCE(SUM(amount_vnd), 0) AS vnd FROM payment_attempts WHERE paid_at >= ? AND paid_at < ?').bind(from, to).first<{paid: number; vnd: number}>(),
     ]);
     return {...o!, ...p!, simulated: paymentConfig(this.env as unknown as Record<string, unknown>).simulated};
+  }
+
+  async openaiSpend(): Promise<OpenAiSpend> {
+    const {results} = await this.env.DB.prepare("SELECT key_tag AS k, SUM(usd) AS total, COALESCE(SUM(CASE WHEN day > ? THEN usd END), 0) AS week FROM api_spend WHERE provider = 'openai' GROUP BY key_tag")
+      .bind(vnDay(Date.now() - 7 * DAY)).all<{k: string; total: number; week: number}>();
+    return Object.fromEntries(results.map(r => [r.k, {total: r.total, week: r.week}]));
   }
 
   async report(board: Board) {
