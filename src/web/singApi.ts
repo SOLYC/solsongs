@@ -42,6 +42,6 @@ async function mock(id: string, act?: (s: M) => void): Promise<SingView> {
     photoUrl: s.photo, confirmed: s.confirmed, studio: s.studio, onShare: s.onShare, deleted: s.deleted, reshootsLeft: SING_RESHOOTS - s.reshoots,
     range: s.shootAt ? {start: s.start, end: s.start + 40} : null,
     shoot: stage && {stage, startedAt: s.shootAt, retrying: false, error: null, shot: Math.min(1, Math.max(0, (t - 2500) / 6500)), cams: [4000, 6500, 9000].map(x => (t > x ? 'done' : stage === 'shoot' ? 'run' : 'wait'))},
-    video: stage === 'ready' || (s.reshoots && s.shootAt) ? {url: '/mock/sing.mp4', downloadUrl: '/mock/sing.mp4', dur: 40, size: 24_000_000, height: 1440} : null,
+    video: stage === 'ready' || (s.reshoots && s.shootAt) ? {url: '/mock/sing.mp4', downloadUrl: '/mock/sing.mp4', dur: 40, size: 24_000_000, height: 720} : null,
   };
 }

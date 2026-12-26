@@ -12,7 +12,7 @@ import {askLlm} from './llm';
 import {suspect, type SyncWindow} from '../shared/singLab';
 import {canSync, syncResult} from './lyricSync';
 import {getRow, lyricsOf, sentTake, type Env, type OrderRow} from './pipeline';
-import {costOf, isBalanceError, isBusyError, isFailure, isSuccess, keepRaw, outputsOf, queryTask, RhError, submitHailuoH3, submitHappyWan, uploadMedia} from './runninghub';
+import {costOf, type H3Resolution, isBalanceError, isBusyError, isFailure, isSuccess, keepRaw, outputsOf, queryTask, RhError, submitHailuoH3, submitHappyWan, uploadMedia} from './runninghub';
 import {cameraPrompt, FACE_CHECK_PROMPT, FACE_CHECK_SYSTEM, h3Prompt} from './singerPrompts';
 import {PART, partsResponse, sendVideoReady, type Signer} from './slideshow';
 import {kickSync, songTiming} from './timing';
@@ -33,7 +33,9 @@ const CAM_TRIES = 3;
 /** Tong so lan gui quay cua ca don (chan ton tien khi loi lap lai). */
 const submitsMax = (v?: Shoot) => (v?.model === 'h3' ? 30 : 9);
 /** Gia model moi giay (USD), chi de uoc tinh truoc khi quay. */
-const USD_PER_SEC = {h3: 0.12, happywan: 0.13};
+const USD_PER_SEC = {'768P': 0.077, '2K': 0.12, happywan: 0.13};
+/** Do phan giai clip H3 cua don moi. */
+const H3_RES: H3Resolution = '768P';
 const PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 /** Tu `size` tro di chi de xem lai o trang Xuong video (singLab.ts); clip quay truoc 2026-12-24 khong co. */
@@ -42,6 +44,8 @@ type Cam = {tries: number; at?: number; task?: string; clip?: Clip; error?: stri
 type Shoot = {
   /** Trong: don cu, quay bang HappyWan. */
   model?: 'h3';
+  /** Trong: don H3 quay 2K truoc 2026-12-26, quay lai van 2K de cac clip cung co. */
+  res?: H3Resolution;
   stage: SingStage; jobId: string; startedAt: number; take: string; dur: number; start: number; end: number; studio: string;
   /** Anh khach va mo ta trang phuc (dung chung cho 3 goc). `sheet`: chi don cu. */
   photo?: string; look?: string; sheet?: string;
@@ -53,6 +57,7 @@ type Shoot = {
   /** Luc bao loi, de watchdog dem video hong gan day. */
   failedAt?: number;
 };
+export const h3Res = (v: Pick<Shoot, 'res'>): H3Resolution => v.res ?? '2K';
 /** Prompt cua clip thu i, dung cho ca luc quay va trang Xuong video. */
 export const promptOf = (v: Shoot, i: number) => (v.model === 'h3' ? h3Prompt(angleOf(i), v.look) : cameraPrompt(i, v.photo ? {look: v.look} : null));
 export type State = {
@@ -224,10 +229,10 @@ export async function updateSing(env: Env, row: OrderRow, body: {studio?: unknow
 }
 
 /** Tien con phai tra cho cac clip chua co hinh. Chua chia doan thi tinh theo ca doan hat, du ra vai giay lam tron. */
-function moneyLeft(v: Pick<Shoot, 'model' | 'points' | 'start' | 'end' | 'cams'>): number {
+function moneyLeft(v: Pick<Shoot, 'model' | 'res' | 'points' | 'start' | 'end' | 'cams'>): number {
   const p = v.points;
   const secs = p ? p.slice(1).reduce((n, x, i) => n + (v.cams[i]?.clip ? 0 : Math.ceil(x - p[i] - 0.01)), 0) : Math.ceil(v.end - v.start) + 5;
-  return secs * USD_PER_SEC[v.model ?? 'happywan'];
+  return secs * USD_PER_SEC[v.model === 'h3' ? h3Res(v) : 'happywan'];
 }
 /** Vi phai du cho ca video nay va cac video dang quay do (model chi tru tien khi clip xong). */
 async function checkMoney(env: Env, id: string, need: number) {
@@ -257,7 +262,7 @@ export async function startShoot(env: Env, row: OrderRow, body: {start?: unknown
   const studio = now.studio ?? occasionOf(row);
   if (now.photo && now.consentAt && !shooting(now)) {
     const kept = sameShoot(now.shoot, {take, start: range.start, photo: now.photo, studio}) ? now.shoot! : null;
-    await checkMoney(env, row.id, moneyLeft(kept ?? {model: 'h3', ...range, points: [range.start, ...planCuts(timing.lines, range.start, range.end), range.end], cams: []}));
+    await checkMoney(env, row.id, moneyLeft(kept ?? {model: 'h3', res: H3_RES, ...range, points: [range.start, ...planCuts(timing.lines, range.start, range.end), range.end], cams: []}));
   }
   await mutate(env, row.id, s => {
     editable(s);
@@ -269,7 +274,7 @@ export async function startShoot(env: Env, row: OrderRow, body: {start?: unknown
     const p = s.shoot;
     const same = sameShoot(p, {take, start: range.start, photo: s.photo, studio: s.studio ?? occasionOf(row)});
     s.shoot = {
-      model: 'h3', stage: 'timing', jobId: rid(20), startedAt: Date.now(), take, dur, ...range, studio: s.studio ?? occasionOf(row), photo: s.photo, look: s.look,
+      model: 'h3', res: same ? p!.res : H3_RES, stage: 'timing', jobId: rid(20), startedAt: Date.now(), take, dur, ...range, studio: s.studio ?? occasionOf(row), photo: s.photo, look: s.look,
       points: same ? p!.points : undefined, cams: same ? p!.cams.map(c => ({tries: 0, clip: c.clip})) : [], joinTries: 0,
     };
   });
@@ -385,6 +390,7 @@ async function stepShoot(env: Env, row: OrderRow, s: State, v: Shoot, save: Save
         const {lines} = await songTiming(env, row.id, v.take, v.dur, lyricsOf(row, v.take), () => {});
         v.points = [v.start, ...planCuts(lines, v.start, v.end), v.end];
         v.model = 'h3';
+        v.res = H3_RES;
         v.cams = v.points.slice(1).map(() => ({tries: 0}));
       }
       v.stage = 'prep';
@@ -463,7 +469,8 @@ async function stepCams(env: Env, row: OrderRow, s: State, v: Shoot, save: Save,
       c.tries++;
       s.submits++;
       const prompt = promptOf(v, i);
-      c.task = await (v.model === 'h3' ? submitHailuoH3 : submitHappyWan)(api, {prompt, images: v.refs, audio, seconds: v.secs![i]});
+      const o = {prompt, images: v.refs, audio, seconds: v.secs![i]};
+      c.task = await (v.model === 'h3' ? submitHailuoH3(api, {...o, resolution: h3Res(v)}) : submitHappyWan(api, o));
       c.at = Date.now();
       await env.BLOBS.put(key.prompt(row.id, c.task), prompt).catch(() => {});
     } catch (e) {

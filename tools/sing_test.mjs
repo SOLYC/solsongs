@@ -79,7 +79,7 @@ async function outboundService(req) {
       joins.push(await req.json());
       return R.json({callId: 'c1'});
     }
-    if (u.pathname.endsWith('/result')) return R.json({status: 'done', size: MP4, height: 1440, parts: Math.ceil(MP4 / PART), sync: sync && joins.at(-1).points.slice(1).map((_, i) => sync[i % 3])});
+    if (u.pathname.endsWith('/result')) return R.json({status: 'done', size: MP4, height: submits.at(-1).resolution === '2K' ? 1440 : 720, parts: Math.ceil(MP4 / PART), sync: sync && joins.at(-1).points.slice(1).map((_, i) => sync[i % 3])});
     if (u.pathname.includes('/out/')) return new R(new Uint8Array(u.pathname.endsWith('/0') ? Math.min(MP4, PART) : 1000));
     return new R(new Uint8Array(2000));
   }
@@ -189,9 +189,9 @@ v = await until('ord00001', x => x.shoot?.stage === 'ready');
 ok('quay xong', v.shoot?.stage === 'ready' && !!v.video, JSON.stringify(v.shoot));
 const N = joins[0].points.length - 1;
 ok('moi doan gui 1 lan + 1 quay lai', N >= 8 && N <= 12 && submits.length === N + 1, `${N} ${submits.length}`);
-ok('tham so quay', submits.every(b => b.h3 && b.resolution === '2K' && b.ratio === '16:9' && /^([5-9]|1[0-5])$/.test(b.duration) && b.imageUrls.length === 2 && b.audioUrls.length === 1));
+ok('tham so quay', submits.every(b => b.h3 && b.resolution === '768P' && b.ratio === '16:9' && /^([5-9]|1[0-5])$/.test(b.duration) && b.imageUrls.length === 2 && b.audioUrls.length === 1));
 ok('moi doan dung chung mo ta trang phuc va anh khach', submits.every(b => b.prompt.includes('Exact wardrobe: AO_XANH co tru') && b.prompt.includes('<<<image_1>>>')));
-ok('chat luong bao cho khach', v.video.height === 1440 && v.shoot.shot === 1 && v.shoot.cams.join() === 'done,done,done');
+ok('chat luong bao cho khach', v.video.height === 720 && v.shoot.shot === 1 && v.shoot.cams.join() === 'done,done,done');
 ok('khong lo mo ta trang phuc', !JSON.stringify(v).includes('AO_XANH'));
 const p = joins[0].points;
 ok('doan <= 2 phut, moi clip 5-15 giay', p.at(-1) - p[0] <= 120 && p.every((x, i) => !i || (x - p[i - 1] >= 4.99 && x - p[i - 1] <= 15.005)), p.join());
@@ -366,7 +366,7 @@ usd = 5;
 v = await api('ord00006', 'POST', 'sing/shoot', {start: 10.5, dur: 100});
 ok('vi thieu: khong quay', v.status === 503 && v.error.includes('chưa mất lượt') && !submits.length && !(await state('ord00006')).shoot && (await state('ord00006')).submits === 0, JSON.stringify(v));
 let need = (await short())?.need;
-ok('vi thieu: ghi so tien can', need > 11 && need < 14, String(need));
+ok('vi thieu: ghi so tien can', need > 7 && need < 9, String(need));
 usd = need - 0.5;
 ok('thieu mot chut cung khong quay', (await api('ord00006', 'POST', 'sing/shoot', {start: 10.5, dur: 100})).status === 503);
 // Da co san vai clip: chi can du tien cho phan con lai
@@ -431,11 +431,24 @@ ok('cron tu lam xong', JSON.parse((await db.prepare("SELECT sing_video s FROM or
 ok('het cho xep hang thi cho, khong tinh la loi', busy === 0 && submits.length === joins.at(-1).points.length - 1 && (await state('ord00004')).submits === submits.length, String(submits.length));
 ok('khong goi ra ngoai', !outside.length, outside.join());
 
+// ── Don H3 da quay 2K (khong co shoot.res): quay lai 1 goc van 2K cho dong co ──
+{
+  const st = await state('ord00004');
+  ok('don moi ghi 768P', st.shoot.res === '768P');
+  const {res: _r, ...shoot} = st.shoot;
+  await db.prepare('UPDATE orders SET sing_video = ? WHERE id = ?').bind(JSON.stringify({...st, shoot}), 'ord00004').run();
+  submits.length = 0;
+  await api('ord00004', 'POST', 'sing/reshoot', {cam: 2});
+  v = await until('ord00004', done);
+  ok('don 2K cu quay lai van 2K', v.shoot.stage === 'ready' && v.video.height === 1440 && submits.length > 0 && submits.every(b => b.h3 && b.resolution === '2K'), `${v.video?.height} ${submits.map(b => b.resolution + b.duration)}`);
+  await db.prepare('UPDATE orders SET sing_video = ? WHERE id = ?').bind(JSON.stringify(st), 'ord00004').run();
+}
+
 // ── Don cu quay bang HappyWan (3 doan dai, khong co shoot.model), tu to nhan vat: quay lai van dung HappyWan va to do ──
 {
   const st = await state('ord00004');
   await kv.put('singsheet/ord00004/tocu', new Uint8Array(2000));
-  const {photo: _p, look: _l, model: _m, ...shoot} = st.shoot;
+  const {photo: _p, look: _l, model: _m, res: _r, ...shoot} = st.shoot;
   Object.assign(shoot, {points: [0, 40, 80, 120], secs: [40, 40, 40], cams: shoot.cams.slice(0, 3)});
   await db.prepare('UPDATE orders SET sing_video = ? WHERE id = ?').bind(JSON.stringify({...st, draws: 1, sheet: {id: 'tocu', status: 'ready', tries: 1, at: 1}, shoot: {...shoot, sheet: 'tocu'}}), 'ord00004').run();
   submits.length = 0;

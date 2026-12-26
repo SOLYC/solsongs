@@ -223,14 +223,15 @@ export function submitHappyWan(apiKey: string, o: {prompt: string; images: strin
 
 /**
  * minimax/hailuo-h3/multimodal-to-video: anh tham chieu + 1 doan tieng (WAV/MP3 2-15 giay) -> video khop mieng.
- * Thoi luong la so giay tron 5-15.
+ * Thoi luong la so giay tron 5-15. 768P ra 1344x768, 2K ra 2560x1440.
  */
-export function submitHailuoH3(apiKey: string, o: {prompt: string; images: string[]; audio: string; seconds: number}): Promise<string> {
+export type H3Resolution = '768P' | '2K';
+export function submitHailuoH3(apiKey: string, o: {prompt: string; images: string[]; audio: string; seconds: number; resolution: H3Resolution}): Promise<string> {
   return submit(apiKey, 'minimax/hailuo-h3/multimodal-to-video', {
     prompt: o.prompt,
     imageUrls: o.images,
     audioUrls: [o.audio],
-    resolution: '2K',
+    resolution: o.resolution,
     duration: String(o.seconds),
     ratio: '16:9',
     aigc_watermark: false,
