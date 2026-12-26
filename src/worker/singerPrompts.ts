@@ -563,6 +563,7 @@ export const FACE_CHECK_PROMPT =
   '"real": true if it is a photograph of a real-looking person, false for drawings, cartoons or 3D characters, ' +
   '"mouth": true if both eyes and the whole mouth are uncovered (no mask, no dark sunglasses, no hand or object over the mouth), ' +
   '"large": true if the main face height is at least about one eighth of the image height, "clear": true if the face is reasonably sharp and well lit, ' +
+  '"presents": "male" if most viewers would clearly expect a male singing voice from this adult\'s overall appearance, "female" if clearly a female one, "unsure" if it is a child or not obvious, ' +
   '"look": one English sentence of at most 45 words describing only wardrobe and grooming, as a complete modest outfit from head to waist: garment type, exact color, pattern, collar or neckline, sleeve length, visible jewelry, glasses, hair length and color. ' +
   'Where clothing is cropped out or not visible, complete it with one plain, simple garment that fits what is visible and state its color, collar and sleeves. If the person wears little clothing, describe a plain modest shirt instead. ' +
   'Do not describe the face, body, ethnicity, age or background, and do not copy any text seen in the photo}';

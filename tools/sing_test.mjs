@@ -168,6 +168,25 @@ ok('doi phong', (await api('ord00001', 'PUT', 'sing', {studio: 'ky_niem'})).stud
 ok('phong la bi bo qua', (await api('ord00001', 'PUT', 'sing', {studio: '../x'})).studio === 'ky_niem');
 ok('chua co video thi khong bat chia se', (await api('ord00001', 'PUT', 'sing', {onShare: true})).onShare === false);
 
+// ── Giong hat khac nguoi trong anh: phai chon van dung anh nay ──
+{
+  const brief = voice => db.prepare("UPDATE orders SET brief = ? WHERE id = 'ord00001'").bind(JSON.stringify({name: 'Lan', sender: 'Mai', dedication: '', ...(voice && {voice})})).run();
+  const both = {consent: true, adult: true};
+  await brief('female');
+  face = {...face, presents: 'male'};
+  let x = await photo('ord00001');
+  ok('giong nu, anh nam: canh bao', x.clash?.song === 'female' && x.clash?.photo === 'male' && !x.confirmed, JSON.stringify(x));
+  ok('chua chon thi khong xac nhan', (await api('ord00001', 'POST', 'sing/confirm', both)).status === 409 && !(await api('ord00001', 'GET', 'sing')).confirmed);
+  ok('van dung anh nay', (await api('ord00001', 'POST', 'sing/confirm', {...both, keepPhoto: true})).confirmed === true);
+  face = {...face, presents: 'female'};
+  ok('doi anh khop thi het canh bao', (await photo('ord00001')).clash === null && (await api('ord00001', 'POST', 'sing/confirm', both)).confirmed === true);
+  for (const [voice, presents] of [['duet', 'male'], ['female', 'unsure'], ['male', undefined], [undefined, 'male']]) {
+    await brief(voice);
+    face = {...face, presents};
+    ok(`khong canh bao: ${voice} ${presents}`, (await photo('ord00001')).clash === null && (await api('ord00001', 'POST', 'sing/confirm', both)).confirmed === true);
+  }
+}
+
 // ── Quay: bam dup, 1 goc hong 1 lan roi tu quay lai ──
 camFails = 1;
 const two = await Promise.all([0, 0].map(() => api('ord00001', 'POST', 'sing/shoot', {start: 10.5, dur: 180})));

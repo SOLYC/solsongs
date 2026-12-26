@@ -13,9 +13,9 @@ export const sendSingPhoto = (id: string, blob: Blob) => (MOCK ? mock(id, s => {
   s.photo = URL.createObjectURL(blob);
   s.confirmed = false;
 }) : call(id, 'POST', '/photo', blob, 'image/jpeg'));
-export const confirmPhoto = (id: string) => (MOCK ? mock(id, s => {
+export const confirmPhoto = (id: string, keepPhoto: boolean) => (MOCK ? mock(id, s => {
   s.confirmed = true;
-}) : call(id, 'POST', '/confirm', JSON.stringify({consent: true, adult: true})));
+}) : call(id, 'POST', '/confirm', JSON.stringify({consent: true, adult: true, keepPhoto})));
 export const saveSing = (id: string, patch: {studio?: string; onShare?: boolean}) => (MOCK ? mock(id, s => Object.assign(s, patch)) : call(id, 'PUT', '', JSON.stringify(patch)));
 export const shootSing = (id: string, o: {start: number; dur: number}) => (MOCK ? mock(id, s => {
   s.shootAt = Date.now();
@@ -39,7 +39,10 @@ async function mock(id: string, act?: (s: M) => void): Promise<SingView> {
   const t = Date.now() - s.shootAt;
   const stage = s.shootAt ? (STEPS.find(([until]) => t < until)?.[1] ?? 'ready') : null;
   return {
-    photoUrl: s.photo, confirmed: s.confirmed, studio: s.studio, onShare: s.onShare, deleted: s.deleted, reshootsLeft: SING_RESHOOTS - s.reshoots,
+    photoUrl: s.photo, confirmed: s.confirmed,
+    // ?clash=1: xem canh bao giong hat khac anh
+    clash: s.photo && new URLSearchParams(location.search).has('clash') ? {song: 'female', photo: 'male'} : null,
+    studio: s.studio, onShare: s.onShare, deleted: s.deleted, reshootsLeft: SING_RESHOOTS - s.reshoots,
     range: s.shootAt ? {start: s.start, end: s.start + 40} : null,
     shoot: stage && {stage, startedAt: s.shootAt, retrying: false, error: null, shot: Math.min(1, Math.max(0, (t - 2500) / 6500)), cams: [4000, 6500, 9000].map(x => (t > x ? 'done' : stage === 'shoot' ? 'run' : 'wait'))},
     video: stage === 'ready' || (s.reshoots && s.shootAt) ? {url: '/mock/sing.mp4', downloadUrl: '/mock/sing.mp4', dur: 40, size: 24_000_000, height: 720} : null,

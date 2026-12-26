@@ -24,10 +24,13 @@ export const angleOf = (i: number) => i % CAMERAS.length;
 
 /** review: may nghi lech mieng, cho nhan vien xem truoc khi giao (khach thay la 'save' kem checking). */
 export type SingStage = 'timing' | 'prep' | 'shoot' | 'join' | 'save' | 'review' | 'ready' | 'failed';
+export type Sex = 'male' | 'female';
 export type SingView = {
   photoUrl: string | null;
   /** Da xac nhan 2 o ve nguoi trong anh dang dung. */
   confirmed: boolean;
+  /** Giong hat cua bai khac voi nguoi trong anh: khach phai chon van dung anh nay thi moi xac nhan duoc. */
+  clash: {song: Sex; photo: Sex} | null;
   studio: string;
   range: {start: number; end: number} | null;
   /** cams: trang thai 3 goc may (moi goc gom nhieu doan); shot: phan da quay xong, 0-1. */
