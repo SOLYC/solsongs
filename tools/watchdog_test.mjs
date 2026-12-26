@@ -91,6 +91,7 @@ export class Health extends WorkerEntrypoint {
   async shareCode() { await this.#w(); return this.env.REAL.shareCode(); }
   async trouble() { await this.#w(); return this.env.REAL.trouble(); }
   async day(n) { await this.#w(); return this.env.REAL.day(n); }
+  async openaiSpend() { if ((await this.#w()).noSpend) throw new Error('chua co'); return this.env.REAL.openaiSpend(); }
   async plan() { await this.#w(); return this.env.REAL.plan(); }
   async probeStart() { return this.env.REAL.probeStart(); }
   async probeState(id) { return this.env.REAL.probeState(id); }
@@ -413,7 +414,7 @@ w.rpcDown = true;
 ok('web chet: lenh van tra loi', (await say('/homnay')).calls[0].b.text.includes('web không trả lời'));
 w.rpcDown = false;
 ok('nhom la khong hoi duoc so lieu', (await say('/homnay', -999)).calls.length === 0);
-ok('tu dang ky bang lenh mot lan', calls.filter(c => c.method === 'setMyCommands').length === 1 && calls.find(c => c.method === 'setMyCommands').b.commands.length === 7);
+ok('tu dang ky bang lenh mot lan', calls.filter(c => c.method === 'setMyCommands').length === 1 && calls.find(c => c.method === 'setMyCommands').b.commands.length === 9);
 await db.prepare("DELETE FROM payment_attempts").run();
 await db.prepare("DELETE FROM orders WHERE id LIKE '%00000009'").run();
 w.moved = true;
@@ -603,6 +604,51 @@ ok('quay lai duoc thi bao on', (await tick(31)).includes('🟢'));
   ok('v1 khong thay don cua live', !((await dog.command('v1', -500, 'donloi')) ?? (await dog.command('v1', -100999, 'donloi'))).includes('livehong001'));
   ok('bang so sanh chi v1 tra loi', (await liveDog.command('live', s0, 'khacnhau')) === null);
   x = await said('/homnay');
+  // ── So du OpenAI uoc tinh: mot vi chung cho hai ban ──
+  const spend = (d, key, usd, ago = 0) => d.prepare("INSERT INTO api_spend (day, provider, key_tag, kind, calls, usd, tokens_in, tokens_out) VALUES (?1, 'openai', ?2, 'llm', 1, ?3, 0, 0) ON CONFLICT(day, provider, key_tag, kind) DO UPDATE SET usd = usd + excluded.usd")
+    .bind(new Date(Date.now() + 7 * 3600e3 - ago * 86400e3).toISOString().slice(0, 10), key, usd).run();
+  const homnay = x;
+  await spend(liveDb, 'keylive', 40, 30);
+  await spend(db, 'keyv1', 7, 20);
+  x = await said('/sodu');
+  ok('openai: chua nhap thi nhac nhap', x.includes('chưa nhập số dư') && x.includes('/openai 12.5') && x.includes('ví RunningHub') && x.includes('v1.solsong.ai'), x);
+  ok('openai: chua nhap thi khong bao', !(await t(31)).includes('OpenAI'));
+  ok('openai: nap khi chua co so du', (await said('/napopenai 50')).includes('Chưa có số dư'));
+  for (const bad of ['/openai', '/openai abc', '/openai -5', '/openai 999999', '/openai 1e3']) ok(`openai: tu choi ${bad}`, (await said(bad)).startsWith('Gõ kèm số dư'));
+  ok('openai: nap 0 dong', (await said('/napopenai 0')).startsWith('Gõ kèm số đô la'));
+  w.noSpend = true;
+  x = await said('/openai 20');
+  ok('openai: thieu so cua mot ban thi khong ghi', x.includes('Chưa ghi') && x.includes('v1.solsong.ai') && (await said('/sodu')).includes('chưa nhập số dư'), x);
+  w.noSpend = false;
+  x = await said('/openai@solsong_bot 20,5');
+  ok('openai: ghi so du, khong tru chi tieu cu', x.includes('Đã ghi') && x.includes('còn khoảng $20.50') && !x.includes('ngày') && x.split('Đã ghi').length === 2, x);
+  await spend(liveDb, 'keylive', 3);
+  await spend(db, 'keyv1', 1);
+  await spend(db, 'keymoi', 0.5);
+  x = await said('/sodu');
+  ok('openai: tru ca hai ban va key moi', x.includes('còn khoảng $16.00') && x.includes('đủ khoảng 24 ngày'), x);
+  await spend(db, 'keylive', 3);
+  ok('openai: cung key cung so thi khong tru hai lan', (await said('/sodu')).includes('còn khoảng $16.00'));
+  ok('openai: con du thi khong bao', !(await t(31)).includes('OpenAI'));
+  await spend(liveDb, 'keylive', 12);
+  x = await t(31);
+  ok('openai: sap het thi bao vang mot lan, co nut nap', x.includes('🟡 solsong.ai cần để ý') && x.includes('Ví OpenAI (ước tính): còn khoảng $4.00') && x.includes('/napopenai') && JSON.stringify(last()).includes('platform.openai.com/settings/organization/billing'), x);
+  ok('openai: khong nhac lai lien', !(await t(31)).includes('OpenAI'));
+  await dog.tick('v1', (now += 31 * MIN));
+  ok('openai: v1 khong bao trung', !(await kv.get('health/board')).includes('Ví OpenAI'));
+  ok('openai: co trong bang admin cua live', (await liveKv.get('health/board')).includes('Ví OpenAI (ước tính)'));
+  w.noSpend = true;
+  ok('openai: mot ban khong tra loi thi dung so cu', (await said('/sodu')).includes('còn khoảng $4.00'));
+  w.noSpend = false;
+  x = await said('/napopenai 50');
+  ok('openai: nap thi cong them', x.includes('còn khoảng $54.00'), x);
+  x = await t(1);
+  ok('openai: nap xong bao on ngay', x.includes('🟢 solsong.ai đã ổn lại') && x.includes('Ví OpenAI'), x);
+  await spend(liveDb, 'keylive', 60);
+  ok('openai: uoc tinh am', (await said('/sodu')).includes('ước tính đã hết'));
+  ok('openai: nhom la khong nhap duoc', (await update({message: {text: '/openai 5', chat: {id: -999}}})).calls.length === 0);
+  await said('/openai 100');
+  x = homnay;
   ok('hoi trong nhom: live truoc', x.includes('📊 solsong.ai hôm nay') && !x.split('\n')[0].includes('v1'), x);
 }
 
