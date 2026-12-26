@@ -8,7 +8,7 @@
 
 | Gói/dịch vụ | Giá niêm yết | Quyền lợi |
 |---|---:|---|
-| Gói cơ bản | 2.000₫ | Mở khóa 2 bản nghe thử ban đầu và thêm 2 lượt tạo; mỗi lượt gồm 2 bản, tổng cộng tối đa 6 bản hoàn chỉnh. |
+| Gói cơ bản | 149.000₫ | Mở khóa 2 bản nghe thử ban đầu và thêm 2 lượt tạo; mỗi lượt gồm 2 bản, tổng cộng tối đa 6 bản hoàn chỉnh. |
 | Tải chất lượng cao và file lời | +99.000₫ | File WAV chất lượng cao cho từng bản và file lời bài hát. |
 | Gói acoustic | +49.000₫ | Tải các bản acoustic của tối đa 6 bài; định dạng MP3 và/hoặc WAV theo yêu cầu, tối đa 12 file nếu lấy cả hai định dạng cho 6 bài. |
 | Gói karaoke | +49.000₫ | Video MP4 có lời chạy, beat không lời WAV và file lời có mốc LRC/SRT. |

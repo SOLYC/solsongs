@@ -205,8 +205,8 @@ try {
   };
   check('test price', await price('sid-thu'), [5000, '500000']);
   check('test price, two products', await price('sid-thu', ['song', 'karaoke']), [10000, '1000000']);
-  check('other customer pays full', await price('sid-khach', ['song', 'karaoke']), [51000, '5100000']);
-  check('not signed in pays full', await price(null, ['song', 'karaoke']), [51000, '5100000']);
+  check('other customer pays full', await price('sid-khach', ['song', 'karaoke']), [198000, '19800000']);
+  check('not signed in pays full', await price(null, ['song', 'karaoke']), [198000, '19800000']);
   // Bien that cua ban chinh: video dang ban, dung gia
   check('main readiness', await (await tester.dispatchFetch('https://solsong.ai/api/payments/readiness')).json(), {status: 'READY', enabled: true, provider: 'vnpay', environment: 'production', simulated: false, videoOpen: true});
   await tdb.prepare('UPDATE orders SET unlocked_at = 1').run();

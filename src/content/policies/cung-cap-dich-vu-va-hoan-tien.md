@@ -12,14 +12,14 @@ Solsong cung cấp sản phẩm dưới dạng nội dung số, không giao hàn
 1. Khách kể câu chuyện theo câu hỏi trên website hoặc cung cấp lời bài hát.
 2. Khách nhập và xác minh email; số Zalo là tùy chọn.
 3. Hệ thống tạo 2 bản nghe thử ban đầu. Khách có thể dừng tại đây mà không phải mua gói.
-4. Sau khi thanh toán gói cơ bản 2.000₫, khách mở khóa các bản hoàn chỉnh và 2 lượt tạo thêm, mỗi lượt gồm 2 bản; tối đa 6 bản hoàn chỉnh.
+4. Sau khi thanh toán gói cơ bản 149.000₫, khách mở khóa các bản hoàn chỉnh và 2 lượt tạo thêm, mỗi lượt gồm 2 bản; tối đa 6 bản hoàn chỉnh.
 5. Khách nghe trên Solsong qua link. File tải và tiện ích bổ sung phụ thuộc gói đã mua; hệ thống gửi email khi bài được tạo thành công.
 
 Thời lượng bài hoàn chỉnh dự kiến khoảng 2 phút. Mỗi lượt tạo thường mất khoảng 1–3 phút nhưng có thể thay đổi theo tình trạng hệ thống và nhà cung cấp AI.
 
 ## 2. Gói và tiện ích bổ sung
 
-- Gói cơ bản: 2.000₫.
+- Gói cơ bản: 149.000₫.
 - Tải chất lượng cao và file lời: +99.000₫.
 - Gói acoustic: +49.000₫ cho các bản acoustic của tối đa 6 bài; định dạng MP3 và/hoặc WAV theo yêu cầu, tối đa 12 file nếu lấy cả hai định dạng.
 - Gói karaoke: +49.000₫; gồm video MP4 có lời chạy, beat không lời WAV và file lời có mốc LRC/SRT.
