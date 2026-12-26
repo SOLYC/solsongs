@@ -299,19 +299,19 @@ export function Home({onStart, onAlbum, onMine}: {
           <div className="h-phone" id="thuoc-phim">
             <video
               ref={heroRef}
-              src="/home/sample.mp4"
-              poster="/home/sample-poster.jpg"
+              src="/home/me-van-cho-con.mp4"
+              poster="/home/me-van-cho-con.jpg"
               muted
               loop
               playsInline
               preload="metadata"
-              aria-label="Video mẫu Ngày mưa của mẹ"
+              aria-label="Video mẫu Mẹ vẫn chờ con"
             />
             <button className="h-sound" onClick={toggleSound} aria-label={isMuted ? 'Bật âm thanh' : 'Tắt âm thanh'}>
               {isMuted ? '🔇 Chạm để nghe' : '🔊 Đang phát'}
             </button>
             <div className="h-phone-cap">
-              Video mẫu · <i>Ngày mưa của mẹ</i>
+              Video mẫu · <i>Mẹ vẫn chờ con</i>
             </div>
           </div>
         </div>
