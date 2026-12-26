@@ -20,7 +20,7 @@ const staging = {...unstable_readConfig({config: 'wrangler.jsonc', env: 'staging
 const main = {...unstable_readConfig({config: 'wrangler.jsonc'}).vars, VNPAY_HASH_SECRET: SECRET};
 check('wrangler staging vars', [staging.APP_ENV, staging.VNPAY_ENV, staging.PAYMENT_MOCK_ENABLED], ['staging', 'test', 'true']);
 check('main has no simulated flag', main.PAYMENT_MOCK_ENABLED, undefined);
-check('video sales: staging on, main off', [staging.VIDEO_ENABLED, main.VIDEO_ENABLED], ['true', undefined]);
+check('video sales on for staging and main', [staging.VIDEO_ENABLED, main.VIDEO_ENABLED], ['true', 'true']);
 
 // Gia lap chi chay o staging
 for (const appEnv of ['local', 'test', 'staging', 'production', undefined]) for (const vnpayEnv of ['test', 'production']) {
@@ -81,7 +81,8 @@ async function prepare(mf) {
 }
 const mf = start({...staging, PAYMENT_MOCK_ENABLED: 'false'});
 const {VNPAY_HASH_SECRET: _secret, ...noSecret} = staging;
-const live = start(main); // bien cua ban chinh: video chua mo ban
+const {VIDEO_ENABLED: _video, ...noVideo} = main;
+const live = start(noVideo); // bien cua ban chinh, tat ban video
 const tester = start({...main, PAYMENT_TEST_EMAILS: 'Thu@test.vn, khac@test.vn'});
 const sim = start(noSecret); // dung nhu v1: co gia lap, khong co secret VNPAY
 try {
@@ -138,7 +139,7 @@ try {
   check('sim add-on granted', (await sdb.prepare('SELECT dl_paid FROM orders').first()).dl_paid, 1);
   check('sim video on sale', (await buy(['slideshow'], 'payment-env-test-0005')).status, 200);
 
-  // ── 4. Ban chinh: video "Sap ra mat", may chu tu choi, khong ghi giao dich ──
+  // ── 4. Ban chinh khi tat VIDEO_ENABLED: video "Sap ra mat", may chu tu choi, khong ghi giao dich ──
   const ldb = await prepare(live);
   const lcall = (path, init = {}) => live.dispatchFetch(`https://solsong.ai${path}`, {redirect: 'manual', ...init});
   let n = 0;
@@ -206,6 +207,11 @@ try {
   check('test price, two products', await price('sid-thu', ['song', 'karaoke']), [10000, '1000000']);
   check('other customer pays full', await price('sid-khach', ['song', 'karaoke']), [51000, '5100000']);
   check('not signed in pays full', await price(null, ['song', 'karaoke']), [51000, '5100000']);
+  // Bien that cua ban chinh: video dang ban, dung gia
+  check('main readiness', await (await tester.dispatchFetch('https://solsong.ai/api/payments/readiness')).json(), {status: 'READY', enabled: true, provider: 'vnpay', environment: 'production', simulated: false, videoOpen: true});
+  await tdb.prepare('UPDATE orders SET unlocked_at = 1').run();
+  check('main sells the photo video', await price('sid-khach', ['slideshow']), [99000, '9900000']);
+  check('main sells the singing video', await price('sid-khach', ['sing']), [499000, '49900000']);
   check('no outside requests', outside, []);
 } finally {
   await Promise.all([mf.dispose(), sim.dispose(), live.dispose(), tester.dispose()]);
