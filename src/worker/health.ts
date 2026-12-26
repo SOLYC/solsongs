@@ -33,7 +33,10 @@ export function reason(e: unknown): string {
   const m = e instanceof LlmError && e.status ? `${e.status} ${text(e)}` : text(e);
   if (isBalanceError(new Error(m)) || /insufficient_quota|exceeded your current quota|no credits remaining|hết tiền/i.test(m)) return EMPTY;
   if (/security audit|moderation|kiểm duyệt/i.test(m)) return 'nội dung bị từ chối';
-  if (/\(535\)/.test(m)) return 'Gmail từ chối đăng nhập (535), kiểm tra App Password';
+  if (/\(535\)/.test(m)) {
+    const code = /\b5\.7\.\d+/.exec(m)?.[0];
+    return `Gmail từ chối đăng nhập (535), kiểm tra App Password${code ? `, mã Google ${code}` : ''}`;
+  }
   if (/\b401\b|invalid.{0,10}key|unauthorized/i.test(m)) return 'key sai hoặc đã bị thu hồi (401)';
   if (/\b403\b/.test(m)) return 'bị chặn (403)';
   if (/\b429\b|busy|quá tải/i.test(m)) return 'quá tải';
@@ -74,7 +77,10 @@ const GROUPS: Record<HealthGroup, (env: Env) => Promise<HealthCheck>[]> = {
     one('gmail', 'Gửi email (Gmail)', async () => {
       const user = env.SMTP_GMAIL_USER?.trim();
       if (!user || !env.SMTP_GMAIL_APP_PASSWORD) return missing('tài khoản Gmail');
-      await checkGmailLogin(user, env.SMTP_GMAIL_APP_PASSWORD);
+      await checkGmailLogin(user, env.SMTP_GMAIL_APP_PASSWORD).catch(e => {
+        console.error('gmail login check failed:', e instanceof Error ? e.message : String(e));
+        throw e;
+      });
     }),
     one('wallet', 'Ví RunningHub', async () => {
       const [usd, {settings: c}, short] = await Promise.all([walletUsd(env.RUNNINGHUB_API_KEY), loadBot(env), lastShort(env)]);
