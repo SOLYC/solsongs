@@ -76,7 +76,7 @@ const FAQ: [string, string][] = [
   ['Tôi nhận được những gì?', 'Bài hát trọn vẹn khoảng 2 phút và một đường link chia sẻ riêng — người nhận nghe ngay trên Solsong. Muốn tải file WAV chất lượng cao và lời bài hát về máy: thêm 99.000đ.'],
   ['Mất bao lâu?', 'Bản nghe thử có sau vài phút. Mở khoá xong là có ngay bài hát trọn vẹn và link chia sẻ.'],
   ['Nếu bản đầu tiên chưa ưng thì sao?', 'Bạn được nghe thử miễn phí trước khi thanh toán, chưa ưng thì chưa cần trả tiền. Sau khi thanh toán, nếu vẫn chưa hài lòng, bạn có thêm 2 lần tạo lại, mỗi lần 2 bản mới.'],
-  ['Ảnh gia đình của tôi được dùng thế nào?', 'Ảnh bìa chỉ dùng để trình bày album và video lyric của bạn. Bạn cần có quyền dùng ảnh và sự đồng ý của người trong ảnh.'],
+  ['Ảnh gia đình của tôi được dùng thế nào?', 'Ảnh bìa chỉ dùng để trình bày album và video của bạn. Bạn cần có quyền dùng ảnh và sự đồng ý của người trong ảnh.'],
   ['Tôi có được chia sẻ bài hát không?', 'Có. Bạn được tặng, phát trong gia đình và đăng lên mạng xã hội cá nhân. Sử dụng thương mại theo điều khoản riêng.'],
 ];
 
@@ -344,7 +344,7 @@ export function Home({onStart, onAlbum, onMine}: {
             <article>
               <b>03</b>
               <h3>Album mang hình người ấy</h3>
-              <p>Gom các bài hát vào một album với ảnh bìa của chính người ấy. Mỗi bài có video lyric: ảnh trong khung polaroid, lời chạy theo từng chữ.</p>
+              <p>Gom các bài hát vào một album với ảnh bìa của chính người ấy. Mỗi bài có video: ảnh trong khung polaroid, sóng âm chạy theo nhạc.</p>
             </article>
           </div>
         </div>
