@@ -443,7 +443,7 @@ export function AlbumStudio({orderIds, onHome, onSong, onNewSong}: {
           draw: (t, lv) => paint(c, t, {...m, lines: P.lines, dur: P.D, levels: lv, hint: ''}),
           onProgress: (sec, total) => setExp({id: T.orderId, pct: Math.round((sec / total) * 100)}),
         });
-        if (blob) file = {url: URL.createObjectURL(blob), name: `${fileName(T.title)} - video lyric.mp4`};
+        if (blob) file = {url: URL.createObjectURL(blob), name: `${fileName(T.title)} - solsong.ai.mp4`};
       } else {
         // Du phong (vd Firefox chua ma hoa duoc AAC): ghi theo thoi gian that nhu truoc
         const mime = recorderMime();
@@ -465,12 +465,12 @@ export function AlbumStudio({orderIds, onHome, onSong, onNewSong}: {
         await player.play(T, dest, (sec, total) => setExp({id: T.orderId, pct: Math.round((sec / total) * 100)}));
         rec.stop();
         const blob = await done;
-        file = {url: URL.createObjectURL(blob), name: `${fileName(T.title)} - video lyric.${blob.type.includes('mp4') ? 'mp4' : 'webm'}`};
+        file = {url: URL.createObjectURL(blob), name: `${fileName(T.title)} - solsong.ai.${blob.type.includes('mp4') ? 'mp4' : 'webm'}`};
       }
       if (!file) return;
       setFiles(f => ({...f, [T.orderId]: file!}));
       saveFile(file);
-      setStatus(`✓ Đã tải video lyric “${T.title}”. Bấm ✓ Đã tải để tải lại.`);
+      setStatus(`✓ Đã tải video “${T.title}”. Bấm ✓ Đã tải để tải lại.`);
     } catch (e) {
       setStatus(`Không xuất được video: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -509,7 +509,7 @@ export function AlbumStudio({orderIds, onHome, onSong, onNewSong}: {
       <button
         type="button"
         className={['vdl', has && 'done', s.need === 'dl' && 'pay'].filter(Boolean).join(' ')}
-        title={has ? 'Tải lại video lyric' : s.need === 'dl' ? 'Mở khoá tải về cho bài này' : 'Dựng và tải video lyric 9:16 (MP4)'}
+        title={has ? 'Tải lại video' : s.need === 'dl' ? 'Mở khoá tải về cho bài này' : 'Dựng và tải video 9:16 (MP4)'}
         disabled={busy}
         onClick={e => {
           e.preventDefault();
@@ -623,7 +623,7 @@ export function AlbumStudio({orderIds, onHome, onSong, onNewSong}: {
                 )}
               </div>
             </div>
-            <p className="note">Bấm <b>⬇ Video</b> ở từng bài để tải video lyric 9:16 (MP4) về máy: ảnh bìa trong khung polaroid, lời chạy theo từng chữ, sóng âm theo nhạc.</p>
+            <p className="note">Bấm <b>⬇ Video</b> ở từng bài để tải video 9:16 (MP4) về máy: ảnh bìa trong khung polaroid, sóng âm chạy theo nhạc.</p>
             <div className="mstatus light" aria-live="polite">{status}</div>
             {/* Canvas an de dung video khi tai ve */}
             <canvas ref={canvas} width={720} height={1280} hidden />
@@ -811,7 +811,7 @@ function AlbumPlayer({meta, tracks, error = null, hint, request, onCur, children
       ) : (
         <>
           <div className="pl-art" onClick={toggle}>
-            <canvas ref={canvas} width={540} height={960} aria-label="Video lyric của album" />
+            <canvas ref={canvas} width={540} height={960} aria-label="Video của album" />
           </div>
           <div className="pl-meta">
             <div>

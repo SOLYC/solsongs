@@ -204,7 +204,7 @@ export function Listen({code, onCreate}: {code: string; onCreate: () => void}) {
           {videoUrl && (
             <video key={videoUrl} ref={video} className={`${sing || song?.slideshowRatio === '16:9' ? 'land' : ''}${outside ? ' off' : ''}`} src={videoUrl} muted playsInline preload="auto" aria-label={sing ? 'Video hát, tạo bằng AI' : 'Video ảnh kỷ niệm'} />
           )}
-          {(!videoUrl || sing) && <canvas ref={canvas} className={videoUrl && !outside ? 'off' : undefined} width={540} height={960} aria-label="Video lời bài hát" />}
+          {(!videoUrl || sing) && <canvas ref={canvas} className={videoUrl && !outside ? 'off' : undefined} width={540} height={960} aria-label="Ảnh bìa bài hát" />}
         </div>
         <div className="pl-meta">
           <div>
