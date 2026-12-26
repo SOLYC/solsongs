@@ -9,7 +9,7 @@ import {verdict, type LabCam, type LabItem, type LabVideo} from '../shared/singL
 import {angleOf, CAMERAS} from '../shared/singVideo';
 import {normEmail, SESSION_COOKIE, sessionUser, sha256} from './auth';
 import {getRow, type Env, type OrderRow} from './pipeline';
-import {key, promptOf, readState, type State} from './singVideo';
+import {key, h3Res, promptOf, readState, type State} from './singVideo';
 import {PART, partsResponse} from './slideshow';
 
 const EMAILS = 'lab/emails';
@@ -100,7 +100,7 @@ lab.get('/videos/:id', async c => {
     ...base, studio: v.studio, start: v.start, end: v.end, cost: s.cost, error: v.error ?? null, look: v.look ?? null,
     photo: v.photo || v.sheet ? `${media}/photo?v=${v.photo ?? v.sheet}` : null, studioImg: `/studio/${v.studio}.jpg`, song: `${media}/song?v=${v.take}`,
     final: s.file ? `${media}/final?v=${s.file.jobId}` : null, cams,
-    ...(v.model === 'h3' ? {model: 'minimax/hailuo-h3/multimodal-to-video', format: '2K · 16:9 · 24 hình/giây'} : {model: 'alibaba/happywan-standard/reference-to-video', format: '720p · 16:9 · 24 hình/giây'}),
+    ...(v.model === 'h3' ? {model: 'minimax/hailuo-h3/multimodal-to-video', format: `${h3Res(v)} · 16:9 · 24 hình/giây`} : {model: 'alibaba/happywan-standard/reference-to-video', format: '720p · 16:9 · 24 hình/giây'}),
   };
   return c.json(out);
 });
