@@ -14,7 +14,7 @@ import {canSync, syncResult} from './lyricSync';
 import {getRow, lyricsOf, sentTake, type Env, type OrderRow} from './pipeline';
 import {costOf, type H3Resolution, isBalanceError, isBusyError, isFailure, isSuccess, keepRaw, outputsOf, queryTask, RhError, submitHailuoH3, submitHappyWan, uploadMedia} from './runninghub';
 import {cameraPrompt, FACE_CHECK_PROMPT, FACE_CHECK_SYSTEM, h3Prompt} from './singerPrompts';
-import {PART, partsResponse, sendVideoReady, type Signer} from './slideshow';
+import {PART, partsResponse, sendVideoReady, type Signer, videoName} from './slideshow';
 import {kickSync, songTiming} from './timing';
 import {canAfford, markShort} from './wallet';
 import {logFail, logSpend} from './spend';
@@ -648,7 +648,7 @@ export function singMediaKey(row: OrderRow, kind: string): string | null {
 export async function singMedia(env: Env, row: OrderRow, kind: string, k: string, range: string | undefined, download: boolean) {
   if (kind === 'video') {
     const f = readState(row).file!;
-    return partsResponse(env, i => `${k}/${i}`, f, `${(row.title ?? 'Solsong').replace(/[\\/:*?"<>|]+/g, ' ').trim()} - video hat.mp4`, range, download);
+    return partsResponse(env, i => `${k}/${i}`, f, videoName(row.title, 'video hát', f.jobId), range, download);
   }
   const {value, metadata} = await env.BLOBS.getWithMetadata<{contentType?: string}>(k, 'arrayBuffer');
   return value && new Response(value, {headers: {'Content-Type': metadata?.contentType ?? 'image/jpeg', 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff'}});

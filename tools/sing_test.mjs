@@ -198,7 +198,16 @@ ok('doan <= 2 phut, moi clip 5-15 giay', p.at(-1) - p[0] <= 120 && p.every((x, i
 ok('doi goc o khoang nghi', p.slice(1, -1).every(c => LINES.every(l => c <= l.start || c >= l.end)), p.join());
 const range = await mf.dispatchFetch(`https://v1.test${v.video.url}`, {headers: {Range: `bytes=${PART - 10}-${PART + 10}`}});
 ok('Range 206', range.status === 206);
-ok('tai du file', (await (await get(v.video.downloadUrl)).arrayBuffer()).byteLength === MP4);
+{
+  const names = await Promise.all([v.video.downloadUrl, v.video.url].map(async u => {
+    const r = await get(u);
+    ok('tai du file', (await r.arrayBuffer()).byteLength === MP4);
+    return r.headers.get('content-disposition') ?? '';
+  }));
+  const job = JSON.parse((await db.prepare("SELECT sing_video s FROM orders WHERE id = 'ord00001'").first()).s).file.jobId.slice(0, 6);
+  // Ca nut tai lan menu cua trinh phat deu ra ten theo bai, kem ma ban dung
+  ok('ten file theo bai', names[0].startsWith('attachment; ') && names[1].startsWith('inline; ') && names.every(n => n.includes(` - video hat - ${job}.mp4"`) && decodeURIComponent(n.split("UTF-8''")[1]).endsWith(` - video hát - ${job}.mp4`)), names.join(' | '));
+}
 // File hon 1 phan: phai tra du khoang duoc xin (iPhone bao loi neu nhan it hon), dung tung byte
 {
   const kv = await mf.getKVNamespace('BLOBS');
