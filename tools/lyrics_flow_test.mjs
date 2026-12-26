@@ -287,7 +287,7 @@ ok('nhat ky do: du tung buoc, tung ben', has('tách giọng', 'runninghub', fals
 ok('ghi ro tach bang gi', y.stemBy?.includes('Demucs') && y.log.at(-1).info.includes('Demucs'), y.stemBy);
 
 // Ban tung do hong (don cu): mo lai sau 30 phut thi do lai, khong dung uoc luong mai
-await kv.delete('timing/mixed001/0');
+await kv.delete('timing/mixed001/0/v2');
 await kv.put('sync/mixed001/0', JSON.stringify({status: 'done', startedAt: 1, processTries: 0, costUsd: 0, source: null, note: 'busy', lines: null}));
 await timing();
 await new Promise(r => setTimeout(r, 500));

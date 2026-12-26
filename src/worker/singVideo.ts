@@ -15,7 +15,7 @@ import {getRow, lyricsOf, sentTake, type Env, type OrderRow} from './pipeline';
 import {costOf, type H3Resolution, isBalanceError, isBusyError, isFailure, isSuccess, keepRaw, outputsOf, queryTask, RhError, submitHailuoH3, submitHappyWan, uploadMedia} from './runninghub';
 import {cameraPrompt, FACE_CHECK_PROMPT, FACE_CHECK_SYSTEM, h3Prompt} from './singerPrompts';
 import {PART, partsResponse, sendVideoReady, type Signer} from './slideshow';
-import {kickSync, songTiming} from './timing';
+import {hasTiming, kickSync, songTiming} from './timing';
 import {canAfford, markShort} from './wallet';
 import {logFail, logSpend} from './spend';
 
@@ -382,8 +382,7 @@ async function stepShoot(env: Env, row: OrderRow, s: State, v: Shoot, save: Save
   try {
     if (v.stage === 'timing') {
       if (!v.points) {
-        const measured = await env.BLOBS.get(`timing/${row.id}/${v.take}`, 'text');
-        if (!measured && canSync(env)) {
+        if (canSync(env) && !(await hasTiming(env, row.id, v.take))) {
           const sync = await syncResult(env, row.id, v.take);
           if ((!sync || sync.state === 'running') && Date.now() - v.startedAt < TIMING_WAIT_MS) return;
         }
