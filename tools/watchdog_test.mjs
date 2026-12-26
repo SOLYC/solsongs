@@ -566,6 +566,37 @@ ok('video ban hat quay hong: bao do', m.includes('🔴') && m.includes('video b�
 await db.prepare("UPDATE orders SET sing_video = json_set(sing_video, '$.shoot.stage', 'ready') WHERE id = 'sing00000001'").run();
 ok('quay lai duoc thi bao on', (await tick(31)).includes('🟢'));
 
+// Web tu thu Gmail trong cron; bot doc ket qua do, khong tu dang nhap tu cho cua no
+const cron = async () => (await mf.getWorker('songreel-staging')).scheduled({cron: '* * * * *'});
+const mailCheck = () => kv.get('health/mail', 'json');
+await cron();
+let mc = await mailCheck();
+ok('cron ghi ket qua Gmail', mc?.v === 'real' && mc.error === null && Date.now() - mc.at < 60_000, mc);
+gmailOk = false;
+ok('Google chi tu choi bot thi khong bao', (await tick(31)) === '' && (await tick(3)) === '' && (await shown()).all.gmail.state === 'ok');
+await cron();
+ok('chua toi gio thi cron khong thu lai', (await mailCheck()).at === mc.at);
+await kv.put('health/mail', JSON.stringify({...mc, at: Date.now() - 16 * MIN}));
+await cron();
+mc = await mailCheck();
+ok('cron thay Gmail hong', mc.error?.includes('(535)') && !mc.error.includes('box@test.vn'), mc);
+gmailOk = true;
+await tick(31);
+m = await tick(3);
+ok('web khong gui duoc thi bao du bot dang nhap duoc', m.includes('Gmail từ chối đăng nhập (535)') && m.includes('mã Google 5.7.8'), m);
+await kv.put('health/mail', JSON.stringify({...mc, at: Date.now() - 6 * MIN}));
+await cron();
+ok('cron thay Gmail on lai', (await mailCheck()).error === null && (await tick(31)).includes('Gửi email (Gmail) (sau'));
+gmailOk = false;
+await kv.put('health/mail', JSON.stringify({v: 'cu', at: Date.now(), error: null}));
+await tick(31);
+ok('ket qua cua ban cu khong tinh', (await tick(3)).includes('Gmail từ chối đăng nhập (535)'));
+gmailOk = true;
+await kv.put('health/mail', JSON.stringify({v: 'real', at: Date.now() - 21 * MIN, error: null}));
+ok('het han thi bot tu thu', (await tick(31)).includes('🟢'));
+await kv.delete('health/mail');
+ok('cron khong gui thu nao', mails === 0);
+
 ok('bang khong lo email, loi goc', !/khach@|SECRET_STORY/.test(await kv.get('health/board')));
 ok('khong goi ra ngoai', outside.length === 0, outside);
 ok('trang web khong mo cua tu kiem tra', (await (await mf.getWorker('songreel-staging')).fetch('https://v1.solsong.ai/api/health')).status === 404);

@@ -448,7 +448,7 @@ Worker riêng `solsongs-watchdog` (`src/watchdog/`, `wrangler.watchdog.jsonc`), 
 |---|---|---|
 | Từ ngoài như khách (`web.ts`) | 5 phút | trang chủ và file giao diện, đăng nhập, trang nghe và phát nhạc, thanh toán, trang quản trị |
 | Database, KV | 5 phút | đọc thử |
-| Key | 30 phút | Gmail (đăng nhập rồi thoát, không gửi thư), ví RunningHub (mặc định vàng dưới $45, đỏ dưới $15 vì một video bạn hát 2 phút tốn ~$14; xem ngay trong ~1 phút khi web vừa dừng một video vì thiếu tiền, `src/worker/wallet.ts`), Turnstile |
+| Key | 30 phút | Gmail (cron của web tự đăng nhập rồi thoát, 15 phút một lần, ghi KV `health/mail`, bot đọc kết quả đó: `sweepMail` trong `health.ts`), ví RunningHub (mặc định vàng dưới $45, đỏ dưới $15 vì một video bạn hát 2 phút tốn ~$14; xem ngay trong ~1 phút khi web vừa dừng một video vì thiếu tiền, `src/worker/wallet.ts`), Turnstile |
 | LLM | 30 phút | gọi thử một câu ngắn qua RunningHub và OpenAI. Hỏng một đường thì báo vàng, hỏng cả hai thì báo đỏ |
 | Đơn | 30 phút | đơn hỏng trong 1 giờ (trừ nội dung bị từ chối), video bạn hát quay hỏng trong 1 giờ, đơn chạy quá 30 phút, email bài xong gửi hỏng trong 7 ngày |
 | Modal | 6 giờ | 3 app còn sống, đúng token. Thưa vì mỗi lần gọi là đánh thức máy, tính tiền ~5 phút |
