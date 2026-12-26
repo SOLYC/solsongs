@@ -734,7 +734,7 @@ app.get('/api/payments/vnpay/return', async c => {
   // Return URL da ky dung chu ky + dung so tien nen chot luon (eventId trung dinh dang IPN de khong chot 2 lan).
   if ((c.env.VNPAY_ENV ?? 'test') === 'test' && providerPaid(params)) {
     const attempt = await findPayment(c.env.DB, status.txn_ref);
-    if (attempt && attempt.status !== 'PAID' && attempt.status !== 'FAILED') {
+    if (attempt && attempt.status !== 'PAID') {
       const rc = params.get('vnp_ResponseCode') ?? '';
       const ts = params.get('vnp_TransactionStatus') ?? '';
       const txnNo = params.get('vnp_TransactionNo') || '0';
@@ -766,7 +766,8 @@ app.get('/api/payments/vnpay/ipn', async c => {
   if (!Number.isSafeInteger(amount) || amount !== attempt.amount_vnd * 100 || params.get('vnp_TmnCode') !== attempt.tmn_code) {
     return fail('04', 'Invalid amount');
   }
-  if (attempt.status === 'PAID' || attempt.status === 'FAILED') {
+  // Lan truoc that bai nhung lan nay tien da ve (khach thu lai tren cung giao dich): van chot don
+  if (attempt.status === 'PAID' || (attempt.status === 'FAILED' && !providerPaid(params))) {
     return fail('02', 'Order already confirmed');
   }
   const responseCode = params.get('vnp_ResponseCode') ?? '';
