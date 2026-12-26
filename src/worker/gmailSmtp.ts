@@ -19,6 +19,16 @@ export type SmtpMail = {
 
 const decoder = new TextDecoder();
 
+/** Loi Google giai thich, vd "5.7.8 Username and Password not accepted": bo ma dau dong, email, link va ma phien. */
+const why = (lines: string[]) =>
+  lines
+    .map(l => l.slice(4).replace(/^\d\.\d+\.\d+ /, m => (l === lines[0] ? m : '')))
+    .join(' ')
+    .replace(/https?:\/\/\S+|\S+@\S+|\S+ - gsmtp$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 160);
+
 class SmtpSession {
   private reader: ReadableStreamDefaultReader<Uint8Array>;
   private writer: WritableStreamDefaultWriter<Uint8Array>;
@@ -47,7 +57,7 @@ class SmtpSession {
       if (!/^\d{3}-/.test(line)) throw new Error('Invalid SMTP response');
     }
     const code = Number(lines.at(-1)?.slice(0, 3));
-    if (code !== expected) throw new Error(`SMTP rejected command (${code})`);
+    if (code !== expected) throw new Error(`SMTP rejected command (${code}) ${why(lines)}`.trim());
     return lines.join('\n');
   }
 

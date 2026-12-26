@@ -495,7 +495,7 @@ type Mail = {subject: string; text: string; html: string};
 
 async function send(env: Env, to: string, m: Mail) {
   if (env.DEV_LOGIN_CODES === '1') return; // local: khong gui email that
-  const user = env.SMTP_GMAIL_USER;
+  const user = env.SMTP_GMAIL_USER?.trim();
   const password = env.SMTP_GMAIL_APP_PASSWORD;
   if (!user || !password) throw new Error('no smtp');
   await sendGmailSmtp({user, password, recipient: to, fromName: 'Solsong', replyTo: 'hello@solyc.net', ...m});
