@@ -92,6 +92,33 @@ firstGood = false;
 retryDown = true;
 const r3 = await run('cccccc');
 ok('nghe lại lỗi thì về mốc ước lượng như cũ', r3.state === 'done' && r3.timed === null, JSON.stringify(r3));
+
+// Chu ngan dai: giong gia la chuoi tieng [dau, cuoi, bien do, ti le am cao]
+const sing = (sec, notes) => {
+  const buf = new Uint8Array(44 + sec * RATE * 2);
+  const dv = new DataView(buf.buffer);
+  for (let i = 0; i < sec * RATE; i++) {
+    const n = notes.find(([a, b]) => i / RATE >= a && i / RATE < b);
+    const x = n ? n[2] * (Math.sin((2 * Math.PI * 220 * i) / RATE) + n[3] * Math.sin((2 * Math.PI * 2600 * i) / RATE)) : Math.sin(i * 1.7) * 4;
+    dv.setInt16(44 + i * 2, Math.round(x), true);
+  }
+  return voiceFromWav(buf);
+};
+const at1 = (text, words, v) => alignLyrics([{section: 'V', text, chorus: false}], words.map(([word, start, end]) => ({word, start, end})), 40, v)?.[0].words.map(w => +w.start.toFixed(2)) ?? [];
+const near = (x, y) => Math.abs((x ?? -9) - y) <= 0.06;
+const plain = [[2, 2.4, 6000, 0.1], [2.5, 2.9, 6000, 0.1], [3, 5.5, 6000, 0.1]];
+let g = at1('dám hát ra', [['dám', 2, 2.45], ['hát', 2.45, 2.95], ['ra', 2.95, 5.5]], sing(40, plain));
+ok('chữ ngân dài giữ mốc đầu chữ, không cắt còn 1,2 giây', near(g[2], 3), g);
+g = at1('dám hát ra', [['dám', 2, 2.45], ['hát', 2.45, 2.95], ['ra', 2.95, 5.5], ...Array(5).fill(['ra', 30, 30])], sing(40, plain));
+ok('bỏ chuỗi chữ bịa dài 0 giây ở cuối bài', near(g[2], 3), g);
+g = at1('dám hát ra', [['dám', 2, 2.45], ['hát', 2.45, 2.95], ['ra', 30, 30.5]], sing(40, [...plain, [30, 31, 6000, 0.1]]));
+ok('chữ khớp nhầm ở rất xa không kéo dài câu', g[2] < 6, g);
+g = at1('này anh hát', [['này', 2, 2.4], ['anh', 2.4, 4.4], ['hát', 4.4, 4.9]], sing(40, [[2, 2.4, 6000, 0.1], [4, 4.35, 6000, 0.1], [4.45, 5, 6000, 0.1]]));
+ok('chữ sau khoảng lặng chờ tới lúc giọng bật lên', near(g[1], 4), g);
+g = at1('em vững vàng', [['em', 2, 2.45], ['vững', 2.45, 3], ['vàng', 3, 5.5]], sing(40, [[2, 2.4, 6000, 0.1], [2.5, 3.6, 6000, 0.01], [3.6, 5.5, 6000, 0.35]]));
+ok('hát liền hơi thì bắt chỗ đổi âm sắc', near(g[2], 3.6), g);
+g = at1('cô ơi em', [['bay', 1, 2], ['cô', 3.4, 3.4], ['ơi', 3.4, 3.8], ['em', 3.8, 4.3]], sing(40, [[1, 2, 6000, 0.1], [2.8, 3.3, 6000, 0.1], [3.4, 3.75, 6000, 0.1], [3.85, 4.3, 6000, 0.1]]));
+ok('chữ đầu câu dài 0 giây thì tìm lại chỗ bật lên', near(g[0], 2.8), g);
 console.log = log;
 if (bad) process.exit(1);
 console.log(`Đạt cả ${n} kiểm tra`);
