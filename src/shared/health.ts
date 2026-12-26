@@ -49,6 +49,9 @@ export type SystemView = {board: Board | null};
 export type TroubleOrder = {id: string; kind: 'failed' | 'stuck' | 'mail'; why: string; at: number; /** Khach da tu tao lai. */ redone?: boolean};
 export type DayStats = {made: number; ready: number; failed: number; running: number; paid: number; vnd: number; simulated: boolean; avgMs: number | null; usd: number};
 
+/** Chi tieu OpenAI app tu ghi, theo dau van tay key: tong tu truoc toi nay va 7 ngay gan day, USD. */
+export type OpenAiSpend = Record<string, {total: number; week: number}>;
+
 export interface HealthApi {
   version(): Promise<VersionInfo>;
   release(): Promise<Release | null>;
@@ -59,6 +62,7 @@ export interface HealthApi {
   trouble(): Promise<TroubleOrder[]>;
   /** So lieu mot ngay (gio VN), `ago` ngay truoc; 0 = hom nay. Khong tinh bai thu cua watchdog. */
   day(ago: number): Promise<DayStats>;
+  openaiSpend(): Promise<OpenAiSpend>;
   /** Cai dat bot dang luu trong /admin. */
   plan(): Promise<WatchPlan>;
   /** Ma chia se cua mot bai dang mo duoc, de thu trang nghe. */
