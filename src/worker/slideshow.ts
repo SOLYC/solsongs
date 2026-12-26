@@ -11,7 +11,7 @@ import type {Answers} from '../shared/catalog';
 import {sendGmailSmtp} from './gmailSmtp';
 import {canSync, syncResult} from './lyricSync';
 import {appOrigin, getRow, lyricsOf, sentTake, type Brief, type Env, type OrderRow} from './pipeline';
-import {kickSync, songTiming} from './timing';
+import {hasTiming, kickSync, songTiming} from './timing';
 
 export const PART = 16 * 1024 * 1024;
 /** Cho do moc loi toi da (sau do dung moc uoc luong). */
@@ -244,7 +244,7 @@ export async function advanceSlides(env: Env, id: string) {
 async function step(env: Env, row: OrderRow, s: SlideState, v: Video, t0: number) {
   if (v.status === 'timing') {
     // Da co moc do that (luu tu truoc) thi khoi cho
-    if (v.cfg.lyrics && canSync(env) && !(await env.BLOBS.get(`timing/${row.id}/${v.take}`, 'text'))) {
+    if (v.cfg.lyrics && canSync(env) && !(await hasTiming(env, row.id, v.take))) {
       const sync = await syncResult(env, row.id, v.take);
       if ((!sync || sync.state === 'running') && Date.now() - v.startedAt < TIMING_WAIT_MS) return;
     }

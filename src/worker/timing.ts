@@ -3,7 +3,7 @@
 import type {LyricSection} from '../shared/catalog';
 import type {LyricTiming} from '../shared/album';
 import {estimateLines, type LyricLine, type TimedLine} from './align';
-import {canSync, lyricSync, syncResult} from './lyricSync';
+import {canSync, datedLines, lyricSync, syncResult} from './lyricSync';
 import type {Env} from './pipeline';
 
 const TTL_SEC = 60 * 86400;
@@ -36,6 +36,10 @@ export async function kickSync(env: Env, orderId: string, take: string, sections
   await lyricSync(env, orderId, take, linesOf(sections));
 }
 
+/** Moc da do, luu han. v2: co moc tung chu; key cu (khong v2) la moc do kieu cu, khong doc nua. */
+const measuredKey = (orderId: string, take: string) => `timing/${orderId}/${take}/v2`;
+export const hasTiming = async (env: Env, orderId: string, take: string) => !!(await env.BLOBS.get(measuredKey(orderId, take), 'text'));
+
 /**
  * Moc loi cua 1 ban nhac (`take` la so ban hoac 'acoustic'). `duration` do trinh duyet do tu file nhac.
  * Co moc do that (lyricSync) thi luu han; chua co thi tra moc uoc luong va nho `waitUntil` bat dau do.
@@ -43,18 +47,21 @@ export async function kickSync(env: Env, orderId: string, take: string, sections
 export async function songTiming(
   env: Env, orderId: string, take: string, duration: number, sections: LyricSection[], waitUntil: (p: Promise<unknown>) => void,
 ): Promise<LyricTiming> {
-  const measuredKey = `timing/${orderId}/${take}`;
-  const cached = await env.BLOBS.get<LyricTiming>(measuredKey, 'json');
+  const cached = await env.BLOBS.get<LyricTiming>(measuredKey(orderId, take), 'json');
   if (cached) return cached;
 
   const lines = linesOf(sections);
   const sync = canSync(env) ? await syncResult(env, orderId, take) : null;
   if (sync?.state === 'done' && sync.timed) {
     const out = toTiming(sync.timed, true);
-    await env.BLOBS.put(measuredKey, JSON.stringify(out), {expirationTtl: TTL_SEC});
+    // Con la moc kieu cu (do lai hong) thi khong luu, de lan sau thu lai
+    if (sync.timed.some(l => l.words)) await env.BLOBS.put(measuredKey(orderId, take), JSON.stringify(out), {expirationTtl: TTL_SEC});
     return out;
   }
   if (canSync(env) && !sync) waitUntil(kickSync(env, orderId, take, sections).catch(() => {}));
+  // Dang do lai ban do kieu cu: tra tam moc cu, `measured: false` de trang hoi lai
+  const old = await datedLines(env, orderId, take);
+  if (old) return toTiming(old, false);
 
   const estKey = `timing/${orderId}/${take}/est-${Math.round(duration)}`;
   const est = await env.BLOBS.get<LyricTiming>(estKey, 'json');

@@ -77,6 +77,8 @@ type SyncState = {
   /** Do hong luc nao va da hong may dot. */
   failedAt?: number;
   rounds?: number;
+  /** Moc do kieu cu, giu lai trong luc do lai va khi do lai hong. */
+  prev?: TimedLine[] | null;
 };
 
 export type SyncResult = {state: 'running'} | {state: 'done'; timed: TimedLine[] | null; note: string; source: string | null};
@@ -96,14 +98,22 @@ function entry(orderId: string, take: string, step: SyncLog['step'], by: SyncLog
   return e;
 }
 
-/** Lan do truoc hong va da qua luc cho: coi nhu chua do. */
-const stale = (s: SyncState) => s.status === 'done' && !s.lines && (s.rounds ?? 0) < MAX_ROUNDS && Date.now() - (s.failedAt ?? 0) > RETRY_AFTER_MS;
+/** Do truoc 2026-12-15: chi co moc tung cau, dau cau hay som 0,3-1,6s va chu chia deu theo do dai. */
+const dated = (lines: TimedLine[]) => !lines.some(l => l.words);
+/** Lan do truoc hong hoac do kieu cu, va da qua luc cho: coi nhu chua do. */
+const stale = (s: SyncState) => s.status === 'done' && (!s.lines || dated(s.lines)) && (s.rounds ?? 0) < MAX_ROUNDS && Date.now() - (s.failedAt ?? 0) > RETRY_AFTER_MS;
 
 /** Doc ket qua da co, khong goi gi them. */
 export async function syncResult(env: Env, orderId: string, take: string): Promise<SyncResult | null> {
   const s = await env.BLOBS.get<SyncState>(key(orderId, take), 'json');
   if (!s || stale(s)) return null;
   return s.status === 'done' ? {state: 'done', timed: s.lines, note: s.note, source: s.source} : {state: 'running'};
+}
+
+/** Moc do kieu cu cua ban dang (hoac sap) do lai: dung tam, van sat hon uoc luong. */
+export async function datedLines(env: Env, orderId: string, take: string): Promise<TimedLine[] | null> {
+  const s = await env.BLOBS.get<SyncState>(key(orderId, take), 'json');
+  return s?.lines ?? s?.prev ?? null;
 }
 
 /** Task tach giong cua buoc do moc loi khi dang cho (de karaoke doc chung ket qua, khong gui task thu 2). */
@@ -120,8 +130,8 @@ export async function adoptStemZip(env: Env, orderId: string, take: string, zipU
   if (!canSync(env)) return;
   const k = key(orderId, take);
   const s = await env.BLOBS.get<SyncState>(k, 'json');
-  if ((s?.status === 'done' && s.lines) || (s?.zipUrl && s.status === 'stem')) return;
-  const base: SyncState = {status: 'stem', startedAt: Date.now(), processTries: 0, costUsd: 0, source: null, note: '', lines: null};
+  if ((s?.status === 'done' && s.lines && !stale(s)) || (s?.zipUrl && s.status === 'stem')) return;
+  const base: SyncState = {status: 'stem', startedAt: Date.now(), processTries: 0, costUsd: 0, source: null, note: '', lines: null, rounds: s?.rounds, prev: s?.lines ?? s?.prev};
   const log = [...(s?.log ?? []), entry(orderId, take, 'tách giọng', 'karaoke', true, `dùng chung bản tách của karaoke, ${STEM_RH}`)].slice(-MAX_LOG);
   await save(env, k, {...base, ...(s?.status === 'stem' ? s : {}), status: 'stem', zipUrl, zipAt: Date.now(), stemBy: STEM_RH, log});
 }
@@ -137,6 +147,7 @@ export async function lyricSync(env: Env, orderId: string, take: string, lines: 
   const k = key(orderId, take);
   let s = await env.BLOBS.get<SyncState>(k, 'json');
   const rounds = s?.rounds ?? 0;
+  const prev = s?.lines ?? s?.prev;
   // Giu nhat ky qua ca cac dot do lai
   const log = s?.log ?? [];
   const note = (...a: [SyncLog['step'], SyncLog['by'], boolean, string, number?]) => log.push(entry(orderId, take, ...a));
@@ -144,11 +155,14 @@ export async function lyricSync(env: Env, orderId: string, take: string, lines: 
   if (s && stale(s)) s = null;
   if (s?.status === 'done') return {state: 'done', timed: s.lines, note: s.note, source: s.source};
   const done = async (st: SyncState, timed: TimedLine[] | null, source: string | null, why: string): Promise<SyncResult> => {
-    note('kết quả', 'app', !!timed, timed ? `tách bằng ${st.stemBy ?? 'không rõ'}, dùng mốc của ${source} (${why})` : `đợt ${rounds + 1}/${MAX_ROUNDS} hỏng, dùng mốc ước lượng: ${why}`, st.startedAt);
-    await put({...st, status: 'done', lines: timed, source, note: why, ...(timed ? {} : {failedAt: Date.now(), rounds: rounds + 1})});
-    return {state: 'done', timed, note: why, source};
+    note('kết quả', 'app', !!timed, timed ? `tách bằng ${st.stemBy ?? 'không rõ'}, dùng mốc của ${source} (${why})` : `đợt ${rounds + 1}/${MAX_ROUNDS} hỏng, dùng mốc ${prev ? 'đo kiểu cũ' : 'ước lượng'}: ${why}`, st.startedAt);
+    // Do lai hong thi giu moc kieu cu
+    const lines = timed ?? prev ?? null;
+    const by = timed ? source : prev ? 'bản đo cũ' : null;
+    await put({...st, status: 'done', lines, prev: undefined, source: by, note: why, ...(timed ? {} : {failedAt: Date.now(), rounds: rounds + 1})});
+    return {state: 'done', timed: lines, note: why, source: by};
   };
-  const blank: SyncState = {status: 'stem', startedAt: Date.now(), processTries: 0, costUsd: 0, source: null, note: '', lines: null, rounds};
+  const blank: SyncState = {status: 'stem', startedAt: Date.now(), processTries: 0, costUsd: 0, source: null, note: '', lines: null, rounds, prev};
   /** RunningHub khong tach duoc: tach tren Modal. */
   const toModal = async (st: SyncState, why: string): Promise<SyncResult> => {
     try {
