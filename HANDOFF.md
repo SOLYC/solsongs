@@ -195,7 +195,7 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
   - `StudioShell.tsx`: thanh trên cùng (logo sóng âm, tab Trang chủ / Bài hát / Xưởng MV, nút "Kết nối AI") và lớp bọc `.studio`. Tab Xưởng MV chỉ bấm được khi bài đã xong; nút "Kết nối AI" chỉ hiện thông báo đang phát triển.
   - `app.css`: chỉ phần nền chung (box-sizing, font, nền tối), giống đầu CSS của bản ref.
   - `studio.css`: CSS của bản ref lồng trong `.studio`. Phần riêng của app nằm ở cuối file.
-  - `Wizard` (4 bước từ v3.5, cột tiến trình bên trái), `Waiting`, `Result`.
+  - `Wizard` (2 bước từ v3.6, cột tiến trình bên trái), `Waiting`, `Result`.
   - `MvStudio` có 2 trạng thái:
     - Chưa dựng (`?studio=1`): thẻ "Nguyên liệu" cho chọn ảnh nhân vật, khung hình, mức Amateur/Pro/Cinematic, mã truy cập, rồi bấm "▶ Dựng MV". Storyboard hiện các cảnh dự kiến, phòng chiếu phát bài kèm phụ đề.
     - MV kể chuyện ở bước duyệt: hộp "Duyệt và quay video" kèm chi phí clip, logline, ảnh nhân vật/bối cảnh, chỉ đạo diễn xuất và khung cuối từng cảnh.
@@ -379,10 +379,17 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - Chi phí thêm mỗi đơn: tách giọng 2 × ~$0.06 + Modal 2 × ~$0.02–0.05. Thời gian thêm ~2–3 phút.
 - Chưa làm: xoá mẫu giọng theo yêu cầu (KV tự hết hạn sau 30 ngày), đọc câu xác minh người thật (bản đầu cho tải file như v3.2), nhật ký đồng ý riêng (đơn lưu `answers` có mẫu giọng).
 
+## Giao diện v3.6 (thiết kế `ref/solsongs-v3.6-full.html`, làm 2026-12-27)
+
+- **Bảng hỏi còn 2 bước** (`Wizard.tsx`): "Người ấy & câu chuyện" (người nhận, xưng hô, tên, dịp, kỷ niệm, điều đặc biệt, lời nhắn) và "Giai điệu & trao gửi" (nhạc, giọng, xác minh email, gửi). Cạnh nút Tiếp theo có dòng báo mục đầu tiên còn thiếu (`missing()`, bản thiết kế không có).
+- **Trang chủ:** chữ mới ở nút chính, đoạn mở đầu và tiêu đề "Bạn kể một chi tiết nhỏ"; khung cam `.h-say` dẫn vào tạo bài.
+- **Album:** thẻ kính, tiêu đề chuyển màu, hover cam như bảng hỏi (CSS cuối `studio.css`, giới hạn trong `[data-step=album]`).
+- **Hát lời của bạn:** nhãn "Tên bài hát", "Lời bài hát" về chữ thường (`.q2.plain`).
+
 ## Giao diện v3.5 (thiết kế `ref/solsongs-v3.5-full.html`, làm 2026-12-27)
 
 - **Trang chủ:** nút chính nằm ngang dòng "sống lại." có sóng lan ra, khẩu hiệu cạnh logo sáng kiểu neon. CSS ở cuối `home.css`.
-- **Bảng hỏi 8 chương còn 4 bước** (`Wizard.tsx`): Người ấy & dịp tặng, Giai điệu, Câu chuyện, Trao gửi. Các mục cũ ghi "chương 8" là bước 4, "chương 1" là phần đầu bước 1. Đơn dán lời sẵn kiểu cũ: bước 3 là Lời bài hát.
+- **Bảng hỏi 8 chương còn 4 bước** (`Wizard.tsx`; v3.6 gộp tiếp còn 2): Người ấy & dịp tặng, Giai điệu, Câu chuyện, Trao gửi. Các mục cũ ghi "chương 8" là phần cuối của bước cuối, "chương 1" là phần đầu bước 1.
 - **Dịp tự gõ:** ô "Không cần lý do" (`OCC_OWN`) khi chọn thành ô nhập, lưu ở `Answers.occText` (tối đa 60 ký tự, để trống vẫn được). Luôn lấy nhãn qua `occLabel()`. Worker kiểm độ dài, lọc từ cấm và bỏ dãy số dài. Test: `npx tsx tools/address_test.ts`.
 - **Màn chờ có MV mẫu** (`public/home/mv-mau.mp4`, 1 MB, tắt tiếng sẵn): tải cả file rồi phát từ blob vì máy chủ tĩnh không trả Range (Safari cần). Dòng dưới video là bước đang chạy. Video hỏng hoặc đơn lỗi thì hiện danh sách agent như cũ. Bài xong thì giữ màn chờ thêm `WAIT_FADE_MS` cho video mờ dần.
 - **Hát lời của bạn:** ô tải tệp nằm dưới ô lời, bỏ nút "Tự nhận đoạn & điệp khúc" và "Dùng lời mẫu". Tệp tải lên vẫn tự chia đoạn như trước.

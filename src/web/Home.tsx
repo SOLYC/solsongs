@@ -289,15 +289,15 @@ export function Home({onStart, onAlbum, onMine}: {
                 <span className="ctaslot">
                   <span className="pulse">
                     <i /><i /><i />
-                    <button className="h-cta hero" onClick={() => start()}>Bắt đầu lưu giữ khoảnh khắc →</button>
+                    <button className="h-cta hero" onClick={() => start()}>Hãy bắt đầu lưu lại khoảnh khắc<br />ngay cùng Solsong →</button>
                   </span>
                 </span>
               </span>
             </h1>
             <p className="h-tagline">Sound you can see.</p>
             <p className="h-lead">
-              Kể cho Solsong một kỷ niệm. Chúng tôi viết thành ca từ, phổ thành giai điệu và lưu lại trong một album mang ảnh của
-              người ấy — để người bạn thương được <b>nghe lại</b>, <b>nhìn lại</b> và <b>cảm lại</b> khoảnh khắc ấy.
+              Có những khoảnh khắc đẹp của chính bạn và người thân cần sống lại như thay lời muốn nói. Hãy kể cho Solsong một kỷ
+              niệm. Chúng tôi viết thành ca từ, phổ thành giai điệu và lưu lại trong một album mang ảnh của người ấy — để người bạn thương được <b>nghe lại</b>, <b>nhìn lại</b> và <b>cảm lại</b> khoảnh khắc ấy.
             </p>
             <div className="h-btns">
               <a className="h-ghost" href="#thuoc-phim">▶ Xem video mẫu</a>
@@ -365,8 +365,13 @@ export function Home({onStart, onAlbum, onMine}: {
           <h2>
             Bạn kể một chi tiết nhỏ.
             <br />
-            <em>Chúng tôi giữ nó lại bằng lời và bằng nhạc.</em>
+            <em>Chúng tôi giữ nó lại bằng lời ca và những thước phim mà bạn chính là ca sĩ trong câu chuyện đó.</em>
           </h2>
+          <button type="button" className="h-say" onClick={() => start()}>
+            <span className="q1">Bạn hiện đang có những lời yêu thương muốn dành tặng người thân nhưng lại ngại nói ra?</span>
+            <span className="q2"><span className="hl">Hãy để Solsong nói thay bạn qua những thước phim, bản nhạc ngay bây giờ.</span></span>
+            <span className="go">Bắt đầu ngay <b>→</b></span>
+          </button>
           <div className="h-trans">
             {TRANS.map(([m, l, img, c]) => (
               <div className="h-row" key={c}>
