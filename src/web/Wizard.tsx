@@ -1,4 +1,4 @@
-// Bang hoi 4 buoc theo ref/solsongs-v3.5-full.html (truoc day 8 chuong): cot tien trinh ben trai, the cau hoi dang kinh ben phai.
+// Bang hoi 2 buoc theo ref/solsongs-v3.6-full.html (truoc day 8 chuong, roi 4 buoc): cot tien trinh ben trai, the cau hoi dang kinh ben phai.
 import {useEffect, useRef, useState, type KeyboardEvent} from 'react';
 import {
   GENRES, MOODS, OCC_OWN, OCC_TEXT_MAX, VOICES, occLabel,
@@ -15,16 +15,12 @@ import {StudioShell, WaveMark} from './StudioShell';
 const BAR_COUNT = 11;
 const MIN_MEMORY = 20;
 
-type StepKey = 'who' | 'music' | 'story' | 'own' | 'send';
-const STEPS_WRITE: StepKey[] = ['who', 'music', 'story', 'send'];
-/** Khach co loi san: buoc Cau chuyen thay bang Loi bai hat. */
-const STEPS_OWN: StepKey[] = ['who', 'music', 'own', 'send'];
+type StepKey = 'who' | 'send';
+const STEPS: StepKey[] = ['who', 'send'];
+const TOTAL = STEPS.length;
 const CHAPTER: Record<StepKey, [string, string]> = {
-  who: ['Người ấy & dịp tặng', 'Người ấy, tên gọi và dịp tặng'],
-  music: ['Giai điệu', 'Chọn chất nhạc cho câu chuyện'],
-  story: ['Câu chuyện', 'Kỷ niệm, điều đặc biệt và lời nhắn'],
-  own: ['Lời bài hát', 'Lời của bạn, giọng hát của Solsong'],
-  send: ['Trao gửi', 'Sắp vang lên rồi'],
+  who: ['Người ấy & câu chuyện', 'Người ấy, dịp tặng và kỷ niệm'],
+  send: ['Giai điệu & trao gửi', 'Chất nhạc, giọng hát và email nhận bài'],
 };
 const VOICE_EMOJI: Record<string, string> = {male: '🎙️', female: '🎤', duet: '🎶', auto: '✨'};
 const QUALITY_SPARKS = ['Luôn lo cho người khác', 'Hay cười', 'Chu đáo từng chút', 'Mạnh mẽ, kiên nhẫn', 'Hài hước'];
@@ -76,7 +72,7 @@ function OccChips({a, onPick, onText}: {a: Answers; onPick: (v: string) => void;
   );
 }
 
-/** Loi nhan cuoi bai va ky ten: nam cuoi buoc Cau chuyen (hoac buoc Loi bai hat). */
+/** Loi nhan cuoi bai va ky ten: nam cuoi buoc 1 (hoac duoi o loi co san). */
 function Dedication({a, set}: {a: Answers; set: (v: Partial<Answers>) => void}) {
   return (
     <div className="sub-block">
@@ -174,7 +170,6 @@ export function Wizard({initial, user, ids, onUser, onSwitch, onSubmit, isSubmit
 }) {
   const [step, setStep] = useState(1);
   const [a, setA] = useState<Answers>(() => (initial.rel && !initial.you ? {...initial, ...pickAddress(initial.rel, initial.relPath)} : initial));
-  const cardRef = useRef<HTMLDivElement>(null);
   const human = useRef<TurnstileHandle>(null);
   const qualRef = useRef<HTMLTextAreaElement>(null);
   const memRef = useRef<HTMLTextAreaElement>(null);
@@ -183,31 +178,31 @@ export function Wizard({initial, user, ids, onUser, onSwitch, onSubmit, isSubmit
   const set = <K extends keyof Answers>(k: K) => (v: Answers[K]) => setA(prev => ({...prev, [k]: v}));
 
   const isOwn = a.lyricsMode === 'own';
-  const steps = isOwn ? STEPS_OWN : STEPS_WRITE;
-  const TOTAL = steps.length;
-  const key = steps[step - 1];
+  const key = STEPS[step - 1];
   const name = a.name.trim();
   const memLen = a.memories.trim().length;
   const own = checkOwnLyrics(a.ownLyrics ?? '');
-  const isValid = (n: number) => {
-    const k = steps[n - 1];
-    if (k === 'who') return !!a.rel && !!a.you && !addressError(a) && name.length >= 2 && !!a.occ;
-    if (k === 'music') return !!a.genre && !!a.voice;
-    if (k === 'story') return memLen >= MIN_MEMORY;
-    if (k === 'own') return !own.error && !!a.ownRights;
-    if (k === 'send') return !!user;
-    return true;
+  /** Viec dau tien con thieu o buoc n (rong = du). Trang dai nen hien ra canh nut cho khach biet. */
+  const missing = (n: number) => {
+    if (STEPS[n - 1] === 'who') {
+      if (!a.rel) return 'Chọn người nhận để tiếp tục';
+      if (!a.you || addressError(a)) return 'Chọn cách xưng hô để tiếp tục';
+      if (name.length < 2) return 'Nhập tên gọi người ấy để tiếp tục';
+      if (!a.occ) return 'Chọn dịp tặng để tiếp tục';
+      if (isOwn) return own.error ? 'Kiểm tra lại lời bài hát để tiếp tục' : a.ownRights ? '' : 'Xác nhận quyền dùng lời để tiếp tục';
+      return memLen >= MIN_MEMORY ? '' : `Kể kỷ niệm từ ${MIN_MEMORY} ký tự để tiếp tục`;
+    }
+    if (!a.genre) return 'Chọn thể loại để tiếp tục';
+    if (!a.voice) return 'Chọn giọng hát để tiếp tục';
+    return user ? '' : 'Xác minh email để tiếp tục';
   };
   // Dang cho Cloudflare kiem tra chong bot xong (khach bam gui ngay khi vua toi buoc cuoi)
   const [isChecking, setIsChecking] = useState(false);
-  const canNext = isValid(step) && !isSubmitting && !isChecking;
+  const canNext = !missing(step) && !isSubmitting && !isChecking;
 
-  // Sang buoc moi: cuon len dau va dua con tro vao o nhap dau tien (tru buoc dau: o nhap nam giua trang, va buoc cuoi)
+  // Sang buoc moi: cuon len dau. Khong dua con tro vao o nhap: o nhap nam giua trang.
   useEffect(() => {
     window.scrollTo({top: 0, behavior: 'smooth'});
-    if (step === 1 || step === TOTAL) return;
-    const t = window.setTimeout(() => cardRef.current?.querySelector<HTMLElement>('input, textarea')?.focus({preventScroll: true}), 50);
-    return () => window.clearTimeout(t);
   }, [step]);
 
   const next = async () => {
@@ -216,7 +211,7 @@ export function Wizard({initial, user, ids, onUser, onSwitch, onSubmit, isSubmit
       setStep(step + 1);
       return;
     }
-    const bad = steps.findIndex((_, i) => !isValid(i + 1));
+    const bad = STEPS.findIndex((_, i) => missing(i + 1));
     if (bad >= 0) {
       setStep(bad + 1);
       return;
@@ -244,10 +239,7 @@ export function Wizard({initial, user, ids, onUser, onSwitch, onSubmit, isSubmit
   const firstLine = own.sections[0]?.lines[0] ?? '';
   const values: Record<StepKey, string> = {
     who: [relLabel(a), name, occLabel(a)].filter(Boolean).join(' · '),
-    music: a.genre ? `${GENRES[a.genre][0]}${a.voice ? ` · ${VOICES[a.voice]}` : ''}` : '',
-    story: cut(a.memories.trim()) || cut(a.qualities.trim()),
-    own: own.lines ? `${(a.ownTitle ?? '').trim() || cut(firstLine, 30)} · ${own.lines} câu` : '',
-    send: a.email.trim(),
+    send: [a.genre && GENRES[a.genre][0], a.voice && VOICES[a.voice], a.email.trim()].filter(Boolean).join(' · '),
   };
   const quote = isOwn ? firstLine : (a.memories.trim() || a.qualities.trim()).split(/[.!?\n]/)[0].trim();
   const posterTags = [a.genre && GENRES[a.genre][0], a.voice && VOICES[a.voice], a.mood && MOODS[a.mood][0]].filter(Boolean) as string[];
@@ -265,7 +257,7 @@ export function Wizard({initial, user, ids, onUser, onSwitch, onSubmit, isSubmit
           </div>
           <div className="rail-prog"><i style={{width: `${(step / TOTAL) * 100}%`}} /></div>
           <ol className="chapters">
-            {steps.map((sk, i) => {
+            {STEPS.map((sk, i) => {
               const k = i + 1;
               const isDone = k < step;
               return (
@@ -289,10 +281,10 @@ export function Wizard({initial, user, ids, onUser, onSwitch, onSubmit, isSubmit
           </div>
         </aside>
 
-        <div className="qcard" ref={cardRef} onKeyDown={onKeyDown}>
+        <div className="qcard" onKeyDown={onKeyDown}>
           {key === 'who' && (
             <section className="step on">
-              <p className="ch">BƯỚC 1 · NGƯỜI ẤY &amp; DỊP TẶNG</p>
+              <p className="ch">BƯỚC 1 · NGƯỜI ẤY &amp; CÂU CHUYỆN</p>
               <h1 className="q">Bài hát này dành cho ai?</h1>
               <p className="sub">Mỗi bài hát bắt đầu từ một người: người mà chỉ cần nghĩ tới, bạn đã muốn mỉm cười.</p>
               <Chips label="Người nhận" variant="big" options={relOptions} value={a.rel} onPick={v => patch(pickAddress(v))} />
@@ -312,12 +304,80 @@ export function Wizard({initial, user, ids, onUser, onSwitch, onSubmit, isSubmit
                 <p className="sub">Có những ngày đáng được nhớ bằng một giai điệu.</p>
                 <OccChips a={a} onPick={set('occ')} onText={set('occText')} />
               </div>
+              {isOwn ? (
+                <div className="sub-block">
+                  <h2 className="q2">Dán lời bài hát của bạn.</h2>
+                  <p className="sub">Solsong giữ nguyên từng chữ, chỉ chia đoạn để phổ nhạc. Bên phải là cách bài hát sẽ được hát.</p>
+                  <div className="field wide own-title">
+                    <label htmlFor="f_title">Tên bài hát <small>(không bắt buộc)</small></label>
+                    <input id="f_title" value={a.ownTitle ?? ''} maxLength={80} onChange={e => set('ownTitle')(e.target.value)} placeholder="Để trống: dùng câu đầu điệp khúc" />
+                  </div>
+                  <div className="own-grid">
+                    <div>
+                      <textarea
+                        aria-label="Lời bài hát"
+                        value={a.ownLyrics ?? ''}
+                        onChange={e => set('ownLyrics')(e.target.value)}
+                        placeholder={'[Verse 1]\nCâu thứ nhất…\n\n[Điệp khúc]\n…'}
+                      />
+                      <p className="own-tip">Mẹo: ghi <code>[Điệp khúc]</code> hoặc <code>[Verse]</code> trên mỗi đoạn; không ghi thì chia theo dòng trống.</p>
+                    </div>
+                    <div className="own-prev" aria-live="polite">
+                      <p className="ph">BẢN XEM TRƯỚC</p>
+                      {own.sections.length ? (
+                        own.sections.map((sec, i) => (
+                          <div key={i}>
+                            <div className={sec.kind === 'chorus' ? 'sec ch' : 'sec'}><span>{sec.name}</span><span>{sec.lines.length} câu</span></div>
+                            {sec.lines.map((l, j) => <div key={j} className={l.split(/\s+/).length > OWN_LONG_WORDS ? 'ln long' : 'ln'}>{l}</div>)}
+                          </div>
+                        ))
+                      ) : (
+                        <p className="empty">Lời bạn dán sẽ hiện ở đây, chia theo từng đoạn.</p>
+                      )}
+                      {own.sections.length > 0 && (
+                        <p className="own-stats">
+                          <span><b>{own.sections.length}</b> đoạn</span>
+                          <span><b>{own.lines}</b> câu</span>
+                          <span><b>{own.chars.toLocaleString('vi-VN')}</b>/{OWN_MAX_CHARS.toLocaleString('vi-VN')} ký tự</span>
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  {own.chars > 0 && own.error && <p className="own-warn e">{own.error}</p>}
+                  {own.warning && <p className="own-warn w">{own.warning}</p>}
+                  <label className="rights">
+                    <input type="checkbox" checked={!!a.ownRights} onChange={e => set('ownRights')(e.target.checked)} />
+                    <span>Tôi là người viết lời này hoặc được phép sử dụng. Solsong không phổ nhạc cho lời bài hát của người khác khi chưa được phép.</span>
+                  </label>
+                </div>
+              ) : (
+                <div className="sub-block">
+                  <h2 className="q2">Kể cho chúng tôi một kỷ niệm.</h2>
+                  <p className="sub">Một chi tiết nhỏ, như chiếc xe đạp cũ hay bữa cơm chiều mưa, sẽ thành câu hát người ấy nhớ mãi.</p>
+                  <div className="field wide">
+                    <textarea ref={memRef} className="tall" aria-label="Kỷ niệm" maxLength={1500} value={a.memories} onChange={e => set('memories')(e.target.value)} />
+                    <div className="counter">
+                      <span className={memLen && memLen < MIN_MEMORY ? 'warn' : undefined}>{memLen && memLen < MIN_MEMORY ? 'Kể thêm một chút nữa nhé' : ''}</span>
+                      <span>{memLen} / {MIN_MEMORY} ký tự tối thiểu</span>
+                    </div>
+                  </div>
+                  <Sparks items={MEMORY_SPARKS} onAdd={addSpark('memories', memRef)} />
+                  <div className="sub-block">
+                    <h2 className="q2">Điều gì khiến người ấy thật đặc biệt? <small>Không bắt buộc</small></h2>
+                    <div className="field wide">
+                      <textarea ref={qualRef} className="short" aria-label="Điều đặc biệt ở người ấy" maxLength={500} value={a.qualities} onChange={e => set('qualities')(e.target.value)} />
+                    </div>
+                    <Sparks items={QUALITY_SPARKS} onAdd={addSpark('qualities', qualRef)} />
+                  </div>
+                </div>
+              )}
+              <Dedication a={a} set={patch} />
             </section>
           )}
 
-          {key === 'music' && (
+          {key === 'send' && (
             <section className="step on">
-              <p className="ch">BƯỚC 2 · GIAI ĐIỆU</p>
+              <p className="ch">BƯỚC 2 · GIAI ĐIỆU &amp; TRAO GỬI</p>
               <h1 className="q">Câu chuyện của bạn nghe như thế nào?</h1>
               <p className="sub">Chọn chất nhạc và giọng hát, như chọn màu cho một kỷ niệm.</p>
               <p className="group-label">Thể loại</p>
@@ -337,98 +397,20 @@ export function Wizard({initial, user, ids, onUser, onSwitch, onSubmit, isSubmit
                   <Chips label="Nhạc cụ chính" variant="mini-chips" options={instOptions} value={a.inst} onPick={set('inst')} />
                 </div>
               </details>
-            </section>
-          )}
-
-          {key === 'story' && (
-            <section className="step on">
-              <p className="ch">BƯỚC 3 · CÂU CHUYỆN CỦA BẠN</p>
-              <h1 className="q">Kể cho chúng tôi một kỷ niệm.</h1>
-              <p className="sub">Một chi tiết nhỏ, như chiếc xe đạp cũ hay bữa cơm chiều mưa, sẽ thành câu hát người ấy nhớ mãi.</p>
-              <div className="field wide">
-                <textarea ref={memRef} className="tall" aria-label="Kỷ niệm" maxLength={1500} value={a.memories} onChange={e => set('memories')(e.target.value)} />
-                <div className="counter">
-                  <span className={memLen && memLen < MIN_MEMORY ? 'warn' : undefined}>{memLen && memLen < MIN_MEMORY ? 'Kể thêm một chút nữa nhé' : ''}</span>
-                  <span>{memLen} / {MIN_MEMORY} ký tự tối thiểu</span>
-                </div>
-              </div>
-              <Sparks items={MEMORY_SPARKS} onAdd={addSpark('memories', memRef)} />
               <div className="sub-block">
-                <h2 className="q2">Điều gì khiến người ấy thật đặc biệt? <small>Không bắt buộc</small></h2>
-                <div className="field wide">
-                  <textarea ref={qualRef} className="short" aria-label="Điều đặc biệt ở người ấy" maxLength={500} value={a.qualities} onChange={e => set('qualities')(e.target.value)} />
+                <h2 className="q2">Vài phút nữa, câu chuyện sẽ thành bài hát.</h2>
+                <p className="sub">{user ? 'Chúng tôi gửi link bài hát tới email này khi bản đầy đủ sẵn sàng.' : 'Xác minh email để nhận link bài hát và lưu bài vào tài khoản của bạn.'}</p>
+                <div className="field">
+                  <label htmlFor="f_email">Email</label>
+                  <EmailVerify email={a.email} onEmail={set('email')} user={user} nameHint={a.sender} ids={ids} onVerified={onUser} onSwitch={onSwitch} />
+                  <label htmlFor="f_phone">Số Zalo <small>(không bắt buộc)</small></label>
+                  <input id="f_phone" type="tel" value={a.phone} onChange={e => set('phone')(e.target.value)} placeholder="09xx xxx xxx" autoComplete="tel" />
                 </div>
-                <Sparks items={QUALITY_SPARKS} onAdd={addSpark('qualities', qualRef)} />
+                <ul className="promise">
+                  <li><b>🎧</b>Nghe thử miễn phí 2 bản</li>
+                  <li><b>✓</b>3 lần tạo nhạc</li>
+                </ul>
               </div>
-              <Dedication a={a} set={patch} />
-            </section>
-          )}
-
-          {key === 'own' && (
-            <section className="step on">
-              <p className="ch">BƯỚC {step} · LỜI BÀI HÁT</p>
-              <h1 className="q">Dán lời bài hát của bạn.</h1>
-              <p className="sub">Solsong giữ nguyên từng chữ, chỉ chia đoạn để phổ nhạc. Bên phải là cách bài hát sẽ được hát.</p>
-              <div className="field wide own-title">
-                <label htmlFor="f_title">Tên bài hát <small>(không bắt buộc)</small></label>
-                <input id="f_title" value={a.ownTitle ?? ''} maxLength={80} onChange={e => set('ownTitle')(e.target.value)} placeholder="Để trống: dùng câu đầu điệp khúc" />
-              </div>
-              <div className="own-grid">
-                <div>
-                  <textarea
-                    aria-label="Lời bài hát"
-                    value={a.ownLyrics ?? ''}
-                    onChange={e => set('ownLyrics')(e.target.value)}
-                    placeholder={'[Verse 1]\nCâu thứ nhất…\n\n[Điệp khúc]\n…'}
-                  />
-                  <p className="own-tip">Mẹo: ghi <code>[Điệp khúc]</code> hoặc <code>[Verse]</code> trên mỗi đoạn; không ghi thì chia theo dòng trống.</p>
-                </div>
-                <div className="own-prev" aria-live="polite">
-                  <p className="ph">BẢN XEM TRƯỚC</p>
-                  {own.sections.length ? (
-                    own.sections.map((sec, i) => (
-                      <div key={i}>
-                        <div className={sec.kind === 'chorus' ? 'sec ch' : 'sec'}><span>{sec.name}</span><span>{sec.lines.length} câu</span></div>
-                        {sec.lines.map((l, j) => <div key={j} className={l.split(/\s+/).length > OWN_LONG_WORDS ? 'ln long' : 'ln'}>{l}</div>)}
-                      </div>
-                    ))
-                  ) : (
-                    <p className="empty">Lời bạn dán sẽ hiện ở đây, chia theo từng đoạn.</p>
-                  )}
-                  {own.sections.length > 0 && (
-                    <p className="own-stats">
-                      <span><b>{own.sections.length}</b> đoạn</span>
-                      <span><b>{own.lines}</b> câu</span>
-                      <span><b>{own.chars.toLocaleString('vi-VN')}</b>/{OWN_MAX_CHARS.toLocaleString('vi-VN')} ký tự</span>
-                    </p>
-                  )}
-                </div>
-              </div>
-              {own.chars > 0 && own.error && <p className="own-warn e">{own.error}</p>}
-              {own.warning && <p className="own-warn w">{own.warning}</p>}
-              <label className="rights">
-                <input type="checkbox" checked={!!a.ownRights} onChange={e => set('ownRights')(e.target.checked)} />
-                <span>Tôi là người viết lời này hoặc được phép sử dụng. Solsong không phổ nhạc cho lời bài hát của người khác khi chưa được phép.</span>
-              </label>
-              <Dedication a={a} set={patch} />
-            </section>
-          )}
-
-          {key === 'send' && (
-            <section className="step on">
-              <p className="ch">BƯỚC {step} · TRAO GỬI</p>
-              <h1 className="q">Vài phút nữa, câu chuyện sẽ thành bài hát.</h1>
-              <p className="sub">{user ? 'Chúng tôi gửi link bài hát tới email này khi bản đầy đủ sẵn sàng.' : 'Xác minh email để nhận link bài hát và lưu bài vào tài khoản của bạn.'}</p>
-              <div className="field">
-                <label htmlFor="f_email">Email</label>
-                <EmailVerify email={a.email} onEmail={set('email')} user={user} nameHint={a.sender} ids={ids} onVerified={onUser} onSwitch={onSwitch} />
-                <label htmlFor="f_phone">Số Zalo <small>(không bắt buộc)</small></label>
-                <input id="f_phone" type="tel" value={a.phone} onChange={e => set('phone')(e.target.value)} placeholder="09xx xxx xxx" autoComplete="tel" />
-              </div>
-              <ul className="promise">
-                <li><b>🎧</b>Nghe thử miễn phí 2 bản</li>
-                <li><b>✓</b>3 lần tạo nhạc</li>
-              </ul>
               {user && <Turnstile ref={human} action="create-song" />}
               {submitError && <p className="err" role="alert">Chưa tạo được bài: {submitError}</p>}
             </section>
@@ -440,7 +422,7 @@ export function Wizard({initial, user, ids, onUser, onSwitch, onSubmit, isSubmit
               {isSubmitting || isChecking ? 'Đang gửi…' : step === TOTAL ? '🎵 Nghe bài hát của tôi' : 'Tiếp theo →'}
             </button>
           </div>
-          {key === 'send' && !user && <p className="nav-hint">Xác minh email để tiếp tục</p>}
+          {missing(step) && <p className="nav-hint" aria-live="polite">{missing(step)}</p>}
           {step === 1 && (
             <p className="legal">
               Bằng việc tiếp tục, bạn đồng ý với <a href="/chinh-sach/dieu-kien-dich-vu" target="_blank" rel="noopener">Điều khoản</a> &amp; <a href="/chinh-sach/chinh-sach-bao-mat" target="_blank" rel="noopener">Chính sách bảo mật</a>. Lời, nhạc và hình được tạo với sự hỗ trợ của AI.

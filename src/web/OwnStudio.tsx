@@ -43,7 +43,7 @@ export function Entry({onOwn, onWrite, onHome, onAlbum}: {onOwn: () => void; onW
             <button className="door b" type="button" onClick={onWrite}>
               <span className="k">TÔI CHƯA CÓ LỜI</span>
               <h2>Kể câu chuyện, Solsong viết lời</h2>
-              <p>Trả lời 4 bước ngắn về người ấy và kỷ niệm của hai người. Solsong viết lời có tên người nhận trong điệp khúc, rồi phổ nhạc.</p>
+              <p>Trả lời 2 bước ngắn về người ấy và kỷ niệm của hai người. Solsong viết lời có tên người nhận trong điệp khúc, rồi phổ nhạc.</p>
               <ul>
                 <li>Khoảng 2 phút</li>
                 <li>Nghe thử miễn phí 2 bản</li>
@@ -358,11 +358,11 @@ export function OwnStudio({initial, user, ids, onUser, onSwitch, onSubmit, isSub
                     Dán lời vào ô bên dưới hoặc tải tệp lên. Đánh dấu đoạn bằng <b>[Verse]</b>, <b>[Chorus]</b>… nếu bạn muốn.
                   </p>
                   <div className="sub-block">
-                    <h3 className="q2"><label htmlFor="os_title">Tên bài hát</label></h3>
+                    <h3 className="q2 plain"><label htmlFor="os_title">Tên bài hát</label></h3>
                     <input id="os_title" maxLength={70} value={st.title} onChange={e => up({title: e.target.value})} />
                   </div>
                   <div className="sub-block">
-                    <h3 className="q2"><label htmlFor="os_lyrics">Lời bài hát</label></h3>
+                    <h3 className="q2 plain"><label htmlFor="os_lyrics">Lời bài hát</label></h3>
                     <textarea id="os_lyrics" value={st.lyrics} onChange={e => up({lyrics: e.target.value})} />
                     {ly.lines > 0 && (
                       <div className="stats">
