@@ -1,6 +1,6 @@
 // Don hang trong admin. Khong tra loi bai, ten bai, prompt, owner token hay link chia se. Cau chuyen va ten nguoi nhan chi mo qua revealOrder, co nhat ky.
 import {type Badge, DUE_MIN, KIND, type OrderDetail, type OrderList, type OrderListRow, type PaymentRow} from '../../shared/admin';
-import {type Answers, GENRES, OCCASIONS, type Take, VOICES} from '../../shared/catalog';
+import {type Answers, GENRES, occLabel, type Take, VOICES} from '../../shared/catalog';
 import {STUDIO_STYLES, STUDIO_VOICES} from '../../shared/studio';
 import {mockLogin} from './access';
 import {anyRow, cancelOrder, deliverReadyEmail, getRow, type Env, MAX_RERUNS, type OrderRow, regensMax, rerunOrder, sentTake} from '../pipeline';
@@ -299,7 +299,7 @@ function wishOf(a: Partial<Answers>): [string, string][] {
   const s = a.studio;
   const style = s ? STUDIO_STYLES[s.style]?.[0] : a.genre ? GENRES[a.genre]?.[0] : null;
   const voice = s ? (s.mine ? 'Giọng của khách' : STUDIO_VOICES[s.voice]?.name) : a.voice ? VOICES[a.voice] : null;
-  return [...(a.occ && OCCASIONS[a.occ] ? [['Dịp', OCCASIONS[a.occ]] as [string, string]] : []), ...(style ? [['Phong cách', style] as [string, string]] : []), ...(voice ? [['Giọng hát', voice] as [string, string]] : [])];
+  return [...(occLabel(a) ? [['Dịp', occLabel(a)] as [string, string]] : []), ...(style ? [['Phong cách', style] as [string, string]] : []), ...(voice ? [['Giọng hát', voice] as [string, string]] : [])];
 }
 const HIDDEN_TEST = 'Đã che trên bản thử';
 /** Mo ten nguoi nhan va cau chuyen khach viet. Moi lan mo ghi nhat ky; nhat ky khong chua noi dung. */

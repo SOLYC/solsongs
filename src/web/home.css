@@ -308,3 +308,23 @@
 }
 @media (max-width:520px){.pl-side{grid-template-columns:1fr}}
 .kn .ts-blocked{font-size:13px;line-height:1.5;color:#c2410c;margin:8px 0 0}
+
+/* ===== v3.5 (ref/solsongs-v3.5-full.html): slogan neon, nut hero co song ===== */
+.wtag{color:#fff3c4;font-weight:600;text-shadow:0 0 1px #fff,0 0 4px #ffd96a,0 0 9px #ffc63d,0 0 18px #ffab1f,0 0 32px rgba(255,160,20,.55);animation:h-neon 4s ease-in-out infinite}
+.h-logo .wtag{font-size:10.5px}
+@keyframes h-neon{0%,100%{opacity:1}45%{opacity:.92}48%{opacity:.7}50%{opacity:1}52%{opacity:.85}54%{opacity:1}}
+.h-h1 .l{display:block}
+.h-h1 .l3{display:flex;align-items:center;flex-wrap:wrap;gap:18px 0}
+.h-h1 .ctaslot{flex:1 1 auto;display:flex;justify-content:center;min-width:0;padding:0 0 0 18px;margin-right:-104px}
+.pulse{position:relative;display:inline-flex;font-family:"Be Vietnam Pro",system-ui,sans-serif;font-style:normal;letter-spacing:0;line-height:1.2}
+.pulse i{position:absolute;inset:0;z-index:6;border-radius:999px;border:1.5px solid rgba(255,222,160,.95);box-shadow:0 0 10px rgba(255,190,110,.55),inset 0 0 6px rgba(255,190,110,.35);pointer-events:none;opacity:0;animation:h-ring 3s cubic-bezier(.2,.6,.3,1) infinite}
+.pulse i:nth-child(2){animation-delay:1s}.pulse i:nth-child(3){animation-delay:2s}
+@keyframes h-ring{0%{inset:0;opacity:.95}70%{opacity:.18}100%{inset:-40px -110px;opacity:0}}
+@keyframes h-ring-s{0%{inset:0;opacity:.95}70%{opacity:.18}100%{inset:-30px -36px;opacity:0}}
+.h-cta.hero{position:relative;z-index:1;font-size:22.5px;padding:20px 36px;font-weight:700;white-space:nowrap;box-shadow:0 16px 40px rgba(201,90,30,.45),0 0 0 1px rgba(255,220,170,.35) inset}
+.h-cta.hero:hover{transform:translateY(-2px)}
+.h-herotext{position:relative;z-index:5}
+@media(max-width:1200px){.h-h1 .ctaslot{margin-right:0;flex-basis:100%;justify-content:flex-start;padding:24px 0 8px 56px}}
+@media(max-width:600px){.h-h1 .ctaslot{justify-content:center;padding:28px 0 12px}.h-cta.hero{font-size:19px;padding:18px 28px}.pulse i{animation-name:h-ring-s}}
+@media(min-width:1201px){.h-h1 .ctaslot{position:relative;top:62px;padding-left:40px}.h-hero .h-tagline::after{display:none}.h-hero .h-tagline{margin-bottom:52px}}
+@media(prefers-reduced-motion:reduce){.pulse i,.wtag{animation:none}}

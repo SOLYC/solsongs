@@ -38,6 +38,18 @@ const walk = (rel: string, path: string[]) => {
 };
 for (const rel of Object.keys(ADDRESS)) walk(rel, []);
 
+// Dip tang tu go (v3.5): chi dung khi chon o "Khong can ly do", de trong thi giu nhan cu
+const occOf = (more: Partial<Answers>) => makeBrief(order('me', [], more)).occLabel;
+assert.equal(occOf({occ: 'khong_ly_do'}), 'Không cần lý do');
+assert.equal(occOf({occ: 'khong_ly_do', occText: '   '}), 'Không cần lý do');
+assert.equal(occOf({occ: 'khong_ly_do', occText: ' Ngày mẹ\nnghỉ hưu  '}), 'Ngày mẹ nghỉ hưu');
+assert.equal(occOf({occ: 'khong_ly_do', occText: 'Gọi 0912345678 nhé'}), 'Gọi nhé');
+assert.equal(occOf({occ: 'sinh_nhat', occText: 'Ngày mẹ nghỉ hưu'}), 'Sinh nhật');
+assert.ok(lyricistUser(makeBrief(order('me', [], {occ: 'khong_ly_do', occText: 'Ngày mẹ nghỉ hưu'}))).includes('Dịp: Ngày mẹ nghỉ hưu'));
+assert.ok(validateAnswers(order('me', [], {occ: 'khong_ly_do', occText: 'a'.repeat(61)})));
+assert.ok(validateAnswers(order('me', [], {occText: 5 as never})));
+assert.throws(() => makeBrief(order('me', [], {occ: 'khong_ly_do', occText: 'mừng vụ lừa đảo'})));
+
 // Don tu trang cu: khong co you/me van nhan, dung cap cu
 assert.equal(validateAnswers({...base, rel: 'me'}), null);
 assert.deepEqual(addressOf({rel: 'me'}), ['mẹ', 'con']);

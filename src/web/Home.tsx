@@ -282,8 +282,17 @@ export function Home({onStart, onAlbum, onMine}: {
         <div className="h-wrap h-heroin">
           <div className="h-herotext">
             <p className="h-eye">SỐNG LẠI KHOẢNH KHẮC</p>
-            <h1>
-              Có những khoảnh khắc <em>đáng được sống&nbsp;lại.</em>
+            <h1 className="h-h1" aria-label="Có những khoảnh khắc đáng được sống lại.">
+              <span className="l">Có những khoảnh</span> <span className="l">khắc <em>đáng được</em></span>{' '}
+              <span className="l l3">
+                <em>sống&nbsp;lại.</em>
+                <span className="ctaslot">
+                  <span className="pulse">
+                    <i /><i /><i />
+                    <button className="h-cta hero" onClick={() => start()}>Bắt đầu lưu giữ khoảnh khắc →</button>
+                  </span>
+                </span>
+              </span>
             </h1>
             <p className="h-tagline">Sound you can see.</p>
             <p className="h-lead">
@@ -291,7 +300,6 @@ export function Home({onStart, onAlbum, onMine}: {
               người ấy — để người bạn thương được <b>nghe lại</b>, <b>nhìn lại</b> và <b>cảm lại</b> khoảnh khắc ấy.
             </p>
             <div className="h-btns">
-              <button className="h-cta" onClick={() => start()}>Bắt đầu lưu giữ khoảnh khắc →</button>
               <a className="h-ghost" href="#thuoc-phim">▶ Xem video mẫu</a>
             </div>
             <Trust />

@@ -19,6 +19,11 @@ export const OCCASIONS: Record<string, string> = {
   ngay_cua_me: 'Ngày của Mẹ / 8-3 / 20-10', tet: 'Tết', cam_on: 'Cảm ơn', xin_loi: 'Xin lỗi',
   tot_nghiep: 'Tốt nghiệp', yeu_xa: 'Yêu xa', tuong_nho: 'Tưởng nhớ', khong_ly_do: 'Không cần lý do',
 };
+/** O "Khong can ly do": khach go duoc dip rieng (occText). De trong thi giu nhan cu. */
+export const OCC_OWN = 'khong_ly_do';
+export const OCC_TEXT_MAX = 60;
+export const occLabel = (a: {occ?: string; occText?: string}) =>
+  (a.occ === OCC_OWN && (a.occText ?? '').replace(/\s+/g, ' ').trim()) || OCCASIONS[a.occ ?? ''] || '';
 
 /** [nhan, BPM, style tieng Anh gui Suno] */
 export const GENRES: Record<string, [string, number, string]> = {
@@ -107,6 +112,8 @@ export type Answers = {
   me?: string;
   name: string;
   occ: string;
+  /** Dip khach tu go, chi dung khi occ = OCC_OWN. */
+  occText?: string;
   genre: string;
   voice: string;
   tempo: string;

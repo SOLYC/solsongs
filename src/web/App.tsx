@@ -28,6 +28,8 @@ import {Entry, OwnStudio} from './OwnStudio';
 const qs = (s: string) => (MOCK ? `?mock=1&${s}` : `?${s}`);
 
 const POLL_MS = 2000;
+/** Bang thoi gian mo dan cua .mvbox (studio.css). */
+const WAIT_FADE_MS = 1300;
 const PAYMENT_KEY = 'solsongs_pending_payment';
 /** Cac bai da tao tren trinh duyet nay (moi nhat truoc), de gom vao Album. */
 const MINE_KEY = 'solsongs_orders';
@@ -136,6 +138,7 @@ function Studio() {
   viewingRef.current = orderId;
   const [order, setOrder] = useState<OrderView | null>(null);
   const [pollKey, setPollKey] = useState(0);
+  const [isLeaving, setIsLeaving] = useState(false);
   // Khong mo duoc don dang xem: 403 (bai cua trinh duyet/tai khoan khac) hoac 404; null = binh thuong
   const [denied, setDenied] = useState<403 | 404 | null>(null);
   // Bai vua tao trong phien nay: luc chua tai xong moi hien man "Dang sang tac"; bai co san thi chi hien khung trong
@@ -246,12 +249,21 @@ function Studio() {
 
   useEffect(() => {
     setDenied(null);
+    setIsLeaving(false);
     if (!orderId) return;
     let stop = false;
+    let wasRunning = false;
     const tick = async () => {
       try {
         const o = await getOrder(orderId);
         if (stop) return;
+        // Vua xong khi dang o man cho: giu man cho them mot nhip cho video mo dan
+        if (o.status === 'running') wasRunning = true;
+        else if (wasRunning && o.status === 'ready') {
+          wasRunning = false;
+          setIsLeaving(true);
+          window.setTimeout(() => setIsLeaving(false), WAIT_FADE_MS);
+        }
         setOrder(o);
         if (o.status === 'running' || o.acoustic?.status === 'running' || o.regens.some(g => g.status === 'running')) window.setTimeout(tick, POLL_MS);
       } catch (e) {
@@ -652,7 +664,7 @@ function Studio() {
         />
       );
     }
-    if (order?.status === 'ready' && studio) {
+    if (order?.status === 'ready' && studio && !isLeaving) {
       return (
         <MvStudio
           order={order}
@@ -663,7 +675,7 @@ function Studio() {
         />
       );
     }
-    if (order?.status === 'ready') {
+    if (order?.status === 'ready' && !isLeaving) {
       return (
         <Result
           order={order}
@@ -699,6 +711,6 @@ function Studio() {
         </StudioShell>
       );
     }
-    return <Waiting order={order} story={answers.lyricsMode === 'own' ? parseOwnLyrics(answers.ownLyrics ?? '').flatMap(s => s.lines).join('\n') :`${answers.memories}. ${answers.qualities}`} onRetry={() => reset(true)} onHome={goHome} onAlbum={openAlbum} />;
+    return <Waiting order={order} isDone={isLeaving} story={answers.lyricsMode === 'own' ? parseOwnLyrics(answers.ownLyrics ?? '').flatMap(s => s.lines).join('\n') :`${answers.memories}. ${answers.qualities}`} onRetry={() => reset(true)} onHome={goHome} onAlbum={openAlbum} />;
   }
 }
