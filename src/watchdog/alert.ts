@@ -47,6 +47,7 @@ const RULES: Record<string, Rule> = {
     head: 'ví RunningHub sắp cạn', hit: 'Quay video: sắp hoặc đã dừng. Ví cạn hẳn thì tạo bài hát cũng dừng',
     todo: (n, s) => (BAD_KEY.test(n) ? newKey('RUNNINGHUB_API_KEY', s) : n.startsWith('còn') || EMPTY.test(n) ? {text: 'Nạp ví RunningHub', link: TOPUP_RH} : {text: 'Xem RunningHub có vào được không', link: TOPUP_RH}),
   },
+  'openai-wallet': {head: 'ví OpenAI sắp cạn', hit: 'Hết tiền thì bài mới tự chuyển sang RunningHub, chậm hơn', todo: () => ({text: 'Nạp ví OpenAI, rồi gõ /napopenai kèm số tiền vừa nạp', link: TOPUP_OPENAI})},
   pay: {head: 'khách không thanh toán được', hit: 'Khách không mua được bài', todo: () => ({text: 'Xem cấu hình cổng thanh toán và bản vừa lên (gõ /banmoi)'})},
   probe: {head: 'bài hát thử không xong', hit: 'Khách tạo bài lúc này có thể gặp lỗi giống vậy', todo: () => ({text: 'Xem mục nào khác đang lỗi (gõ /tinhtrang)'})},
   failed: {head: 'có đơn tạo bài hỏng', hit: 'Khách của các đơn này chưa có bài', todo: trouble},

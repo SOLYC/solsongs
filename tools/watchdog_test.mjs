@@ -38,7 +38,7 @@ const smtp = net.createServer(s => {
 await new Promise(r => smtp.listen(0, '127.0.0.1', r));
 
 // ── The gioi ben ngoai ──
-const w = {version: 'ver-1', tag: '', rpcDown: false, wallet: '80.5', openai: 200, openaiErr: {message: 'You have no credits remaining. Add credits to continue.', type: 'insufficient_quota', code: 'credit_balance_exhausted'}, llm: 200, modal: 404, modalHtml: false, siteDown: false, js: 'text/javascript', hook: 200, forum: false, moved: false, boss: false};
+const w = {version: 'ver-1', tag: '', rpcDown: false, wallet: '80.5', openai: 200, openaiErr: {message: 'You have no credits remaining. Add credits to continue.', type: 'insufficient_quota', code: 'credit_balance_exhausted'}, llm: 200, modal: 404, modalHtml: false, siteDown: false, liveDown: false, js: 'text/javascript', hook: 200, forum: false, moved: false, boss: false};
 const chat = [];
 const calls = [];
 const TOKEN = '123:abcdefghijklmnopqrstuvwxyz0123456789';
@@ -70,6 +70,7 @@ async function fromDog(req) {
     chat.push(b.text);
     return R.json({ok: true, result: {message_id: chat.length}});
   }
+  if (u.host === 'solsong.ai') return w.liveDown ? new R('x', {status: 522}) : (await mf.getWorker('songreel-poc')).fetch(req.url, {headers: {Range: req.headers.get('Range') ?? ''}, redirect: 'manual'});
   if (u.host === 'v1.solsong.ai') {
     if (w.siteDown) return new R('x', {status: 522});
     const v1 = await mf.getWorker('songreel-staging');
@@ -90,6 +91,7 @@ export class Health extends WorkerEntrypoint {
   async shareCode() { await this.#w(); return this.env.REAL.shareCode(); }
   async trouble() { await this.#w(); return this.env.REAL.trouble(); }
   async day(n) { await this.#w(); return this.env.REAL.day(n); }
+  async openaiSpend() { if ((await this.#w()).noSpend) throw new Error('chua co'); return this.env.REAL.openaiSpend(); }
   async plan() { await this.#w(); return this.env.REAL.plan(); }
   async probeStart() { return this.env.REAL.probeStart(); }
   async probeState(id) { return this.env.REAL.probeState(id); }
@@ -100,33 +102,39 @@ export default {fetch() { return new Response('') }}`;
 const v1Script = readFileSync(`${OUT}/v1/index.js`, 'utf8')
   .replace('hostname: "smtp.gmail.com", port: 465', `hostname: "127.0.0.1", port: ${smtp.address().port}`)
   .replace('secureTransport: "on"', 'secureTransport: "off"');
+/** Mot ban web: cung ma nguon, database va kho rieng. */
+const web = (name, store, more = {}) => ({
+  name, modules: true, script: v1Script, compatibilityDate: '2026-11-01', d1Databases: {DB: store}, kvNamespaces: {BLOBS: store},
+  serviceBindings: {
+    ASSETS: req => (new URL(req.url).pathname.startsWith('/assets/') ? new R('js', {headers: {'Content-Type': w.js}}) : new R('<script type="module" src="/assets/index-abc.js"></script><div id="root">', {headers: {'Content-Type': 'text/html'}})),
+  },
+  bindings: {
+    APP_ENV: 'staging', ADMIN_LOGIN_MOCK: 'true', APP_BASE_URL: 'https://v1.solsong.ai', PAYMENT_PROVIDER: 'vnpay', PAYMENT_ENABLED: 'true', PAYMENT_MOCK_ENABLED: 'true', VNPAY_ENV: 'test', VNPAY_TMN_CODE: 'FAKE',
+    RUNNINGHUB_API_KEY: 'k', OPENAI_API_KEY: 'k', SVC_TOKEN: 't', TURNSTILE_SECRET: 's', SMTP_GMAIL_USER: 'box@test.vn', SMTP_GMAIL_APP_PASSWORD: 'p',
+    SVC_URL: 'https://svc.modal.run', SLIDES_URL: 'https://slides.modal.run', LIPSYNC_URL: 'https://lip.modal.run', CF_VERSION: {id: 'real', tag: 'abc', timestamp: 'now'}, ...more,
+  },
+  outboundService: services,
+});
 const mf = new Miniflare(convertV4MiniflareOptions({
   port: 0,
   workers: [
     {
       name: 'solsongs-watchdog', modules: true, script: readFileSync(`${OUT}/dog/index.js`, 'utf8'), compatibilityDate: '2026-11-01',
-      durableObjects: {WATCH: {className: 'Watch', useSQLite: true}}, serviceBindings: {V1: {name: 'shim', entrypoint: 'Health'}},
+      durableObjects: {WATCH: {className: 'Watch', useSQLite: true}}, serviceBindings: {V1: {name: 'shim', entrypoint: 'Health'}, LIVE: {name: 'shim-live', entrypoint: 'Health'}},
       bindings: {TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_CHAT_ID: '-500'}, outboundService: fromDog,
     },
+    {name: 'shim-live', modules: true, script: SHIM, compatibilityDate: '2026-11-01', serviceBindings: {REAL: {name: 'songreel-poc', entrypoint: 'Health'}}, outboundService: () => R.json({...w, version: 'live-1', tag: '', rpcDown: w.liveDown})},
+    web('songreel-poc', 'dog-live', {APP_ENV: 'test', ADMIN_LOGIN_MOCK: 'false', PAYMENT_MOCK_ENABLED: 'false', APP_BASE_URL: 'https://solsong.ai', ADMIN_SECRET: 'x'.repeat(40), CF_ACCESS_TEAM_DOMAIN: 'doi.cloudflareaccess.com', CF_ACCESS_AUD: 'aud', VNPAY_HASH_SECRET: 'x', VNPAY_PAYMENT_URL: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html', VNPAY_RETURN_URL: 'https://solsong.ai/api/payments/vnpay/return', VNPAY_IPN_URL: 'https://solsong.ai/api/payments/vnpay/ipn'}),
     {name: 'shim', modules: true, script: SHIM, compatibilityDate: '2026-11-01', serviceBindings: {REAL: {name: 'songreel-staging', entrypoint: 'Health'}}, outboundService: () => R.json(w)},
-    {
-      name: 'songreel-staging', modules: true, script: v1Script, compatibilityDate: '2026-11-01', d1Databases: {DB: 'dog-test'}, kvNamespaces: ['BLOBS'],
-      serviceBindings: {
-        ASSETS: req => (new URL(req.url).pathname.startsWith('/assets/') ? new R('js', {headers: {'Content-Type': w.js}}) : new R('<script type="module" src="/assets/index-abc.js"></script><div id="root">', {headers: {'Content-Type': 'text/html'}})),
-      },
-      bindings: {
-        APP_ENV: 'staging', ADMIN_LOGIN_MOCK: 'true', APP_BASE_URL: 'https://v1.solsong.ai', PAYMENT_PROVIDER: 'vnpay', PAYMENT_ENABLED: 'true', PAYMENT_MOCK_ENABLED: 'true', VNPAY_ENV: 'test', VNPAY_TMN_CODE: 'FAKE',
-        RUNNINGHUB_API_KEY: 'k', OPENAI_API_KEY: 'k', SVC_TOKEN: 't', TURNSTILE_SECRET: 's', SMTP_GMAIL_USER: 'box@test.vn', SMTP_GMAIL_APP_PASSWORD: 'p',
-        SVC_URL: 'https://svc.modal.run', SLIDES_URL: 'https://slides.modal.run', LIPSYNC_URL: 'https://lip.modal.run', CF_VERSION: {id: 'real', tag: 'abc', timestamp: 'now'},
-      },
-      outboundService: services,
-    },
+    web('songreel-staging', 'dog-test'),
   ],
 }));
 const db = await mf.getD1Database('DB', 'songreel-staging');
 const kv = await mf.getKVNamespace('BLOBS', 'songreel-staging');
 const statements = sql => `${sql.replace(/--.*$/gm, '')};`.match(/\s*CREATE TRIGGER[\s\S]*?END;|[^;]+;/g)?.map(s => s.trim()).filter(s => !/^;*$/.test(s)) ?? [];
-for (const f of readdirSync('migrations').sort()) for (const s of statements(readFileSync(`migrations/${f}`, 'utf8'))) await db.prepare(s).run();
+const liveDb = await mf.getD1Database('DB', 'songreel-poc');
+const liveKv = await mf.getKVNamespace('BLOBS', 'songreel-poc');
+for (const d of [db, liveDb]) for (const f of readdirSync('migrations').sort()) for (const s of statements(readFileSync(`migrations/${f}`, 'utf8'))) await d.prepare(s).run();
 
 const add = async (id, f = {}) => {
   const o = {id, created_at: Date.now(), updated_at: Date.now(), stage: 'ready', writer: 'sol', answers: '{"occ":"tet"}', brief: '{"name":"Lan","sender":"Mai","dedication":""}', lyrics: '{"title":"T","sections":[]}', title: 'T',
@@ -406,7 +414,7 @@ w.rpcDown = true;
 ok('web chet: lenh van tra loi', (await say('/homnay')).calls[0].b.text.includes('web không trả lời'));
 w.rpcDown = false;
 ok('nhom la khong hoi duoc so lieu', (await say('/homnay', -999)).calls.length === 0);
-ok('tu dang ky bang lenh mot lan', calls.filter(c => c.method === 'setMyCommands').length === 1 && calls.find(c => c.method === 'setMyCommands').b.commands.length === 7);
+ok('tu dang ky bang lenh mot lan', calls.filter(c => c.method === 'setMyCommands').length === 1 && calls.find(c => c.method === 'setMyCommands').b.commands.length === 9);
 await db.prepare("DELETE FROM payment_attempts").run();
 await db.prepare("DELETE FROM orders WHERE id LIKE '%00000009'").run();
 w.moved = true;
@@ -414,7 +422,7 @@ w.forum = true;
 w.wallet = '90';
 m = await tick(31);
 ok('nhom doi ma, chia chu de', m.includes('🟢') && last().chat_id === -100999 && last().message_thread_id === 77, last());
-ok('nhom moi dung duoc lenh, ma cu het', (await say('/sodu', -100999)).calls.length === 1 && (await say('/sodu')).calls.length === 0);
+ok('nhom moi dung duoc lenh, ma cu het', (await say('/sodu', -100999)).calls.length === 1 && (await dog.command('v1', -500, 'sodu')) === null);
 w.wallet = '0.1';
 await tick(31);
 w.version = 'ver-5';
@@ -596,6 +604,84 @@ await kv.put('health/mail', JSON.stringify({v: 'real', at: Date.now() - 21 * MIN
 ok('het han thi bot tu thu', (await tick(31)).includes('🟢'));
 await kv.delete('health/mail');
 ok('cron khong gui thu nao', mails === 0);
+
+// ── Theo doi them ban chinh solsong.ai: trang thai, cai dat, so don tach rieng ──
+{
+  const liveDog = ns.get(ns.idFromName('live'));
+  await liveKv.put('health/settings', JSON.stringify({settings: BASE, saved: {by: 'Dung', at: 1}}));
+  const t = async (min = 1) => {
+    now += min * MIN;
+    const n = chat.length;
+    await liveDog.tick('live', now);
+    return chat.slice(n).join('\n---\n');
+  };
+  w.wallet = '80.5';
+  await t();
+  let x = await t();
+  ok('live: bat dau theo doi', x.includes('Bắt đầu theo dõi solsong.ai') && !x.includes('v1.solsong.ai') && /✅ Kiểm tra: (\d+)\/\1/.test(x), x);
+  const v1Board = await kv.get('health/board');
+  w.liveDown = true;
+  await t(6);
+  x = await t(3);
+  ok('live sap: bao do, nut cua live', x.includes('🔴 solsong.ai: khách không vào được trang') && JSON.stringify(last()).includes('https://solsong.ai/admin#system') && JSON.stringify(last()).includes('take:live'), x);
+  ok('live sap khong dung toi v1', (await kv.get('health/board')) === v1Board);
+  w.liveDown = false;
+  ok('live chay lai: bao on', (await t(6)).includes('🟢 solsong.ai đã ổn lại'));
+  await liveDb.prepare("INSERT INTO orders (id, created_at, updated_at, stage, writer, answers, brief, error, owner_email) VALUES ('livehong001', ?1, ?1, 'failed', 'sol', '{}', '{}', 'SECRET_STORY 500', 'khach@x.vn')").bind(Date.now()).run();
+  const said = async text => { const n = chat.length; await update({message: {text, chat: {id: s0}}}); return chat.slice(n).join('\n'); };
+  const s0 = (await liveDog.command('live', -500, 'tinhtrang')) ? -500 : -100999;
+  const st = await liveDog.command('live', s0, 'donloi');
+  ok('live: don loi cua live, link admin cua live', st.includes('https://solsong.ai/admin#orders/livehong001') && !/SECRET|khach@/.test(st), st);
+  ok('v1 khong thay don cua live', !((await dog.command('v1', -500, 'donloi')) ?? (await dog.command('v1', -100999, 'donloi'))).includes('livehong001'));
+  ok('bang so sanh chi v1 tra loi', (await liveDog.command('live', s0, 'khacnhau')) === null);
+  x = await said('/homnay');
+  // ── So du OpenAI uoc tinh: mot vi chung cho hai ban ──
+  const spend = (d, key, usd, ago = 0) => d.prepare("INSERT INTO api_spend (day, provider, key_tag, kind, calls, usd, tokens_in, tokens_out) VALUES (?1, 'openai', ?2, 'llm', 1, ?3, 0, 0) ON CONFLICT(day, provider, key_tag, kind) DO UPDATE SET usd = usd + excluded.usd")
+    .bind(new Date(Date.now() + 7 * 3600e3 - ago * 86400e3).toISOString().slice(0, 10), key, usd).run();
+  const homnay = x;
+  await spend(liveDb, 'keylive', 40, 30);
+  await spend(db, 'keyv1', 7, 20);
+  x = await said('/sodu');
+  ok('openai: chua nhap thi nhac nhap', x.includes('chưa nhập số dư') && x.includes('/openai 12.5') && x.includes('ví RunningHub') && x.includes('v1.solsong.ai'), x);
+  ok('openai: chua nhap thi khong bao', !(await t(31)).includes('OpenAI'));
+  ok('openai: nap khi chua co so du', (await said('/napopenai 50')).includes('Chưa có số dư'));
+  for (const bad of ['/openai', '/openai abc', '/openai -5', '/openai 999999', '/openai 1e3']) ok(`openai: tu choi ${bad}`, (await said(bad)).startsWith('Gõ kèm số dư'));
+  ok('openai: nap 0 dong', (await said('/napopenai 0')).startsWith('Gõ kèm số đô la'));
+  w.noSpend = true;
+  x = await said('/openai 20');
+  ok('openai: thieu so cua mot ban thi khong ghi', x.includes('Chưa ghi') && x.includes('v1.solsong.ai') && (await said('/sodu')).includes('chưa nhập số dư'), x);
+  w.noSpend = false;
+  x = await said('/openai@solsong_bot 20,5');
+  ok('openai: ghi so du, khong tru chi tieu cu', x.includes('Đã ghi') && x.includes('còn khoảng $20.50') && !x.includes('ngày') && x.split('Đã ghi').length === 2, x);
+  await spend(liveDb, 'keylive', 3);
+  await spend(db, 'keyv1', 1);
+  await spend(db, 'keymoi', 0.5);
+  x = await said('/sodu');
+  ok('openai: tru ca hai ban va key moi', x.includes('còn khoảng $16.00') && x.includes('đủ khoảng 24 ngày'), x);
+  await spend(db, 'keylive', 3);
+  ok('openai: cung key cung so thi khong tru hai lan', (await said('/sodu')).includes('còn khoảng $16.00'));
+  ok('openai: con du thi khong bao', !(await t(31)).includes('OpenAI'));
+  await spend(liveDb, 'keylive', 12);
+  x = await t(31);
+  ok('openai: sap het thi bao vang mot lan, co nut nap', x.includes('🟡 solsong.ai cần để ý') && x.includes('Ví OpenAI (ước tính): còn khoảng $4.00') && x.includes('/napopenai') && JSON.stringify(last()).includes('platform.openai.com/settings/organization/billing'), x);
+  ok('openai: khong nhac lai lien', !(await t(31)).includes('OpenAI'));
+  await dog.tick('v1', (now += 31 * MIN));
+  ok('openai: v1 khong bao trung', !(await kv.get('health/board')).includes('Ví OpenAI'));
+  ok('openai: co trong bang admin cua live', (await liveKv.get('health/board')).includes('Ví OpenAI (ước tính)'));
+  w.noSpend = true;
+  ok('openai: mot ban khong tra loi thi dung so cu', (await said('/sodu')).includes('còn khoảng $4.00'));
+  w.noSpend = false;
+  x = await said('/napopenai 50');
+  ok('openai: nap thi cong them', x.includes('còn khoảng $54.00'), x);
+  x = await t(1);
+  ok('openai: nap xong bao on ngay', x.includes('🟢 solsong.ai đã ổn lại') && x.includes('Ví OpenAI'), x);
+  await spend(liveDb, 'keylive', 60);
+  ok('openai: uoc tinh am', (await said('/sodu')).includes('ước tính đã hết'));
+  ok('openai: nhom la khong nhap duoc', (await update({message: {text: '/openai 5', chat: {id: -999}}})).calls.length === 0);
+  await said('/openai 100');
+  x = homnay;
+  ok('hoi trong nhom: live truoc', x.includes('📊 solsong.ai hôm nay') && !x.split('\n')[0].includes('v1'), x);
+}
 
 ok('bang khong lo email, loi goc', !/khach@|SECRET_STORY/.test(await kv.get('health/board')));
 ok('khong goi ra ngoai', outside.length === 0, outside);
