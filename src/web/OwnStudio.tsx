@@ -21,31 +21,6 @@ const MIN_LINES = 4;
 const LONG_WORDS = 14;
 const SOL_NOTE = ['Đô', 'Đô#', 'Rê', 'Rê#', 'Mi', 'Fa', 'Fa#', 'Sol', 'Sol#', 'La', 'La#', 'Si'];
 
-const SAMPLE_TITLE = 'Ngày mưa của mẹ';
-const SAMPLE_LY = `[Verse 1]
-Ngày mưa, mẹ đạp xe đưa con đến lớp
-Áo mưa trùm kín hai mẹ con
-Con nghe mưa rơi trên vai mẹ gầy
-Mà lòng con thấy ấm áp vô cùng
-
-[Chorus]
-Mẹ ơi, con vẫn nhớ bàn tay ấm
-Hai chiếc áo mưa hong bên cửa sổ
-Dù con đi xa bao nhiêu năm tháng
-Bình yên là lúc con được ôm mẹ
-
-[Verse 2]
-Giờ con lớn, phố đông người qua
-Mỗi chiều mưa con lại nhớ nhà
-Nhớ bữa cơm canh chua mẹ nấu
-Nhớ tiếng mẹ gọi con về
-
-[Chorus]
-Mẹ ơi, con vẫn nhớ bàn tay ấm
-Hai chiếc áo mưa hong bên cửa sổ
-Dù con đi xa bao nhiêu năm tháng
-Bình yên là lúc con được ôm mẹ`;
-
 const tsec = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 // ── Man loi vao ─────────────────────────────────────────────────────────────
@@ -65,6 +40,17 @@ export function Entry({onOwn, onWrite, onHome, onAlbum}: {onOwn: () => void; onW
             kể câu chuyện, Solsong sẽ viết lời giúp bạn.
           </p>
           <div className="entry">
+            <button className="door b" type="button" onClick={onWrite}>
+              <span className="k">TÔI CHƯA CÓ LỜI</span>
+              <h2>Kể câu chuyện, Solsong viết lời</h2>
+              <p>Trả lời 4 bước ngắn về người ấy và kỷ niệm của hai người. Solsong viết lời có tên người nhận trong điệp khúc, rồi phổ nhạc.</p>
+              <ul>
+                <li>Khoảng 2 phút</li>
+                <li>Nghe thử miễn phí 2 bản</li>
+              </ul>
+              <span className="go">Kể câu chuyện của tôi →</span>
+              <WaveMark width={260} height={200} className="lmark deco" />
+            </button>
             <button className="door a" type="button" onClick={onOwn}>
               <span className="pill">MỚI</span>
               <span className="k">TÔI ĐÃ CÓ LỜI</span>
@@ -77,16 +63,6 @@ export function Entry({onOwn, onWrite, onHome, onAlbum}: {onOwn: () => void; onW
               </ul>
               <span className="go">Bắt đầu với lời của tôi →</span>
               <WaveMark width={260} height={200} className="lmark deco" />
-            </button>
-            <button className="door b" type="button" onClick={onWrite}>
-              <span className="k">TÔI CHƯA CÓ LỜI</span>
-              <h2>Kể câu chuyện, Solsong viết lời</h2>
-              <p>Trả lời 8 chương ngắn về người ấy và kỷ niệm của hai người. Solsong viết lời có tên người nhận trong điệp khúc, rồi phổ nhạc.</p>
-              <ul>
-                <li>Khoảng 2 phút</li>
-                <li>Nghe thử miễn phí 2 bản</li>
-              </ul>
-              <span className="go">Kể câu chuyện của tôi →</span>
             </button>
           </div>
           <div className="how">
@@ -379,60 +355,50 @@ export function OwnStudio({initial, user, ids, onUser, onSwitch, onSubmit, isSub
                   <p className="ch">BƯỚC 1 · LỜI CỦA BẠN</p>
                   <h2 className="q">Những câu hát bạn đã viết.</h2>
                   <p className="sub">
-                    Dán lời vào đây hoặc tải tệp lên. Đánh dấu đoạn bằng <b>[Verse]</b>, <b>[Chorus]</b>… nếu bạn muốn — chưa có thì Solsong tự nhận
-                    ra điệp khúc.
+                    Dán lời vào ô bên dưới hoặc tải tệp lên. Đánh dấu đoạn bằng <b>[Verse]</b>, <b>[Chorus]</b>… nếu bạn muốn.
                   </p>
-                  <div
-                    className={isOver ? 'drop over' : 'drop'}
-                    onDragEnter={() => setIsOver(true)}
-                    onDragOver={() => setIsOver(true)}
-                    onDragLeave={() => setIsOver(false)}
-                    onDrop={() => setIsOver(false)}
-                  >
-                    <input
-                      type="file"
-                      accept=".txt,.lrc,.md,.docx,text/plain"
-                      aria-label="Tải tệp lời bài hát"
-                      onChange={e => {
-                        void loadFile(e.target.files?.[0]);
-                        e.target.value = '';
-                      }}
-                    />
-                    <span className="ic">⤒</span>
-                    <div>
-                      <b>Tải tệp lời bài hát</b>
-                      <br />
-                      <span>{fileMsg ?? '.txt · .docx · .lrc — hoặc kéo thả vào đây'}</span>
+                  <div className="sub-block">
+                    <h3 className="q2"><label htmlFor="os_title">Tên bài hát</label></h3>
+                    <input id="os_title" maxLength={70} value={st.title} onChange={e => up({title: e.target.value})} />
+                  </div>
+                  <div className="sub-block">
+                    <h3 className="q2"><label htmlFor="os_lyrics">Lời bài hát</label></h3>
+                    <textarea id="os_lyrics" value={st.lyrics} onChange={e => up({lyrics: e.target.value})} />
+                    {ly.lines > 0 && (
+                      <div className="stats">
+                        <span>{ly.lines} câu</span>
+                        <span>{ly.sections.length} đoạn</span>
+                        <span>~{ly.avg.toFixed(1)} chữ/câu</span>
+                        <span>{ly.hasChorus ? '✓ Có điệp khúc' : 'Chưa nhận ra điệp khúc'}</span>
+                        <span>≈ {tsec(ly.est)} khi hát</span>
+                        {ly.long > 0 && <span className="w">{ly.long} câu dài hơn {LONG_WORDS} chữ — nên ngắt đôi để dễ hát</span>}
+                        {ly.error && <span className="w">{ly.lines < MIN_LINES ? `Cần ít nhất ${MIN_LINES} câu` : ly.error}</span>}
+                      </div>
+                    )}
+                    <div
+                      className={isOver ? 'drop over' : 'drop'}
+                      onDragEnter={() => setIsOver(true)}
+                      onDragOver={() => setIsOver(true)}
+                      onDragLeave={() => setIsOver(false)}
+                      onDrop={() => setIsOver(false)}
+                    >
+                      <input
+                        type="file"
+                        accept=".txt,.lrc,.md,.docx,text/plain"
+                        aria-label="Tải tệp lời bài hát"
+                        onChange={e => {
+                          void loadFile(e.target.files?.[0]);
+                          e.target.value = '';
+                        }}
+                      />
+                      <span className="ic">⤒</span>
+                      <div>
+                        <b>Hoặc tải tệp lời bài hát</b>
+                        <br />
+                        <span>{fileMsg ?? '.txt · .docx · .lrc — hoặc kéo thả vào đây'}</span>
+                      </div>
                     </div>
                   </div>
-                  <label className="lbl" htmlFor="os_title">Tên bài hát</label>
-                  <input id="os_title" maxLength={70} placeholder="Ví dụ: Ngày mưa của mẹ" value={st.title} onChange={e => up({title: e.target.value})} />
-                  <label className="lbl" htmlFor="os_lyrics">Lời bài hát</label>
-                  <textarea
-                    id="os_lyrics"
-                    value={st.lyrics}
-                    onChange={e => up({lyrics: e.target.value})}
-                    placeholder={'[Verse]\nNgày mưa, mẹ đạp xe đưa con đến lớp\nHai chiếc áo mưa hong bên cửa sổ\n\n[Chorus]\nMẹ ơi, con vẫn nhớ bàn tay ấm…'}
-                  />
-                  <div className="row" style={{marginTop: 10}}>
-                    <button className="btn ghost sm" type="button" onClick={() => st.lyrics.trim() && up({lyrics: autoTag(st.lyrics)})}>
-                      ✦ Tự nhận đoạn & điệp khúc
-                    </button>
-                    <button className="btn ghost sm" type="button" onClick={() => up({title: SAMPLE_TITLE, lyrics: SAMPLE_LY})}>
-                      Dùng lời mẫu
-                    </button>
-                  </div>
-                  {ly.lines > 0 && (
-                    <div className="stats">
-                      <span>{ly.lines} câu</span>
-                      <span>{ly.sections.length} đoạn</span>
-                      <span>~{ly.avg.toFixed(1)} chữ/câu</span>
-                      <span>{ly.hasChorus ? '✓ Có điệp khúc' : 'Chưa nhận ra điệp khúc'}</span>
-                      <span>≈ {tsec(ly.est)} khi hát</span>
-                      {ly.long > 0 && <span className="w">{ly.long} câu dài hơn {LONG_WORDS} chữ — nên ngắt đôi để dễ hát</span>}
-                      {ly.error && <span className="w">{ly.lines < MIN_LINES ? `Cần ít nhất ${MIN_LINES} câu` : ly.error}</span>}
-                    </div>
-                  )}
                 </section>
               )}
 
