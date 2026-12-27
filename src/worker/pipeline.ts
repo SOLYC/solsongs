@@ -1,7 +1,7 @@
 // Pipeline tao bai: Brief -> Lyricist (+ Critic, toi da 2 vong sua) -> Music Director -> Producer (Suno) -> luu ket qua.
 // Moi buoc nang (goi LLM, hoi Suno) chay trong advance(): duoc goi tu GET /api/orders/:id va tu cron.
 import {
-  DECADES, GENRES, INSTRUMENTS, MAX_REGENS, MOODS, OCCASIONS, PRON, TEMPOS, VOCAL_STYLE, WRITERS,
+  DECADES, GENRES, INSTRUMENTS, MAX_REGENS, MOODS, OCC_TEXT_MAX, OCCASIONS, occLabel, PRON, TEMPOS, VOCAL_STYLE, WRITERS,
   type AcousticView, type RegenMode, type RegenView, type AgentKey, type Answers, type LyricSection, type OrderView, type Take, type WriterKey,
 } from '../shared/catalog';
 import {cutPreview, PREVIEW_FROM} from './mp3Preview';
@@ -204,6 +204,7 @@ export function validateAnswers(a: Partial<Answers>): string | null {
   if (addr) return addr;
   if (!a.name || a.name.trim().length < 2 || a.name.trim().length > 40) return 'Tên người nhận 2–40 ký tự.';
   if (!a.occ || !(a.occ in OCCASIONS)) return 'Chọn dịp tặng.';
+  if (a.occText !== undefined && (typeof a.occText !== 'string' || a.occText.length > OCC_TEXT_MAX)) return `Dịp tặng tối đa ${OCC_TEXT_MAX} ký tự.`;
   if (!a.genre || !(a.genre in GENRES)) return 'Chọn thể loại.';
   if (!a.voice || !['male', 'female', 'duet', 'auto'].includes(a.voice)) return 'Chọn giọng hát.';
   if (isOwn(a)) {
@@ -244,7 +245,7 @@ export function makeBrief(a: Answers): Brief {
     .filter(x => x.length > 3);
   const qualities = a.qualities.trim();
   const own = isOwn(a) ? `${a.ownTitle ?? ''} ${a.ownLyrics ?? ''}` : '';
-  const text = `${a.name} ${a.you ?? ''} ${a.me ?? ''} ${memories.join(' ')} ${qualities} ${a.dedication} ${own}`.toLowerCase();
+  const text = `${a.name} ${a.you ?? ''} ${a.me ?? ''} ${memories.join(' ')} ${qualities} ${a.dedication} ${occLabel(a)} ${own}`.toLowerCase();
   if (BLOCK.some(r => r.test(text))) throw new Error('Nội dung chưa phù hợp chính sách nội dung.');
   if (a.studio) {
     return {
@@ -261,7 +262,7 @@ export function makeBrief(a: Answers): Brief {
     you,
     me,
     relation: relationText(a),
-    occLabel: OCCASIONS[a.occ],
+    occLabel: occLabel({...a, occText: a.occText?.replace(/\d{6,}/g, '')}),
     genreLabel: GENRES[a.genre][0],
     sender: a.sender.trim(),
     dedication: a.dedication.trim(),

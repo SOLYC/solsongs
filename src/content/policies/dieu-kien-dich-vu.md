@@ -14,7 +14,7 @@ Chỉ người thành niên được tự đứng tên tài khoản và thanh to
 
 ## 2. Lượt tạo và quyền lợi
 
-Khách có 2 bản nghe thử ban đầu. Gói cơ bản giá 2.000₫ mở khóa các bản hoàn chỉnh và thêm 2 lượt tạo, mỗi lượt gồm 2 bản mới; tối đa 6 bản hoàn chỉnh. Thời lượng dự kiến khoảng 2 phút/bài, thời gian tạo thường khoảng 1–3 phút/lượt nhưng có thể thay đổi.
+Khách có 2 bản nghe thử ban đầu. Gói cơ bản giá 149.000₫ mở khóa các bản hoàn chỉnh và thêm 2 lượt tạo, mỗi lượt gồm 2 bản mới; tối đa 6 bản hoàn chỉnh. Thời lượng dự kiến khoảng 2 phút/bài, thời gian tạo thường khoảng 1–3 phút/lượt nhưng có thể thay đổi.
 
 Khách có thể dừng sau khi nghe thử mà không phải mua gói cơ bản. Khi khách đã thanh toán mà lỗi hệ thống ảnh hưởng đến lượt tạo hoặc quyền lợi, Solsong sẽ kiểm tra trạng thái đơn hàng và xử lý theo chính sách hoàn tiền/quyền lợi áp dụng.
 

@@ -29,8 +29,9 @@ Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI vi�
 - **VNPAY tiền thật trên solsong.ai (2026-12-25, nhánh `feat/vnpay-live`):** `APP_ENV=production` + `VNPAY_ENV=production` + mã `SOLSONG1` + `https://pay.vnpay.vn/vpcpay.html`. Lệch một thứ thì `CONFIG_REQUIRED`. v1 vẫn giả lập, local vẫn sandbox.
   - Trình tự lên bản chính: `npx wrangler d1 migrations apply songreel --remote` (`0025` thêm cột `payment_attempts.gateway`: `sandbox`/`live`), đặt `VNPAY_HASH_SECRET` là khoá live, rồi `npm run deploy` ngay. Thiếu migration thì không tạo được giao dịch.
   - Bản live chỉ mở khoá khi nhận IPN (Return URL không chốt đơn), nên VNPAY phải khai IPN `https://solsong.ai/api/payments/vnpay/ipn` cho `SOLSONG1` trước khi bán.
+  - Tiền về trễ (từ 2026-12-26): IPN thành công, đúng chữ ký và số tiền thì luôn mở khoá, kể cả khi lượt đã `EXPIRED` hoặc `FAILED` (mã giao dịch của lần thành công thay mã cũ). Chỉ vào `REVIEW_REQUIRED` khi gói đó đã trả ở lượt khác. Trang kết quả đang mở không tự đổi sau khi đã báo hết hạn, khách phải tải lại.
   - QR trên bản live chuyển hướng sang cổng VNPAY, không gọi `genqr`.
-  - **Giá bài hát đang là 2.000đ cho mọi khách để thử cổng live (2026-12-25), giá gốc 149.000đ.** Trả lại giá: `PRICES.song` trong `src/shared/catalog.ts` và số tiền trong `src/content/policies/*.md`, rồi deploy.
+  - Giá mở bài hát 149.000đ (đã trả lại ngày 2026-12-26, sau đợt thử cổng live bằng giá thấp). Đổi giá: `PRICES.song` trong `src/shared/catalog.ts` và số tiền trong `src/content/policies/*.md`, rồi deploy.
   - Giá thử 5.000đ mỗi sản phẩm: chỉ cho email đăng nhập nằm trong secret `PAYMENT_TEST_EMAILS`; khách khác trả giá thường. Thử xong: `npx wrangler secret delete PAYMENT_TEST_EMAILS`.
   - Tra soát và hoàn tiền qua cổng cần `VNPAY_QUERY_URL` (đang chờ VNPAY xác nhận địa chỉ); chưa có thì `/admin` báo chưa cấu hình.
   - Báo cáo doanh thu trong `/admin` chưa lọc theo `gateway`: đơn trả thử trước ngày chạy thật vẫn được cộng vào.
@@ -194,7 +195,7 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
   - `StudioShell.tsx`: thanh trên cùng (logo sóng âm, tab Trang chủ / Bài hát / Xưởng MV, nút "Kết nối AI") và lớp bọc `.studio`. Tab Xưởng MV chỉ bấm được khi bài đã xong; nút "Kết nối AI" chỉ hiện thông báo đang phát triển.
   - `app.css`: chỉ phần nền chung (box-sizing, font, nền tối), giống đầu CSS của bản ref.
   - `studio.css`: CSS của bản ref lồng trong `.studio`. Phần riêng của app nằm ở cuối file.
-  - `Wizard` (8 chương, cột tiến trình bên trái), `Waiting`, `Result`.
+  - `Wizard` (4 bước từ v3.5, cột tiến trình bên trái), `Waiting`, `Result`.
   - `MvStudio` có 2 trạng thái:
     - Chưa dựng (`?studio=1`): thẻ "Nguyên liệu" cho chọn ảnh nhân vật, khung hình, mức Amateur/Pro/Cinematic, mã truy cập, rồi bấm "▶ Dựng MV". Storyboard hiện các cảnh dự kiến, phòng chiếu phát bài kèm phụ đề.
     - MV kể chuyện ở bước duyệt: hộp "Duyệt và quay video" kèm chi phí clip, logline, ảnh nhân vật/bối cảnh, chỉ đạo diễn xuất và khung cuối từng cảnh.
@@ -377,6 +378,15 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
   - Endpoint Modal dùng chung cho solsong.ai và v1: chỉ worker gửi `mixer: 2` mới dùng cách trộn này, không gửi thì vẫn trộn như cũ. **Phải `modal deploy tools/modal/svc_app.py` thì mới có tác dụng.** Bản Modal đang chạy (v3, 2026-12-22 11:32) đã có.
 - Chi phí thêm mỗi đơn: tách giọng 2 × ~$0.06 + Modal 2 × ~$0.02–0.05. Thời gian thêm ~2–3 phút.
 - Chưa làm: xoá mẫu giọng theo yêu cầu (KV tự hết hạn sau 30 ngày), đọc câu xác minh người thật (bản đầu cho tải file như v3.2), nhật ký đồng ý riêng (đơn lưu `answers` có mẫu giọng).
+
+## Giao diện v3.5 (thiết kế `ref/solsongs-v3.5-full.html`, làm 2026-12-27)
+
+- **Trang chủ:** nút chính nằm ngang dòng "sống lại." có sóng lan ra, khẩu hiệu cạnh logo sáng kiểu neon. CSS ở cuối `home.css`.
+- **Bảng hỏi 8 chương còn 4 bước** (`Wizard.tsx`): Người ấy & dịp tặng, Giai điệu, Câu chuyện, Trao gửi. Các mục cũ ghi "chương 8" là bước 4, "chương 1" là phần đầu bước 1. Đơn dán lời sẵn kiểu cũ: bước 3 là Lời bài hát.
+- **Dịp tự gõ:** ô "Không cần lý do" (`OCC_OWN`) khi chọn thành ô nhập, lưu ở `Answers.occText` (tối đa 60 ký tự, để trống vẫn được). Luôn lấy nhãn qua `occLabel()`. Worker kiểm độ dài, lọc từ cấm và bỏ dãy số dài. Test: `npx tsx tools/address_test.ts`.
+- **Màn chờ có MV mẫu** (`public/home/mv-mau.mp4`, 1 MB, tắt tiếng sẵn): tải cả file rồi phát từ blob vì máy chủ tĩnh không trả Range (Safari cần). Dòng dưới video là bước đang chạy. Video hỏng hoặc đơn lỗi thì hiện danh sách agent như cũ. Bài xong thì giữ màn chờ thêm `WAIT_FADE_MS` cho video mờ dần.
+- **Hát lời của bạn:** ô tải tệp nằm dưới ô lời, bỏ nút "Tự nhận đoạn & điệp khúc" và "Dùng lời mẫu". Tệp tải lên vẫn tự chia đoạn như trước.
+- Khác bản thiết kế: giữ "Nghe thử miễn phí 2 bản" và "3 lần tạo nhạc" (thiết kế ghi 6 bản) vì khách chỉ nghe miễn phí 2 bản, 4 bản còn lại có sau khi mở khoá.
 
 ## Đăng nhập sau nghe thử (thiết kế `ref/solsongs-v3.4-full.html`, làm 2026-12-07)
 

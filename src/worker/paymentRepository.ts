@@ -68,20 +68,21 @@ export async function settlePayment(db: D1, attempt: PaymentAttemptRow, event: {
   eventId: string; responseCode: string; transactionStatus: string; transactionNo: string; amount: number; now: number;
 }) {
   // D1 batch is atomic. Conditional ledger transitions and UNIQUE entitlement keys make replay safe.
+  // Verified money always wins over an attempt we closed ourselves (EXPIRED) or a failed try on the same TxnRef: the customer
+  // gets the products unless another payment already granted them. A retry has its own transaction number, so it replaces the failed one.
   const stmts = [
     db.prepare(`INSERT OR IGNORE INTO payment_events(event_id, payment_id, txn_ref, event_type, response_code, transaction_status, amount_vnd, received_at)
       VALUES (?, ?, ?, 'IPN', ?, ?, ?, ?)`)
       .bind(event.eventId, attempt.payment_id, attempt.txn_ref, event.responseCode, event.transactionStatus, event.amount, event.now),
     db.prepare(`UPDATE payment_attempts SET status = CASE
-        WHEN status IN ('FAILED','CANCELLED','EXPIRED') THEN 'REVIEW_REQUIRED'
         WHEN EXISTS (
           SELECT 1 FROM payment_items_all incoming
           JOIN entitlements_all existing ON existing.order_id = payment_attempts.order_id AND existing.product_id = incoming.product_id
           WHERE incoming.payment_id = payment_attempts.payment_id AND existing.payment_id != payment_attempts.payment_id
         ) THEN 'REVIEW_REQUIRED' ELSE 'PAID' END,
-        paid_at = COALESCE(paid_at, ?), provider_transaction_no = COALESCE(provider_transaction_no, ?), response_code = ?, transaction_status = ?
-      WHERE payment_id = ? AND status IN ('CREATED','PENDING','FAILED','CANCELLED','EXPIRED') AND amount_vnd = ? AND tmn_code = ? AND (provider_transaction_no IS NULL OR provider_transaction_no = ?)`)
-      .bind(event.now, event.transactionNo, event.responseCode, event.transactionStatus, attempt.payment_id, event.amount, attempt.tmn_code, event.transactionNo),
+        paid_at = COALESCE(paid_at, ?), provider_transaction_no = ?, response_code = ?, transaction_status = ?
+      WHERE payment_id = ? AND status IN ('CREATED','PENDING','FAILED','CANCELLED','EXPIRED') AND amount_vnd = ? AND tmn_code = ?`)
+      .bind(event.now, event.transactionNo, event.responseCode, event.transactionStatus, attempt.payment_id, event.amount, attempt.tmn_code),
     ...['', '_ext'].map(t => db.prepare(`INSERT OR IGNORE INTO entitlements${t}(order_id, product_id, payment_id, granted_at)
       SELECT p.order_id, i.product_id, p.payment_id, ? FROM payment_attempts p JOIN payment_items${t} i ON i.payment_id = p.payment_id
       WHERE p.payment_id = ? AND p.status = 'PAID'`)
