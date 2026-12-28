@@ -2,7 +2,7 @@
 // lay tu src/shared/slideshow.ts. Ve o toa do khung that (720x1280 / 1280x720), canvas thu nho bang setTransform.
 import type {LyricTiming} from '../shared/album';
 import {drawLogo} from '../shared/brandLogo';
-import {coverOk, coverWindow, frameAt, LOGO_EDGE, LOGO_SIZE, polaroidBox, RATIO_SIZE, type Segment, type SlidePhoto, type SlideRatio, type SlideStyle, zoomAt} from '../shared/slideshow';
+import {coverOk, coverWindow, frameAt, logoAt, polaroidBox, RATIO_SIZE, type Segment, type SlidePhoto, type SlideRatio, type SlideStyle, zoomAt} from '../shared/slideshow';
 
 export type PaintPhoto = SlidePhoto & {img: HTMLImageElement | ImageBitmap | null};
 type Prep = {mode: 'cover' | 'fit' | 'polaroid'; bg: HTMLCanvasElement | null};
@@ -136,7 +136,8 @@ function paintText(c: CanvasRenderingContext2D, t: number, f: SlideFrame, W: num
     }
     c.globalAlpha = 1;
   }
-  drawLogo(c, W - LOGO_EDGE, H - LOGO_EDGE, LOGO_SIZE, true);
+  const logo = logoAt(f.ratio);
+  drawLogo(c, logo.right, logo.bottom, logo.size, true);
   // Loi: cau dang hat, chu da hat to vang (giong \kf cua ban MP4)
   const i = lines.findIndex((l, n) => t >= Math.max(titleEnd, l.start - 0.3) && t < Math.min((lines[n + 1]?.start ?? Infinity) - 0.05, l.end + 1.2));
   if (i >= 0) {
