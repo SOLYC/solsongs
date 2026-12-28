@@ -30,7 +30,8 @@ import {taggedMp3} from './download';
 import {TURNSTILE_FAIL, TURNSTILE_HEADER, turnstileOk} from './turnstile';
 import {ratePage} from './rate';
 import {trimCalls} from './spend';
-import {askSupport, SupportError, supportThread, sweepSupport} from './supportChat';
+import {compose} from './compose';
+import {askSupport, SupportError, supportThread, sweepSupport, type Who} from './supportChat';
 import {CLAIM_FILE_TTL_MS, ClaimError, checkFiles, cleanClaim, createClaim, sendClaimMails} from './claims';
 import {sweepTrash} from './trash';
 import {cancelDelete, changeEmail, createExport, exportResponse, type Purpose, privacyView, requestDelete, sendActionCode, setPhone, sweepPrivacy} from './privacy';
@@ -288,26 +289,29 @@ app.post('/api/chat/messages/:msg/heart', async c => {
 
 // ── Tro ly ho tro khach ──
 const HELP_COOKIE = 'ss_help';
-const helpWho = async (c: Ctx) => {
+const helpWho = async (c: Ctx): Promise<Who> => {
   const user = await me(c);
   const guest = getCookie(c, HELP_COOKIE);
   return {user, guest: !user && guest && /^[0-9a-f]{32}$/.test(guest) ? guest : null, ip: c.req.header('CF-Connecting-IP') ?? null};
 };
 app.get('/api/support', async c => c.json(await supportThread(c.env, await helpWho(c)), 200, {'Cache-Control': 'no-store'}));
-app.post('/api/support', async c => {
+app.post('/api/support', c => helpPost(c, (who, b) => askSupport(c.env, who, b.text)));
+/** Tao bai trong khung chat: khong luu cau chuyen, xem compose.ts. */
+app.post('/api/support/compose', c => helpPost(c, (who, b) => compose(c.env, who, b)));
+async function helpPost(c: Ctx, run: (who: Who, body: {text?: unknown}) => Promise<object>) {
   const who = await helpWho(c);
-  const b = (await c.req.json().catch(() => ({}))) as {text?: unknown};
+  const b = ((await c.req.json().catch(() => null)) ?? {}) as {text?: unknown};
   if (!who.user && !who.guest) {
     who.guest = crypto.randomUUID().replace(/-/g, '');
     setCookie(c, HELP_COOKIE, who.guest, {path: '/api/support', httpOnly: true, secure: true, sameSite: 'Lax', maxAge: SUPPORT_KEEP_DAYS * 86400});
   }
   try {
-    return c.json(await askSupport(c.env, who, b.text));
+    return c.json(await run(who, b));
   } catch (e) {
     if (e instanceof SupportError) return c.json({error: e.message, limit: e.limit}, e.status);
     throw e;
   }
-});
+}
 
 app.post('/api/me', async c => {
   const u = await me(c);

@@ -2,10 +2,11 @@
 // Moi buoc nang (goi LLM, hoi Suno) chay trong advance(): duoc goi tu GET /api/orders/:id va tu cron.
 import {
   DECADES, GENRES, INSTRUMENTS, MAX_REGENS, MOODS, OCC_TEXT_MAX, OCCASIONS, occLabel, PRON, TEMPOS, VOCAL_STYLE, WRITERS,
-  type AcousticView, type RegenMode, type RegenView, type AgentKey, type Answers, type LyricSection, type OrderView, type Take, type WriterKey,
+  type AcousticView, type RegenMode, type RegenView, type AgentKey, type Angle, type Answers, type LyricSection, type OrderView, type Take, type WriterKey,
 } from '../shared/catalog';
 import {cutPreview, PREVIEW_FROM} from './mp3Preview';
 import {addressError, addressOf} from '../shared/address';
+import {cleanAngle} from '../shared/compose';
 import {checkAddress, isCouple, relationText, voiceOfSelf} from './address';
 import {critique, type Critique} from './critic';
 import {checkOwnLyrics, OWN_LONG_LINES, ownTitle, parseOwnLyrics} from '../shared/ownLyrics';
@@ -100,6 +101,8 @@ export type Brief = {
   memories: string[];
   /** Tinh cach nguoi nhan (chuong 5), tach rieng khoi ky niem theo CAM. Don cu khong co truong nay. */
   qualities?: string;
+  /** Huong bai khach chon trong khung chat. */
+  angle?: Angle;
   voice: 'male' | 'female' | 'duet';
   /** Music Director: phan tich cau chuyen truoc khi viet loi (analysisTried = da thu, ke ca khi loi). */
   analysis?: StoryAnalysis;
@@ -215,6 +218,7 @@ export function validateAnswers(a: Partial<Answers>): string | null {
   } else {
     if (!a.memories || a.memories.trim().length < 20) return 'Kể ít nhất 20 ký tự kỷ niệm.';
     if (a.memories.length > 1500) return 'Kỷ niệm tối đa 1500 ký tự.';
+    if (a.angle !== undefined) a.angle = cleanAngle(a.angle);
   }
   if (!a.email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(a.email.trim())) return 'Email không hợp lệ.';
   return null;
@@ -238,6 +242,8 @@ function validateStudio(a: Partial<Answers>): string | null {
 /** Studio v3.2 cho phep tu 4 cau. */
 const STUDIO_MIN_LINES = 4;
 
+export const isBlocked = (text: string) => BLOCK.some(r => r.test(text.toLowerCase()));
+
 export function makeBrief(a: Answers): Brief {
   const memories = (a.memories ?? '')
     .split(/\n+|(?<=[.!?])\s+/)
@@ -245,8 +251,8 @@ export function makeBrief(a: Answers): Brief {
     .filter(x => x.length > 3);
   const qualities = a.qualities.trim();
   const own = isOwn(a) ? `${a.ownTitle ?? ''} ${a.ownLyrics ?? ''}` : '';
-  const text = `${a.name} ${a.you ?? ''} ${a.me ?? ''} ${memories.join(' ')} ${qualities} ${a.dedication} ${occLabel(a)} ${own}`.toLowerCase();
-  if (BLOCK.some(r => r.test(text))) throw new Error('Nội dung chưa phù hợp chính sách nội dung.');
+  const text = `${a.name} ${a.you ?? ''} ${a.me ?? ''} ${memories.join(' ')} ${qualities} ${a.dedication} ${occLabel(a)} ${a.angle?.title ?? ''} ${a.angle?.idea ?? ''} ${own}`;
+  if (isBlocked(text)) throw new Error('Nội dung chưa phù hợp chính sách nội dung.');
   if (a.studio) {
     return {
       name: '', you: '', me: '', occLabel: '', genreLabel: STUDIO_STYLES[a.studio.style][0],
@@ -268,6 +274,7 @@ export function makeBrief(a: Answers): Brief {
     dedication: a.dedication.trim(),
     memories,
     qualities,
+    ...(a.angle && !isOwn(a) && {angle: a.angle}),
     voice: voice as Brief['voice'],
   };
 }

@@ -397,7 +397,7 @@ export function Chat({user, open, convs, refresh, share, ids, onOpen, onClose, o
                 <b>
                   <span>Hỗ trợ Solsong</span>
                 </b>
-                <small>Hỏi về bài hát, thanh toán, khiếu nại</small>
+                <small>Tạo bài hát, hỏi đơn hàng, thanh toán</small>
               </div>
             </button>
           </div>

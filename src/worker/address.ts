@@ -6,7 +6,7 @@ import {syllables} from './critic';
 const COUPLE = new Set(['chong', 'vo', 'nguoi_yeu_nu', 'nguoi_yeu_nam']);
 
 /** "Người nhận là em trai của người hát; người hát là anh của người nhận." */
-export function relationText(a: Answers): string {
+export function relationText(a: Pick<Answers, 'rel' | 'relPath'>): string {
   if (a.rel === 'ban_than_minh') return 'Người hát tự hát cho chính mình';
   const {steps} = walkAddress(a.rel, a.relPath);
   // "Mẹ / Má" -> "mẹ", "Cả ông và bà" -> "ông và bà"

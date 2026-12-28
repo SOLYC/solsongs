@@ -1,10 +1,11 @@
-// Moi viec can LLM deu goi qua day (askLlm). GPT-6.2 Sol cho moi viec, rieng tro ly ho tro khach dung GPT-6.1 Terra.
+// Moi viec can LLM deu goi qua day (askLlm). GPT-6.2 Sol cho moi viec, rieng tro ly ho tro va doc cau khach go trong chat dung GPT-6.1 Terra.
 // Duong chinh la OpenAI goi thang (tam thoi, tu 2026-12-25, vi cong LLM cua RunningHub tra 502/504);
 // hong thi sang RunningHub ban saver (re bang 35% gia goc), van cung model. Doi lai: MAIN = 'runninghub'.
 // Do dac va ly do: docs/research/llm-sol.md
 import {chatOpenAI} from './openai';
 import {chatText, LlmError, type LlmUsage} from './runninghub';
 import type {Env} from './pipeline';
+import {READ_FORMAT, STORY_FORMAT} from './composePrompts';
 import {SUPPORT_FORMAT} from './support';
 import {logFail, logSpend, type Provider} from './spend';
 
@@ -32,6 +33,9 @@ const TASKS = {
   script: {effort: 'medium', sec: 240, maxTokens: 24_000},
   /** Tro ly ho tro khach. Prompt 90% la luat va tai lieu dung yen nen phan luu dem dang ke. Do dac: docs/research/support-bot.md */
   support: {effort: 'low', sec: 20, rhSec: 30, openaiFirst: true, maxTokens: 3000, model: 'gpt-6.1-terra', price: [1, 5, 0.05], format: SUPPORT_FORMAT},
+  /** Tao bai trong chat: `read` doc cau khach go (Terra), `story` hoi them ve ky niem va goi y huong bai (Sol). Do dac: docs/research/support-bot.md */
+  read: {effort: 'low', sec: 15, rhSec: 25, openaiFirst: true, maxTokens: 2000, model: 'gpt-6.1-terra', price: [1, 5, 0.05], format: READ_FORMAT},
+  story: {effort: 'low', sec: 25, rhSec: 40, openaiFirst: true, maxTokens: 5000, price: [2, 10, 0.1], format: STORY_FORMAT},
   /** Cau hoi ngan de biet duong goi con song. */
   probe: {effort: 'low', sec: 20, maxTokens: 1000},
 } satisfies Record<string, Task>;
@@ -62,7 +66,7 @@ async function billed(env: Env, p: Provider, task: LlmTask, fast: boolean | unde
   const t0 = Date.now();
   // Cau hoi do cua watchdog van tinh tien (dong rieng 'probe'), nhung khong tinh vao ty le loi va thoi gian tra loi
   const real = task !== 'probe';
-  const kind = task === 'probe' || task === 'support' ? task : 'llm';
+  const kind = task === 'probe' || task === 'support' ? task : task === 'read' || task === 'story' ? 'compose' : 'llm';
   const r = await run.catch(async e => {
     if (real) await logFail(env, p, kind, e, Date.now() - t0);
     throw e;
