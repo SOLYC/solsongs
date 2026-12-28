@@ -1,7 +1,7 @@
 // Ket qua tu kiem tra cua worker, watchdog doc qua ket noi noi bo (service binding), khong co duong cong khai.
 import type {WatchPlan} from './watchSettings';
 
-/** data: database, KV · keys: Gmail, vi RunningHub, Turnstile · llm: goi thu AI · orders: don hong, email ket · modal: may dung video, doi giong. */
+/** data: database, KV, cong VNPAY · keys: Gmail, vi RunningHub, Turnstile · llm: goi thu AI · orders: don hong, email ket, tien chua ghi nhan · modal: may dung video, doi giong. */
 export type HealthGroup = 'data' | 'keys' | 'llm' | 'orders' | 'modal';
 
 export type HealthCheck = {
@@ -12,6 +12,8 @@ export type HealthCheck = {
   soft?: boolean;
   /** Bao ngay lan dau, khong cho lan kiem tra thu hai (so lieu chac chan, khong phai loi mang). */
   now?: boolean;
+  /** Ket qua tam, chua phai lan thu moi nhat: 2 phut sau kiem tra lai, khong cho du nhip. */
+  again?: boolean;
   /** Mot cau cho nguoi doc. Khong bao gio chua khoa, email khach, cau chuyen hay loi bai hat. */
   note?: string;
 };

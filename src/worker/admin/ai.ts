@@ -32,12 +32,13 @@ export async function aiView(c: Ctx) {
     return hit ? {state: LOOK[hit.state], note: hit.state === 'ok' ? null : (hit.note ?? null)} : {state: {tone: 'none', text: 'Chưa rõ'}, note: null};
   };
   const pay = paymentConfig(env as unknown as Record<string, unknown>);
+  const bank = state(!!pay.config, 'pay', 'vnpay', 'pay-lost');
   const row = (name: string, use: string, keySet: boolean, balance: string | null, ...keys: string[]) => ({name, use, keySet, balance, ...state(keySet, ...keys)});
   const providers: AiView['providers'] = [
     row('RunningHub', 'Tạo nhạc, tách giọng, quay video', !!rhTag, usd === null ? null : `$${usd.toFixed(2)}`, 'wallet', 'rh-llm'),
     row('OpenAI', 'Viết lời, soát ảnh, nghe lời', !!oaTag, null, 'openai'),
     row('Modal', 'Ghép video, đổi giọng', !!env.SVC_TOKEN && !!(env.SLIDES_URL || env.LIPSYNC_URL), null, 'modal-svc', 'modal-slides', 'modal-lipsync'),
-    {name: 'VNPAY', use: 'Thanh toán', keySet: !!pay.config, balance: null, note: pay.simulated ? 'Bản này thanh toán giả lập' : null, state: pay.simulated ? {tone: 'none', text: 'Giả lập'} : pay.config ? {tone: 'none', text: 'Không tự kiểm tra'} : {tone: 'none', text: 'Chưa dùng được'}},
+    {name: 'VNPAY', use: 'Thanh toán', keySet: !!pay.config, balance: null, note: pay.simulated ? 'Bản này thanh toán giả lập' : bank.note, state: pay.simulated ? {tone: 'none', text: 'Giả lập'} : bank.state},
     row('Gmail', 'Gửi email', c.get('mailSet'), null, 'gmail'),
   ];
   const keys: KeySpend[] = [];
