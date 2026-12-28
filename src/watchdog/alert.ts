@@ -48,6 +48,8 @@ const RULES: Record<string, Rule> = {
     todo: (n, s) => (BAD_KEY.test(n) ? newKey('RUNNINGHUB_API_KEY', s) : n.startsWith('còn') || EMPTY.test(n) ? {text: 'Nạp ví RunningHub', link: TOPUP_RH} : {text: 'Xem RunningHub có vào được không', link: TOPUP_RH}),
   },
   pay: {head: 'khách không thanh toán được', hit: 'Khách không mua được bài', todo: () => ({text: 'Xem cấu hình cổng thanh toán và bản vừa lên (gõ /banmoi)'})},
+  vnpay: {head: 'cổng VNPAY không mở được', hit: 'Khách bấm trả tiền có thể không vào được trang VNPAY', todo: () => ({text: 'Mở thử trang thanh toán, vẫn không vào được thì gọi VNPAY'})},
+  'pay-lost': {head: 'khách đã trả tiền mà chưa mở được bài', hit: 'Khách của các giao dịch này đã mất tiền, chưa có hàng', todo: (_, s) => ({text: 'Đối chiếu trên cổng VNPAY rồi xử lý từng giao dịch', link: {text: 'Mở Thanh toán', url: `${s.origin}/admin#pay`}})},
   probe: {head: 'bài hát thử không xong', hit: 'Khách tạo bài lúc này có thể gặp lỗi giống vậy', todo: () => ({text: 'Xem mục nào khác đang lỗi (gõ /tinhtrang)'})},
   failed: {head: 'có đơn tạo bài hỏng', hit: 'Khách của các đơn này chưa có bài', todo: trouble},
   'sing-failed': {head: 'video bạn hát quay hỏng', hit: 'Khách của các video này chưa có video, bấm thử lại được', todo: n => (EMPTY.test(n) ? {text: 'Nạp ví RunningHub', link: TOPUP_RH} : {text: 'Mở trang Xưởng video xem đoạn nào lỗi'})},
