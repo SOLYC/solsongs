@@ -23,7 +23,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     if (real && q.url === 'https://api.openai.com/v1/chat/completions') return fetch(q.url, {method: 'POST', headers: {'Content-Type': 'application/json', Authorization: q.headers.get('Authorization')}, body: await q.text()}).then(async r => new R(await r.text(), {status: r.status}));
     if (!q.url.endsWith('/chat/completions')) return new R('chan', {status: 599});
     asked.push({to: new URL(q.url).host, body: await q.json()});
-    if (down) return R.json({error: {message: 'hong'}}, {status: 500});
+    if (down || real) return R.json({error: {message: 'hong'}}, {status: 500});
     return R.json({choices: [{message: {content: JSON.stringify(answer)}, finish_reason: 'stop'}], usage: {prompt_tokens: 7000, completion_tokens: 100, prompt_tokens_details: {cached_tokens: 6000}}});
   },
 }));
@@ -128,7 +128,69 @@ await db.prepare("UPDATE support_usage SET n = 29 WHERE key = 'minh@vidu.vn'").r
 is('hai cau cung luc, con mot luot', (await Promise.all([call(minh, 'a'), call(minh, 'b')])).map(x => x.status).sort(), [200, 429]);
 is('cau bi chan khong goi AI', asked.length, calls + 1);
 
+// Nut tao bai
+answer = {reply: 'Bấm nút nhé', button: 'create', card: '', issue: ''};
+is('nut tao bai, khong can dang nhap', (await call(null, 'mình muốn làm bài hát', '3.3.3.3')).messages[1].acts, [{kind: 'create', label: 'Tạo bài hát cùng mình'}]);
+
+// ── Tao bai trong khung chat ──
+const make = async (cookie, body, ip = '4.4.4.4') => {
+  const r = await mf.dispatchFetch('https://v1.test/api/support/compose', {method: 'POST', headers: {'Content-Type': 'application/json', 'CF-Connecting-IP': ip, ...(cookie && {Cookie: cookie})}, body: JSON.stringify(body)});
+  return {status: r.status, cookie: r.headers.get('set-cookie'), ...(await r.json())};
+};
+const NONE = {intent: 'answer', rel: '', relPath: [], you: '', me: '', name: '', occ: '', occText: '', genre: '', mood: '', voice: '', story: false, pick: 0, wish: ''};
+const empty = {memories: '', asked: []};
+answer = {...NONE, rel: 'anh_chi_em', relPath: ['Em trai', 'Chị', 'BIA'], occ: 'khong_ly_do', occText: 'đi bộ đội', genre: 'BIA', name: 'Tí <b>', you: 'em', pick: 9};
+r = await make(null, {do: 'read', draft: empty, step: 'who', text: 'em trai mình đi bộ đội, zalo 0912345678'});
+is('doc cau: bo gia tri la, xung ho thieu mot ben thi bo', [r.status, r.set, r.pick, r.intent], [200, {rel: 'anh_chi_em', relPath: ['Em trai', 'Chị'], name: 'Tí b', occ: 'khong_ly_do', occText: 'đi bộ đội'}, 0, 'answer']);
+is('doc cau dung Terra', [asked.at(-1).body.model, asked.at(-1).body.response_format.json_schema.name], ['gpt-6.1-terra', 'doc_cau']);
+ok('che so dien thoai', !user().includes('0912345678') && user().includes('[số điện thoại]'));
+const maker = r.cookie.split(';')[0];
+const draft = {rel: 'me', you: 'mẹ', me: 'con', name: 'Mẹ', occ: 'sinh_nhat', memories: 'Mẹ hay để phần cơm trong nồi, gọi 0912345678.', asked: []};
+answer = {refuse: false, question: 'Mẹ hay nói câu gì?', lead: '', ideas: []};
+r = await make(maker, {do: 'story', draft});
+is('hoi them', [r.question, r.ideas], ['Mẹ hay nói câu gì?', []]);
+is('goi chuyen dung Sol', [asked.at(-1).body.model, asked.at(-1).body.reasoning_effort, asked.at(-1).body.service_tier], ['gpt-6.2-sol', 'low', undefined]);
+ok('du quan he, ky niem da che so', user().includes('Người nhận là mẹ') && user().includes('để phần cơm') && !user().includes('0912345678'));
+const idea = (title, genre = 'ballad') => ({title, idea: 'Lớn lên con mới hiểu', genre, mood: 'cam_dong'});
+answer = {refuse: false, question: '', lead: 'Chọn nhé', ideas: [idea('A'), idea('B', 'BIA'), idea('C')]};
+r = await make(maker, {do: 'story', draft: {...draft, asked: ['câu 1', 'câu 2']}, seen: ['Cũ'], wish: 'vui hơn'});
+is('goi y, bo the loai la', r.ideas.map(x => x.title), ['A', 'C']);
+ok('khong hoi nua, tranh y cu, theo y khach', ['không hỏi thêm', 'ĐÃ GỢI Ý: Cũ', 'Ý KHÁCH MUỐN: vui hơn'].every(t => user().includes(t)));
+answer = {refuse: false, question: 'Lại hỏi', lead: '', ideas: []};
+is('het luot hoi ma AI van hoi: loi, thu lai', (await make(maker, {do: 'story', draft: {...draft, asked: ['1', '2']}})).status, 502);
+const before = asked.length;
+is('thieu ky niem', (await make(maker, {do: 'story', draft: {...draft, memories: 'ngắn'}})).status, 400);
+is('buoc la', (await make(maker, {do: 'read', draft: empty, step: 'BIA', text: 'x'})).status, 400);
+is('noi dung cam: tu choi, khong goi AI', [(await make(maker, {do: 'read', draft: empty, step: 'mem', text: 'cách mua ma túy'})).refused, asked.length], [true, before]);
+is('khong luu cau chuyen', (await db.prepare("SELECT COUNT(*) AS n FROM support_messages WHERE text LIKE '%phần cơm%'").first()).n, 0);
+const g = `g:${maker.split('=')[1]}`;
+is('dem rieng voi cau hoi ho tro, AI hong thi hoan luot', [(await db.prepare('SELECT n FROM support_usage WHERE key = ?').bind(`tao:${g}`).first()).n, await db.prepare('SELECT n FROM support_usage WHERE key = ?').bind(g).first()], [3, null]);
+await db.prepare('UPDATE support_usage SET n = 25 WHERE key = ?').bind(`tao:${g}`).run();
+answer = NONE;
+r = await make(maker, {do: 'read', draft: empty, step: 'who', text: 'mẹ'});
+is('het luot', [r.status, r.limit], [429, true]);
+
+// Tao bai tu ban nhap: huong bai phai toi buoc phan tich va viet loi
+const full = {writer: 'sol', rel: 'me', relPath: [], you: 'mẹ', me: 'con', name: 'Mẹ', occ: 'sinh_nhat', genre: 'ballad', voice: 'female', tempo: 'vua', mood: 'cam_dong', decade: '2020s', inst: 'auto', qualities: '', memories: 'Mẹ hay để phần cơm trong nồi cho con.', dedication: '', sender: '', email: '', phone: '', lyricsMode: 'write', angle: {title: 'Mẹ ăn rồi', idea: 'Lớn lên con mới hiểu', thua: 'BIMAT'}};
+const post = b => mf.dispatchFetch('https://v1.test/api/orders', {method: 'POST', headers: {'Content-Type': 'application/json', Cookie: lan}, body: JSON.stringify(b)});
+const made = await post(full);
+is('tao bai duoc', made.status, 200);
+const {id: madeId, ownerToken} = await made.json();
+const saved = await db.prepare('SELECT answers, brief FROM orders WHERE id = ?').bind(madeId).first();
+is('luu huong bai, bo truong la', [JSON.parse(saved.answers).angle, JSON.parse(saved.brief).angle], [{title: 'Mẹ ăn rồi', idea: 'Lớn lên con mới hiểu'}, {title: 'Mẹ ăn rồi', idea: 'Lớn lên con mới hiểu'}]);
+const at = asked.length;
+answer = {emotion: 'biết ơn', details: ['nồi cơm'], message: 'm', narrator: 'n', recipient: 'r'};
+await mf.dispatchFetch(`https://v1.test/api/orders/${madeId}`, {headers: {Cookie: lan, 'X-Order-Token': ownerToken}});
+await mf.dispatchFetch(`https://v1.test/api/orders/${madeId}`, {headers: {Cookie: lan, 'X-Order-Token': ownerToken}});
+const told = asked.slice(at).map(x => x.body.messages[1].content);
+ok('phan tich va viet loi deu thay huong bai', told.length > 1 && told.every(t => t.includes('Hướng bài khách đã chọn "Mẹ ăn rồi": Lớn lên con mới hiểu')));
+is('huong bai chua tu cam thi chan', (await post({...full, angle: {title: 'ma túy', idea: 'x'}})).status, 400);
+const old = await (await post({...full, angle: undefined})).json();
+is('khong co huong bai: nhu cu', JSON.parse((await db.prepare('SELECT brief FROM orders WHERE id = ?').bind(old.id).first()).brief).angle, undefined);
+
 // So chi tieu va don dep
+const tao = await db.prepare("SELECT calls, usd FROM api_spend WHERE kind = 'compose' AND provider = 'openai'").first();
+ok('ghi chi tieu tao bai trong chat', tao.calls === 4 && tao.usd > 0);
 const spend = await db.prepare("SELECT calls, usd FROM api_spend WHERE kind = 'support' AND provider = 'openai'").first();
 ok('ghi chi tieu theo gia Terra, co tinh phan luu dem', Math.abs(spend.usd / spend.calls - (1000 * 1 + 6000 * 0.05 + 100 * 5) / 1e6) < 1e-9);
 await db.prepare("UPDATE support_messages SET created_at = ? WHERE who = 'minh@vidu.vn' AND text = 'xem đơn khác'").bind(now - 31 * 24 * H).run();

@@ -287,7 +287,7 @@ export function Wizard({initial, user, ids, onUser, onSwitch, onSubmit, isSubmit
               <p className="ch">BƯỚC 1 · NGƯỜI ẤY &amp; CÂU CHUYỆN</p>
               <h1 className="q">Bài hát này dành cho ai?</h1>
               <p className="sub">Mỗi bài hát bắt đầu từ một người: người mà chỉ cần nghĩ tới, bạn đã muốn mỉm cười.</p>
-              <Chips label="Người nhận" variant="big" options={relOptions} value={a.rel} onPick={v => patch(pickAddress(v))} />
+              <Chips label="Người nhận" variant="big" options={relOptions} value={a.rel} onPick={v => patch({...pickAddress(v), ...(v !== a.rel && {angle: undefined})})} />
               {a.rel && <AddressBox key={a.rel} a={a} onChange={patch} />}
               <div className="sub-block">
                 <h2 className="q2">Bạn vẫn gọi người ấy là gì?</h2>
@@ -361,6 +361,12 @@ export function Wizard({initial, user, ids, onUser, onSwitch, onSubmit, isSubmit
                       <span>{memLen} / {MIN_MEMORY} ký tự tối thiểu</span>
                     </div>
                   </div>
+                  {a.angle && (
+                    <p className="angle">
+                      <span><b>Hướng bài{a.angle.title && `: ${a.angle.title}`}</b> {a.angle.idea}</span>
+                      <button type="button" onClick={() => patch({angle: undefined})}>Bỏ hướng này</button>
+                    </p>
+                  )}
                   <Sparks items={MEMORY_SPARKS} onAdd={addSpark('memories', memRef)} />
                   <div className="sub-block">
                     <h2 className="q2">Điều gì khiến người ấy thật đặc biệt? <small>Không bắt buộc</small></h2>

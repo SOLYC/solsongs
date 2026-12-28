@@ -141,6 +141,7 @@ export function dress(r: SupportReply, found: Snapshot['found'], question: strin
   let acts: SupportAct[] = [];
   let claim: ClaimPrefill | undefined;
   if (r.button === 'login' && !signedIn) acts = [{kind: 'login', label: 'Đăng nhập'}];
+  if (r.button === 'create') acts = [{kind: 'create', label: 'Tạo bài hát cùng mình'}];
   if (r.button === 'songs') acts = open.length ? open : [signedIn ? {kind: 'songs', label: 'Bài hát của bạn'} : {kind: 'login', label: 'Đăng nhập'}];
   if (r.button === 'account') acts = [signedIn ? {kind: 'account', label: 'Trang tài khoản'} : {kind: 'login', label: 'Đăng nhập'}];
   if (r.button === 'claim') {
@@ -159,16 +160,16 @@ const LIMIT = 'Bạn đã hỏi hết lượt hôm nay. Mai bạn hỏi tiếp �
 const ipKey = async (ip: string) => `ip:${(await sha256(`support|${vnDay()}|${ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip}`)).slice(0, 32)}`;
 
 /** Tru luot truoc khi hoi AI (hai cau gui cung luc van dem dung). Tra ve ham hoan luot khi AI hong. */
-async function take(env: Env, w: Who): Promise<{left: number; giveBack: () => Promise<unknown>}> {
+export async function takeTurn(env: Env, w: Who, prefix: string, max: {user: number; guest: number; ip: number}, limitText: string): Promise<{left: number; giveBack: () => Promise<unknown>}> {
   const day = vnDay();
-  const keys: [string, number][] = [[keyOf(w)!, limitOf(w)]];
-  if (!w.user && w.ip) keys.push([await ipKey(w.ip), GUEST_IP_DAILY]);
+  const keys: [string, number][] = [[prefix + keyOf(w)!, w.user ? max.user : max.guest]];
+  if (!w.user && w.ip) keys.push([prefix + (await ipKey(w.ip)), max.ip]);
   const res = await env.DB.batch<{n: number}>(keys.map(([k]) => env.DB.prepare('INSERT INTO support_usage (day, key, n) VALUES (?, ?, 1) ON CONFLICT(day, key) DO UPDATE SET n = n + 1 RETURNING n').bind(day, k)));
   const giveBack = () => env.DB.batch(keys.map(([k]) => env.DB.prepare('UPDATE support_usage SET n = n - 1 WHERE day = ? AND key = ? AND n > 0').bind(day, k)));
   const left = Math.min(...keys.map(([, max], i) => max - res[i].results[0].n));
   if (left < 0) {
     await giveBack();
-    throw new SupportError(LIMIT, 429, true);
+    throw new SupportError(limitText, 429, true);
   }
   return {left, giveBack};
 }
@@ -192,7 +193,7 @@ export async function askSupport(env: Env, w: Who, raw: unknown): Promise<Suppor
   const key = keyOf(w);
   const question = mask(typeof raw === 'string' ? raw.trim().slice(0, SUPPORT_TEXT_MAX) : '');
   if (!key || !question) throw new SupportError('Bạn nhập câu hỏi giúp nhé.', 400);
-  const {left, giveBack} = await take(env, w);
+  const {left, giveBack} = await takeTurn(env, w, '', {...SUPPORT_DAILY, ip: GUEST_IP_DAILY}, LIMIT);
   const asked = Date.now();
   let reply: SupportReply | null = null;
   let snap: Snapshot;

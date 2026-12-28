@@ -131,6 +131,8 @@ function Studio() {
   const [chatOpen, setChatOpen] = useState(() => location.hash === '#chat');
   // Cua so ho tro o trang chu va khi chua dang nhap
   const [helpOpen, setHelpOpen] = useState(false);
+  /** Tang khi mo mau tu khung chat, de mau dang mo nhan du lieu moi. */
+  const [formSeq, setFormSeq] = useState(0);
   const [share, setShare] = useState<ShareSong | null>(null);
   const [answers, setAnswers] = useState<Answers>(EMPTY_ANSWERS);
   // Dang gui lai bai loi nay: bai moi thay the don loi (an khoi tai khoan)
@@ -531,6 +533,24 @@ function Studio() {
     onLogin: () => setGateReq({kind: 'acct', then: () => !isHome && setChatOpen(true)}),
     onSong: openSong,
     onSongs: openSongs,
+    // Bai tao trong khung chat: ghi nho nhu bai tao bang mau, nhung o lai doan chat
+    onMade: (id: string) => setMine(addMine(id)),
+    onForm: (a: Answers) => {
+      dropPendingPayment();
+      setReplaces('');
+      setSubmitError(null);
+      setAnswers(a);
+      setFormSeq(n => n + 1);
+      setOrderId(null);
+      setOrder(null);
+      setStudio(null);
+      setIsAlbum(false);
+      setIsSongs(false);
+      setIsStarted(true);
+      setPath('write');
+      history.pushState(null, '', qs('start=write'));
+      window.scrollTo({top: 0});
+    },
   };
   const ctx = {
     user: user ?? null,
@@ -659,7 +679,7 @@ function Studio() {
     if (!orderId) {
       return (
         <Wizard
-          key={`${answers.occ}|${answers.rel}`}
+          key={`${answers.occ}|${answers.rel}|${formSeq}`}
           initial={{...answers, email: answers.email || user?.email || ''}}
           user={user}
           ids={mine}
