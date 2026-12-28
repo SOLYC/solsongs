@@ -251,20 +251,20 @@ export function paint(ax: CanvasRenderingContext2D, t: number, f: Frame) {
   }
 
   // Thuong hieu: to va net day hon thiet ke de con ro khi video bi app chat nen lai
-  const bwid = 46 * k;
-  const bgap = 12 * k;
-  ax.font = `600 ${24 * k}px Sora,"Be Vietnam Pro",Arial`;
+  const bwid = 92 * k;
+  const bgap = 24 * k;
+  ax.font = `600 ${48 * k}px Sora,"Be Vietnam Pro",Arial`;
   const tw = ax.measureText(BRAND).width;
   const bx = (W - (bwid + bgap + tw)) / 2;
-  drawMark(ax, bx, 850 * k, bwid, 14);
+  drawMark(ax, bx, 822 * k, bwid, 14);
   ax.textAlign = 'left';
   ax.fillStyle = C.ink;
-  ax.fillText(BRAND, bx + bwid + bgap, 877 * k);
+  ax.fillText(BRAND, bx + bwid + bgap, 876 * k);
   ax.textAlign = 'center';
   ax.fillStyle = C.sub;
-  ax.font = `500 ${9.5 * k}px "DM Sans","Be Vietnam Pro",Arial`;
-  spacing(ax, `${3 * k}px`);
-  ax.fillText('SOUND YOU CAN SEE', W / 2, 905 * k);
+  ax.font = `500 ${19 * k}px "DM Sans","Be Vietnam Pro",Arial`;
+  spacing(ax, `${6 * k}px`);
+  ax.fillText('SOUND YOU CAN SEE', W / 2, 932 * k);
   spacing(ax, '0px');
 
   // Mo dan dau va cuoi bai
