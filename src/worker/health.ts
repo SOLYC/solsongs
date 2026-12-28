@@ -22,6 +22,8 @@ const MIN = 60_000;
 const DAY = 1440 * MIN;
 /** Don chay lau hon the nay la ket. */
 const STUCK = 30 * MIN;
+/** Khach da tra xong ma qua lau nay chua co IPN thi coi la mat. */
+const IPN_WAIT = 10 * MIN;
 
 /** Duoi muc nay thi ngay ca bai hat cung sap khong tao duoc. */
 export const SONG_MIN_USD = 2;
@@ -57,7 +59,7 @@ async function within<T>(sec: number, run: () => Promise<T>): Promise<T> {
   }
 }
 
-type Result = Partial<Pick<HealthCheck, 'ok' | 'soft' | 'now' | 'note'>> | void;
+type Result = Partial<Pick<HealthCheck, 'ok' | 'soft' | 'now' | 'note' | 'again'>> | void;
 async function one(key: string, label: string, run: () => Promise<Result>, sec = 20): Promise<HealthCheck> {
   try {
     return {key, label, ok: true, ...(await within(sec, run))};
@@ -102,6 +104,17 @@ const GROUPS: Record<HealthGroup, (env: Env) => Promise<HealthCheck>[]> = {
   data: env => [
     one('db', 'Database', async () => void (await env.DB.prepare('SELECT id FROM orders LIMIT 1').first())),
     one('kv', 'Kho nhạc và ảnh', async () => void (await env.BLOBS.list({limit: 1}))),
+    one('vnpay', 'Cổng VNPAY', async () => {
+      const pay = paymentConfig(env as unknown as Record<string, unknown>);
+      if (pay.simulated) return {note: 'thanh toán giả lập, không qua cổng'};
+      // Thieu cau hinh thi muc "Thanh toán" da bao
+      if (!pay.config) return {note: 'chưa cấu hình'};
+      // Mo trang tra tien khong kem don: cong con song thi chuyen sang trang bao loi cua no, khong tao giao dich nao
+      const r = await fetch(pay.config.paymentUrl, {redirect: 'manual', signal: AbortSignal.timeout(15_000)}).catch(() => null);
+      await r?.body?.cancel();
+      if (!r) return {ok: false, note: 'không kết nối được'};
+      if (r.status >= 500) return {ok: false, note: `lỗi máy chủ (${r.status})`};
+    }),
   ],
 
   keys: env => [
@@ -109,11 +122,13 @@ const GROUPS: Record<HealthGroup, (env: Env) => Promise<HealthCheck>[]> = {
       const user = env.SMTP_GMAIL_USER?.trim();
       if (!user || !env.SMTP_GMAIL_APP_PASSWORD) return missing('tài khoản Gmail');
       const web = await env.BLOBS.get<MailCheck>(MAIL_KEY, 'json');
-      if (web && web.v === (env.CF_VERSION?.id ?? '') && Date.now() - web.at < MAIL_FRESH) {
-        if (web.error) throw new Error(web.error);
-        return;
+      if (web && Date.now() - web.at < MAIL_FRESH) {
+        // Vua deploy hay doi key, cron chua kip thu tren ban nay: tam dung ket qua truoc roi xem lai ngay.
+        // Khong tu dang nhap tu day, Google co the tu choi rieng cho nay
+        const again = web.v !== (env.CF_VERSION?.id ?? '');
+        return web.error ? {ok: false, note: reason(new Error(web.error)), again} : {again, ...(again && {note: 'đang chờ web thử lại trên bản mới'})};
       }
-      // Cron chua kip thu tren ban nay: thu thang tu day
+      // Cron im qua lau hoac chua chay lan nao: thu thang tu day
       await checkGmailLogin(user, env.SMTP_GMAIL_APP_PASSWORD).catch(e => {
         console.error('gmail login check failed:', e instanceof Error ? e.message : String(e));
         throw e;
@@ -185,6 +200,19 @@ const GROUPS: Record<HealthGroup, (env: Env) => Promise<HealthCheck>[]> = {
         .all<{error: string | null}>();
       if (results.length) return {ok: false, now: true, note: `trong 1 giờ qua: ${results.length} video, ${[...new Set(results.map(r => reason(r.error ?? '')))].join(', ')}`};
       return {note: 'không có trong 1 giờ qua'};
+    }),
+    one('pay-lost', 'Tiền VNPAY chưa ghi nhận', async () => {
+      const pay = paymentConfig(env as unknown as Record<string, unknown>);
+      if (pay.simulated) return {note: 'thanh toán giả lập'};
+      // VNPAY bao thanh cong (khach quay ve co chu ky dung, hoac IPN goi toi nhung bi tu choi) ma don van chua ghi da tra.
+      // Khach dong trang truoc khi quay ve va IPN cung khong toi thi khong thay duoc o day: can tra soat voi VNPAY
+      const r = await env.DB.prepare(`SELECT COUNT(DISTINCT p.payment_id) AS n FROM vnpay_logs l JOIN payment_attempts p ON p.txn_ref = l.txn_ref
+        WHERE l.created_at > ? AND l.created_at < ? AND l.direction = 'in' AND (l.endpoint = 'ipn' OR (l.endpoint = 'return' AND l.http_status = 303))
+          AND l.request LIKE '%vnp_ResponseCode=00%' AND l.request LIKE '%vnp_TransactionStatus=00%' AND p.paid_at IS NULL AND p.gateway = ?`)
+        .bind(Date.now() - 7 * DAY, Date.now() - IPN_WAIT, pay.gateway)
+        .first<{n: number}>();
+      if (r?.n) return {ok: false, now: true, note: `${r.n} giao dịch trong 7 ngày qua khách đã trả mà chưa được mở khoá`};
+      return {note: 'không có trong 7 ngày qua'};
     }),
     one('stuck', 'Đơn kẹt', async () => {
       const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE stage IN ('lyrics','producer','voice') AND MAX(created_at, COALESCE(rerun_at, 0)) < ? AND COALESCE(owner_email, '') != ?")

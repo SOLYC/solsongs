@@ -465,10 +465,10 @@ Worker riêng `solsongs-watchdog` (`src/watchdog/`, `wrangler.watchdog.jsonc`), 
 | Kiểm tra | Nhịp | Gồm |
 |---|---|---|
 | Từ ngoài như khách (`web.ts`) | 5 phút | trang chủ và file giao diện, đăng nhập, trang nghe và phát nhạc, thanh toán, trang quản trị |
-| Database, KV | 5 phút | đọc thử |
-| Key | 30 phút | Gmail (cron của web tự đăng nhập rồi thoát, 15 phút một lần, ghi KV `health/mail`, bot đọc kết quả đó: `sweepMail` trong `health.ts`), ví RunningHub (mặc định vàng dưới $45, đỏ dưới $15 vì một video bạn hát 2 phút tốn ~$14; xem ngay trong ~1 phút khi web vừa dừng một video vì thiếu tiền, `src/worker/wallet.ts`), Turnstile |
+| Database, KV, cổng VNPAY | 5 phút | đọc thử; mở trang trả tiền của VNPAY không kèm đơn (không tạo giao dịch), báo đỏ khi không kết nối được hoặc lỗi 5xx. v1 thanh toán giả lập nên bỏ qua |
+| Key | 30 phút | Gmail (cron của web tự đăng nhập rồi thoát, 15 phút một lần, ghi KV `health/mail`, bot đọc kết quả đó: `sweepMail` trong `health.ts`; vừa deploy mà cron chưa kịp thử thì bot giữ kết quả cũ và xem lại sau 2 phút, không tự đăng nhập vì Google có thể từ chối riêng chỗ của bot), ví RunningHub (mặc định vàng dưới $45, đỏ dưới $15 vì một video bạn hát 2 phút tốn ~$14; xem ngay trong ~1 phút khi web vừa dừng một video vì thiếu tiền, `src/worker/wallet.ts`), Turnstile |
 | LLM | 30 phút | gọi thử một câu ngắn qua RunningHub và OpenAI. Hỏng một đường thì báo vàng, hỏng cả hai thì báo đỏ |
-| Đơn | 30 phút | đơn hỏng trong 1 giờ (trừ nội dung bị từ chối), video bạn hát quay hỏng trong 1 giờ, đơn chạy quá 30 phút, email bài xong gửi hỏng trong 7 ngày |
+| Đơn | 30 phút | đơn hỏng trong 1 giờ (trừ nội dung bị từ chối), video bạn hát quay hỏng trong 1 giờ, đơn chạy quá 30 phút, email bài xong gửi hỏng trong 7 ngày, giao dịch VNPAY báo thành công quá 10 phút mà đơn chưa ghi đã trả (`pay-lost`, đọc `vnpay_logs`) |
 | Modal | 6 giờ | 3 app còn sống, đúng token. Thưa vì mỗi lần gọi là đánh thức máy, tính tiền ~5 phút |
 | Bài hát thử | mỗi ngày, mặc định 7:00 | tạo thật từ lời tới email (~$0,13), email về chính hộp thư gửi, xong thì xoá đơn. Ví cạn thì hoãn tới khi nạp |
 
@@ -478,7 +478,7 @@ Worker riêng `solsongs-watchdog` (`src/watchdog/`, `wrangler.watchdog.jsonc`), 
 - **Trạng thái** lưu trong Durable Object `Watch`. Xem trực tiếp: `npx wrangler tail --config wrangler.watchdog.jsonc`.
 - **Cài lần đầu:** deploy worker web trước (phải có `Health`), rồi `npm run deploy:watchdog`. Chưa nối Telegram thì chỉ báo trong admin và log.
 - **Hai bản theo dõi** (`TARGETS` trong `src/watchdog/index.ts`): `live` (binding `LIVE`, worker `songreel-poc`) và `v1` (binding `V1`, worker `songreel-staging`). Mỗi bản một Durable Object, nên lỗi, cài đặt, tin định kỳ và bài hát thử tách riêng; tin nào cũng ghi tên bản. Lệnh trong nhóm trả lời cho cả hai, live đứng trước; `/khacnhau` chỉ v1 trả lời. Cài đặt bot của live sửa ở `solsong.ai/admin#system/bot`, còn ở v1 chỉ là giả lập. Bản được theo dõi phải deploy trước watchdog, vì thiếu entrypoint `Health` thì không gắn được binding.
-- **Không phát hiện được:** Cloudflare sập toàn bộ (watchdog cũng nằm ở đó); số dư Modal, chỉ biết khi đã cạn.
+- **Không phát hiện được:** khách trả tiền xong đóng trang luôn mà IPN cũng không tới (cần `VNPAY_QUERY_URL` để tự tra soát); Cloudflare sập toàn bộ (watchdog cũng nằm ở đó); số dư Modal, chỉ biết khi đã cạn.
 - **Số dư OpenAI là ước tính** (`src/watchdog/openaiWallet.ts`), vì OpenAI không có API trả số dư: người trong nhóm gõ `/openai 12.5` (số đang thấy ở trang Billing) hoặc `/napopenai 50` (vừa nạp), bot trừ dần chi tiêu app tự ghi trong `api_spend` của cả live và v1 (`Health.openaiSpend`). Báo vàng khi còn dưới $5 hoặc không đủ 5 ngày theo mức tiêu 7 ngày gần đây. Ví dùng chung nên chỉ Watch của `live` giữ và báo. Chi tiêu gộp theo dấu vân tay key, nên v1 và live phải dùng key OpenAI khác nhau. Lượt gọi hỏng giữa chừng và tiền tiêu ngoài app không được tính: thỉnh thoảng nhập lại số thật. **Thứ tự deploy:** web v1 và web live trước (cần `openaiSpend`), rồi mới watchdog.
 - Test: `node tools/watchdog_test.mjs` (Miniflare, dịch vụ giả, không tốn tiền).
 
