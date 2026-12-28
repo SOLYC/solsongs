@@ -113,7 +113,7 @@ const faults = (s: State, keys: string[]): Fault[] => keys.map(key => ({key, lab
 const boardLink = (t: Target): Link => ({text: 'Mở trang tình trạng', url: `${t.origin}/admin#system`});
 /** Muc cua khach vua kiem tra va dang dat, de noi ro phan nao khong bi anh huong. */
 const FINE: Record<string, string> = {login: 'đăng nhập', listen: 'nghe bài', pay: 'thanh toán'};
-const fine = (s: State) => (s.bad.home || s.bad.db ? [] : (s.last.web?.checks ?? []).filter(c => c.ok && FINE[c.key] && !(c.key === 'login' && (s.bad.gmail || s.bad.turnstile)) && !c.note?.startsWith('chưa')).map(c => FINE[c.key]));
+const fine = (s: State) => (s.bad.home || s.bad.db ? [] : (s.last.web?.checks ?? []).filter(c => c.ok && FINE[c.key] && !(c.key === 'login' && (s.bad.gmail || s.bad.turnstile)) && !(c.key === 'pay' && (s.bad.vnpay || s.bad['pay-lost'])) && !c.note?.startsWith('chưa')).map(c => FINE[c.key]));
 /** Vi tri cac dong in dam trong tin, theo cach Telegram dem ky tu. */
 function boldAt(text: string, lines: string[] = []) {
   let offset = 0;
@@ -479,7 +479,7 @@ export class Watch extends DurableObject<Env> {
     let total = 0;
     for (const [job, checks] of all) {
       s.last[job] = {at: now, checks};
-      s.due[job] = now + (checks.some(c => !c.ok) ? Math.min(EVERY[job], 30 * MIN) : EVERY[job]);
+      s.due[job] = now + (checks.some(c => c.again) ? RETRY : checks.some(c => !c.ok) ? Math.min(EVERY[job], 30 * MIN) : EVERY[job]);
       for (const c of checks) {
         total++;
         if (c.ok) continue;
@@ -557,7 +557,7 @@ export class Watch extends DurableObject<Env> {
       }
       delete s.bad[key];
     }
-    if (job !== 'probe') s.due[job] = now + (unsure ? RETRY : bad.size ? Math.min(EVERY[job], 30 * MIN) : EVERY[job]);
+    if (job !== 'probe') s.due[job] = now + (unsure || checks.some(c => c.again) ? RETRY : bad.size ? Math.min(EVERY[job], 30 * MIN) : EVERY[job]);
   }
 
   /** Bai hat thu: tao that tu loi toi email, ~0,13 USD moi lan. */
