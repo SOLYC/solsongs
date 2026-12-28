@@ -6,6 +6,7 @@ import {deleteCookie, getCookie, setCookie} from 'hono/cookie';
 import {addMember, convCount, directWith, findUser, listConvs, postMessage, setListening, thread, toggleHeart} from './chat';
 import {AuthError, claimIds, DAILY_ORDER_LIMIT, endSession, ordersToday, REMEMBER_SEC, renameUser, requestCode, SESSION_COOKIE, sessionUser, verifyCode} from './auth';
 import type {Answers} from '../shared/catalog';
+import {SUPPORT_KEEP_DAYS} from '../shared/support';
 import {advanceMv, getMvRow, sweepMv, toMvView} from './mv';
 import {albumView, createAlbum, parseAlbumInput, updateAlbum} from './album';
 import {
@@ -30,6 +31,7 @@ import {taggedMp3} from './download';
 import {TURNSTILE_FAIL, TURNSTILE_HEADER, turnstileOk} from './turnstile';
 import {ratePage} from './rate';
 import {trimCalls} from './spend';
+import {askSupport, SupportError, supportThread, sweepSupport} from './supportChat';
 import {CLAIM_FILE_TTL_MS, ClaimError, checkFiles, cleanClaim, createClaim, sendClaimMails} from './claims';
 import {sweepTrash} from './trash';
 import {cancelDelete, changeEmail, createExport, exportResponse, type Purpose, privacyView, requestDelete, sendActionCode, setPhone, sweepPrivacy} from './privacy';
@@ -276,6 +278,29 @@ app.post('/api/chat/messages/:msg/heart', async c => {
     return c.json({ok: true});
   } catch (e) {
     return authFail(c, e);
+  }
+});
+
+// ── Tro ly ho tro khach ──
+const HELP_COOKIE = 'ss_help';
+const helpWho = async (c: Ctx) => {
+  const user = await me(c);
+  const guest = getCookie(c, HELP_COOKIE);
+  return {user, guest: !user && guest && /^[0-9a-f]{32}$/.test(guest) ? guest : null, ip: c.req.header('CF-Connecting-IP') ?? null};
+};
+app.get('/api/support', async c => c.json(await supportThread(c.env, await helpWho(c)), 200, {'Cache-Control': 'no-store'}));
+app.post('/api/support', async c => {
+  const who = await helpWho(c);
+  const b = (await c.req.json().catch(() => ({}))) as {text?: unknown};
+  if (!who.user && !who.guest) {
+    who.guest = crypto.randomUUID().replace(/-/g, '');
+    setCookie(c, HELP_COOKIE, who.guest, {path: '/api/support', httpOnly: true, secure: true, sameSite: 'Lax', maxAge: SUPPORT_KEEP_DAYS * 86400});
+  }
+  try {
+    return c.json(await askSupport(c.env, who, b.text));
+  } catch (e) {
+    if (e instanceof SupportError) return c.json({error: e.message, limit: e.limit}, e.status);
+    throw e;
   }
 });
 
@@ -1325,6 +1350,6 @@ export default {
   fetch: app.fetch,
   scheduled: (e: ScheduledController, env: Env, ctx: ExecutionContext) => {
     const tenth = new Date(e.scheduledTime).getUTCMinutes() % 10 === 0;
-    ctx.waitUntil(Promise.all([sweep(env), sweepMv(env), sweepSync(env, (id, take) => orderLines(env, id, take)), sweepBeat(env), sweepSlides(env), sweepSing(env), sweepMail(env), tenth ? sweepTrash(env) : null, tenth ? sweepPrivacy(env) : null, tenth ? trimCalls(env) : null]));
+    ctx.waitUntil(Promise.all([sweep(env), sweepMv(env), sweepSync(env, (id, take) => orderLines(env, id, take)), sweepBeat(env), sweepSlides(env), sweepSing(env), sweepMail(env), tenth ? sweepTrash(env) : null, tenth ? sweepPrivacy(env) : null, tenth ? trimCalls(env) : null, tenth ? sweepSupport(env) : null]));
   },
 } satisfies ExportedHandler<Env>;

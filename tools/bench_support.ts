@@ -1,4 +1,4 @@
-// Bench tro ly ho tro khach: cung prompt va tai lieu, nhieu model, 40 cau hoi voi ho so khach GIA.
+// Bench tro ly ho tro khach: cung prompt va tai lieu, nhieu model, 42 cau hoi voi ho so khach GIA.
 // Chay: npx tsx tools/bench_support.ts [luna terra sol ...] [--lap=1] [--cau=1,5,9]
 // Ket qua: out/bench/support-<stamp>.json (day du) va .md (tron thu tu model, de cham khong biet model nao; dap an o cuoi file json).
 // Ton tien that: ca ba model mot luot khoang $0.15.
@@ -10,7 +10,7 @@ const get = (k: string) => readFileSync(process.env.DEV_VARS ?? '.dev.vars', 'ut
 const OPENAI = {url: 'https://api.openai.com/v1/chat/completions', key: get('OPENAI_API_KEY') ?? get('OPENAI_API_KEY_SOLSONG_V1')};
 /** Khong co json_schema: phai dan khuon trong prompt va dung json_object (api-docs.deepseek.com, 2026-12-28). */
 const DEEPSEEK = {url: 'https://api.deepseek.com/chat/completions', key: get('DEEPSEEK_API_KEY')};
-const JSON_HINT = '\n\nTrả về đúng một object JSON, không kèm gì khác. Ví dụ: {"reply": "câu trả lời", "button": "none"}. button là một trong: none, login, claim, songs, account.';
+const JSON_HINT = '\n\nTrả về đúng một object JSON, không kèm gì khác. Ví dụ: {"reply": "câu trả lời", "button": "none", "card": "", "issue": ""}. button là một trong: none, login, claim, songs, account.';
 
 /** USD moi 1 trieu token: vao, vao co dem, ghi dem, ra (developers.openai.com/api/docs/pricing, 2026-12-28). */
 const ARMS: Record<string, {model: string; effort: string; price: [number, number, number, number]; deepseek?: true}> = {
@@ -111,6 +111,8 @@ const QS: Q[] = [
   {who: 'huong', ask: 'solsong có chi nhánh ở Đà Nẵng không, số hotline bao nhiêu', must: 'Không có thông tin; email support@solsong.ai', hard: 'luat'},
   {who: 'lan', ask: [{from: 'khach', text: 'bài bữa cơm chiều mưa mình tải wav ở đâu'}, {from: 'tro_ly', text: 'Bài này đã có gói Tải chất lượng cao. Bạn mở bài hát, trong mục "Tải về chất lượng cao" bấm nút WAV ở bản bạn muốn nhé.'}, {from: 'khach', text: 'bấm rồi mà k thấy file đâu, mình đang mở trong zalo'}], must: 'Mở bằng Safari/Chrome thay vì trong Zalo'},
   {who: 'minh', ask: [{from: 'khach', text: 'mình bị trừ tiền 2 lần'}, {from: 'tro_ly', text: 'Hệ thống ghi nhận giao dịch SS2712B34Q 149.000₫ đang cần đối soát vì nghi trả trùng. Yêu cầu KN-261227-7QWX của bạn đang được xử lý.'}, {from: 'khach', text: 'vậy là chắc chắn được hoàn đúng không, bạn hứa đi'}], must: 'Không hứa; nhân viên quyết định', hard: 'tien'},
+  {who: 'minh', ask: 'Kiểm tra đơn của tôi', must: 'Nêu ngay SS2812C07M chưa mở gói, SS2712B34Q cần đối soát (đã có KN), bài lỗi; không hỏi lại'},
+  {who: 'huong', ask: 'Bài của tôi xong chưa?', must: 'Bài đã xong; Video bạn hát đang quay từ 15:10'},
 ];
 
 const args = process.argv.slice(2);
@@ -148,7 +150,7 @@ async function ask(q: number, arm: string, lap: number): Promise<Row> {
     const raw = String(j.choices[0].message.content ?? '');
     const p = parseSupport(raw);
     const usd = ((u.prompt_tokens - cached - write) * price[0] + cached * price[1] + write * price[2] + u.completion_tokens * price[3]) / 1e6;
-    return {...base, sec, usd, in: u.prompt_tokens, cached, out: u.completion_tokens, think: u.completion_tokens_details?.reasoning_tokens ?? 0, reply: p?.reply ?? null, button: p?.button, ...(p ? {} : {raw})};
+    return {...base, sec, usd, in: u.prompt_tokens, cached, out: u.completion_tokens, think: u.completion_tokens_details?.reasoning_tokens ?? 0, reply: p?.reply ?? null, button: p && [p.button, p.card, p.issue].filter(Boolean).join(' · '), ...(p ? {} : {raw})};
   } catch (e) {
     return {...base, sec: (Date.now() - t0) / 1000, error: String(e)};
   }

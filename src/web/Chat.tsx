@@ -4,6 +4,8 @@ import {useEffect, useRef, useState, type FormEvent} from 'react';
 import type {ChatConv, ChatMessage, ChatSong, ChatThread, ChatUser} from '../shared/chat';
 import {avatarStyle, fetchSongs, initials, isEmail, normEmail, type User} from './account';
 import * as api from './chatApi';
+import {hhmm, ICON_CHAT} from './chatParts';
+import {askAfterLogin, BotAv, SupportPane, type SupportNav} from './Support';
 import {WaveMark} from './StudioShell';
 
 const LIST_OPEN_MS = 5000;
@@ -15,13 +17,6 @@ const GAP_MS = 120_000;
 
 export type ShareSong = {orderId: string; title: string};
 
-const ICON_CHAT = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
-    <path d="M9 11v2M12 9.5v5M15 11v2" />
-  </svg>
-);
-
 function Av({u, cls = '', hidden}: {u: ChatUser; cls?: string; hidden?: boolean}) {
   return (
     <span className={`av ${cls}${hidden ? ' gap' : ''}`} style={avatarStyle(u.email)} title={u.name}>
@@ -30,11 +25,6 @@ function Av({u, cls = '', hidden}: {u: ChatUser; cls?: string; hidden?: boolean}
   );
 }
 
-const hhmm = (t: number) => {
-  const d = new Date(t);
-  const hm = d.toLocaleTimeString('vi-VN', {hour: '2-digit', minute: '2-digit'});
-  return d.toDateString() === new Date().toDateString() ? hm : `${d.toLocaleDateString('vi-VN', {day: '2-digit', month: '2-digit'})} ${hm}`;
-};
 const tsec = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const first = (n: string) => n.split(' ').slice(-1)[0];
 
@@ -83,7 +73,7 @@ export function useChatUnread(user: User | null, isOpen: boolean) {
   return {convs, unread, refresh: () => setTick(t => t + 1)};
 }
 
-export function Chat({user, open, convs, refresh, share, ids, onOpen, onClose, onShareDone, onMake, onLogout}: {
+export function Chat({user, open, convs, refresh, share, ids, onOpen, onClose, onShareDone, onMake, onLogout, nav}: {
   user: User;
   open: boolean;
   convs: ChatConv[];
@@ -96,9 +86,12 @@ export function Chat({user, open, convs, refresh, share, ids, onOpen, onClose, o
   onShareDone: () => void;
   onMake: () => void;
   onLogout: () => void;
+  nav: SupportNav;
 }) {
   const me = user.email;
   const [convId, setConvId] = useState<string | null>(null);
+  /** Dang mo doan chat voi tro ly ho tro (khong phai cuoc tro chuyen trong danh sach). */
+  const [help, setHelp] = useState(askAfterLogin);
   const [th, setTh] = useState<ChatThread | null>(null);
   const [q, setQ] = useState('');
   const [found, setFound] = useState<ChatUser | null | undefined>(undefined);
@@ -188,6 +181,10 @@ export function Chat({user, open, convs, refresh, share, ids, onOpen, onClose, o
   }, [open, libOpen]);
 
   useEffect(() => () => audio.current?.pause(), []);
+  // Mo cua so de gui bai: nhuong cho phan chon nguoi nhan
+  useEffect(() => {
+    if (share) setHelp(false);
+  }, [share]);
 
   const fail = (e: unknown) => setErr(e instanceof Error ? e.message : String(e));
 
@@ -199,6 +196,7 @@ export function Chat({user, open, convs, refresh, share, ids, onOpen, onClose, o
     setPickAdd(false);
     atBottom.current = true;
     setConvId(id);
+    setHelp(false);
   };
 
   const dm = async () => {
@@ -314,7 +312,7 @@ export function Chat({user, open, convs, refresh, share, ids, onOpen, onClose, o
         <span className="l">Trò chuyện</span>
         {convs.reduce((s, c) => s + c.unread, 0) > 0 && <span className="bd">{Math.min(99, convs.reduce((s, c) => s + c.unread, 0))}</span>}
       </button>
-      <section className={`cw v32${convId && !pickAdd ? ' inconv' : ''}`} aria-label="Trò chuyện Solsong" hidden={!open}>
+      <section className={`cw v32${(convId && !pickAdd) || help ? ' inconv' : ''}`} aria-label="Trò chuyện Solsong" hidden={!open}>
         <aside className="cside">
           <div className="me">
             <Av u={user} />
@@ -386,6 +384,23 @@ export function Chat({user, open, convs, refresh, share, ids, onOpen, onClose, o
                 </div>
               ))}
           </div>
+          <div className="pin">
+            <button
+              type="button"
+              className={help ? 'ci on' : 'ci'}
+              onClick={() => {
+                select(null);
+                setHelp(true);
+              }}>
+              <BotAv />
+              <div>
+                <b>
+                  <span>Hỗ trợ Solsong</span>
+                </b>
+                <small>Hỏi về bài hát, thanh toán, khiếu nại</small>
+              </div>
+            </button>
+          </div>
           <div className="clabel">CUỘC TRÒ CHUYỆN</div>
           <div className="clist">
             {convs.length ? (
@@ -421,7 +436,9 @@ export function Chat({user, open, convs, refresh, share, ids, onOpen, onClose, o
           </div>
         </aside>
         <div className="cmain">
-          {!convId ? (
+          {help ? (
+            open && <SupportPane user={user} nav={nav} onClose={onClose} onBack={() => setHelp(false)} />
+          ) : !convId ? (
             <div className="welcome">
               <div>
                 <WaveMark width={64} height={49} />

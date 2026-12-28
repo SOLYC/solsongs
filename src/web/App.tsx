@@ -13,6 +13,7 @@ import {TermsPrompt} from './Privacy';
 import {Chat, useChatUnread, type ShareSong} from './Chat';
 import {Gate} from './Gate';
 import {PaymentPaused} from './PaymentPaused';
+import {SupportWidget} from './Support';
 import {PaymentResult} from './PaymentResult';
 import {Result, type Purchase} from './Result';
 import {SongsNav, StudioShell, WaveMark} from './StudioShell';
@@ -129,6 +130,8 @@ function Studio() {
   const [requireLogin, setRequireLogin] = useState(true);
   // Tro chuyen (v3.2): cua so noi tren moi man ben trong khi da dang nhap
   const [chatOpen, setChatOpen] = useState(() => location.hash === '#chat');
+  // Cua so ho tro o trang chu va khi chua dang nhap
+  const [helpOpen, setHelpOpen] = useState(false);
   const [share, setShare] = useState<ShareSong | null>(null);
   const [answers, setAnswers] = useState<Answers>(EMPTY_ANSWERS);
   // Dang gui lai bai loi nay: bai moi thay the don loi (an khoi tai khoan)
@@ -535,6 +538,11 @@ function Studio() {
     setShare(s ?? null);
     setChatOpen(true);
   };
+  const helpNav = {
+    onLogin: () => setGateReq({kind: 'acct', then: () => !isHome && setChatOpen(true)}),
+    onSong: openSong,
+    onSongs: openSongs,
+  };
   const ctx = {
     user: user ?? null,
     openAccount: openSongs,
@@ -570,7 +578,13 @@ function Studio() {
               setChatOpen(false);
               void signOut();
             }}
+            nav={helpNav}
           />
+        </div>
+      )}
+      {user !== undefined && !showGate && (isHome || !chatUser) && (
+        <div className="studio" style={{minHeight: 0}}>
+          <SupportWidget user={user} nav={helpNav} open={helpOpen} setOpen={setHelpOpen} />
         </div>
       )}
       {user && user.termsOk === false && !showGate && (

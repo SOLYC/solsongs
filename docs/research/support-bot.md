@@ -45,8 +45,8 @@ Lượt đầu chấm bằng mắt khi chưa biết câu nào của model nào. 
 
 ## Chưa kiểm chứng
 
-- Dữ liệu là giả. Phần lấy đơn, giao dịch thật từ D1 chưa viết.
-- Hội thoại dài (mới thử 2 câu có lịch sử), đường dự phòng RunningHub, tải nhiều người cùng lúc.
+- Dữ liệu là giả. Phần lấy đơn từ D1 đã viết và thử với database giả, chưa thử với khách thật.
+- Hội thoại dài (mới thử 2 câu có lịch sử), chất lượng trả lời của đường dự phòng RunningHub, tải nhiều người cùng lúc.
 
 ## Chỗ tài liệu và app đang lệch chính sách đã đăng
 

@@ -1,6 +1,7 @@
 // Kiem tra API /admin trong Miniflare voi du lieu gia. Khong dung D1 that; moi request ra ngoai bi chan, VNPAY la cong gia.
 //   node tools/admin_test.mjs            chay kiem tra
 //   node tools/admin_test.mjs --serve    chay xong giu server o :8787 (them npm run dev, mo http://localhost:5180/admin.html)
+import {workerModules} from './worker_modules.mjs';
 import {execSync} from 'node:child_process';
 import {createHash, createHmac, createSign, generateKeyPairSync} from 'node:crypto';
 import {readdirSync, readFileSync} from 'node:fs';
@@ -31,7 +32,7 @@ function accessJwt(email, o = {}) {
 /** Dat khi thu chay lai: tra loi thay RunningHub. */
 let suno = null;
 const options = {
-  modules: true, script: readFileSync(`${OUT}/index.js`, 'utf8'),
+  modules: workerModules(OUT),
   compatibilityDate: '2026-11-01', port: process.argv.includes('--serve') ? 8787 : 0, d1Databases: {DB: 'admin-test'}, kvNamespaces: ['BLOBS'],
   bindings: {
     RUNNINGHUB_API_KEY: 'rh-key-thu', OPENAI_API_KEY: 'oa-key-thu', DEV_LOGIN_CODES: '1', ADMIN_SECRET: 'x'.repeat(40), APP_ENV: 'local', APP_BASE_URL: 'https://admin.test', PAYMENT_PROVIDER: 'vnpay', PAYMENT_ENABLED: 'true', VNPAY_ENV: 'test',

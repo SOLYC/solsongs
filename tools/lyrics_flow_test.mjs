@@ -1,6 +1,7 @@
 // Kiem tra tron luong tao bai trong Miniflare: don moi, dich vu AI hong roi song lai, don cu ghi nguoi viet khac, viet loi moi,
 // Suno tra file khong phai mp3.
 // OpenAI va RunningHub la ban gia, khong ton tien.     node tools/lyrics_flow_test.mjs
+import {workerModules} from './worker_modules.mjs';
 import {execSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {readdirSync, readFileSync} from 'node:fs';
@@ -77,7 +78,7 @@ async function outboundService(req) {
   return new R('blocked', {status: 599});
 }
 const mf = new Miniflare(convertV4MiniflareOptions({
-  modules: true, script: readFileSync(`${OUT}/index.js`, 'utf8'), compatibilityDate: '2026-11-01', port: 0, d1Databases: {DB: 'lyrics-test'}, kvNamespaces: ['BLOBS'],
+  modules: workerModules(OUT), compatibilityDate: '2026-11-01', port: 0, d1Databases: {DB: 'lyrics-test'}, kvNamespaces: ['BLOBS'],
   serviceBindings: {ASSETS: () => new R('x')},
   bindings: {APP_ENV: 'staging', APP_BASE_URL: 'https://v1.test', RUNNINGHUB_API_KEY: 'k', OPENAI_API_KEY: 'o', SLIDES_URL: 'https://slides.test', SVC_TOKEN: 'svc'},
   outboundService,

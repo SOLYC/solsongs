@@ -5,6 +5,8 @@
   "account_id": "ea28840f37798a375f2c269f7b3ba709",
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-11-01",
+  // Tai lieu cho tro ly ho tro (src/content/support/*.md) nhung vao worker duoi dang chuoi
+  "rules": [{"type": "Text", "globs": ["**/*.md"], "fallthrough": true}],
   "workers_dev": true,
   // "0": khong bat dang nhap khi vao cac man ben trong (tao bai van can email da xac minh). Doi "1" de bat lai.
   // SLIDES_URL: dung video anh ky niem (Modal, tools/modal/slides_app.py), cung token SVC_TOKEN

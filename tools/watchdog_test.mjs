@@ -1,5 +1,6 @@
 // Kiem tra watchdog tron luong trong Miniflare: worker v1 that + watchdog that, dich vu ngoai la ban gia, khong ton tien.
 //   node tools/watchdog_test.mjs
+import {workerModules} from './worker_modules.mjs';
 import {points, title} from './release_notes.mjs';
 import {exec} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -116,7 +117,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     },
     {name: 'shim', modules: true, script: SHIM, compatibilityDate: '2026-11-01', serviceBindings: {REAL: {name: 'songreel-staging', entrypoint: 'Health'}, LIVE: {name: 'live', entrypoint: 'Health'}}, outboundService: () => R.json(w)},
     {
-      name: 'songreel-staging', modules: true, script: v1Script, compatibilityDate: '2026-11-01', d1Databases: {DB: 'dog-test'}, kvNamespaces: ['BLOBS'],
+      name: 'songreel-staging', modules: workerModules(`${OUT}/v1`, v1Script), compatibilityDate: '2026-11-01', d1Databases: {DB: 'dog-test'}, kvNamespaces: ['BLOBS'],
       serviceBindings: {
         ASSETS: req => (new URL(req.url).pathname.startsWith('/assets/') ? new R('js', {headers: {'Content-Type': w.js}}) : new R('<script type="module" src="/assets/index-abc.js"></script><div id="root">', {headers: {'Content-Type': 'text/html'}})),
       },
@@ -129,7 +130,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     },
     {
       // Ban chinh: VNPAY that, chi de thu muc cong thanh toan
-      name: 'live', modules: true, script: v1Script, compatibilityDate: '2026-11-01', d1Databases: {DB: 'dog-test'}, kvNamespaces: {BLOBS: 'live-kv'},
+      name: 'live', modules: workerModules(`${OUT}/v1`, v1Script), compatibilityDate: '2026-11-01', d1Databases: {DB: 'dog-test'}, kvNamespaces: {BLOBS: 'live-kv'},
       bindings: {
         APP_ENV: 'production', VNPAY_ENV: 'production', APP_BASE_URL: 'https://solsong.ai', PAYMENT_PROVIDER: 'vnpay', PAYMENT_ENABLED: 'true', VNPAY_TMN_CODE: 'LIVE1', VNPAY_HASH_SECRET: 'x', VNPAY_PAYMENT_URL: 'https://pay.vnpay.vn/vpcpay.html',
         VNPAY_RETURN_URL: 'https://solsong.ai/api/payments/vnpay/return', VNPAY_IPN_URL: 'https://solsong.ai/api/payments/vnpay/ipn', RUNNINGHUB_API_KEY: 'k', CF_VERSION: {id: 'live', tag: 'abc', timestamp: 'now'},

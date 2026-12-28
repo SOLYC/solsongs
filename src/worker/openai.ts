@@ -28,7 +28,7 @@ export async function transcribeWords(apiKey: string, audio: ArrayBuffer, mime: 
  */
 export async function chatOpenAI(
   apiKey: string,
-  o: {model: string; system: string; user: string; effort: string; fast?: boolean; maxTokens: number; imageUrl?: string; signal?: AbortSignal},
+  o: {model: string; system: string; user: string; effort: string; fast?: boolean; maxTokens: number; imageUrl?: string; format?: object; signal?: AbortSignal},
 ): Promise<{text: string; usage: LlmUsage}> {
   const r = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
@@ -39,6 +39,7 @@ export async function chatOpenAI(
       max_completion_tokens: o.maxTokens,
       reasoning_effort: o.effort,
       ...(o.fast && {service_tier: 'priority'}),
+      ...(o.format && {response_format: o.format}),
       messages: [
         {role: 'system', content: o.system},
         {role: 'user', content: o.imageUrl ? [{type: 'text', text: o.user}, {type: 'image_url', image_url: {url: o.imageUrl}}] : o.user},
@@ -54,5 +55,5 @@ export async function chatOpenAI(
   const c = data.choices?.[0];
   const text = String(c?.message?.content ?? '').trim();
   if (!text) throw new Error(c?.finish_reason === 'length' ? 'AI hết token trước khi trả lời' : 'AI không trả lời');
-  return {text, usage: {input: Number(data.usage?.prompt_tokens) || 0, output: Number(data.usage?.completion_tokens) || 0}};
+  return {text, usage: {input: Number(data.usage?.prompt_tokens) || 0, output: Number(data.usage?.completion_tokens) || 0, cached: Number(data.usage?.prompt_tokens_details?.cached_tokens) || 0}};
 }
