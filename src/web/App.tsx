@@ -342,6 +342,15 @@ function Studio() {
     }
   };
 
+  /** Mua goi tai ve cho 1 bai ngay tu trang Album: sang cong VNPAY, loi thi nem ra de trang Album hien. */
+  const payAlbumDownload = async (id: string, chosen: number) => {
+    if (!paymentEnabled) throw new Error('Thanh toán chưa sẵn sàng, bạn thử lại sau ít phút nhé.');
+    // Luon tao giao dich moi: khach co the vua huy hoac de qua han lan truoc
+    const attempt = await createPayment(id, chosen, ['download'], undefined, true);
+    try { sessionStorage.setItem(PAYMENT_KEY, JSON.stringify({paymentId: attempt.paymentId, orderId: attempt.orderId})); } catch { /* ignore storage restrictions */ }
+    location.assign(attempt.paymentUrl);
+  };
+
   /** Mua them 1 san pham video sau khi da mo khoa. */
   const payVideo = async (product: 'slideshow' | 'sing', bankCode?: 'VNPAYQR') => {
     if (!order) return;
@@ -610,7 +619,7 @@ function Studio() {
       );
     }
     if (isAlbum) {
-      return <AlbumStudio orderIds={mine} onHome={goHome} onSong={closeAlbum} onNewSong={() => reset()} />;
+      return <AlbumStudio orderIds={mine} onHome={goHome} onSong={closeAlbum} onNewSong={() => reset()} onBuyDownload={payAlbumDownload} />;
     }
     if (!orderId && !isStarted) return <Home onStart={start} onAlbum={openAlbum} onMine={user ? openSongs : mine.length ? () => setGateReq({kind: 'acct', then: openSongs}) : undefined} />;
     if (!orderId && path === 'entry') {

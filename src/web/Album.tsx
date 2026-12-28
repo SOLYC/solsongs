@@ -241,12 +241,14 @@ function trackState(t: AlbumTrack) {
   return {ok: true, label: 'Đã mở tải về', need: null};
 }
 
-export function AlbumStudio({orderIds, onHome, onSong, onNewSong}: {
+export function AlbumStudio({orderIds, onHome, onSong, onNewSong, onBuyDownload}: {
   /** Cac bai da tao tren trinh duyet nay, moi nhat truoc. */
   orderIds: string[];
   onHome: () => void;
   onSong: () => void;
   onNewSong: () => void;
+  /** Mua goi tai ve cho 1 bai (chuyen sang cong thanh toan). */
+  onBuyDownload: (orderId: string, chosen: number) => Promise<void>;
 }) {
   const {user} = useAccount();
   const [orders, setOrders] = useState<OrderView[]>([]);
@@ -406,6 +408,11 @@ export function AlbumStudio({orderIds, onHome, onSong, onNewSong}: {
     if (st.need === 'dl') {
       setBusy(true);
       try {
+        if (!MOCK) {
+          setStatus('Đang mở cổng thanh toán VNPAY…');
+          await onBuyDownload(T.orderId, orders.find(o => o.id === T.orderId)?.chosen ?? 0);
+          return;
+        }
         const o = await buyDownload(T.orderId);
         setOrders(list => list.map(x => (x.id === o.id ? o : x)));
         setStatus(`✓ Đã mở khoá tải về cho “${T.title}” (${vnd(PRICES.download)}, giả lập). Bấm ⬇ Video để tải.`);
