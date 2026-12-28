@@ -307,7 +307,8 @@ function drawTitle(ctx: CanvasRenderingContext2D, o: DrawOpts, t: number) {
 function drawBrand(ctx: CanvasRenderingContext2D) {
   const {width: W, height: H} = ctx.canvas;
   const u = Math.min(W, H);
-  drawLogo(ctx, u * 0.035, u * 0.035, u * 0.064);
+  if (H > W) drawLogo(ctx, u * 0.042, u * 0.047, u * 0.146);
+  else drawLogo(ctx, u * 0.035, u * 0.035, u * 0.064);
 }
 
 /** Dinh dang ghi ma trinh duyet ho tro, uu tien MP4. */

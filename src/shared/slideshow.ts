@@ -2,7 +2,7 @@
 // Dung chung cho xem truoc tren trinh duyet (src/web/slidePaint.ts) va ban render tren Modal (tools/modal/slides_app.py
 // chep lai dung cac cong thuc frameAt/coverWindow ben duoi, sua mot ben thi sua ca ben kia).
 import type {LyricTiming} from './album';
-import {assLogo} from './brandLogo';
+import {assLogo, LOGO_LAYOUT} from './brandLogo';
 
 export const SLIDE_MIN = 5;
 export const SLIDE_MAX = 30;
@@ -174,12 +174,17 @@ const assTime = (s: number) => {
   const sec = Math.floor((cs % 6000) / 100);
   return `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}.${String(cs % 100).padStart(2, '0')}`;
 };
-/** Logo goc duoi phai: chieu cao bieu tuong va khoang cach toi mep. */
-export const LOGO_SIZE = 46;
-export const LOGO_EDGE = 26;
-/** Be Vietnam Pro Bold: co chu ASS tinh theo ca dong nen lon hon co chu CSS; be ngang chu "Solsong" o co do. */
-const LOGO_FS = 52;
-const LOGO_WORD_W = 137.6;
+/** Be Vietnam Pro Bold: co chu ASS tinh theo ca dong nen lon hon co chu CSS; be ngang chu "Solsong" o co do. Tinh theo chieu cao bieu tuong. */
+const LOGO_FS = 52 / 46;
+const LOGO_WORD_W = 137.6 / 46;
+
+/** Logo: goc duoi phai va chieu cao bieu tuong. Khung doc: to, nam giua, duoi loi hat. Khung ngang: nho o goc phai. */
+export function logoAt(ratio: SlideRatio) {
+  const [W, H] = RATIO_SIZE[ratio];
+  if (W > H) return {right: W - 26, bottom: H - 26, size: 46};
+  const size = 105;
+  return {right: (W + (LOGO_LAYOUT.markW + LOGO_LAYOUT.gap + LOGO_WORD_W) * size) / 2, bottom: H - 34, size};
+}
 
 const assText = (s: string) => s.replace(/[{}\\]/g, '').replace(/\n/g, ' ');
 
@@ -215,7 +220,8 @@ export function buildAss(o: {ratio: SlideRatio; title: string; forLine: string; 
   const titleEnd = Math.max(2.5, Math.min(4.5, (lines[0]?.start ?? 5) - 0.3));
   ev.push(`Dialogue: 0,${assTime(0.2)},${assTime(titleEnd)},Title,,0,0,0,,{\\fad(500,500)}${assText(o.title)}`);
   if (o.forLine) ev.push(`Dialogue: 0,${assTime(0.4)},${assTime(titleEnd)},For,,0,0,0,,{\\fad(500,500)}${assText(o.forLine)}`);
-  ev.push(...assLogo(W - LOGO_EDGE, H - LOGO_EDGE, LOGO_SIZE, `${assTime(0)},${assTime(o.dur)}`, LOGO_FS, LOGO_WORD_W));
+  const logo = logoAt(o.ratio);
+  ev.push(...assLogo(logo.right, logo.bottom, logo.size, `${assTime(0)},${assTime(o.dur)}`, Math.round(LOGO_FS * logo.size), LOGO_WORD_W * logo.size));
   lines.forEach((l, i) => {
     const next = lines[i + 1]?.start ?? Infinity;
     const start = Math.max(titleEnd, l.start - 0.3);
