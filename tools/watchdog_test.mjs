@@ -38,7 +38,7 @@ const smtp = net.createServer(s => {
 await new Promise(r => smtp.listen(0, '127.0.0.1', r));
 
 // ── The gioi ben ngoai ──
-const w = {version: 'ver-1', tag: '', rpcDown: false, wallet: '80.5', openai: 200, openaiErr: {message: 'You have no credits remaining. Add credits to continue.', type: 'insufficient_quota', code: 'credit_balance_exhausted'}, llm: 200, modal: 404, modalHtml: false, siteDown: false, js: 'text/javascript', hook: 200, forum: false, moved: false, boss: false};
+const w = {vnpay: 302, version: 'ver-1', tag: '', rpcDown: false, wallet: '80.5', openai: 200, openaiErr: {message: 'You have no credits remaining. Add credits to continue.', type: 'insufficient_quota', code: 'credit_balance_exhausted'}, llm: 200, modal: 404, modalHtml: false, siteDown: false, js: 'text/javascript', hook: 200, forum: false, moved: false, boss: false};
 const chat = [];
 const calls = [];
 const TOKEN = '123:abcdefghijklmnopqrstuvwxyz0123456789';
@@ -50,6 +50,10 @@ async function services(req) {
   if (u.host === 'www.runninghub.ai') return w.llm === 200 ? new R(`data: ${JSON.stringify({choices: [{delta: {content: 'OK'}, finish_reason: 'stop'}]})}\n\ndata: [DONE]\n\n`) : R.json({error: {message: 'SECRET_STORY lỗi 502'}}, {status: w.llm});
   if (u.host === 'api.openai.com') return w.openai === 200 ? R.json({choices: [{message: {content: 'OK'}}]}) : R.json({error: w.openaiErr}, {status: w.openai});
   if (u.host === 'challenges.cloudflare.com') return R.json({success: false, 'error-codes': ['invalid-input-response']});
+  if (u.host === 'pay.vnpay.vn') {
+    if (w.vnpay === 'mat') throw new Error('mat ket noi');
+    return new R('x', {status: w.vnpay, headers: {Location: '/Payment/Error.html?code=03'}});
+  }
   if (u.host.endsWith('.modal.run')) return w.modalHtml ? new R('app stopped', {status: 404}) : R.json({detail: 'x'}, {status: w.modal});
   outside.push(req.url);
   return new R('blocked', {status: 599});
@@ -91,12 +95,13 @@ export class Health extends WorkerEntrypoint {
   async trouble() { await this.#w(); return this.env.REAL.trouble(); }
   async day(n) { await this.#w(); return this.env.REAL.day(n); }
   async plan() { await this.#w(); return this.env.REAL.plan(); }
+  async live(g) { return this.env.LIVE.check(g); }
   async probeStart() { return this.env.REAL.probeStart(); }
   async probeState(id) { return this.env.REAL.probeState(id); }
   async probeEnd() { return this.env.REAL.probeEnd(); }
   async report(b) { await this.#w(); return this.env.REAL.report(b); }
 }
-export default {fetch() { return new Response('') }}`;
+export default {async fetch(q, env) { return Response.json(await env.LIVE.check(new URL(q.url).pathname.slice(1).split(','))); }}`;
 const v1Script = readFileSync(`${OUT}/v1/index.js`, 'utf8')
   .replace('hostname: "smtp.gmail.com", port: 465', `hostname: "127.0.0.1", port: ${smtp.address().port}`)
   .replace('secureTransport: "on"', 'secureTransport: "off"');
@@ -108,7 +113,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
       durableObjects: {WATCH: {className: 'Watch', useSQLite: true}}, serviceBindings: {V1: {name: 'shim', entrypoint: 'Health'}},
       bindings: {TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_CHAT_ID: '-500'}, outboundService: fromDog,
     },
-    {name: 'shim', modules: true, script: SHIM, compatibilityDate: '2026-11-01', serviceBindings: {REAL: {name: 'songreel-staging', entrypoint: 'Health'}}, outboundService: () => R.json(w)},
+    {name: 'shim', modules: true, script: SHIM, compatibilityDate: '2026-11-01', serviceBindings: {REAL: {name: 'songreel-staging', entrypoint: 'Health'}, LIVE: {name: 'live', entrypoint: 'Health'}}, outboundService: () => R.json(w)},
     {
       name: 'songreel-staging', modules: true, script: v1Script, compatibilityDate: '2026-11-01', d1Databases: {DB: 'dog-test'}, kvNamespaces: ['BLOBS'],
       serviceBindings: {
@@ -118,6 +123,15 @@ const mf = new Miniflare(convertV4MiniflareOptions({
         APP_ENV: 'staging', ADMIN_LOGIN_MOCK: 'true', APP_BASE_URL: 'https://v1.solsong.ai', PAYMENT_PROVIDER: 'vnpay', PAYMENT_ENABLED: 'true', PAYMENT_MOCK_ENABLED: 'true', VNPAY_ENV: 'test', VNPAY_TMN_CODE: 'FAKE',
         RUNNINGHUB_API_KEY: 'k', OPENAI_API_KEY: 'k', SVC_TOKEN: 't', TURNSTILE_SECRET: 's', SMTP_GMAIL_USER: 'box@test.vn', SMTP_GMAIL_APP_PASSWORD: 'p',
         SVC_URL: 'https://svc.modal.run', SLIDES_URL: 'https://slides.modal.run', LIPSYNC_URL: 'https://lip.modal.run', CF_VERSION: {id: 'real', tag: 'abc', timestamp: 'now'},
+      },
+      outboundService: services,
+    },
+    {
+      // Ban chinh: VNPAY that, chi de thu muc cong thanh toan
+      name: 'live', modules: true, script: v1Script, compatibilityDate: '2026-11-01', d1Databases: {DB: 'dog-test'}, kvNamespaces: {BLOBS: 'live-kv'},
+      bindings: {
+        APP_ENV: 'production', VNPAY_ENV: 'production', APP_BASE_URL: 'https://solsong.ai', PAYMENT_PROVIDER: 'vnpay', PAYMENT_ENABLED: 'true', VNPAY_TMN_CODE: 'LIVE1', VNPAY_HASH_SECRET: 'x', VNPAY_PAYMENT_URL: 'https://pay.vnpay.vn/vpcpay.html',
+        VNPAY_RETURN_URL: 'https://solsong.ai/api/payments/vnpay/return', VNPAY_IPN_URL: 'https://solsong.ai/api/payments/vnpay/ipn', RUNNINGHUB_API_KEY: 'k', CF_VERSION: {id: 'live', tag: 'abc', timestamp: 'now'},
       },
       outboundService: services,
     },
@@ -155,7 +169,7 @@ await kv.put('audio/song00000001/0', new Uint8Array(300_000), {metadata: {conten
 let m = await tick();
 ok('ban moi phai thay 2 lan moi tinh', !m.includes('theo dõi'), m);
 m = await tick();
-ok('bat dau theo doi, tat ca dat', /Bắt đầu theo dõi v1\.solsong\.ai/.test(m) && /✅ Kiểm tra: 22\/22/.test(m), m);
+ok('bat dau theo doi, tat ca dat', /Bắt đầu theo dõi v1\.solsong\.ai/.test(m) && /✅ Kiểm tra: 24\/24/.test(m), m);
 ok('yen thi khong nhan', (await tick(31)) === '' && (await tick(400)) === '');
 ok('khong gui thu nao khi thu Gmail', mails === 0);
 
@@ -164,7 +178,7 @@ const shown = async () => {
   return {...b, all: Object.fromEntries(b.groups.flatMap(g => g.items).map(i => [i.key, i]))};
 };
 let b = await shown();
-ok('bang trong admin du 23 muc', Object.keys(b.all).length === 23 && b.groups.length === 5 && b.all.wallet.note === 'còn $80.50' && b.all.probe.state === 'wait', b);
+ok('bang trong admin du 25 muc', Object.keys(b.all).length === 25 && b.groups.length === 5 && b.all.wallet.note === 'còn $80.50' && b.all.probe.state === 'wait', b);
 ok('ghi moc bat dau', b.events.length === 1 && b.events[0].title === 'Bắt đầu theo dõi');
 
 // ── Loi 1 lan bo qua, 2 lan moi bao, het thi bao on ──
@@ -267,7 +281,7 @@ w.version = 'ver-2';
 w.tag = 'abc1234 Dung: sua trang chu';
 await tick();
 m = await tick();
-ok('bao ai deploy gi', m.includes('🚀 v1.solsong.ai vừa lên bản mới: abc1234 Dung: sua trang chu') && m.includes('✅ Kiểm tra: 22/22'), m);
+ok('bao ai deploy gi', m.includes('🚀 v1.solsong.ai vừa lên bản mới: abc1234 Dung: sua trang chu') && m.includes('✅ Kiểm tra: 24/24'), m);
 const item = (sha, kind, title, points = []) => ({sha, kind, title, points});
 const notes = {sha: 'new1111', repo: 'https://github.com/a/b', items: [item('new1111', 'fix', 'Sửa một lỗi', ['Điểm sửa']), item('mid1111', 'new', 'Tính năng lớn', ['Một', 'Hai', 'Ba', 'Bốn', 'Năm', 'Sáu']), item('abc1234', 'new', 'Đã báo lần trước')]};
 await kv.put('release/notes', JSON.stringify(notes));
@@ -275,7 +289,7 @@ w.version = 'ver-2b';
 w.tag = 'new1111 Dung: Merge pull request 9';
 await tick();
 m = await tick();
-ok('ban moi: ke tung thay doi, moi truoc sua sau', m.startsWith('🚀 v1.solsong.ai vừa lên bản mới\nDung đưa lên\n\n✨ Mới: Tính năng lớn\n• Một\n') && m.includes('• Năm\n… và 1 điểm khác\n\n🔧 Sửa: Sửa một lỗi\n• Điểm sửa\n\n✅ Kiểm tra: 22/22') && !m.includes('Đã báo lần trước'), m);
+ok('ban moi: ke tung thay doi, moi truoc sua sau', m.startsWith('🚀 v1.solsong.ai vừa lên bản mới\nDung đưa lên\n\n✨ Mới: Tính năng lớn\n• Một\n') && m.includes('• Năm\n… và 1 điểm khác\n\n🔧 Sửa: Sửa một lỗi\n• Điểm sửa\n\n✅ Kiểm tra: 24/24') && !m.includes('Đã báo lần trước'), m);
 const rel = calls.filter(c => c.method === 'sendMessage').at(-1).b;
 ok('ban moi: chu dam, nut xem code, khong nut nhan viec', rel.entities.length === 3 && rel.reply_markup.inline_keyboard.flat().map(x => x.url).join() === 'https://github.com/a/b/compare/abc1234...new1111', rel);
 w.version = 'ver-2c';
@@ -288,7 +302,7 @@ w.version = 'ver-2d';
 w.tag = 'big1111 Dung: Merge';
 await tick();
 m = await tick();
-ok('qua nhieu thay doi: vua mot tin, van con ket qua kiem tra', m.length < 3500 && /… và \d+ thay đổi khác/.test(m) && m.includes('✅ Kiểm tra: 22/22'), m.length);
+ok('qua nhieu thay doi: vua mot tin, van con ket qua kiem tra', m.length < 3500 && /… và \d+ thay đổi khác/.test(m) && m.includes('✅ Kiểm tra: 24/24'), m.length);
 w.version = 'ver-2e';
 w.tag = 'abc1234 Dung: sua trang chu';
 await tick();
@@ -300,7 +314,7 @@ w.tag = '';
 gmailOk = false;
 await tick();
 m = await tick();
-ok('doi key hong bao ngay', m.includes('🔑') && m.includes('Kiểm tra: 21/22') && m.includes('🔴 Gửi email (Gmail)'), m);
+ok('doi key hong bao ngay', m.includes('🔑') && m.includes('Kiểm tra: 23/24') && m.includes('🔴 Gửi email (Gmail)'), m);
 gmailOk = true;
 ok('sua key xong bao on', (await tick(31)).includes('🟢'));
 w.rpcDown = true;
@@ -419,7 +433,7 @@ w.wallet = '0.1';
 await tick(31);
 w.version = 'ver-5';
 await tick();
-ok('ban moi co loi thi co chuong va nut', (await tick()).includes('21/22') && last().disable_notification === false && !!last().reply_markup, last());
+ok('ban moi co loi thi co chuong va nut', (await tick()).includes('23/24') && last().disable_notification === false && !!last().reply_markup, last());
 ok('token chi nam trong dia chi goi', calls.every(c => c.bot === `bot${TOKEN}` && !JSON.stringify(c.b).includes(TOKEN)));
 
 // ── Telegram hong thi giu tin lai ──
@@ -512,7 +526,7 @@ await add('hqua00000001', {created_at: Date.now() - 864e5, ready_at: Date.now() 
 await add('nay000000001', {stage: 'failed', error: 'SECRET_STORY', owner_email: 'khach@x.vn'});
 await at(8, 30);
 m = await at(9);
-ok('ban tin hang ngay', m.includes('☀️ v1.solsong.ai, bản tin ') && m.includes('20/22 mục đạt') && m.includes('🔴 Ví RunningHub: còn $1.00') && m.includes('Quân đang xử lý') && m.includes('Hôm qua: 1 bài (xong 1, hỏng 0), trung bình 3 phút 20 giây') && m.includes('Đơn cần xem: 1, gõ /donloi') && last().disable_notification === true, m);
+ok('ban tin hang ngay', m.includes('☀️ v1.solsong.ai, bản tin ') && m.includes('22/24 mục đạt') && m.includes('🔴 Ví RunningHub: còn $1.00') && m.includes('Quân đang xử lý') && m.includes('Hôm qua: 1 bài (xong 1, hỏng 0), trung bình 3 phút 20 giây') && m.includes('Đơn cần xem: 1, gõ /donloi') && last().disable_notification === true, m);
 ok('ban tin mot ngay mot lan', !(await tick(1)).includes('☀️') && !(await tick(40)).includes('☀️'));
 await setup({probe: false, daily: true, dailyAt: 9});
 w.rpcDown = true;
@@ -520,7 +534,7 @@ ok('web chet van co ban tin', (await at(9)).includes('Hôm qua: chưa đọc đ�
 w.rpcDown = false;
 await setup({probe: false, pulse: 1, daily: true, dailyAt: 9});
 m = await at(13);
-ok('tin moi gio', m.includes('🔴 v1.solsong.ai lúc 13:00 · 20/22 mục đạt') && m.includes('🔴 Ví RunningHub') && m.includes('Hôm nay: ') && last().disable_notification === true && !m.includes('☀️'), m);
+ok('tin moi gio', m.includes('🔴 v1.solsong.ai lúc 13:00 · 22/24 mục đạt') && m.includes('🔴 Ví RunningHub') && m.includes('Hôm nay: ') && last().disable_notification === true && !m.includes('☀️'), m);
 ok('moi gio mot tin', !(await tick(1)).includes('lúc 13:00') && !(await tick(40)).includes('lúc 13:00') && (await tick(20)).includes('lúc 14:00'));
 m = await at(9);
 ok('trung gio ban tin ngay: chi mot tin', m.includes('☀️') && !m.includes('lúc 9:00') && !(await tick(5)).includes('lúc 9:00'), m);
@@ -587,15 +601,57 @@ ok('web khong gui duoc thi bao du bot dang nhap duoc', m.includes('Gmail từ ch
 await kv.put('health/mail', JSON.stringify({...mc, at: Date.now() - 6 * MIN}));
 await cron();
 ok('cron thay Gmail on lai', (await mailCheck()).error === null && (await tick(31)).includes('Gửi email (Gmail) (sau'));
+// Vua deploy, cron chua kip thu: bot khong tu dang nhap (de bao nham), hai phut sau xem lai
 gmailOk = false;
 await kv.put('health/mail', JSON.stringify({v: 'cu', at: Date.now(), error: null}));
-await tick(31);
-ok('ket qua cua ban cu khong tinh', (await tick(3)).includes('Gmail từ chối đăng nhập (535)'));
+w.version = 'ver-mail';
+await tick();
+m = await tick();
+ok('vua deploy: chua co ket qua moi thi khong bao do', !m.includes("Gửi email (Gmail)") && (await shown()).all.gmail.note === 'đang chờ web thử lại trên bản mới', m);
+await cron();
+mc = await mailCheck();
+m = await tick(3);
+ok('hai phut sau doc ket qua cua ban moi', mc.v === 'real' && !!mc.error && (await shown()).all.gmail.state === 'retry', m);
+ok('ban moi hong that thi van bao', (await tick(3)).includes('Gmail từ chối đăng nhập (535)'));
+await kv.put('health/mail', JSON.stringify({...mc, v: 'cu', at: Date.now()}));
+ok('ban cu dang hong: giu loi, khong bao on nham', !(await tick(31)).includes('🟢') && (await shown()).all.gmail.state === 'bad');
 gmailOk = true;
 await kv.put('health/mail', JSON.stringify({v: 'real', at: Date.now() - 21 * MIN, error: null}));
 ok('het han thi bot tu thu', (await tick(31)).includes('🟢'));
 await kv.delete('health/mail');
 ok('cron khong gui thu nao', mails === 0);
+
+// ── VNPAY that ──
+const liveCheck = async (...g) => Object.fromEntries((await (await (await mf.getWorker('shim')).fetch(`http://x/${g.join()}`)).json()).map(c => [c.key, c]));
+ok('ban thu gia lap: khong goi cong', (await shown()).all.vnpay.note.includes('giả lập'));
+ok('cong VNPAY con song', (await liveCheck('data')).vnpay.ok);
+w.vnpay = 503;
+let v = (await liveCheck('data')).vnpay;
+ok('cong VNPAY loi may chu', !v.ok && v.note === 'lỗi máy chủ (503)', v);
+w.vnpay = 'mat';
+v = (await liveCheck('data')).vnpay;
+ok('khong vao duoc cong VNPAY', !v.ok && !v.note.includes('mat ket noi'), v);
+w.vnpay = 302;
+const lost = async () => (await liveCheck('orders'))['pay-lost'];
+const OLD = Date.now() - 20 * MIN;
+const pay = async (ref, f = {}) => {
+  const o = {payment_id: `p${ref}`, order_id: 'song00000001', provider: 'vnpay', environment: 'test', gateway: 'live', tmn_code: 'LIVE1', txn_ref: ref, idempotency_key: `k${ref}`, amount_vnd: 149000, currency: 'VND', chosen: 0, status: 'EXPIRED', created_at: OLD, expires_at: OLD, ...f};
+  await db.prepare(`INSERT INTO payment_attempts (${Object.keys(o).join(',')}) VALUES (${Object.keys(o).map(() => '?').join(',')})`).bind(...Object.values(o)).run();
+};
+const log = (ref, endpoint, status, code = '00', at = OLD) => db.prepare("INSERT INTO vnpay_logs (log_id, created_at, direction, endpoint, txn_ref, request, http_status) VALUES (?, ?, 'in', ?, ?, ?, ?)")
+  .bind(`${ref}${endpoint}${status}`, at, endpoint, ref, `?vnp_ResponseCode=${code}&vnp_TransactionStatus=${code}&vnp_TxnRef=${ref}`, status).run();
+await pay('HUY'); await log('HUY', 'return', 303, '24');
+await pay('GIA'); await log('GIA', 'return', 400);
+await pay('MOI'); await log('MOI', 'return', 303, '00', Date.now() - MIN);
+await pay('THU', {gateway: 'sandbox'}); await log('THU', 'return', 303);
+await pay('XONG', {status: 'PAID', paid_at: OLD}); await log('XONG', 'return', 303); await log('XONG', 'ipn', 200);
+v = await lost();
+ok('huy, chu ky sai, vua tra xong, cong thu, da ghi nhan: khong bao', v.ok, v);
+await pay('MAT'); await log('MAT', 'return', 303);
+await pay('CHAN'); await log('CHAN', 'ipn', 403); await log('CHAN', 'return', 303);
+v = await lost();
+ok('tra roi ma chua mo khoa: bao ngay, dem theo giao dich', !v.ok && v.now && v.note.startsWith('2 giao dịch'), v);
+await db.prepare('DELETE FROM payment_attempts').run();
 
 ok('bang khong lo email, loi goc', !/khach@|SECRET_STORY/.test(await kv.get('health/board')));
 ok('khong goi ra ngoai', outside.length === 0, outside);
