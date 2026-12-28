@@ -16,7 +16,7 @@ import {fileList, makeView, reviewDecide, reviewFile, reviewQueue} from './make'
 import {costView, exportStats, moneyView, statsView} from './reports';
 import {billsView, monthReport, reconView, runRecon, saveBill} from './bills';
 import {budgetView, callsView, saveBudget} from './calls';
-import {assignOrder, cancel, giftRegen, redoDone, rerun, exportOrders, listOrders, orderDetail, resendEmail, revealOrder} from './orders';
+import {assignOrder, cancel, giftPack, giftRegen, redoDone, rerun, exportOrders, listOrders, orderDetail, resendEmail, revealOrder} from './orders';
 import {listTrash, restore, songAudio, songCover, songVideo, trashOrders} from './trash';
 import {confirmRefund, createRefund, decideRefund, editRefund, payView, queryDr, sendRefund} from './payments';
 import {auditLog, createApproval, decideApproval, handleAlert, listAlerts, listApprovals, listStaff, privacyQueue, songReports, staffAction} from './staff';
@@ -144,6 +144,7 @@ admin.post('/orders/:id/resend', resendEmail);
 admin.post('/orders/:id/reveal', revealOrder);
 admin.post('/orders/:id/rerun', rerun);
 admin.post('/orders/:id/gift', giftRegen);
+admin.post('/orders/:id/gift-pack', giftPack);
 admin.post('/orders/:id/cancel', cancel);
 admin.post('/orders/:id/redo-done', redoDone);
 admin.get('/orders/:id/cover', songCover);

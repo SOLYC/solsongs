@@ -222,6 +222,8 @@ export type OrderView = {
   karaokePaid: boolean;
   /** Karaoke tang kem (bai mo khoa khi karaoke con mien phi), khong tinh tien. */
   karaokeFree: boolean;
+  /** Goi Solsong tang (khong tinh vao so tien da tra). */
+  gifts?: string[];
   /** Da mua video anh ky niem (slideshow). */
   slideshowPaid?: boolean;
   /** Da mua "Video ban hat". */

@@ -22,7 +22,7 @@ import {sharePage} from './sharePreview';
 import {hasSample, SAMPLE_MAX_BYTES, saveSample, svcConfigured} from './myVoice';
 import {amountOf, createVnpayUrl, generateVnpayQr, normalizeSelection, paymentConfig, paymentIdFromOrderInfo, paymentOrderInfo, paymentRef, providerPaid, verifyVnpay, withTestPrice, type ProductId, videoBlocked, videoEnabled} from './payment';
 import {ipnIpAllowed, logVnpay} from './vnpayGuard';
-import {createAttempt, findPayment, hasEntitlement, ownedProducts, paymentItemsByAttempt, paymentStatus, settlePayment} from './paymentRepository';
+import {createAttempt, findPayment, giftedProducts, hasEntitlement, ownedProducts, paymentItemsByAttempt, paymentStatus, settlePayment} from './paymentRepository';
 import {admin} from './admin';
 import {lab} from './singLab';
 import {taggedMp3} from './download';
@@ -67,7 +67,7 @@ async function signedMediaUrl(env: Env, row: OrderRow, path: string | null, sign
 }
 async function ownerView(env: Env, row: OrderRow) {
   const view = toView(row);
-  const products = await ownedProducts(env.DB, row.id);
+  const [products, gifts] = await Promise.all([ownedProducts(env.DB, row.id), giftedProducts(env.DB, row.id)]);
   const takes = await Promise.all(view.takes.map(async (take, i) => ({
     ...take,
     audioUrl: products.includes('song') ? await signedMediaUrl(env, row, take.audioUrl) : null,
@@ -80,7 +80,7 @@ async function ownerView(env: Env, row: OrderRow) {
     coverUrl: await signedMediaUrl(env, row, view.acoustic.take.coverUrl),
     downloadUrl: products.includes('song') && products.includes('download') && products.includes('acoustic') ? await signedMediaUrl(env, row, `/api/media/download/${row.id}/acoustic`, `download/${row.id}/acoustic`) : null,
   }} : products.includes('acoustic') && await acousticPending(env, row.id) ? {status: 'running' as const, take: null, error: null} : view.acoustic;
-  return {...view, takes, acoustic, slideshowPaid: products.includes('slideshow'), singPaid: products.includes('sing'), shareRemoved: !!row.removed_at};
+  return {...view, takes, acoustic, slideshowPaid: products.includes('slideshow'), singPaid: products.includes('sing'), gifts, shareRemoved: !!row.removed_at};
 }
 async function verifyMediaSig(row: OrderRow, key: string, expires: number, sig: string): Promise<boolean> {
   if (!Number.isSafeInteger(expires) || expires < Date.now() || expires > Date.now() + MEDIA_URL_TTL_MS + 60_000 || !/^[0-9a-f]{64}$/i.test(sig)) return false;

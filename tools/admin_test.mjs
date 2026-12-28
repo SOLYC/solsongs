@@ -362,7 +362,7 @@ const one = {DH, QT, QV, VH, CS, TC: TC1, RT: RT1, KT};
 for (const [path, roles] of Object.entries(READ)) for (const [role, who] of Object.entries(one)) await expect(get(who, path), roles.split(' ').includes(role) ? 200 : 403, `${role} GET ${path}`);
 const WRITE = [
   ['/customers/search', {}, 'CS RT'], [`/customers/${KH}/reveal`, {what: 'email'}, 'CS RT'], [`/customers/${KH}/lock`, {lock: true, reason: 'thử quyền'}, 'CS RT'], ['/orders/aaaa00000001/reveal', {}, 'QV VH CS RT'], ['/review/aaaa00sing01', {how: 'ok'}, 'QV VH'],
-  ['/system/bot/test', {}, 'QT'], ['/orders/aaaa00000005/rerun', {}, 'QV VH'], ['/orders/aaaa00000001/gift', {}, 'QV VH CS'], ['/orders/aaaa00000001/cancel', {reason: 'thử quyền'}, 'QV'], ['/orders/aaaa00000001/redo-done', {}, 'QV VH'], ['/recon', {}, 'TC'], ['/alerts/x', {how: 'lock'}, 'QT'], ['/alerts/x', {how: 'seen'}, 'QT KT'], ['/orders/aaaa00000001/assign', {staffId: 'x'}, 'QV'], ['/orders/aaaa00000001/resend', {}, 'VH'], ['/pay/SSA4/query', {}, 'TC'], ['/refunds', {ref: 'SSA3', amount: 1, reason: 'x'}, 'TC'],
+  ['/system/bot/test', {}, 'QT'], ['/orders/aaaa00000005/rerun', {}, 'QV VH'], ['/orders/aaaa00000001/gift', {}, 'QV VH CS'], ['/orders/aaaa00000001/gift-pack', {products: ['download'], reason: 'thử quyền'}, 'QV'], ['/orders/aaaa00000001/cancel', {reason: 'thử quyền'}, 'QV'], ['/orders/aaaa00000001/redo-done', {}, 'QV VH'], ['/recon', {}, 'TC'], ['/alerts/x', {how: 'lock'}, 'QT'], ['/alerts/x', {how: 'seen'}, 'QT KT'], ['/orders/aaaa00000001/assign', {staffId: 'x'}, 'QV'], ['/orders/aaaa00000001/resend', {}, 'VH'], ['/pay/SSA4/query', {}, 'TC'], ['/refunds', {ref: 'SSA3', amount: 1, reason: 'x'}, 'TC'],
   ['/claims/KN-261221-AAAA/take', {}, 'CS RT'], ['/claims/KN-261221-AAAA/assign', {}, 'QV'], ['/staff/nv_x', {action: 'lock'}, 'QT'], ['/approvals', {kind: 'invite', target: 'z@z.vn'}, 'QT'], ['/approvals', {kind: 'song_hide', target: 'aaaa00000008'}, 'RT'],
 ];
 gateway = '91';
@@ -950,6 +950,51 @@ ok(seen.filter(s => s.text.includes('KHACHCU_HOTEN')).every(s => s.path.startsWi
 const log = JSON.stringify((await db.prepare('SELECT * FROM staff_audit').all()).results);
 ok(!/BIMAT|NOIDUNG_KN|GHICHU|khachhang@example|khachhai@|TENRIENG|0901234567|KHACHCU/.test(log), 'Nhật ký không chứa nội dung khách');
 ok(outside.length === 0, 'Không gọi dịch vụ ngoài', outside);
+
+{ // Tang goi: khach dung duoc ngay, khong co giao dich, khong tinh doanh thu
+  const kv = await mf.getKVNamespace('BLOBS');
+  const id = 'aaaatang0001';
+  const tok = {headers: {'x-order-token': 'TOKTANG'}};
+  const pub = (path, o) => mf.dispatchFetch(`https://admin.test${path}`, o);
+  const view = async () => (await pub(`/api/orders/${id}`, tok)).json();
+  await order(id, {unlocked_at: now - 9e6, chosen: 0, owner_token: 'TOKTANG', takes: JSON.stringify([{audioUrl: `/api/media/audio/${id}/0`}]), brief: '{"name":"Lan"}', lyrics: '{"title":"T","sections":[]}'});
+  await pay('SSTANG', id, ['song'], 'PAID');
+  await kv.put(`audio/${id}/0`, new Uint8Array(20), {metadata: {contentType: 'audio/mpeg'}});
+  const gift = (products, reason = 'hỗ trợ khách', who = QV, at = id) => post(who, `/orders/${at}/gift-pack`, {products, reason, mail: true});
+  const money = async () => { const m = (await get(TC1, '/money?days=30')).json; return JSON.stringify([m.revenue, m.products]); };
+  const rev = await money();
+  const g0 = (await get(QV, `/orders/${id}`)).json;
+  ok(g0.giftable.map(g => g.id).join() === 'download,karaoke,acoustic,slideshow' && g0.giftable.every(g => !g.no), 'Đơn chỉ có gói cơ bản: tặng được bốn gói', g0.giftable);
+  ok((await pub(`/api/orders/${id}/mp3/0`)).status === 403 && !(await view()).dlPaid, 'Chưa tặng thì chưa tải được');
+  await expect(gift([]), 400, 'Chưa chọn gói');
+  await expect(gift(['sing']), 400, 'Không tặng Video bạn hát');
+  await expect(gift(['download', 'song']), 400, 'Gói lạ lẫn vào thì từ chối cả lượt');
+  await expect(gift(['download'], 'x'), 400, 'Thiếu lý do');
+  await expect(gift(['download'], 'tặng a@b.com nhé'), 400, 'Lý do có email');
+  await order('aaaatang0002');
+  await expect(gift(['download'], undefined, QV, 'aaaatang0002'), 409, 'Khách chưa mua gói cơ bản');
+  await expect(gift(['download'], undefined, QV, 'aaaa00000005'), 409, 'Bài chưa xong');
+  const two = await Promise.all([gift(['download']), gift(['download'])]);
+  ok(two.map(r => r.status).sort().join() === '200,409', 'Bấm hai lần chỉ tặng một', two.map(r => r.status));
+  const g1 = (await get(QV, `/orders/${id}`)).json;
+  ok(g1.versions[0].cells[1].text === 'Được tặng' && g1.states.some(s => s.label === 'Được tặng' && s.value === 'Tải chất lượng cao') && g1.giftable.find(g => g.id === 'download').no, 'Chi tiết ghi rõ là quà', g1.states);
+  ok(g1.timeline.filter(t => t.text === 'Tặng gói: Tải về chất lượng cao. Lý do: hỗ trợ khách').length === 1 && !g1.timeline.some(t => t.text === 'Cấp quyền: Tải chất lượng cao'), 'Dòng thời gian có người tặng và lý do', g1.timeline);
+  const v = await view();
+  const mp3 = await pub(`/api/orders/${id}/mp3/0`);
+  ok(v.dlPaid && v.gifts.join() === 'download' && !!v.takes[0].downloadUrl && mp3.status === 200, 'Khách tải được ngay', [v.gifts, v.takes[0], mp3.status]);
+  ok((await pub(v.takes[0].downloadUrl)).status === 200, 'Link tải WAV mở được');
+  suno = () => MfResponse.json({errorCode: '1', errorMessage: 'The model is currently busy'}, {status: 400});
+  await expect(gift(['karaoke', 'acoustic', 'slideshow']), 200, 'Tặng ba gói một lần');
+  const v2 = await view();
+  ok(v2.karaokePaid && v2.slideshowPaid && v2.gifts.length === 4, 'Khách có đủ bốn gói', v2.gifts);
+  const job = await db.prepare('SELECT payment_id, status FROM fulfillment_jobs WHERE order_id = ?').bind(id).all();
+  ok(job.results.length === 1 && job.results[0].payment_id === 'p-SSTANG', 'Bản acoustic được xếp vào hàng thu', job.results);
+  ok((await get(QV, `/orders/${id}`)).json.giftable.every(g => g.no), 'Hết gói để tặng');
+  ok((await money()) === rev, 'Gói tặng không tính vào doanh thu', [rev, await money()]);
+  ok((await db.prepare('SELECT COUNT(*) AS n FROM payment_attempts WHERE order_id = ?').bind(id).first()).n === 1, 'Không tạo giao dịch giả');
+  ok((await get(TC1, `/orders/${id}`)).json.giftable === null, 'Tài chính không tặng được');
+  suno = null;
+}
 
 console.log(fails.length ? `\n${fails.length} lỗi, ${pass} đạt` : `\nĐạt cả ${pass} kiểm tra`);
 if (process.argv.includes('--serve')) {
