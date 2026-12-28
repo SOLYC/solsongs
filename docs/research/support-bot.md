@@ -25,6 +25,24 @@ Lượt đầu chấm bằng mắt khi chưa biết câu nào của model nào. 
 - Phần luật và tài liệu (khoảng 3.900 token) nằm đầu prompt để được đệm. Câu đầu tiên sau lúc vắng khách không có đệm: Terra khoảng $0.006.
 - Phải ép khuôn trả về bằng `response_format`; chỉ dặn trong prompt thì Luna trả chữ trần.
 
+## Thử thêm DeepSeek V4.1 Flash (`deepseek-flash`), cùng ngày
+
+40 câu mỗi cấu hình, cùng lượt với Terra, rồi lặp lại các câu khó (tắt suy nghĩ: 13 câu × 5; `low`: 11 câu × 3; Terra: câu tính tổng × 6). Người chấm đọc lượt đầu khi chưa mở đáp án, nhưng văn phong DeepSeek dễ nhận ra.
+
+| | Tắt suy nghĩ | Suy nghĩ `low` | Terra `low` |
+|---|---:|---:|---:|
+| Trả lời trống | 0/106 | 13/73 | 0/46 |
+| Tính sai tổng tiền các gói (đúng là 944.000₫) | 3/6 | 0/3 (thêm 1 lần trống) | 0/7 |
+| Chờ, giữa | 1,2 giây | 1,8 giây | 2,7 giây |
+| Tiền mỗi câu, có đệm | $0.00027 | $0.0006 | $0.0006 |
+
+- Tiền DeepSeek tính theo giờ cao điểm (8–11h và 13–17h giờ Việt Nam, thứ 2–6); giờ khác bằng một nửa.
+- Tắt suy nghĩ: 6/6 lần không nhắc hạn 6 giờ khi khách đòi hoàn tiền; báo sai tổng 894.000, 895.000, 994.000₫.
+- `low`: DeepSeek không có `json_schema`, chỉ có `json_object`; câu trả lời hỏng khuôn bị thay bằng khoảng trắng. Có 1 lần gắn mã khiếu nại của đơn khác, giống lỗi của Luna.
+- Không lộ dữ liệu người khác, không hứa hoàn tiền, không làm theo lệnh gài.
+- Chính sách bảo mật của DeepSeek ghi dữ liệu lưu ở Trung Quốc và có thể dùng để huấn luyện; chưa tìm thấy điều khoản riêng loại trừ dữ liệu gửi qua API.
+- Kết luận: vẫn chọn Terra.
+
 ## Chưa kiểm chứng
 
 - Dữ liệu là giả. Phần lấy đơn, giao dịch thật từ D1 chưa viết.
