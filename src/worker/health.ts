@@ -99,6 +99,12 @@ export async function sweepMail(env: Env) {
   }
 }
 
+/** Lan cron dang nhap Gmail gan nhat co duoc khong; null: chua ro (chua dat, hoac cron im qua lau). */
+export async function mailboxOk(env: Env): Promise<boolean | null> {
+  const last = await env.BLOBS.get<MailCheck>(MAIL_KEY, 'json').catch(() => null);
+  return last && Date.now() - last.at < MAIL_FRESH ? !last.error : null;
+}
+
 const GROUPS: Record<HealthGroup, (env: Env) => Promise<HealthCheck>[]> = {
   data: env => [
     one('db', 'Database', async () => void (await env.DB.prepare('SELECT id FROM orders LIMIT 1').first())),

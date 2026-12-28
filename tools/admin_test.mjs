@@ -415,6 +415,41 @@ ok(d.versions.some(v => v.name === 'Bản acoustic' && v.cells[0].text === 'Lỗ
 ok(d.customer === 'kh•••@ex•••.com', 'Email khách đã che', d.customer);
 await expect(post(VH, '/orders/aaaa00000001/resend'), 200, 'VH gửi lại email giao');
 await expect(post(VH, '/orders/aaaa00000001/resend'), 429, 'Gửi lại lần hai trong 10 phút');
+{ // Email giao bai chua toi khach: noi ly do da phan nhom, khong lo loi goc hay dia chi
+  const kv = await mf.getKVNamespace('BLOBS');
+  const bad = [
+    ['mail00000001', 'failed', 'SMTP rejected command (535) 5.7.8 BIMAT_SMTP khachhang@example.com', 5, 'Gmail từ chối đăng nhập', 'Hộp thư gửi của Solsong', 'đã dừng'],
+    ['mail00000002', 'pending', 'SMTP rejected command (550) 5.1.1 BIMAT_SMTP', 2, 'Địa chỉ của khách không nhận được thư', 'Địa chỉ của khách', 'máy còn tự gửi lại'],
+    ['mail00000003', 'unconfigured', 'Gmail SMTP chưa được cấu hình', 0, 'Chưa cấu hình hộp thư gửi', 'Hộp thư gửi của Solsong', 'Chưa gửi lần nào'],
+    ['mail00000004', 'failed', 'SMTP rejected command (550) 5.4.5 BIMAT_SMTP', 5, 'Hộp thư gửi hết lượt trong ngày', 'Hộp thư gửi của Solsong', 'đã dừng'],
+    ['mail00000005', 'failed', 'SMTP server closed the connection', 5, 'Mất kết nối tới Gmail', 'Đường gửi qua Gmail', 'đã dừng'],
+  ];
+  for (const [id, email_status, email_error, email_attempts] of bad) await order(id, {email_status, email_error, email_attempts});
+  await order('mail0000000a', {email_status: 'sent'});
+  await order('mail0000000b', {email_status: 'pending'});
+  await order('mail0000000c', {email_status: 'failed', email_error: 'x', owner_email: 'watchdog@solsong.invalid'});
+  await kv.put('health/mail', JSON.stringify({v: '', at: Date.now(), error: null}));
+  const l = await get(QV, '/orders?f=mail');
+  // aaaa00000001 vua bam gui lai o tren, may thu chua co hop thu nen cung nam o day
+  ok(l.json.rows.map(r => r.id).sort().join() === ['aaaa00000001', ...bad.map(b => b[0])].join() && l.json.total === bad.length + 1, 'Lọc đơn chưa gửi được email', l.json.rows);
+  ok(bad.every(b => l.json.rows.find(r => r.id === b[0])?.mail === b[4]), 'Danh sách nói lý do email lỗi', l.json.rows.map(r => r.mail));
+  for (const [id, , , , why, fault, tried] of bad) {
+    const r = await get(QV, `/orders/${id}`);
+    const m = r.json.mailIssue;
+    ok(m?.why.startsWith(why) && m.fault.startsWith(fault) && m.tried.includes(tried) && m.box.text === 'Đang gửi được', `Thẻ email: ${why}`, m);
+    ok(!/BIMAT_SMTP|khachhang@example/.test(r.text + l.text), 'Không lộ lỗi gốc của Gmail');
+  }
+  await kv.put('health/mail', JSON.stringify({v: '', at: Date.now(), error: '(535)'}));
+  ok((await get(QV, '/orders/mail00000001')).json.mailIssue.box.tone === 'bad', 'Hộp thư gửi đang lỗi thì nói rõ');
+  ok((await get(QV, '/orders/mail0000000a')).json.mailIssue === null && (await get(QV, '/orders?f=all')).json.rows.filter(r => /^mail0000000[abc]/.test(r.id)).every(r => r.mail === null || r.id.endsWith('c')), 'Đơn gửi được thì không có thẻ');
+  await pay('SSMAIL', 'mail00000001', ['song'], 'PENDING');
+  const fin = (await get(TC1, '/orders/mail00000001')).json;
+  ok(fin.mailIssue === null && fin.mail === null, 'TC không thấy phần email');
+  await exec("DELETE FROM payment_items WHERE payment_id = 'p-SSMAIL'");
+  await exec("DELETE FROM payment_attempts WHERE payment_id = 'p-SSMAIL'");
+  await exec("DELETE FROM orders WHERE id LIKE 'mail%'");
+  await kv.delete('health/mail');
+}
 const tcView = (await get(TC1, '/orders/aaaa00000001')).json;
 ok(tcView.versions.length === 0 && tcView.make === null, 'TC chỉ thấy phần đối soát');
 
@@ -844,6 +879,24 @@ ok((await expect(call(QT, 'PUT', '/budget', {budget: 300, walletLow: 45, walletE
 for (const [okk, ms] of [[1, 1000], [1, 3000], [1, 9000], [0, 500]]) await ins('api_calls', {id: `c${ms}`, at: now, provider: 'openai', kind: 'whisper', ok: okk, ms, usd: 0.01, tokens: 0, error: okk ? null : 'quá giờ'});
 const cr = (await get(QT, '/calls')).json.rows.find(r => r.name.startsWith('OpenAI ·') && r.errors.length);
 ok(cr.calls === 4 && cr.fails === 1 && cr.midMs === 3000 && cr.errors[0] === 'quá giờ (1)', 'Lượt gọi: tỷ lệ lỗi, thời gian giữa', cr);
+{ // Luot bot tu do tach dong rieng; muc ngan sach noi tien gom nhung gi va lech bao nhieu so voi muc key
+  await ins('api_spend', {day: hdate(now), provider: 'openai', key_tag: tagOf('oa-key-thu'), kind: 'probe', calls: 132, usd: 0.01, tokens_in: 1, tokens_out: 1});
+  const mine = (await get(QT, '/ai?days=7')).json.keys.find(k => k.current && k.provider === 'OpenAI');
+  ok(mine.lines.some(l => l.label.startsWith('Bot tự kiểm tra') && l.calls === 132) && mine.lines.find(l => l.label === 'Viết lời, soát ảnh').calls === 5, 'Lượt bot tách khỏi lượt dùng thật', mine);
+  const b = (await get(QT, '/budget')).json;
+  ok(Math.abs(b.parts.reduce((n, p) => n + p.usd, 0) - b.spent) < 1e-9 && b.parts.some(p => p.label === 'Bot tự kiểm tra') && b.parts.every((p, i) => !i || p.usd <= b.parts[i - 1].usd), 'Ngân sách: các khoản cộng lại đúng tổng', b);
+  // So key co tu thang truoc: khong noi la ghi thieu
+  ok(b.gap === null, 'Sổ key có từ tháng trước thì không ghi chú lệch', b.gap);
+  if (hdate(now).slice(8) !== '01') {
+    const keep = (await db.prepare('SELECT * FROM api_spend').all()).results;
+    await exec(`DELETE FROM api_spend WHERE day < '${hdate(now)}'`);
+    const g = (await get(QT, '/budget')).json;
+    const book = (await db.prepare('SELECT SUM(usd) AS usd FROM api_spend').first()).usd;
+    ok(g.gap?.since === hdate(now) && Math.abs(g.gap.usd - (g.spent - book)) < 1e-9, 'Ghi giữa tháng: nói rõ lệch bao nhiêu', g);
+    await exec('DELETE FROM api_spend');
+    for (const r of keep) await ins('api_spend', r);
+  }
+}
 const sunoRow = (await get(QT, '/calls')).json;
 ok(sunoRow.rows.some(r => r.name.startsWith('RunningHub') && r.errors.some(e => e.startsWith('hết tiền'))) && !JSON.stringify(sunoRow).includes('BIMAT'), 'Lần gửi hỏng được ghi, chỉ giữ nhóm lỗi', sunoRow);
 const st2 = (await get(QV, '/stats?by=month')).json;
@@ -915,6 +968,9 @@ if (process.argv.includes('--serve')) {
     if (!(i % 2)) await kv.put(`singmp4/${id}/j/0`, mp4);
     if (i === 2) await pay('SSDEMO3', id, ['song'], 'PAID');
   }
+  for (const [i, e] of ['SMTP rejected command (535) 5.7.8', 'SMTP rejected command (550) 5.1.1'].entries()) await order(`demomail000${i + 1}`, {email_status: 'failed', email_error: e, email_attempts: 5});
+  await kv.put('health/mail', JSON.stringify({v: '', at: Date.now() + 15 * 60_000, error: null}));
+  await ins('api_calls', {id: 'cbusy', at: Date.now(), provider: 'runninghub', kind: 'stem', ok: 0, ms: null, usd: 0, tokens: 0, error: 'nhà cung cấp quá tải'});
   await db.prepare('UPDATE staff_login SET sent_at = 0, sends_today = 0').run();
   await db.prepare('UPDATE staff SET totp_step = 0').run();
   await exec(`INSERT INTO staff (id, email, name, role, status, created_at) VALUES ('nv_moi', 'moi@staff.test', 'Người mới', 'QV', 'invited', ${now});`);

@@ -17,7 +17,7 @@ export function Calls({days}: {days: string}) {
           <tbody>{data.rows.map(r => <tr key={r.name}><td>{r.name}{!!r.errors.length && <div className="note" style={{margin: 0}}>{r.errors.join(', ')}</div>}</td><td className="num">{r.calls.toLocaleString('vi-VN')}</td><td className="num">{pct(r.fails, r.calls)}</td><td className="num">{took(r.midMs)}</td><td className="num">{r.tokens ? r.tokens.toLocaleString('vi-VN') : '—'}</td><td className="num">{usd(r.usd)}</td></tr>)}</tbody>
         </table></div>
       )}
-      <div className="note">{data.since ? `Bắt đầu ghi từ ${day(data.since)}, không có số cũ. ` : 'Bắt đầu ghi từ ngày lên bản này, không có số cũ. '}Mỗi lần app tự thử lại tính là một lượt. Giữ 100 ngày.</div>
+      <div className="note">{data.since ? `Bắt đầu ghi từ ${day(data.since)}, không có số cũ. ` : 'Bắt đầu ghi từ ngày lên bản này, không có số cũ. '}Mỗi lần app tự thử lại tính là một lượt. Không tính các lượt bot tự kiểm tra. Giữ 100 ngày.</div>
     </Card>
   );
 }
@@ -44,6 +44,13 @@ export function Budget() {
       <h3>Tháng này</h3>
       {!!b.budget && <div className="meter"><i style={{width: `${Math.min(100, part * 100)}%`, ...(part >= 0.8 ? {background: `var(--${part >= 1 ? 'bad' : 'warn'})`} : {})}} /></div>}
       <div className="note">Đã dùng {usd(b.spent)}{b.budget ? ` trên $${b.budget.toLocaleString('vi-VN')} (${pct(b.spent, b.budget)})` : ''}. Ví RunningHub {b.wallet === null ? 'chưa đọc được' : `còn ${usd(b.wallet)}`}. App chỉ báo, không tự dừng.{b.demo ? ' Bản thử: số lưu ở đây không gửi cho bot.' : ''}</div>
+      {!!b.parts.length && (
+        <div className="tw" style={{marginTop: 12}}><table className="tbl">
+          <thead><tr><th>Khoản</th><th>Nhà cung cấp</th><th className="num">Tiền</th></tr></thead>
+          <tbody>{b.parts.map(p => <tr key={p.label}><td>{p.label}</td><td>{p.provider}</td><td className="num">{usd(p.usd)}</td></tr>)}<tr><td><b>Tổng</b></td><td /><td className="num"><b>{usd(b.spent)}</b></td></tr></tbody>
+        </table></div>
+      )}
+      {b.gap && <div className="note">Mục Nhà cung cấp và key bắt đầu ghi từ {b.gap.since.split('-').reverse().join('/')}, nên tháng này sẽ nhỏ hơn số ở đây {usd(b.gap.usd)}.</div>}
     </Card>
   );
 }
