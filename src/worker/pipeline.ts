@@ -12,6 +12,7 @@ import {checkOwnLyrics, OWN_LONG_LINES, ownTitle, parseOwnLyrics} from '../share
 import {NOTE, STUDIO_STYLES, STUDIO_VOICES, studioError, type Studio} from '../shared/studio';
 import {LYRICIST_SYSTEM, lyricistUser, NEW_VERSION_FEEDBACK} from './prompts';
 import {songReadyEmail} from './email';
+import {mailCoverUrl} from './mediaSig';
 import {sendGmailSmtp} from './gmailSmtp';
 import {askLlm, isTransientLlm} from './llm';
 import {analyzeStory, directMusic, directorOff, tagLyrics, type DirectInput, type Direction, type StoryAnalysis} from './director';
@@ -690,7 +691,8 @@ export async function deliverReadyEmail(env: Env, id: string) {
   if (claim.meta.changes !== 1) return;
   const attempt = (row.email_attempts ?? 0) + 1;
   const origin = appOrigin(env);
-  const mail = songReadyEmail(toView(row), origin);
+  const view = toView(row);
+  const mail = songReadyEmail(view, origin, await mailCoverUrl(row.owner_token, view.takes[0]?.coverUrl));
   try {
     await sendGmailSmtp({user, password, recipient, fromName: 'Solsong', subject: mail.subject, text: mail.text, html: mail.html});
     await env.DB.prepare("UPDATE orders SET email_status = 'sent', email_sent_at = ?, email_error = NULL, email_busy_until = NULL WHERE id = ? AND email_status = 'sending'")
