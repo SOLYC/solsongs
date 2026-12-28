@@ -306,3 +306,11 @@ html,body{margin:0}
 .admin dialog audio{width:100%;height:36px;margin:3px 0 8px}
 .admin dialog video{width:100%;max-height:300px;border-radius:10px;background:#000}
 @media (max-width:480px){.admin dialog .see{grid-template-columns:1fr}.admin dialog .see>.th{width:96px;height:96px}}
+
+/* Tang goi */
+.admin .gift-opt{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer}
+.admin .gift-opt+.gift-opt{margin-top:8px}
+.admin .gift-opt.dis{opacity:.55;cursor:default}
+.admin .gift-opt input{margin-top:4px}
+.admin .gift-opt .p{margin-left:auto;color:var(--muted);white-space:nowrap}
+.admin .gift-opt small{display:block;color:var(--muted)}
