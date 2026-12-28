@@ -20,11 +20,12 @@ const abs = (origin: string, u: string | null) => (!u ? null : /^https?:/.test(u
 const SERIF = "'Times New Roman',Times,serif";
 const SANS = 'Arial,Helvetica,sans-serif';
 
-export function songReadyEmail(v: OrderView, origin: string): SongEmail {
+/** `coverUrl`: link anh bia da ky (mailCoverUrl). Link tran trong don bi chan 403. */
+export function songReadyEmail(v: OrderView, origin: string, coverUrl: string | null): SongEmail {
   const title = v.title?.trim() || (v.recipient ? `Bài hát cho ${v.recipient}` : 'Bài hát của bạn');
   const to = v.recipient.trim();
   const url = `${origin}/?order=${v.id}`;
-  const cover = abs(origin, v.takes[0]?.coverUrl ?? null);
+  const cover = abs(origin, coverUrl);
   const lines = chorusLines(v);
   const meta = [to ? `Dành tặng <b style="color:#ffffff">${esc(to)}</b>` : 'Lời của bạn', v.occasion ? esc(v.occasion) : '']
     .filter(Boolean)

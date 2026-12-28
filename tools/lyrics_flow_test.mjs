@@ -319,6 +319,14 @@ const status = async u => (await mf.dispatchFetch(`https://v1.test${u}`)).status
 ok('karaoke: khong co chu ky, sai chu ky, chu ky cua ban khac thi chan', (await status('/api/karaoke/kara0001/0/beat.wav')) === 403
   && (await status(String(kara.beatUrl).replace(/sig=../, 'sig=zz'))) === 403 && (await status(String(kara.beatUrl).replace('/0/beat', '/1/beat'))) === 403);
 
+// Anh bia trong email: mo duoc bang link trong email, khong mo duoc file khac, link tran van bi chan
+await add('mail0001', {stage: 'ready', owner_email: 'a@b.test', lyrics: JSON.stringify(LYRICS), title: 'T', takes: '[{"audioUrl":"/api/media/audio/mail0001/0","coverUrl":"/api/media/cover/mail0001/0"}]'});
+for (const k of ['cover/mail0001/0', 'cover/mail0001/1', 'audio/mail0001/0']) await kv.put(k, new Uint8Array([9]), {metadata: {contentType: 'image/jpeg'}});
+const mail = await (await mf.dispatchFetch('https://v1.test/api/orders/mail0001/email', {headers: {'X-Order-Token': 'tokmail0001', Cookie: 'ss_sid=phien'}})).json();
+const img = /src="https?:\/\/[^/"]+(\/api\/media\/cover\/[^"]+)"/.exec(mail.html ?? '')?.[1] ?? '';
+const got = [await status(img), await status(img.split('?')[0]), await status(img.replace('/0?', '/1?')), await status(img.replace('/cover/', '/audio/')), await status(img.replace(/mail=../, 'mail=zz'))];
+ok('email: anh bia mo duoc, chi mo dung anh do', got.join() === '200,403,403,403,403', `${img} ${got}`);
+
 await mf.dispose();
 console.log(bad.length ? `${pass} đạt, ${bad.length} hỏng:\n${bad.join('\n')}` : `Đạt cả ${pass} kiểm tra`);
 process.exit(bad.length ? 1 : 0);
