@@ -36,6 +36,7 @@ export function errorKind(e: unknown): string {
   if (/insufficient|balance|top up|recharge|余额不足|hết tiền|no credits/i.test(m)) return 'hết tiền';
   if (/security audit|moderation|kiểm duyệt|content policy/i.test(m)) return 'nội dung bị từ chối';
   if (/quá \d+ (giây|phút)|timeout|timed out|aborted/i.test(m)) return 'quá giờ';
+  if (/\bbusy\b|overload|负载较高|quá tải/i.test(m)) return 'nhà cung cấp quá tải';
   const http = /\b([45]\d\d)\b/.exec(m);
   return http ? `lỗi ${http[1]}` : 'lỗi khác';
 }

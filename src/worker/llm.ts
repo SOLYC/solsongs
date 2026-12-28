@@ -55,14 +55,14 @@ async function timed(sec: number, run: (signal: AbortSignal) => Promise<LlmReply
 const PRICE = {openai: [2, 10], runninghub: [0.7, 3.5]} as const;
 async function billed(env: Env, p: Provider, task: LlmTask, fast: boolean | undefined, run: Promise<LlmReply>): Promise<LlmReply> {
   const t0 = Date.now();
-  // Cau hoi do cua watchdog van tinh tien, nhung khong tinh vao ty le loi va thoi gian tra loi
+  // Cau hoi do cua watchdog van tinh tien (dong rieng 'probe'), nhung khong tinh vao ty le loi va thoi gian tra loi
   const real = task !== 'probe';
   const r = await run.catch(async e => {
     if (real) await logFail(env, p, 'llm', e, Date.now() - t0);
     throw e;
   });
   const [i, o] = PRICE[p];
-  await logSpend(env, p, 'llm', ((r.usage.input * i + r.usage.output * o) / 1e6) * (fast ? 2 : 1), r.usage, real ? Date.now() - t0 : undefined);
+  await logSpend(env, p, real ? 'llm' : 'probe', ((r.usage.input * i + r.usage.output * o) / 1e6) * (fast ? 2 : 1), r.usage, real ? Date.now() - t0 : undefined);
   return r;
 }
 
