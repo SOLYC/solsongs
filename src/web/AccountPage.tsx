@@ -11,10 +11,11 @@ const vnd = (n: number) => n.toLocaleString('vi-VN') + 'đ';
 const day = (ms: number) => new Date(ms).toLocaleDateString('vi-VN');
 const tsec = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-/** So tien da tra (gia lap): bai + goi tai ve + ban acoustic. */
+/** So tien da tra: bai va cac goi mua them, tru goi Solsong tang. */
 const spentOf = (o: OrderView) =>
   o.unlocked
     ? PRICES.song + (o.dlPaid ? PRICES.download : 0) + (o.acoustic ? PRICES.acoustic : 0) + (o.karaokePaid && !o.karaokeFree ? PRICES.karaoke : 0) + (o.slideshowPaid ? PRICES.slideshow : 0) + (o.singPaid ? PRICES.sing : 0)
+      - (o.gifts ?? []).reduce((n, g) => n + (g === 'acoustic' && !o.acoustic ? 0 : PRICES[g as keyof typeof PRICES] ?? 0), 0)
     : 0;
 
 /** File nhac cua ban gui di; chua mo khoa thi doan nghe thu 40 giay may chu cat san (ban 1). */

@@ -1,9 +1,10 @@
 // Don hang trong admin. Khong tra loi bai, ten bai, prompt, owner token hay link chia se. Cau chuyen va ten nguoi nhan chi mo qua revealOrder, co nhat ky.
-import {type Badge, DUE_MIN, KIND, type OrderDetail, type OrderList, type OrderListRow, type PaymentRow} from '../../shared/admin';
-import {type Answers, GENRES, occLabel, type Take, VOICES} from '../../shared/catalog';
+import {type Badge, DUE_MIN, type GiftId, GIFTS, KIND, type OrderDetail, type OrderList, type OrderListRow, type PaymentRow} from '../../shared/admin';
+import {type Answers, GENRES, occLabel, PRICES, type Take, VOICES} from '../../shared/catalog';
 import {STUDIO_STYLES, STUDIO_VOICES} from '../../shared/studio';
 import {mockLogin} from './access';
-import {anyRow, cancelOrder, deliverReadyEmail, getRow, type Env, MAX_RERUNS, type OrderRow, regensMax, rerunOrder, sentTake} from '../pipeline';
+import {anyRow, cancelOrder, deliverReadyEmail, fulfillAcoustic, getRow, type Env, MAX_RERUNS, type OrderRow, regensMax, rerunOrder, sentTake} from '../pipeline';
+import {grantGifts, ownedProducts} from '../paymentRepository';
 import {sendVideoReady} from '../slideshow';
 import {AdminError, audit, body, type Ctx, csv, has, HIDDEN, maskEmail, need, oneLine, refuse, type Staff, staffOf, vnTime} from './guard';
 import {claimBadge} from './claims';
@@ -83,7 +84,7 @@ export type Raw = {
 export const COLS = `o.id, o.created_at, o.stage, o.error, o.owner_email, o.unlocked_at, o.cancelled_at, o.cancel_reason, o.redo_at, o.redo_note, o.replaced_by, o.reruns, o.rerun_at, o.bonus_regens, o.email_status, o.email_error, EXISTS (SELECT 1 FROM trash t WHERE t.order_id = o.id AND t.what = 'all' AND t.restored_at IS NULL) AS trashed, json_extract(o.acoustic, '$.status') AS ac,
   (SELECT MIN(p.paid_at) FROM payment_attempts p WHERE p.order_id = o.id AND p.status IN ${LIVE}) AS paid_at,
   (SELECT group_concat(p.status) FROM payment_attempts p WHERE p.order_id = o.id) AS pays,
-  (SELECT group_concat(e.product_id) FROM entitlements_all e WHERE e.order_id = o.id) AS ents,
+  (SELECT group_concat(e.product_id) FROM entitlements_all e WHERE e.order_id = o.id AND e.payment_id != 'gift') AS ents,
   (SELECT group_concat(DISTINCT i.product_id) FROM payment_attempts p JOIN payment_items_all i ON i.payment_id = p.payment_id WHERE p.order_id = o.id AND p.paid_at IS NOT NULL) AS bought,
   ${UNDELIVERED} AS undelivered, ${MISSING} AS missing,
   ${IS_VIDEO} AS video, ${DUE} AS due, ${SING_STAGE} AS sing, json_extract(o.sing_video, '$.file') IS NOT NULL AS sing_file,
@@ -196,7 +197,7 @@ export async function exportOrders(c: Ctx) {
     results.map(r => toRow(r, s)).map(r => [r.id, vnTime(r.createdAt), KIND[r.kind].text, r.products.join(', '), r.state.text, r.paid, r.assignee ?? '', r.dueAt ? vnTime(r.dueAt) : '']));
 }
 
-async function scoped(c: Ctx, perm: 'O02' | 'O03' | 'O09' | 'O10' | 'M03' | 'M04' | 'U02', action: string): Promise<Raw> {
+async function scoped(c: Ctx, perm: 'O02' | 'O03' | 'O09' | 'O10' | 'M03' | 'M04' | 'M05' | 'U02', action: string): Promise<Raw> {
   const id = c.req.param('id') ?? '';
   await need(c, perm, action, id);
   const scope = scopeSql(c.get('staff'));
@@ -225,15 +226,18 @@ async function buildDetail(c: Ctx, raw: Raw): Promise<OrderDetail> {
   const row = (await anyRow(env, raw.id))!;
   const [pays, ents, claims, trail, terms, asg, mailTo] = await Promise.all([
     paymentRows(env, 'p.order_id = ?', [raw.id]),
-    env.DB.prepare('SELECT product_id, granted_at FROM entitlements_all WHERE order_id = ?').bind(raw.id).all<{product_id: string; granted_at: number}>(),
+    env.DB.prepare('SELECT product_id, payment_id, granted_at FROM entitlements_all WHERE order_id = ?').bind(raw.id).all<{product_id: string; payment_id: string; granted_at: number}>(),
     env.DB.prepare('SELECT id, issue, status, waiting_on, assignee FROM claims WHERE order_id = ? ORDER BY created_at DESC LIMIT 20').bind(raw.id).all<{id: string; issue: string; status: string; waiting_on: string | null; assignee: string | null}>(),
-    env.DB.prepare("SELECT at, staff_name, role, action FROM staff_audit WHERE target = ? AND result = 'allow' AND perm IN ('O03','O09','O10','M02','M03','M04','U02','O11') ORDER BY at DESC LIMIT 30").bind(raw.id).all<{at: number; staff_name: string; role: string; action: string}>(),
+    env.DB.prepare("SELECT at, staff_name, role, perm, action, reason FROM staff_audit WHERE target = ? AND result = 'allow' AND perm IN ('O03','O09','O10','M02','M03','M04','M05','U02','O11') ORDER BY at DESC LIMIT 30").bind(raw.id).all<{at: number; staff_name: string; role: string; perm: string; action: string; reason: string | null}>(),
     row.owner_email ? env.DB.prepare('SELECT terms_version FROM users WHERE email = ?').bind(row.owner_email).first<{terms_version: string | null}>() : null,
     env.DB.prepare('SELECT note FROM order_assignments WHERE order_id = ?').bind(raw.id).first<{note: string | null}>(),
     has(s, 'O09') ? Promise.resolve(verifiedAddress(row)) : null,
   ]);
   const owned = new Map(ents.results.map(e => [e.product_id, e.granted_at]));
   const own = (p: string) => owned.has(p);
+  const gifts = ents.results.filter(e => e.payment_id === 'gift').map(e => e.product_id);
+  const can05 = has(s, 'M05') && canGiftPack(row);
+  const holds = can05 ? await ownedProducts(env.DB, raw.id) : [];
   const missing = [...new Set(pays.flatMap(p => p.missing))];
   const got = pays.filter(p => p.paidAt).reduce((n, p) => n + p.amount, 0);
   const refundState = await env.DB.prepare('SELECT r.status FROM refund_requests r JOIN payment_attempts p ON p.payment_id = r.payment_id WHERE p.order_id = ? ORDER BY r.created_at DESC LIMIT 1').bind(raw.id).first<{status: string}>();
@@ -242,7 +246,7 @@ async function buildDetail(c: Ctx, raw: Raw): Promise<OrderDetail> {
   const answers = parse<Partial<Answers>>(row.answers, {});
   const takes = parse<(Take & {round?: number})[]>(row.takes, []);
   const sent = row.unlocked_at ? sentTake(row) : null;
-  const owns = (p: string, yes: boolean): Badge => (own(p) || yes ? {tone: 'ok', text: 'Đã mở'} : missing.includes(PRODUCT_LABEL[p]) ? {tone: 'bad', text: 'Thiếu quyền'} : {tone: 'none', text: 'Chưa mua'});
+  const owns = (p: string, yes: boolean): Badge => (gifts.includes(p) ? {tone: 'ok', text: 'Được tặng'} : own(p) || yes ? {tone: 'ok', text: 'Đã mở'} : missing.includes(PRODUCT_LABEL[p]) ? {tone: 'bad', text: 'Thiếu quyền'} : {tone: 'none', text: 'Chưa mua'});
   const regens = parse<{status: string}[]>(row.regens, []);
   const versions = finance ? [] : takes.map((t, i) => ({
     name: `Lượt ${(t.round ?? 0) + 1} · bản ${i + 1}`,
@@ -261,10 +265,10 @@ async function buildDetail(c: Ctx, raw: Raw): Promise<OrderDetail> {
     tl.push({at: p.createdAt, kind: 'pay', text: `Tạo lượt thanh toán ${p.amount.toLocaleString('vi-VN')}₫`, who: 'Khách'});
     if (p.paidAt) tl.push({at: p.paidAt, kind: 'pay', text: `VNPAY xác nhận ${p.amount.toLocaleString('vi-VN')}₫`, who: 'Đối tác · VNPAY'});
   }
-  for (const e of ents.results) tl.push({at: e.granted_at, kind: 'sys', text: `Cấp quyền: ${PRODUCT_LABEL[e.product_id] ?? e.product_id}`, who: 'Hệ thống'});
+  for (const e of ents.results) if (e.payment_id !== 'gift') tl.push({at: e.granted_at, kind: 'sys', text: `Cấp quyền: ${PRODUCT_LABEL[e.product_id] ?? e.product_id}`, who: 'Hệ thống'});
   if (!finance && row.email_sent_at) tl.push({at: row.email_sent_at, kind: 'sys', text: 'Đã gửi email "bài hát đã xong"', who: 'Hệ thống'});
   if (!finance && row.email_status === 'failed') tl.push({at: row.updated_at, kind: 'err', text: 'Gửi email giao bài thất bại', who: 'Hệ thống'});
-  for (const a of trail.results) tl.push({at: a.at, kind: 'staff', text: a.action, who: `${a.role} · ${a.staff_name}`});
+  for (const a of trail.results) tl.push({at: a.at, kind: 'staff', text: a.perm === 'M05' && a.reason ? `${a.action}. Lý do: ${a.reason}` : a.action, who: `${a.role} · ${a.staff_name}`});
   tl.sort((a, b) => a.at - b.at);
 
   const emailText: Record<string, string> = {sent: 'Đã gửi', pending: 'Chờ gửi', sending: 'Đang gửi', failed: 'Gửi lỗi', unconfigured: 'Chưa cấu hình gửi email', skipped: 'Không gửi'};
@@ -280,12 +284,15 @@ async function buildDetail(c: Ctx, raw: Raw): Promise<OrderDetail> {
       {label: 'Đơn', value: raw.stage === 'deleted' ? `${goneText(raw)} nội dung` : toRow(raw, s).products.join(' + ') || 'Chưa mua gói nào', tone: 'none'},
       {label: 'Thanh toán', value: got ? `Đã thu ${got.toLocaleString('vi-VN')}₫` : payBadge(raw).text, tone: payBadge(raw).tone},
       {label: 'Quyền lợi', value: missing.length ? `Thiếu: ${missing.join(', ')}` : owned.size || row.unlocked_at ? 'Đã cấp đủ' : 'Chưa cấp', tone: missing.length ? 'bad' : owned.size ? 'ok' : 'none'},
+      ...(gifts.length ? [{label: 'Được tặng', value: gifts.map(p => PRODUCT_LABEL[p] ?? p).join(', '), tone: 'none' as const}] : []),
       {label: 'Hoàn', value: refundState ? (refundText[refundState.status] ?? refundState.status) : 'Chưa có yêu cầu', tone: 'none'},
     ],
     facts, versions, regensUsed: regens.filter(r => r.status !== 'failed').length, regensMax: regensMax(row), payments: pays as PaymentRow[], timeline: tl,
     claims: claims.results.map(k => ({id: k.id, issue: k.issue, status: claimBadge(k)})),
     wish: finance || raw.stage === 'deleted' ? [] : wishOf(answers),
     cost: has(s, 'R06') ? {music: row.cost_usd, video: parse<{cost?: number}>(row.sing_video, {}).cost ?? 0} : null,
+    giftable: can05 ? GIFT_IDS.map(id => ({id, vnd: PRICES[id], no: holds.includes(id) ? 'Khách đã có gói này.' : id === 'acoustic' ? noAcoustic(env, ents.results) : null})) : null,
+    giftMail: can05 && !mockLogin(env) && !!verifiedAddress(row),
     mailIssue: finance ? null : await mailIssue(env, row),
     redo: raw.redo_at ? {at: raw.redo_at, note: raw.redo_note} : null,
     cancelled: raw.cancelled_at ? {at: raw.cancelled_at, reason: raw.cancel_reason ?? ''} : null,
@@ -406,6 +413,43 @@ export async function giftRegen(c: Ctx) {
   if (verifiedAddress(row)) c.executionCtx.waitUntil(sendVideoReady(c.env, row, {
     kicker: 'QUÀ TỪ SOLSONG', name: '', subject: 'Solsong tặng bạn một lượt tạo lại bài hát', head: 'Bạn có thêm một lượt tạo lại miễn phí', button: 'Tạo lại bài hát',
     body: 'Mở trang bài hát, bấm "Tạo lại" để có thêm 2 bản mới. Các bản cũ vẫn giữ nguyên.',
+  }).catch(e => console.error('gift_mail_failed', e instanceof Error ? e.message : String(e))));
+  return c.json(await buildDetail(c, await reload(c, raw.id)));
+}
+
+const GIFT_IDS = Object.keys(GIFTS) as GiftId[];
+const canGiftPack = (r: Pick<OrderRow, 'stage' | 'unlocked_at' | 'cancelled_at'>) => r.stage === 'ready' && !!r.unlocked_at && !r.cancelled_at;
+/** Ban acoustic chay may ngay nen ban thu khong tang; don mo khoa truoc khi co cong thanh toan khong co giao dich de gan viec thu. */
+const noAcoustic = (env: Env, ents: {product_id: string; payment_id: string}[]): string | null =>
+  mockLogin(env) ? 'Bản thử không tặng gói này, vì thu một bản tốn tiền thật.' : ents.some(e => e.product_id === 'song' && e.payment_id !== 'gift') ? null : 'Đơn cũ không có giao dịch nên không thu thêm được.';
+const GIFT_SAYS: Record<GiftId, string> = {
+  download: 'Mở trang bài hát là tải được ngay file MP3, WAV và lời bài hát.', karaoke: 'Mở trang bài hát để hát theo karaoke và tải beat.',
+  acoustic: 'Bản acoustic đang được thu, vài phút nữa sẽ có ở trang bài hát.', slideshow: 'Mở trang bài hát, thêm ảnh rồi bấm Tạo video để có video ảnh kỷ niệm.',
+};
+/** Tang goi cho khach: dung duoc ngay, khong co giao dich nen khong tinh doanh thu. */
+export async function giftPack(c: Ctx) {
+  const raw = await scoped(c, 'M05', 'Tặng gói');
+  const reason = await reasonOf(c);
+  const b = await body(c);
+  const want = GIFT_IDS.filter(id => Array.isArray(b.products) && b.products.includes(id));
+  if (!want.length || want.length !== (b.products as unknown[]).length) throw new AdminError('Chọn gói muốn tặng.');
+  const row = (await getRow(c.env, raw.id))!;
+  if (!canGiftPack(row)) throw new AdminError('Chỉ tặng được cho bài đã xong và khách đã mua gói cơ bản.', 409);
+  const holds = await ownedProducts(c.env.DB, raw.id);
+  const dup = want.find(id => holds.includes(id));
+  if (dup) throw new AdminError(`Khách đã có gói ${GIFTS[dup].label}.`, 409);
+  if (want.includes('acoustic')) {
+    const {results} = await c.env.DB.prepare('SELECT product_id, payment_id FROM entitlements WHERE order_id = ?').bind(raw.id).all<{product_id: string; payment_id: string}>();
+    const no = noAcoustic(c.env, results);
+    if (no) throw new AdminError(no, 409);
+  }
+  const given = (await grantGifts(c.env.DB, {orderId: raw.id, products: want, staffId: c.get('staff').id, reason, now: Date.now()})) as GiftId[];
+  if (!given.length) throw new AdminError('Khách vừa có gói này rồi, tải lại trang để xem.', 409);
+  const names = given.map(id => GIFTS[id].label).join(', ');
+  await audit(c, {perm: 'M05', action: `Tặng gói: ${names}`, target: raw.id, reason});
+  if (given.includes('acoustic')) c.executionCtx.waitUntil(fulfillAcoustic(c.env, raw.id).catch(e => console.error('gift_acoustic_failed', raw.id, e instanceof Error ? e.message : String(e))));
+  if (b.mail === true && !mockLogin(c.env) && verifiedAddress(row)) c.executionCtx.waitUntil(sendVideoReady(c.env, row, {
+    kicker: 'QUÀ TỪ SOLSONG', name: '', subject: `Solsong tặng bạn gói ${names}`, head: `Bạn được tặng gói ${names}`, button: 'Mở bài hát', body: `${given.map(id => GIFT_SAYS[id]).join(' ')} Bạn không phải trả thêm tiền.`,
   }).catch(e => console.error('gift_mail_failed', e instanceof Error ? e.message : String(e))));
   return c.json(await buildDetail(c, await reload(c, raw.id)));
 }

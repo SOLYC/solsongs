@@ -33,6 +33,7 @@ export const PERMS = {
   M02: {label: 'Duyệt sản phẩm máy nghi lỗi', roles: {QV: 'B', VH: 'H'}},
   M03: {label: 'Chạy lại đơn lỗi', roles: {QV: 'B', VH: 'H'}},
   M04: {label: 'Tặng khách lượt tạo lại', roles: {QV: 'B', VH: 'H', CS: 'H'}},
+  M05: {label: 'Tặng gói cho khách', roles: {QV: 'B'}},
   O02: {label: 'Tra cứu đơn và quyền lợi', roles: {DH: 'B', QV: 'B', VH: 'H', CS: 'H', TC: 'H'}},
   O03: {label: 'Phân công', roles: {QV: 'B'}},
   O09: {label: 'Gửi lại thông báo giao', roles: {VH: 'H'}},
@@ -118,7 +119,19 @@ export type OrderListRow = {id: string; createdAt: number; customer: string; pro
   /** Vi sao email giao bai chua toi khach; null: khong co loi. */ mail: string | null};
 export type MailIssue = {state: Badge; why: string; fault: string; tried: string; /** Hop thu gui luc nay. */ box: Badge};
 export type OrderList = {rows: OrderListRow[]; total: number; page: number; pageSize: number; staff: {id: string; name: string}[]};
+/** Goi tang duoc. Khong co Video ban hat vi moi video ton nhieu tien may. */
+export const GIFTS = {
+  download: {label: 'Tải về chất lượng cao', note: 'Khách tải được MP3, WAV và lời bài hát. Không tốn thêm tiền máy.'},
+  karaoke: {label: 'Karaoke', note: 'Tốn thêm tiền máy tách giọng nếu bài chưa tách.'},
+  acoustic: {label: 'Bản acoustic', note: 'Máy thu ngay sau khi tặng, tốn thêm một lượt tạo nhạc.'},
+  slideshow: {label: 'Video ảnh kỷ niệm', note: 'Khách tự thêm ảnh rồi tạo video.'},
+} as const;
+export type GiftId = keyof typeof GIFTS;
 export type OrderDetail = OrderListRow & {
+  /** Goi con tang duoc cho don nay; null: khong co quyen hoac don chua tang duoc. `no`: vi sao khong tang duoc goi do. */
+  giftable: {id: GiftId; vnd: number; no: string | null}[] | null;
+  /** Co dia chi de bao khach khong. */
+  giftMail: boolean;
   states: {label: string; value: string; tone: Tone}[];
   facts: [string, string][];
   versions: {name: string; sent: boolean; cells: Badge[]}[];

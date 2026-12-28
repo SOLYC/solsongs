@@ -45,14 +45,17 @@ export function useLoad<T>(path: string | null) {
 export function useAction() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const run = async (fn: () => Promise<unknown>) => {
-    if (busy) return;
+  /** true: xong; false: loi (dang hien o `error`) hoac dang ban. */
+  const run = async (fn: () => Promise<unknown>): Promise<boolean> => {
+    if (busy) return false;
     setBusy(true);
     setError('');
     try {
       await fn();
+      return true;
     } catch (e) {
       setError((e as Error).message);
+      return false;
     } finally {
       setBusy(false);
     }

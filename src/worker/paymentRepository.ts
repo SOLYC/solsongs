@@ -38,6 +38,29 @@ export async function ownedProducts(db: D1, orderId: string): Promise<ProductId[
   return [...new Set([...results.map(r => r.product_id), ...legacy])];
 }
 
+/** Goi duoc nhan vien tang (khong co giao dich). */
+export async function giftedProducts(db: D1, orderId: string): Promise<ProductId[]> {
+  const {results} = await db.prepare('SELECT product_id FROM product_gifts WHERE order_id = ?').bind(orderId).all<{product_id: ProductId}>();
+  return results.map(r => r.product_id);
+}
+
+/** Tang goi: ghi quyen va mo khoa trong mot lan. Goi khach da co (vua mua xong) thi bo qua. Tra ve cac goi thuc su duoc tang. */
+export async function grantGifts(db: D1, g: {orderId: string; products: ProductId[]; staffId: string; reason: string; now: number}): Promise<ProductId[]> {
+  const has = (p: string) => `EXISTS (SELECT 1 FROM product_gifts WHERE order_id = orders.id AND product_id = '${p}')`;
+  const done = await db.batch([
+    ...g.products.map(p => db.prepare(`INSERT INTO product_gifts(order_id, product_id, staff_id, reason, gifted_at)
+      SELECT o.id, ?, ?, ?, ? FROM orders o WHERE o.id = ? AND o.stage = 'ready' AND o.unlocked_at IS NOT NULL AND o.cancelled_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM entitlements_all e WHERE e.order_id = o.id AND e.product_id = ?)`).bind(p, g.staffId, g.reason, g.now, g.orderId, p)),
+    db.prepare(`UPDATE orders SET dl_paid = 1, updated_at = ? WHERE id = ? AND ${has('download')}`).bind(g.now, g.orderId),
+    db.prepare(`UPDATE orders SET karaoke_paid = MAX(karaoke_paid, 1), updated_at = ? WHERE id = ? AND ${has('karaoke')}`).bind(g.now, g.orderId),
+    // Viec thu acoustic can mot giao dich de gan vao: dung giao dich da mo khoa bai
+    db.prepare(`INSERT OR IGNORE INTO fulfillment_jobs(job_id, order_id, payment_id, product_id, status, created_at, updated_at)
+      SELECT ?, orders.id, (SELECT e.payment_id FROM entitlements e WHERE e.order_id = orders.id AND e.product_id = 'song'), 'acoustic', 'QUEUED', ?, ? FROM orders
+      WHERE orders.id = ? AND ${has('acoustic')} AND EXISTS (SELECT 1 FROM entitlements e WHERE e.order_id = orders.id AND e.product_id = 'song')`).bind(crypto.randomUUID(), g.now, g.now, g.orderId),
+  ]) as {meta: {changes: number}}[];
+  return g.products.filter((_, i) => done[i].meta.changes === 1);
+}
+
 export async function createAttempt(db: D1, args: {
   paymentId: string; orderId: string; environment: string; gateway: string; tmnCode: string; txnRef: string;
   idempotencyKey: string; amount: number; chosen: number; now: number; expiresAt: number;
