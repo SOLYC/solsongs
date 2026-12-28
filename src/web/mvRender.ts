@@ -1,5 +1,6 @@
 // Ve MV len canvas theo thoi gian bai hat: anh co Ken Burns, clip, chuyen canh mo dan, the tieu de va chu karaoke.
 // Dung chung cho xem truoc va xuat video, nen xem the nao xuat ra the ay. Xuat file: dung tung khung (exportMv).
+import {drawLogo} from '../shared/brandLogo';
 import type {MvScene} from '../shared/mv';
 
 export const FADE_SEC = 0.6;
@@ -306,15 +307,7 @@ function drawTitle(ctx: CanvasRenderingContext2D, o: DrawOpts, t: number) {
 function drawBrand(ctx: CanvasRenderingContext2D) {
   const {width: W, height: H} = ctx.canvas;
   const u = Math.min(W, H);
-  ctx.save();
-  ctx.globalAlpha = 0.75;
-  ctx.font = `${Math.round(u * 0.035)}px 'Pacifico', cursive`;
-  ctx.fillStyle = '#fff';
-  ctx.shadowColor = 'rgba(0,0,0,0.6)';
-  ctx.shadowBlur = u * 0.015;
-  ctx.textAlign = 'left';
-  ctx.fillText('Solsong', u * 0.04, u * 0.07);
-  ctx.restore();
+  drawLogo(ctx, u * 0.035, u * 0.035, u * 0.064);
 }
 
 /** Dinh dang ghi ma trinh duyet ho tro, uu tien MP4. */

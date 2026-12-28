@@ -13,18 +13,26 @@ Secret:  dùng chung `solsongs-svc` (SVC_TOKEN); worker gửi `Authorization: Be
   GET    /job/{job}/out/{i}        phần i (16 MB) của out.mp4
   DELETE /job/{job}
 """
+from pathlib import Path
+
 import modal
 
 PART = 16 * 1024 * 1024
 MAX_FILE = 30 * 1024 * 1024
 FPS = 24  # model trả 24 hình/giây
 VOL = '/vol'
+# Logo góc trái: (file, bề ngang, x, y) tính theo khung 720p. Dịch vụ này dùng chung cho solsong.ai và v1:
+# chỉ worker gửi `logo: 2` mới dùng logo mới, không gửi thì vẫn như cũ.
+LOGOS = {1: ('/assets/solsong-logo.png', 230, 16, 12), 2: ('/assets/solsong-logo-2.png', 350, 4, 2)}
 
 image = (
     modal.Image.debian_slim(python_version='3.11')
-    .apt_install('ffmpeg', 'curl')
+    .apt_install('ffmpeg')
     .pip_install('fastapi[standard]', 'numpy')
-    .run_commands("mkdir -p /fonts && curl -fsSL -o /fonts/f.ttf https://github.com/google/fonts/raw/main/ofl/bevietnampro/BeVietnamPro-Bold.ttf")
+    # Logo góc trái: nét vẽ của video lyric (lyricVideo.ts) kèm dòng "Tạo bằng AI", nền trong suốt
+    .add_local_file(Path(__file__).parent / 'solsong-logo.png', LOGOS[1][0])
+    # Bản 2 vẽ bằng drawLogo trong src/shared/brandLogo.ts, to và viền đậm hơn
+    .add_local_file(Path(__file__).parent / 'solsong-logo-2.png', LOGOS[2][0])
 )
 app = modal.App('solsongs-lipsync', image=image)
 vol = modal.Volume.from_name('solsongs-lipsync', create_if_missing=True)
@@ -64,7 +72,7 @@ def out_size(path):
     return (2560, 1440) if w >= 2300 else (1920, 1080) if w >= 1800 else (1280, 720)
 
 
-def join_clips(d, points, dur, font='/fonts/f.ttf'):
+def join_clips(d, points, dur, logo=LOGOS[1]):
     """Cắt thẳng giữa các clip, tiếng chỉ lấy từ bài gốc. Số khung tính theo mốc gốc để không cộng dồn sai số."""
     import glob
     count = len(points) - 1
@@ -89,11 +97,12 @@ def join_clips(d, points, dur, font='/fonts/f.ttf'):
     if e < dur - 0.3:
         af.append(f'afade=t=out:st={n - 1.2:.3f}:d=1.2')
     k = h / 720
-    label = f"drawtext=fontfile={font}:text='Tạo bằng AI · Solsong':fontsize={round(18 * k)}:fontcolor=white@0.85:x={round(20 * k)}:y={round(18 * k)}:box=1:boxcolor=black@0.4:boxborderw={round(7 * k)}"
+    logo_file, logo_w, logo_x, logo_y = logo
+    mark = f'[{count + 1}:v]scale={round(logo_w * k)}:-1:flags=lanczos[logo]'
     # 2K chặn trên 10 Mb/s: 2 phút không quá ~150 MB, điện thoại còn tải nổi
     rate = ['-maxrate', '10M', '-bufsize', '20M'] if h == 1440 else []
-    graph = ';'.join(chains) + f';{"".join(f"[v{i}]" for i in range(count))}concat=n={count}:v=1:a=0,{label},format=yuv420p[v];[{count}:a]{",".join(af)}[a]'
-    _run([*inputs, '-i', f'{d}/song.mp3', '-filter_complex', graph, '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'medium', '-crf', '19', *rate,
+    graph = ';'.join(chains) + f';{"".join(f"[v{i}]" for i in range(count))}concat=n={count}:v=1:a=0[film];{mark};[film][logo]overlay={round(logo_x * k)}:{round(logo_y * k)},format=yuv420p[v];[{count}:a]{",".join(af)}[a]'
+    _run([*inputs, '-i', f'{d}/song.mp3', '-i', logo_file, '-filter_complex', graph, '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'medium', '-crf', '19', *rate,
           # Không ghi -r thì concat để timebase 1/1000000, x264 tưởng triệu khung/giây và ghi level 6.2: iPhone có thể không phát
           '-r', str(FPS), '-profile:v', 'high', '-level:v', '5.1' if h == 1440 else '4.0',
           '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', '-metadata', 'comment=AI-generated video, Solsong', f'{d}/out.mp4'])
@@ -134,11 +143,11 @@ def measure_sync(d, points):
 
 
 @app.function(cpu=8.0, memory=8192, timeout=1200, max_containers=4, volumes={VOL: vol})
-def join(job: str, points: list, dur: float) -> dict:
+def join(job: str, points: list, dur: float, logo: int = 1) -> dict:
     import os
     vol.reload()
     d = _dir(job)
-    height = join_clips(d, points, dur)
+    height = join_clips(d, points, dur, LOGOS.get(logo, LOGOS[1]))
     vol.commit()
     size = os.path.getsize(f'{d}/out.mp4')
     try:
@@ -221,7 +230,7 @@ def api():
     @web.post('/job/{job}/join')
     def start(job: str, body: dict):
         job_dir(job)
-        return {'callId': join.spawn(job, points_of(body), float(body.get('dur') or 0)).object_id}
+        return {'callId': join.spawn(job, points_of(body), float(body.get('dur') or 0), 2 if body.get('logo') == 2 else 1).object_id}
 
     @web.get('/job/{job}/result')
     def result(job: str, call: str):

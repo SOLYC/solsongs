@@ -194,6 +194,7 @@ ok('moi doan dung chung mo ta trang phuc va anh khach', submits.every(b => b.pro
 ok('chat luong bao cho khach', v.video.height === 720 && v.shoot.shot === 1 && v.shoot.cams.join() === 'done,done,done');
 ok('khong lo mo ta trang phuc', !JSON.stringify(v).includes('AO_XANH'));
 const p = joins[0].points;
+ok('ghep bang logo moi', joins[0].logo === 2, String(joins[0].logo));
 ok('doan <= 2 phut, moi clip 5-15 giay', p.at(-1) - p[0] <= 120 && p.every((x, i) => !i || (x - p[i - 1] >= 4.99 && x - p[i - 1] <= 15.005)), p.join());
 ok('doi goc o khoang nghi', p.slice(1, -1).every(c => LINES.every(l => c <= l.start || c >= l.end)), p.join());
 const range = await mf.dispatchFetch(`https://v1.test${v.video.url}`, {headers: {Range: `bytes=${PART - 10}-${PART + 10}`}});
