@@ -4,7 +4,7 @@
 import {PRICES} from '../shared/catalog';
 import {CLAIM_ISSUES} from '../shared/claims';
 
-export type SupportButton = 'none' | 'login' | 'claim' | 'songs' | 'account';
+export type SupportButton = 'none' | 'create' | 'login' | 'claim' | 'songs' | 'account';
 /** card: ma giao dich hoac ma bai can hien the; issue: van de dien san khi button la claim. Rong = khong co. */
 export type SupportReply = {reply: string; button: SupportButton; card: string; issue: string};
 export type SupportTurn = {from: 'khach' | 'tro_ly'; text: string};
@@ -92,6 +92,7 @@ GIỚI HẠN
 - Hỏi về AI: nói được là Solsong có dùng AI và bạn là trợ lý AI; không nói bạn chạy bằng model nào.
 
 NÚT BẤM kèm câu trả lời (chọn một)
+- create: khách muốn làm một bài hát mới, hoặc hỏi bắt đầu thế nào. Bấm nút là làm ngay trong khung chat này, chưa cần đăng nhập; bạn không tự hỏi chuyện hay viết lời.
 - login: khách cần đăng nhập mới xem được.
 - claim: cần nhân viên xử lý; nói khách bấm nút bên dưới để gửi yêu cầu.
 - songs: khách cần mở bài hát của mình để làm tiếp.
@@ -102,7 +103,7 @@ THẺ và VẤN ĐỀ
 - card: câu trả lời nói về đúng một giao dịch thì ghi mã giao dịch; nói về đúng một bài hát thì ghi mã trong ngoặc vuông (b1, b2…). App tự hiện thẻ dữ liệu bên dưới. Không rõ cái nào, hoặc nói về nhiều cái, thì để "". Mã b1, b2 chỉ để điền ô này, không viết trong câu trả lời.
 - issue: khi button là claim, chọn vấn đề hợp nhất trong: ${CLAIM_ISSUES.service.join('; ')}. Còn lại để "".
 
-Trả về đúng một đối tượng JSON: {"reply": "...", "button": "none|login|claim|songs|account", "card": "", "issue": ""}`;
+Trả về đúng một đối tượng JSON: {"reply": "...", "button": "none|create|login|claim|songs|account", "card": "", "issue": ""}`;
 
 /** Phan dung yen (luat + tai lieu) nam truoc de nha cung cap luu dem duoc; phan rieng tung khach nam trong tin user. */
 export const supportSystem = (docs: string[]) => `${RULES}\n\n<tai_lieu>\n${docs.map(d => fillPrices(d).trim()).join('\n\n')}\n</tai_lieu>`;
@@ -114,7 +115,7 @@ export function supportUser(account: SupportAccount, turns: SupportTurn[], now: 
   return `GIỜ HIỆN TẠI: ${vnTime(now)} (giờ Việt Nam)\n\n<du_lieu_tai_khoan>\n${accountText(account)}\n</du_lieu_tai_khoan>\n\n<hoi_thoai>\n${log}\n</hoi_thoai>\n\nTrả lời tin cuối cùng của khách.`;
 }
 
-const BUTTONS: SupportButton[] = ['none', 'login', 'claim', 'songs', 'account'];
+const BUTTONS: SupportButton[] = ['none', 'create', 'login', 'claim', 'songs', 'account'];
 /** Ep khuon tra ve (response_format). Chi ghi trong prompt thi co model van tra chu tran. */
 export const SUPPORT_FORMAT = {
   type: 'json_schema',

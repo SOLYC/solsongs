@@ -47,6 +47,11 @@ function addressRule(b: Brief): string {
   );
 }
 
+/** Khach da chon huong bai trong khung chat: ca bai phai di theo, nhung khong phai du kien moi. */
+const angleText = (b: Brief) => (b.angle
+  ? `\nHướng bài khách đã chọn${b.angle.title ? ` "${b.angle.title}"` : ''}: ${b.angle.idea}\nCả bài phải đi theo hướng này${b.angle.title ? '; tên hướng nên thành câu hook hoặc tên bài nếu hát lên thuận miệng' : ''}. Hướng bài chỉ là góc nhìn, dữ kiện vẫn chỉ lấy từ kỷ niệm.`
+  : '');
+
 export function lyricistUser(b: Brief, feedback?: string, prev?: LyricSection[]): string {
   let p =
     `Người nhận: ${b.name} (gọi là "${b.you}", người hát xưng "${b.me}")\n` +
@@ -55,7 +60,8 @@ export function lyricistUser(b: Brief, feedback?: string, prev?: LyricSection[])
     (b.sender ? `Người gửi: ${b.sender}\n` : '') +
     (b.qualities ? `Tính cách người nhận: ${b.qualities}\n` : '') +
     (b.dedication ? `Lời nhắn cuối bài (đưa vào Outro): ${b.dedication}\n` : '') +
-    `Kỷ niệm:\n- ${b.memories.join('\n- ')}`;
+    `Kỷ niệm:\n- ${b.memories.join('\n- ')}` +
+    angleText(b);
   const x = b.analysis;
   if (x) {
     p +=
@@ -87,7 +93,8 @@ export function analystUser(b: Brief): string {
     (b.sender ? `Người gửi: ${b.sender}\n` : '') +
     (b.qualities ? `Tính cách người nhận: ${b.qualities}\n` : '') +
     (b.dedication ? `Lời nhắn: ${b.dedication}\n` : '') +
-    `Kỷ niệm:\n- ${b.memories.join('\n- ')}`
+    `Kỷ niệm:\n- ${b.memories.join('\n- ')}` +
+    angleText(b)
   );
 }
 

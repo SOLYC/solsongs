@@ -102,6 +102,9 @@ export const WRITERS = {
 } as const;
 export type WriterKey = keyof typeof WRITERS;
 
+/** Huong bai: ten goi y va y chinh. */
+export type Angle = {title: string; idea: string};
+
 export type Answers = {
   writer: WriterKey;
   rel: string;
@@ -131,6 +134,8 @@ export type Answers = {
   ownLyrics?: string;
   ownTitle?: string;
   ownRights?: boolean;
+  /** Huong bai khach chon khi tao trong khung chat (shared/compose.ts). */
+  angle?: Angle;
   /** Studio "Hat loi cua ban" (v3.2): co thi phong cach/giong/tone lay tu day, bo qua rel/name/occ/genre/voice. */
   studio?: Studio;
 };

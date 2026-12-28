@@ -1,4 +1,5 @@
 // API tro ly ho tro (src/worker/supportChat.ts). ?mock=1: cau tra loi mau, khong goi server.
+import type {ComposeAsk, ReadResult, StoryResult} from '../shared/compose';
 import {type ClaimPrefill, SUPPORT_DAILY, type SupportMeta, type SupportMsg, type SupportThread} from '../shared/support';
 import {MOCK} from './api';
 
@@ -18,15 +19,28 @@ export function readPrefill(): ClaimPrefill | null {
   }
 }
 
-async function call(body?: {text: string}): Promise<SupportThread> {
-  const r = await fetch('/api/support', body && {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-  const j = (await r.json().catch(() => null)) as (SupportThread & {error?: string; limit?: boolean}) | null;
+async function call<T = SupportThread>(body?: object, path = ''): Promise<T> {
+  const r = await fetch(`/api/support${path}`, body && {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const j = (await r.json().catch(() => null)) as (T & {error?: string; limit?: boolean}) | null;
   if (!r.ok || !j) throw Object.assign(new Error(j?.error ?? `Lỗi ${r.status}`), {limit: !!j?.limit});
   return j;
 }
 
 export const getSupport = (): Promise<SupportThread> => (MOCK ? Promise.resolve({messages: [], left: SUPPORT_DAILY.guest}) : call());
 export const askSupport = (text: string, signedIn: boolean): Promise<SupportThread> => (MOCK ? mockAsk(text, signedIn) : call({text}));
+
+/** Tao bai trong khung chat: doc cau khach go, hoi them ve ky niem, goi y huong bai. */
+export const askCompose = (b: ComposeAsk): Promise<ReadResult | StoryResult> => (MOCK ? mockCompose(b) : call(b, '/compose'));
+
+async function mockCompose(b: ComposeAsk): Promise<ReadResult | StoryResult> {
+  await new Promise(r => setTimeout(r, 900));
+  if (b.do === 'read') return {intent: b.text.includes('?') ? 'question' : 'answer', set: b.step === 'who' ? {rel: 'me', occ: 'sinh_nhat'} : b.step === 'adr' ? {you: 'mẹ', me: 'con'} : b.step === 'name' ? {name: b.text.slice(0, 40)} : {}, story: b.step === 'mem' || b.step === 'angle', pick: 0, wish: ''};
+  if (!b.now && !b.draft.asked.length) return {lead: '', question: 'Mẹ dậy từ 4 giờ mà tối vẫn để phần cơm cho bạn. Lúc mở nồi cơm ra, bạn nhớ nhất điều gì?', ideas: []};
+  return {lead: 'Câu “mẹ ăn rồi” nên có trong bài hát. Bạn thích hướng nào?', question: '', ideas: [
+    {title: 'Mẹ ăn rồi', idea: 'Lớn lên con mới hiểu vì sao mẹ hay nói câu ấy.', genre: 'ballad', mood: 'cam_dong'},
+    {title: 'Bốn giờ sáng', idea: 'Một ngày của mẹ, từ phiên chợ sớm đến nồi cơm tối.', genre: 'acoustic', mood: 'hoai_niem'},
+    {title: 'Mời mẹ bữa cơm', idea: 'Lần này con nấu, và mời mẹ ăn trước.', genre: 'pop', mood: 'vui_tuoi'}]};
+}
 
 async function mockAsk(text: string, signedIn: boolean): Promise<SupportThread> {
   await new Promise(r => setTimeout(r, 900));

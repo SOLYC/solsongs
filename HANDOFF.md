@@ -431,6 +431,16 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - Kiểm tra: `node tools/support_test.mjs` (AI giả, miễn phí); thêm `--serve` để mở app với khách giả và **AI thật**. Sửa luật hay tài liệu thì chạy `npx tsx tools/bench_support.ts terra` (khoảng $0.05).
 - **Trước khi lên solsong.ai:** chính sách bảo mật phải thêm việc tin nhắn hỗ trợ và tình trạng đơn được gửi tới dịch vụ AI.
 
+## Tạo bài trong khung chat (mockup `mockups/tao-bai-trong-chat.html`, làm 2026-12-28)
+
+- Nút "Tạo bài hát cùng mình" trong khung hỗ trợ: người nhận, dịp → xưng hô, tên → kỷ niệm → hỏi thêm tối đa 2 câu → 3 hướng bài → giọng → xem lại, sửa từng dòng → tạo và nghe thử ngay trong chat. Hỏi chuyện khác giữa chừng thì trợ lý trả lời rồi quay lại bước đang dở. "Điền mẫu" mở bảng hỏi đã điền sẵn.
+- Web: `src/web/Compose.tsx` (luồng, `useCompose`), vẽ trong `Support.tsx`. Bước tiếp theo do code quyết định: `nextStep` trong `src/shared/compose.ts`. Bản nháp nằm ở `sessionStorage`, **server không lưu câu chuyện** cho tới khi khách bấm tạo; đơn vẫn đi qua `POST /api/orders` như bảng hỏi.
+- API `POST /api/support/compose` (`src/worker/compose.ts`): `read` đọc câu khách gõ bằng Terra, `story` hỏi thêm và gợi ý hướng bằng Sol. Prompt: `src/worker/composePrompts.ts`. Đoạn kể dài không có dấu hỏi thì không gọi `read`.
+- Giới hạn mỗi ngày, tính riêng với câu hỏi hỗ trợ (`support_usage`, khoá `tao:`): đăng nhập 60 lượt, khách lạ 25, mỗi IP 150. Mỗi bài tối đa 3 lần gợi ý. Chi tiêu ghi dòng "Gợi ý khi tạo bài trong chat".
+- Hướng đã chọn lưu ở `answers.angle`, đi vào bước phân tích và viết lời (`angleText` trong `prompts.ts`). Đổi người nhận thì bỏ hướng cũ. Không cần migration.
+- Kiểm tra: `node tools/support_test.mjs`; sửa prompt thì chạy `npx tsx tools/bench_compose.ts read` và `story` (AI thật, mỗi phần dưới $0.1).
+- **Trước khi lên solsong.ai:** chính sách bảo mật phải nói cả việc lời kể trong chat được gửi tới dịch vụ AI, kể cả khi khách chưa đăng nhập.
+
 ## Khiếu nại `/khieu-nai` (mockup `mockups/khieu-nai.html`, làm 2026-12-18)
 - Web `src/web/Claim.tsx`, danh sách loại/vấn đề dùng chung `src/shared/claims.ts`, máy chủ `src/worker/claims.ts`, bảng `claims` (migration `0014_claims.sql`).
 - `POST /api/claims` (multipart: `data` JSON + tối đa 3 ảnh `files`, mỗi ảnh 5 MB): kiểm Turnstile, tối đa 5 khiếu nại/email/ngày. Đã đăng nhập thì email lấy từ tài khoản.

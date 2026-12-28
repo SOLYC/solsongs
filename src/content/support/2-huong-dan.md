@@ -16,6 +16,10 @@
 
 Mẹo: kể chi tiết cụ thể (nơi chốn, câu nói quen, món ăn) thì lời riêng hơn. Cách xưng hô chọn ở bước 1, có ô "Tự ghi" nếu không có sẵn.
 
+## Tạo bài ngay trong khung chat
+
+Bấm "Tạo bài hát cùng mình" trong khung chat này. Khách nói tặng ai, dịp gì, kể một kỷ niệm; Solsong hỏi thêm một hai câu rồi gợi ý ba hướng viết để chọn. Chọn giọng hát, xem lại, bấm "Tạo bài hát" (lúc này mới cần đăng nhập). Đang làm mà muốn chỉnh kỹ hơn thì bấm "Điền mẫu" ở góc trên, các ô đã điền sẵn. Bài dùng lời có sẵn thì chưa tạo được trong chat, phải mở mẫu.
+
 ## Tạo bài bằng lời có sẵn
 
 Chọn "Hát lời của bạn". Cần tên bài và ít nhất 4 câu. Đánh dấu đoạn bằng [Verse], [Chorus] nếu muốn. Bài tối đa khoảng 2 phút nên lời quá dài cần rút bớt. Khách phải có quyền dùng lời đó.

@@ -1,22 +1,25 @@
 // Tro ly ho tro khach (mockup mockups/ho-tro-khach.html). SupportPane la khung hoi dap, dung trong cua so Tro chuyen (Chat.tsx)
 // va trong cua so gon SupportWidget (trang chu, hoac khi chua dang nhap).
-import {useEffect, useRef, useState, type FormEvent} from 'react';
+import {Fragment, useEffect, useRef, useState, type SyntheticEvent} from 'react';
 import {type ClaimPrefill, SUPPORT_TEXT_MAX, type SupportAct, type SupportCard, type SupportMsg} from '../shared/support';
 import type {User} from './account';
 import {MOCK} from './api';
 import {ICON_CHAT, hhmm} from './chatParts';
+import {COMPOSE_LABEL, ComposeBar, type ComposeNav, ComposePicks, composing, ComposeUi, type FlowItem, useCompose} from './Compose';
 import {CLAIM_PATH} from './Solyc';
 import {WaveMark} from './StudioShell';
 import {askSupport, getSupport, savePrefill} from './supportApi';
+import {COMPOSE_TEXT_MAX, MEMORY_MAX} from '../shared/compose';
+import {Turnstile, type TurnstileHandle} from './Turnstile';
 
 const ASK_GUEST = ['Giá thế nào?', 'Người nhận có cần tải app không?', 'Kiểm tra đơn của tôi'];
 const ASK_USER = ['Trả tiền rồi mà bài vẫn khoá', 'Bài của tôi xong chưa?', 'Mua gói tải về mà không tải được'];
 
-export type SupportNav = {onLogin: () => void; onSong: (id: string) => void; onSongs: () => void};
+export type SupportNav = ComposeNav & {onSong: (id: string) => void; onSongs: () => void};
 
 /** Khach hoi luc chua dang nhap roi bam Dang nhap: giu cau do lai (khung chat bi go khi cong dang nhap mo), dang nhap xong thi hoi lai. */
 let afterLogin: string | null = null;
-export const askAfterLogin = () => afterLogin !== null;
+export const askAfterLogin = () => afterLogin !== null || composing();
 
 export const BotAv = ({small}: {small?: boolean}) => (
   <span className={small ? 'av bot s' : 'av bot'} aria-hidden="true">
@@ -55,6 +58,14 @@ export function SupportPane({user, nav, onClose, onBack}: {user: User | null; na
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const live = useRef(0);
+  /** Da hoi cau nao trong lan mo nay chua: chua thi goi y tao bai o cuoi doan chat cu. */
+  const [asked, setAsked] = useState(false);
+  const long = useRef<HTMLTextAreaElement>(null);
+  const human = useRef<TurnstileHandle>(null);
+  const flow = useCompose(user, {onLogin: nav.onLogin, onMade: nav.onMade, onForm: a => {
+    onClose();
+    nav.onForm(a);
+  }}, async () => (await human.current?.take()) ?? '');
 
   const ask = async (text: string) => {
     const q = text.trim();
@@ -63,11 +74,13 @@ export function SupportPane({user, nav, onClose, onBack}: {user: User | null; na
     afterLogin = null;
     setDraft('');
     setFailed(null);
+    setAsked(true);
     setWait(q);
     try {
       const r = await askSupport(q, !!user);
       if (live.current !== run) return;
-      setMsgs(m => [...(m ?? []), ...r.messages]);
+      if (flow.items.length) flow.append(...r.messages);
+      else setMsgs(m => [...(m ?? []), ...r.messages]);
       setLeft(r.left);
     } catch (e) {
       if (live.current !== run) return;
@@ -110,24 +123,42 @@ export function SupportPane({user, nav, onClose, onBack}: {user: User | null; na
     el.style.scrollBehavior = 'auto';
     el.scrollTop = el.scrollHeight;
     el.style.scrollBehavior = '';
-  }, [msgs, wait, failed, left]);
+  }, [msgs, wait, failed, left, flow.items, flow.busy, flow.fail]);
 
-  const lastClaim = [...(msgs ?? [])].reverse().find(m => m.claim)?.claim;
+  // Doan tao bai nam trong trinh duyet, noi sau cac tin da luu tren server (tin nao co o ca hai noi thi chi hien mot lan)
+  const inFlow = new Set(flow.items.map(m => m.id));
+  const all: FlowItem[] = [...(msgs ?? []).filter(m => !inFlow.has(m.id)), ...flow.items];
+  const last = all.at(-1);
+  const lastClaim = [...all].reverse().find(m => m.claim)?.claim;
   const act = (a: SupportAct, m: SupportMsg) => {
+    if (a.kind === 'create') return flow.start(all[all.indexOf(m) - 1]?.text);
     if (a.kind === 'claim') return toClaim(m.claim);
     if (a.kind === 'login') {
-      afterLogin = msgs![msgs!.indexOf(m) - 1]?.text ?? null;
+      afterLogin = flow.active ? null : all[all.indexOf(m) - 1]?.text ?? null;
       return nav.onLogin();
     }
     onClose();
     if (a.kind === 'song' && a.orderId) nav.onSong(a.orderId);
     else nav.onSongs();
   };
-  const spent = left <= 0;
-  const submit = (e: FormEvent) => {
+  const spent = left <= 0 && !flow.active;
+  const submit = (e: SyntheticEvent) => {
     e.preventDefault();
-    if (!spent) void ask(draft);
+    if (flow.active) {
+      if (flow.busy || !draft.trim()) return;
+      setDraft('');
+      flow.say(draft);
+    } else if (!spent) void ask(draft);
   };
+  // O ke chuyen cao dan theo chu, va khong che mat tin cuoi
+  useEffect(() => {
+    const el = long.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight + 2, 150)}px`;
+    const m = box.current;
+    if (m && m.scrollHeight - m.scrollTop - m.clientHeight < 160) m.scrollTop = m.scrollHeight;
+  }, [draft, flow.long]);
   const mine = (text: string, at?: number) => (
     <div className="col">
       <div className="bub">{text}</div>
@@ -144,23 +175,33 @@ export function SupportPane({user, nav, onClose, onBack}: {user: User | null; na
           <h4>Hỗ trợ Solsong</h4>
           <small>Trợ lý AI · trả lời ngay</small>
         </div>
-        {user && <button className="icb" type="button" onClick={() => toClaim(lastClaim)}>Gửi nhân viên</button>}
+        {flow.active ? <button className="icb" type="button" disabled={flow.busy} onClick={flow.toForm}>Điền mẫu</button>
+          : user && <button className="icb" type="button" onClick={() => toClaim(lastClaim)}>Gửi nhân viên</button>}
         <button className={onBack ? 'icb cx cxm' : 'icb'} type="button" aria-label="Đóng" onClick={onClose}>✕</button>
       </div>
+      {flow.active && <ComposeBar at={flow.bar} />}
       <div className="msgs" ref={box} aria-live="polite">
         <div className="m">
           <BotAv small />
           {mine(user
-            ? `Chào ${user.name}, mình là trợ lý AI của Solsong. Mình xem được bài hát, thanh toán và khiếu nại của bạn. Bạn cần giúp gì?`
-            : 'Chào bạn, mình là trợ lý AI của Solsong. Bạn cứ hỏi về giá, cách tạo bài hay cách tặng. Muốn xem đơn của bạn thì đăng nhập trước nhé.')}
+            ? `Chào ${user.name}, mình là trợ lý AI của Solsong. Mình cùng bạn làm bài hát mới được, hoặc xem giúp đơn hàng, thanh toán.`
+            : 'Chào bạn, mình là trợ lý AI của Solsong. Mình có thể cùng bạn làm một bài hát, hoặc trả lời về giá và cách tặng.')}
         </div>
         {!msgs && <div className="sys">Đang tải…</div>}
-        {msgs?.map(m => (
+        {msgs && all.map(m => (
           m.mine ? <div key={m.id} className="m mine">{mine(m.text, m.at)}</div> : (
-            <div key={m.id} className="m">
+            <Fragment key={m.id}>
+            <div className={m.ui ? `m has-${m.ui.kind}` : 'm'}>
               <BotAv small />
-              <div className="col">
+              <div className={m.ui && m.ui.kind !== 'picks' ? 'col wide' : 'col'}>
                 <div className="bub">{m.text}</div>
+                <ComposeUi m={m} live={flow.active && m === last && !flow.busy} signedIn={!!user} flow={flow} onOpen={id => {
+                  onClose();
+                  nav.onSong(id);
+                }} onEdit={text => {
+                  setDraft(text);
+                  if (text) window.setTimeout(() => long.current?.focus());
+                }} />
                 {m.card && <Card c={m.card} />}
                 {m.acts && !(user && m.acts[0].kind === 'login') && (
                   <div className="acts">
@@ -172,10 +213,12 @@ export function SupportPane({user, nav, onClose, onBack}: {user: User | null; na
                 <span className="tm">{hhmm(m.at)}</span>
               </div>
             </div>
+            {flow.active && m === last && !flow.busy && <ComposePicks m={m} flow={flow} />}
+            </Fragment>
           )
         ))}
         {(wait ?? failed) && <div className="m mine">{mine((wait ?? failed)!)}</div>}
-        {wait && (
+        {(wait || flow.busy) && (
           <div className="m tp">
             <BotAv small />
             <div className="col">
@@ -188,21 +231,34 @@ export function SupportPane({user, nav, onClose, onBack}: {user: User | null; na
             Chưa gửi được câu hỏi. <button type="button" onClick={() => void ask(failed)}>Gửi lại</button>
           </div>
         )}
+        {flow.active && flow.fail && (
+          <div className="fail" role="alert">
+            {flow.fail.text}{' '}
+            {!flow.fail.limit && <><button type="button" onClick={flow.retry}>Thử lại</button> hoặc </>}
+            <button type="button" onClick={flow.toForm}>{flow.fail.limit ? 'Điền tiếp bằng mẫu' : 'điền tiếp bằng mẫu'}</button>
+          </div>
+        )}
+        {flow.active && user && <Turnstile ref={human} action="create-song" />}
         {spent && !wait && (
           <div className="fail">
             Bạn đã hỏi hết lượt hôm nay. Mai bạn hỏi tiếp được, hoặc gửi cho nhân viên ngay bây giờ.{' '}
             <button type="button" onClick={() => toClaim(lastClaim)}>Gửi nhân viên</button>
           </div>
         )}
-        {msgs && !msgs.length && !wait && !failed && !spent && (
+        {msgs && !flow.active && !asked && !wait && !failed && (
           <div className="sug">
-            {(user ? ASK_USER : ASK_GUEST).map(q => <button key={q} type="button" onClick={() => void ask(q)}>{q}</button>)}
+            <button className={last?.ui?.kind === 'song' ? undefined : 'go'} type="button" onClick={() => flow.start()}>{last?.ui?.kind === 'song' ? 'Tạo bài khác' : COMPOSE_LABEL}</button>
+            {!all.length && !spent && (user ? ASK_USER : ASK_GUEST).map(q => <button key={q} type="button" onClick={() => void ask(q)}>{q}</button>)}
           </div>
         )}
       </div>
       <form className="comp" autoComplete="off" onSubmit={submit}>
-        <input ref={input} aria-label="Câu hỏi" maxLength={SUPPORT_TEXT_MAX} placeholder={spent ? 'Hết lượt hỏi hôm nay' : 'Bạn cần giúp gì?'} disabled={spent} value={spent ? '' : draft} onChange={e => setDraft(e.target.value)} />
-        <button className="cb send" type="submit" aria-label="Gửi" disabled={spent || !!wait || !msgs}>➤</button>
+        {flow.active && flow.long ? (
+          <textarea ref={long} rows={1} aria-label="Kỷ niệm" maxLength={flow.rewriting ? MEMORY_MAX : COMPOSE_TEXT_MAX} placeholder={flow.hint} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia('(hover: hover)').matches) submit(e);
+          }} />
+        ) : <input ref={input} aria-label="Câu hỏi" maxLength={flow.active ? COMPOSE_TEXT_MAX : SUPPORT_TEXT_MAX} placeholder={flow.active ? flow.hint : spent ? 'Hết lượt hỏi hôm nay' : 'Bạn cần giúp gì?'} disabled={spent} value={spent ? '' : draft} onChange={e => setDraft(e.target.value)} />}
+        <button className="cb send" type="submit" aria-label="Gửi" disabled={spent || !!wait || flow.busy || !msgs}>➤</button>
       </form>
       <p className="note">Trợ lý AI có thể nhầm. Đừng gửi mật khẩu, mã đăng nhập hay số thẻ.</p>
     </>
