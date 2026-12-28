@@ -19,6 +19,13 @@ function Key({k, span}: {k: KeySpend; span: string}) {
   );
 }
 
+/** Ghi giua thang nay thi so o day nho hon muc Ngan sach. */
+function Since({keys}: {keys: KeySpend[]}) {
+  const from = keys.flatMap(k => k.from ?? []).sort()[0];
+  const first = `${new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 7)}-01`;
+  return from && from > first ? <div className="note" style={{margin: 0}}>Bảng này chỉ ghi từ {dmy(from)}. Tiền tháng này ở mục Ngân sách tính cả các ngày trước đó nên lớn hơn.</div> : null;
+}
+
 export function Ai({days}: {days: string}) {
   const {data, error, reload} = useLoad<AiView>(`/ai?days=${days}`);
   if (!data) return <Loading error={error} reload={reload} />;
@@ -33,6 +40,7 @@ export function Ai({days}: {days: string}) {
       </Card>
       <h2 className="sech">Chi tiêu của từng key trên {data.site}</h2>
       <div className="two">{data.keys.map((k, i) => <Key key={i} k={k} span={SPAN[days] ?? ''} />)}</div>
+      <Since keys={data.keys} />
       <div className="note" style={{margin: 0}}>Hai nhà cung cấp không cho đọc chi tiêu từng key qua API, nên app tự cộng mỗi lượt gọi. RunningHub là số tiền họ trả về theo từng lượt; OpenAI tính theo token và bảng giá, có thể lệch chút so với hoá đơn. Lượt gọi hỏng giữa chừng không tính được.</div>
     </>
   );

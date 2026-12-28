@@ -1,5 +1,5 @@
 // So tong hop: dau trang chu, Ket qua tai chinh, Bao cao, Chi phi tung don. Chi tinh tu du lieu da co; cho nao chua do thi noi ro.
-import type {CostRow, MoneyView, ProductProfit, Overview, StatsBy, StatsView} from '../../shared/admin';
+import type {BudgetView, CostRow, MoneyView, ProductProfit, Overview, StatsBy, StatsView} from '../../shared/admin';
 import {DUE_MIN} from '../../shared/admin';
 import type {Env, OrderRow} from '../pipeline';
 import {readState} from '../singVideo';
@@ -14,24 +14,30 @@ const VN = 7 * 3600_000;
 const one = async <T extends object>(env: Env, sql: string, ...args: unknown[]) => (await env.DB.prepare(sql).bind(...args).first<T>())!;
 const SING_COST = "COALESCE(json_extract(o.sing_video, '$.cost'), 0)";
 /** Tien chi ghi theo ngay, khong gan vao don: phai lay tu so chi tieu. */
-const DAILY = "('llm','whisper','stem')";
+const DAILY = "('llm','probe','whisper','stem')";
 
 /** Tien AI trong khoang [from, to): don tinh theo ngay tao don. */
 export async function aiCost(env: Env, from: number, to: number) {
   const [o, mv, d] = await Promise.all([
     one<{music: number; sing: number}>(env, `SELECT COALESCE(SUM(o.cost_usd), 0) AS music, COALESCE(SUM(${SING_COST}), 0) AS sing FROM orders o WHERE o.created_at >= ? AND o.created_at < ?`, from, to),
     one<{usd: number}>(env, 'SELECT COALESCE(SUM(cost_usd), 0) AS usd FROM mvs WHERE created_at >= ? AND created_at < ?', from, to),
-    one<{llm: number; voice: number; since: string | null}>(env, `SELECT COALESCE(SUM(CASE WHEN kind = 'llm' THEN usd END), 0) AS llm, COALESCE(SUM(CASE WHEN kind != 'llm' THEN usd END), 0) AS voice, (SELECT MIN(day) FROM api_spend) AS since
+    one<{llm: number; probe: number; voice: number; since: string | null}>(env, `SELECT COALESCE(SUM(CASE WHEN kind = 'llm' THEN usd END), 0) AS llm, COALESCE(SUM(CASE WHEN kind = 'probe' THEN usd END), 0) AS probe, COALESCE(SUM(CASE WHEN kind NOT IN ('llm','probe') THEN usd END), 0) AS voice, (SELECT MIN(day) FROM api_spend) AS since
       FROM api_spend WHERE kind IN ${DAILY} AND day >= ? AND day < ?`, vnDay(from), vnDay(to - 1 + DAY)),
   ]);
-  const rows = [['Tạo nhạc', o.music, 'RunningHub'], ['Quay video bạn hát', o.sing, 'RunningHub'], ['Phim ca nhạc', mv.usd, 'RunningHub'], ['Viết lời, soát ảnh', d.llm, 'OpenAI'], ['Tách giọng, khớp lời', d.voice, 'RunningHub, OpenAI']] as const;
+  const rows = [['Tạo nhạc', o.music, 'RunningHub'], ['Quay video bạn hát', o.sing, 'RunningHub'], ['Phim ca nhạc', mv.usd, 'RunningHub'], ['Viết lời, soát ảnh', d.llm, 'OpenAI'], ['Bot tự kiểm tra', d.probe, 'RunningHub, OpenAI'], ['Tách giọng, khớp lời', d.voice, 'RunningHub, OpenAI']] as const;
   return {rows: rows.filter(r => r[1] > 0).map(([label, usd, provider]) => ({label, usd, provider})), total: rows.reduce((n, r) => n + r[1], 0), since: d.since};
 }
 
 /** Tien AI tu dau thang nay (gio Viet Nam), de so voi ngan sach. */
-export async function monthSpend(env: Env): Promise<number> {
+export const monthSpend = async (env: Env): Promise<number> => (await monthCost(env)).total;
+const monthCost = (env: Env, now = Date.now()) => aiCost(env, Date.parse(`${iso(now).slice(0, 7)}-01T00:00:00+07:00`), now + 1);
+/** Nhu tren, kem tung khoan. `gap`: muc Nha cung cap va key ghi thieu bao nhieu vi moi bat dau ghi giua thang. */
+export async function monthParts(env: Env): Promise<Pick<BudgetView, 'spent' | 'parts' | 'gap'>> {
   const now = Date.now();
-  return (await aiCost(env, Date.parse(`${iso(now).slice(0, 7)}-01T00:00:00+07:00`), now + 1)).total;
+  const first = `${iso(now).slice(0, 7)}-01`;
+  const [m, k] = await Promise.all([monthCost(env, now), one<{usd: number}>(env, 'SELECT COALESCE(SUM(usd), 0) AS usd FROM api_spend WHERE day >= ?', first)]);
+  const usd = m.total - k.usd;
+  return {spent: m.total, parts: [...m.rows].sort((a, b) => b.usd - a.usd), gap: m.since && m.since > first && usd >= 0.01 ? {since: m.since, usd} : null};
 }
 
 export async function overview(env: Env, s: Staff, days: number): Promise<Overview> {

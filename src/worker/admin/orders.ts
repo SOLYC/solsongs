@@ -7,6 +7,7 @@ import {anyRow, cancelOrder, deliverReadyEmail, getRow, type Env, MAX_RERUNS, ty
 import {sendVideoReady} from '../slideshow';
 import {AdminError, audit, body, type Ctx, csv, has, HIDDEN, maskEmail, need, oneLine, refuse, type Staff, staffOf, vnTime} from './guard';
 import {claimBadge} from './claims';
+import {MAIL_STUCK, mailIssue, mailNote} from './mail';
 import {songInfo} from './trash';
 import {PRODUCT_LABEL, paymentRows, proposeRefund} from './payments';
 
@@ -43,6 +44,7 @@ const FILTERS: Record<string, string> = {
   undelivered: UNDELIVERED,
   making: WORKING,
   failed: BROKEN,
+  mail: MAIL_STUCK,
   cancelled: "(o.cancelled_at IS NOT NULL AND o.stage != 'deleted')",
   redo: "(o.redo_at IS NOT NULL AND o.stage != 'deleted')",
   delivered: `(${HAS_PAID} AND NOT ${UNDELIVERED})`,
@@ -76,9 +78,9 @@ export type Raw = {
   id: string; created_at: number; stage: string; error: string | null; owner_email: string | null; unlocked_at: number | null;
   ac: string | null; paid_at: number | null; pays: string | null; ents: string | null; bought: string | null; undelivered: number; missing: number; assignee: string | null;
   video: number; due: number | null; sing: string | null; sing_file: number; paid_vnd: number;
-  cancelled_at: number | null; cancel_reason: string | null; redo_at: number | null; redo_note: string | null; replaced_by: string | null; reruns: number; rerun_at: number | null; bonus_regens: number; trashed: number;
+  cancelled_at: number | null; cancel_reason: string | null; redo_at: number | null; redo_note: string | null; replaced_by: string | null; reruns: number; rerun_at: number | null; bonus_regens: number; trashed: number; email_status: string; email_error: string | null;
 };
-export const COLS = `o.id, o.created_at, o.stage, o.error, o.owner_email, o.unlocked_at, o.cancelled_at, o.cancel_reason, o.redo_at, o.redo_note, o.replaced_by, o.reruns, o.rerun_at, o.bonus_regens, EXISTS (SELECT 1 FROM trash t WHERE t.order_id = o.id AND t.what = 'all' AND t.restored_at IS NULL) AS trashed, json_extract(o.acoustic, '$.status') AS ac,
+export const COLS = `o.id, o.created_at, o.stage, o.error, o.owner_email, o.unlocked_at, o.cancelled_at, o.cancel_reason, o.redo_at, o.redo_note, o.replaced_by, o.reruns, o.rerun_at, o.bonus_regens, o.email_status, o.email_error, EXISTS (SELECT 1 FROM trash t WHERE t.order_id = o.id AND t.what = 'all' AND t.restored_at IS NULL) AS trashed, json_extract(o.acoustic, '$.status') AS ac,
   (SELECT MIN(p.paid_at) FROM payment_attempts p WHERE p.order_id = o.id AND p.status IN ${LIVE}) AS paid_at,
   (SELECT group_concat(p.status) FROM payment_attempts p WHERE p.order_id = o.id) AS pays,
   (SELECT group_concat(e.product_id) FROM entitlements_all e WHERE e.order_id = o.id) AS ents,
@@ -137,7 +139,7 @@ function toRow(r: Raw, s: Staff): OrderListRow {
   return {
     id: r.id, createdAt: r.created_at, customer: r.owner_email ? maskEmail(r.owner_email) : '(chưa có tài khoản)', products: labels(r.bought ?? r.ents),
     pay: payBadge(r), make: s.role === 'TC' ? null : makeBadge(r), deliver: deliverBadge(r), waitingSince: r.undelivered ? r.paid_at : null, assignee: r.assignee,
-    kind: r.video ? 'video' : 'music', state: s.role === 'TC' ? payBadge(r) : stateBadge(r), paid: r.paid_vnd, dueAt: s.role === 'TC' ? null : r.due,
+    kind: r.video ? 'video' : 'music', state: s.role === 'TC' ? payBadge(r) : stateBadge(r), paid: r.paid_vnd, dueAt: s.role === 'TC' ? null : r.due, mail: s.role === 'TC' ? null : mailNote(r),
   };
 }
 
@@ -284,6 +286,7 @@ async function buildDetail(c: Ctx, raw: Raw): Promise<OrderDetail> {
     claims: claims.results.map(k => ({id: k.id, issue: k.issue, status: claimBadge(k)})),
     wish: finance || raw.stage === 'deleted' ? [] : wishOf(answers),
     cost: has(s, 'R06') ? {music: row.cost_usd, video: parse<{cost?: number}>(row.sing_video, {}).cost ?? 0} : null,
+    mailIssue: finance ? null : await mailIssue(env, row),
     redo: raw.redo_at ? {at: raw.redo_at, note: raw.redo_note} : null,
     cancelled: raw.cancelled_at ? {at: raw.cancelled_at, reason: raw.cancel_reason ?? ''} : null,
     can: {

@@ -36,7 +36,7 @@ export function Orders({me, query}: {me: Me; query: URLSearchParams}) {
           <>
             <select aria-label="Loại đơn" value={query.get('k') ?? ''} onChange={e => set('k', e.target.value)}><option value="">Video và Music Only</option><option value="video">Video</option><option value="music">Music Only</option></select>
             <select aria-label="Trạng thái" value={query.get('f') ?? 'all'} onChange={e => set('f', e.target.value)}>
-              <option value="all">Mọi trạng thái</option><option value="making">Đang xử lý</option><option value="failed">Lỗi</option><option value="undelivered">Đã trả, chưa nhận đủ</option><option value="delivered">Đã giao đủ</option><option value="redo">Cần làm lại</option><option value="cancelled">Đã huỷ</option>
+              <option value="all">Mọi trạng thái</option><option value="making">Đang xử lý</option><option value="failed">Lỗi</option>{me.role !== 'TC' && <option value="mail">Chưa gửi được email</option>}<option value="undelivered">Đã trả, chưa nhận đủ</option><option value="delivered">Đã giao đủ</option><option value="redo">Cần làm lại</option><option value="cancelled">Đã huỷ</option>
             </select>
             <select aria-label="Gói" value={query.get('p') ?? ''} onChange={e => set('p', e.target.value)}><option value="">Mọi gói</option>{PRODUCTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
             <select aria-label="Thanh toán" value={query.get('pay') ?? ''} onChange={e => set('pay', e.target.value)}><option value="">Thanh toán: tất cả</option>{PAY.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
@@ -58,7 +58,7 @@ export function Orders({me, query}: {me: Me; query: URLSearchParams}) {
                   <tr key={o.id} className="click" onClick={() => go(`orders/${o.id}`)}>
                     {full && <td onClick={e => e.stopPropagation()}>{usable.includes(o) && <input className="pk" type="checkbox" aria-label={`Chọn ${o.id}`} checked={sel.has(o.id)} onChange={e => toggle([o], e.target.checked)} />}</td>}
                     <td>{o.song && usable.includes(o) && <button type="button" className="see1" title="Nghe và xem bài" onClick={e => { e.stopPropagation(); setSee(o); }}><Song id={o.id} song={o.song} /></button>}<a className="link mono" href={`#orders/${o.id}`} onClick={e => e.stopPropagation()}>{o.id}</a></td><td>{when(o.createdAt)}</td><td className="masked">{o.customer}</td><td><B b={KIND[o.kind]} />{!!o.products.length && <div className="note" style={{margin: '2px 0 0'}}>{o.products.join(', ')}</div>}</td>
-                    <td><B b={o.state} /></td><td className="num">{o.paid ? vnd(o.paid) : '—'}</td><td>{o.assignee ?? '—'}</td>{me.role !== 'TC' && <td><Due at={o.dueAt} /></td>}
+                    <td><B b={o.state} />{o.mail && <div className="note" style={{margin: '4px 0 0', minWidth: 170}}>Email lỗi: {o.mail}</div>}</td><td className="num">{o.paid ? vnd(o.paid) : '—'}</td><td>{o.assignee ?? '—'}</td>{me.role !== 'TC' && <td><Due at={o.dueAt} /></td>}
                   </tr>
                 ))}
               </tbody>
@@ -140,7 +140,7 @@ export function Order({me, id}: {me: Me; id: string}) {
       <div className="row" style={{justifyContent: 'space-between'}}>
         {back}
         <div className="row">
-          {o.can.resend && <button className="btn" disabled={act.busy} onClick={() => post('resend', {}, 'Đã xếp gửi lại email giao. Kết quả ở mục Email giao bài.')}>Gửi lại email giao</button>}
+          {o.can.resend && !o.mailIssue && <button className="btn" disabled={act.busy} onClick={() => post('resend', {}, 'Đã xếp gửi lại email giao. Kết quả ở mục Email giao bài.')}>Gửi lại email giao</button>}
           {o.can.trash && <button className="btn bad" disabled={act.busy} onClick={() => { setMsg(''); setRemove(true); }}>Xoá nội dung</button>}
         </div>
       </div>
@@ -173,6 +173,12 @@ export function Order({me, id}: {me: Me; id: string}) {
         </div>
         <div className="col">
           <Handle o={o} busy={act.busy} post={post} />
+          {o.mailIssue && (
+            <Card title={<>Email giao bài <B b={o.mailIssue.state} /></>}>
+              <div style={{marginTop: 8}}><KV rows={[['Lý do', o.mailIssue.why], ['Lỗi do', o.mailIssue.fault], ['Đã thử', o.mailIssue.tried], ['Hộp thư gửi lúc này', <B key="b" b={o.mailIssue.box} />]]} /></div>
+              {o.can.resend && <><div className="row" style={{marginTop: 12}}><button className="btn pri" disabled={act.busy} onClick={() => post('resend', {}, 'Đã thử gửi lại. Thẻ Email giao bài còn hiện nghĩa là vẫn chưa tới khách.')}>Gửi lại email giao</button></div><div className="note">Mỗi đơn gửi lại cách nhau ít nhất 10 phút.</div></>}
+            </Card>
+          )}
           <Card title="Tổng quan"><div style={{marginTop: 8}}><KV rows={o.facts} /></div></Card>
           {o.cost && <Card title="Chi phí tạo đơn này"><div style={{marginTop: 8}}><KV rows={[['Nhạc', `$${o.cost.music.toFixed(2)}`], ...(o.cost.video ? [['Video bạn hát', `$${o.cost.video.toFixed(2)}`] as [string, string]] : [])]} /></div><div className="note">Chưa gồm tiền viết lời.</div></Card>}
           {o.can.assign && (

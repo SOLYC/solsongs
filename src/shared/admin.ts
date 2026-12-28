@@ -114,7 +114,9 @@ export type SongInfo = {title: string | null; cover: boolean; occasion: string |
 export type TrashView = {rows: {id: string; orderId: string; what: 'all' | 'video'; reason: string; by: string; at: number; /** null: khong tu xoa han (ban thu). */ purgeAt: number | null; song: SongInfo | null}[]};
 export type TrashResult = {done: number; skipped: {id: string; why: string}[]};
 export type OrderListRow = {id: string; createdAt: number; customer: string; products: string[]; pay: Badge; make: Badge | null; deliver: Badge; waitingSince: number | null; assignee: string | null;
-  kind: OrderKind; /** Mot trang thai gop de doc nhanh trong danh sach. */ state: Badge; paid: number; /** Chi Quan tri cao nhat (O11). */ song?: SongInfo; /** Han ban giao cua viec dang lam; null: khong con gi phai giao. */ dueAt: number | null};
+  kind: OrderKind; /** Mot trang thai gop de doc nhanh trong danh sach. */ state: Badge; paid: number; /** Chi Quan tri cao nhat (O11). */ song?: SongInfo; /** Han ban giao cua viec dang lam; null: khong con gi phai giao. */ dueAt: number | null;
+  /** Vi sao email giao bai chua toi khach; null: khong co loi. */ mail: string | null};
+export type MailIssue = {state: Badge; why: string; fault: string; tried: string; /** Hop thu gui luc nay. */ box: Badge};
 export type OrderList = {rows: OrderListRow[]; total: number; page: number; pageSize: number; staff: {id: string; name: string}[]};
 export type OrderDetail = OrderListRow & {
   states: {label: string; value: string; tone: Tone}[];
@@ -129,6 +131,7 @@ export type OrderDetail = OrderListRow & {
   wish: [string, string][];
   cost: {music: number; video: number} | null;
   redo: {at: number; note: string | null} | null;
+  mailIssue: MailIssue | null;
   cancelled: {at: number; reason: string} | null;
   can: {assign: boolean; resend: boolean; reveal: boolean; rerun: boolean; gift: boolean; cancel: boolean; redoDone: boolean; trash: boolean};
   staff: {id: string; name: string}[];
@@ -246,12 +249,12 @@ export type StatsView = {
 export type CostRow = {id: string; at: number; kind: OrderKind; music: number; video: number; paid: number};
 
 // ── AI & API ──
-export type SpendKind = 'song' | 'acoustic' | 'regen' | 'voice' | 'stem' | 'sing' | 'mv' | 'llm' | 'whisper';
+export type SpendKind = 'song' | 'acoustic' | 'regen' | 'voice' | 'stem' | 'sing' | 'mv' | 'llm' | 'probe' | 'whisper';
 export const SPEND_LABEL: Record<SpendKind, string> = {
-  song: 'Tạo bài hát', regen: 'Tạo lại bài', acoustic: 'Bản acoustic', voice: 'Đổi sang giọng khách', stem: 'Tách giọng', sing: 'Quay video bạn hát', mv: 'Phim ca nhạc', llm: 'Viết lời, soát ảnh', whisper: 'Nghe lời để khớp chữ',
+  song: 'Tạo bài hát', regen: 'Tạo lại bài', acoustic: 'Bản acoustic', voice: 'Đổi sang giọng khách', stem: 'Tách giọng', sing: 'Quay video bạn hát', mv: 'Phim ca nhạc', llm: 'Viết lời, soát ảnh', probe: 'Bot tự kiểm tra, 30 phút một lần', whisper: 'Nghe lời để khớp chữ',
 };
 export type KeySpend = {name: string; provider: string; /** Key dang cam tren ban nay hay key truoc do. */ current: boolean; from: string | null; to: string | null; total: number; period: number; calls: number; lines: {label: string; calls: number; usd: number; tokens: number}[]};
 export type AiView = {providers: {name: string; use: string; state: Badge; note: string | null; balance: string | null; keySet: boolean}[]; keys: KeySpend[]; site: string};
 export type CallRow = {name: string; calls: number; fails: number; midMs: number | null; tokens: number; usd: number; errors: string[]};
 export type CallsView = {since: number | null; rows: CallRow[]};
-export type BudgetView = {budget: number; walletLow: number; walletEmpty: number; spent: number; wallet: number | null; canEdit: boolean; demo: boolean};
+export type BudgetView = {budget: number; walletLow: number; walletEmpty: number; spent: number; /** Tien thang nay gom nhung gi, lon truoc. */ parts: {label: string; provider: string; usd: number}[]; /** Muc key bat dau ghi giua thang nay: ghi tu ngay nao, thieu bao nhieu so voi `spent`. */ gap: {since: string; usd: number} | null; wallet: number | null; canEdit: boolean; demo: boolean};

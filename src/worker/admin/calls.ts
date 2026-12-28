@@ -7,7 +7,7 @@ import {walletUsd} from '../runninghub';
 import {mockLogin} from './access';
 import {AdminError, audit, body, type Ctx, has, need} from './guard';
 import {periodDays, periodStart} from './payments';
-import {monthSpend} from './reports';
+import {monthParts} from './reports';
 
 const NAME: Record<string, string> = {runninghub: 'RunningHub', openai: 'OpenAI'};
 type Raw = {provider: string; kind: SpendKind; calls: number; fails: number; tokens: number; usd: number};
@@ -33,11 +33,11 @@ export async function callsView(c: Ctx) {
 }
 
 async function budget(c: Ctx): Promise<BudgetView> {
-  const [{settings: s}, spent, wallet] = await Promise.all([
-    loadBot(c.env, mockLogin(c.env)), monthSpend(c.env),
+  const [{settings: s}, month, wallet] = await Promise.all([
+    loadBot(c.env, mockLogin(c.env)), monthParts(c.env),
     c.env.RUNNINGHUB_API_KEY ? Promise.race([walletUsd(c.env.RUNNINGHUB_API_KEY).catch(() => null), new Promise<null>(ok => setTimeout(() => ok(null), 5000))]) : null,
   ]);
-  return {budget: s.budget, walletLow: s.walletLow, walletEmpty: s.walletEmpty, spent, wallet, canEdit: has(c.get('staff'), 'R03'), demo: mockLogin(c.env)};
+  return {budget: s.budget, walletLow: s.walletLow, walletEmpty: s.walletEmpty, ...month, wallet, canEdit: has(c.get('staff'), 'R03'), demo: mockLogin(c.env)};
 }
 export async function budgetView(c: Ctx) {
   await need(c, 'R04', 'Xem ngân sách AI');
