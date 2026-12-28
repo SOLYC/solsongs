@@ -418,6 +418,18 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
   - Site key là var `TURNSTILE_SITE_KEY` (wrangler.jsonc); secret `TURNSTILE_SECRET` đặt bằng `wrangler secret put`. **Chưa có secret thì không kiểm** (và `/api/me` không gửi site key), nên deploy trước rồi đặt secret sau vẫn an toàn.
   - Local `.dev.vars` dùng khoá test của Cloudflare (luôn qua); secret thật cất ở `TURNSTILE_SECRET_PROD` trong `.dev.vars`.
 
+## Trợ lý hỗ trợ khách (mockup `mockups/ho-tro-khach.html`, làm 2026-12-28)
+
+- Trang chủ và khi chưa đăng nhập: nút "Hỗ trợ" góc phải (`SupportWidget`). Đã đăng nhập ở màn trong: ghim đầu cửa sổ Trò chuyện (`Chat.tsx`). Khung hỏi đáp chung: `SupportPane` trong `src/web/Support.tsx`. `?mock=1` có câu trả lời mẫu.
+- API `GET/POST /api/support`, xử lý ở `src/worker/supportChat.ts`: chỉ lấy đơn, giao dịch, khiếu nại của tài khoản đang đăng nhập (10 bài, 15 giao dịch, 5 khiếu nại mới nhất). Thẻ giao dịch/bài hát và nội dung điền sẵn cho `/khieu-nai` do code dựng từ D1; AI chỉ chọn mã, mã không thuộc khách thì bỏ.
+- Bot chỉ đọc. Không đưa cho AI: email, số Zalo, câu chuyện, lời bài, ảnh, tên nhà cung cấp, lý do lỗi nội bộ. Số thẻ, số điện thoại, email khách gõ vào bị che trước khi lưu và gửi (tên người và mã 6 số thì không).
+- Bảng `support_messages`, `support_usage` (migration `0027_support_chat.sql`, **phải chạy trước khi deploy**). Giữ 30 ngày, cron dọn; có trong bản sao dữ liệu, xoá tài khoản, đổi email.
+- Giới hạn mỗi ngày: đăng nhập 30 câu, chưa đăng nhập 10 (cookie `ss_help`), thêm trần 60 câu/IP. AI hỏng thì không trừ lượt.
+- Tài liệu bot đọc: `src/content/support/*.md`, nhúng vào worker qua `rules` trong `wrangler.jsonc`. Giá viết `{{song}}`, `{{download}}`…, điền từ `PRICES`. **Đổi tính năng, giá, thời hạn thì sửa cả ở đây.** Tài liệu dài lên thì chọn đoạn trong `loadDocs`.
+- Luật trả lời: `src/worker/support.ts`. Model `gpt-6.1-terra` mức `low` (việc `support` trong `llm.ts`), dự phòng RunningHub Sol saver. Chi tiêu ghi riêng dòng "Trợ lý hỗ trợ khách" trong admin. Lý do chọn: `docs/research/support-bot.md`.
+- Kiểm tra: `node tools/support_test.mjs` (AI giả, miễn phí); thêm `--serve` để mở app với khách giả và **AI thật**. Sửa luật hay tài liệu thì chạy `npx tsx tools/bench_support.ts terra` (khoảng $0.05).
+- **Trước khi lên solsong.ai:** chính sách bảo mật phải thêm việc tin nhắn hỗ trợ và tình trạng đơn được gửi tới dịch vụ AI.
+
 ## Khiếu nại `/khieu-nai` (mockup `mockups/khieu-nai.html`, làm 2026-12-18)
 - Web `src/web/Claim.tsx`, danh sách loại/vấn đề dùng chung `src/shared/claims.ts`, máy chủ `src/worker/claims.ts`, bảng `claims` (migration `0014_claims.sql`).
 - `POST /api/claims` (multipart: `data` JSON + tối đa 3 ảnh `files`, mỗi ảnh 5 MB): kiểm Turnstile, tối đa 5 khiếu nại/email/ngày. Đã đăng nhập thì email lấy từ tài khoản.

@@ -5,6 +5,7 @@ import type {OrderView} from '../shared/catalog';
 import {fetchMe, fetchSongs, isEmail, normEmail, type User} from './account';
 import {MOCK} from './api';
 import {CO, PageNav, SolycLegal} from './Solyc';
+import {readPrefill, savePrefill} from './supportApi';
 import {Turnstile, type TurnstileHandle} from './Turnstile';
 
 type Done = {id: string; email: string};
@@ -29,13 +30,15 @@ async function sendClaim(input: ClaimInput, files: File[], turnstile: string): P
 export function Claim({onHome, onCreate}: {onHome: () => void; onCreate: () => void}) {
   const [user, setUser] = useState<User | null>(null);
   const [songs, setSongs] = useState<OrderView[]>([]);
-  const [kind, setKind] = useState<ClaimKind>(() => (new URLSearchParams(location.search).get('loai') === 'ban-quyen' ? 'copyright' : 'service'));
-  const [issue, setIssue] = useState('');
+  // Tu doan chat voi tro ly ho tro: dien san, khach xem lai roi tu gui
+  const [pre, setPre] = useState(readPrefill);
+  const [kind, setKind] = useState<ClaimKind>(() => (!pre && new URLSearchParams(location.search).get('loai') === 'ban-quyen' ? 'copyright' : 'service'));
+  const [issue, setIssue] = useState(pre?.issue ?? '');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [orderRef, setOrderRef] = useState('');
-  const [desc, setDesc] = useState('');
+  const [orderRef, setOrderRef] = useState(pre?.orderId ?? '');
+  const [desc, setDesc] = useState(pre?.description.slice(0, L.descMax) ?? '');
   const [links, setLinks] = useState('');
   const [work, setWork] = useState('');
   const [role, setRole] = useState('');
@@ -52,6 +55,7 @@ export function Claim({onHome, onCreate}: {onHome: () => void; onCreate: () => v
 
   useEffect(() => {
     document.title = 'Khiếu nại · Solsong';
+    savePrefill();
     fetchMe()
       .then(async r => {
         setUser(r.user);
@@ -123,6 +127,7 @@ export function Claim({onHome, onCreate}: {onHome: () => void; onCreate: () => v
 
   const reset = () => {
     setDone(null);
+    setPre(null);
     setIssue('');
     setDesc('');
     setLinks('');
@@ -170,6 +175,7 @@ export function Claim({onHome, onCreate}: {onHome: () => void; onCreate: () => v
             <p className="sub">
               Các mục có dấu <span className="req">*</span> là bắt buộc.
             </p>
+            {pre && <p className="kn-from">Đã điền sẵn từ đoạn chat. Bạn xem lại rồi bấm gửi.</p>}
 
             <span className="kn-lbl">
               Loại khiếu nại <span className="req">*</span>
