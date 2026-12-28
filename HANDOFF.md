@@ -279,6 +279,8 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
   - Đơn huỷ là `stage = 'failed'` kèm `cancelled_at`; `save()` không ghi đè đơn đã huỷ. Điều kiện `FAILED` đã loại đơn huỷ.
   - CSKH: chuyển vận hành làm lại đặt `orders.redo_at` (lọc "Cần làm lại"). Email đóng yêu cầu có link `/danh-gia/<token>` (`src/worker/rate.ts`, 30 ngày, GET không ghi điểm, chỉ POST mới ghi).
   - Lượt gọi: `logSpend(..., ms)` và `logFail()` ghi `api_calls` (nhóm lỗi, không ghi lỗi gốc hay prompt), giữ 100 ngày. Bài thử của watchdog không tính vào bảng này.
+  - Lượt bot tự kiểm tra AI ghi `api_spend` với loại `probe` (từ 28/12/2026; trước đó nằm chung `llm`), vẫn tính vào ngân sách. Tab Ngân sách liệt kê từng khoản (`monthParts`) và ghi chú phần lệch khi sổ key mới bắt đầu giữa tháng.
+  - Email giao bài chưa tới khách: `src/worker/admin/mail.ts` phân nhóm lý do và cho biết lỗi ở hộp thư gửi hay địa chỉ khách. Không trả lỗi gốc của Gmail ra ngoài. Lọc ở Đơn hàng bằng `f=mail`.
   - Chi phí (`bills.ts`): nhập tay theo tháng (F09, TC), chia đều theo ngày vào lãi lỗ; phí cổng ước 1,1%. Đối soát đọc CSV trên trình duyệt (`src/shared/vnpayFile.ts`), chỉ gửi mã giao dịch và số tiền. **Tên cột tệp VNPAY thật chưa được thử.**
   - Ngân sách AI lưu chung cài đặt bot (`WatchSettings.budget`, mặc định 500 USD). Health có thêm 3 mục: `budget` (80%), `budget-full` (100%), `staff` (bất thường). Câu chữ riêng cho ba mục nằm trong watchdog nên cần `npm run deploy:watchdog` mới có.
   - Bất thường (`alerts.ts`): nước lạ, 10 khách trong 10 phút, sai mã 5 lần. Khoá phiên là đăng xuất, không khoá tài khoản. v1 giả lập không báo Telegram.
