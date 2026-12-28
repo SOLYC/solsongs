@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {KIND, type Me, type OrderDetail, type OrderList, type OrderListRow} from '../../shared/admin';
+import {type GiftId, GIFTS, KIND, type Me, type OrderDetail, type OrderList, type OrderListRow} from '../../shared/admin';
 import {type Pick, Preview, Remove, Song} from './Trash';
 import {ago, api, B, can, Card, Empty, Err, go, KV, Loading, useAction, useLoad, vnd, when} from './ui';
 
@@ -92,12 +92,42 @@ function Wish({o}: {o: OrderDetail}) {
   );
 }
 
-type Post = (path: string, body: unknown, done: string) => Promise<void>;
+type Post = (path: string, body: unknown, done: string) => Promise<boolean>;
+/** Chon goi, ghi ly do roi tang. */
+function GiftPack({o, busy, post, onClose}: {o: OrderDetail; busy: boolean; post: Post; onClose: () => void}) {
+  const [pick, setPick] = useState<GiftId[]>([]);
+  const [why, setWhy] = useState('');
+  const [mail, setMail] = useState(o.giftMail);
+  const names = pick.map(id => GIFTS[id].label).join(', ');
+  const ready = !!pick.length && why.trim().length >= 5;
+  return (
+    <div className="callout" style={{marginTop: 10}}>
+      <b>Tặng gói nào?</b> Khách không phải trả tiền, dùng được ngay.
+      <div style={{marginTop: 10}}>
+        {o.giftable!.map(g => (
+          <label key={g.id} className={g.no ? 'gift-opt dis' : 'gift-opt'}>
+            <input type="checkbox" disabled={!!g.no || busy} checked={pick.includes(g.id)} onChange={e => setPick(l => (e.target.checked ? [...l, g.id] : l.filter(x => x !== g.id)))} />
+            <span>{GIFTS[g.id].label}<small>{g.no ?? GIFTS[g.id].note}</small></span><span className="p">{vnd(g.vnd)}</span>
+          </label>
+        ))}
+      </div>
+      <div className="form" style={{gridTemplateColumns: '1fr', marginTop: 10}}><input aria-label="Lý do tặng" placeholder="Lý do (không ghi thông tin khách)" maxLength={200} value={why} onChange={e => setWhy(e.target.value)} /></div>
+      {o.giftMail ? <label className="row" style={{marginTop: 10}}><input type="checkbox" checked={mail} onChange={e => setMail(e.target.checked)} /> Gửi email báo cho khách</label> : <div className="note">Không gửi được email báo cho đơn này.</div>}
+      <div className="row" style={{marginTop: 12}}>
+        <button className="btn pri" disabled={busy || !ready} onClick={() => post('gift-pack', {products: pick, reason: why, mail}, `Đã tặng: ${names}.${mail ? ' Đang gửi email báo khách.' : ''}`).then(ok => ok && onClose())}>Tặng</button>
+        <button className="btn" onClick={onClose}>Thôi</button>
+        <span className="note" style={{margin: 0}}>{!pick.length ? 'Chọn ít nhất một gói và ghi lý do.' : !ready ? 'Ghi lý do, ít nhất 5 ký tự.' : `Tặng: ${names}`}</span>
+      </div>
+      <div className="note">Tặng rồi không thu lại được. Nhật ký ghi ai tặng, gói gì, lý do gì.</div>
+    </div>
+  );
+}
+
 function Handle({o, busy, post}: {o: OrderDetail; busy: boolean; post: Post}) {
-  const [ask, setAsk] = useState<'gift' | 'cancel' | null>(null);
+  const [ask, setAsk] = useState<'gift' | 'pack' | 'cancel' | null>(null);
   const [reason, setReason] = useState('');
   const c = o.can;
-  if (!c.rerun && !c.gift && !c.cancel && !c.redoDone && !o.redo && !o.cancelled) return null;
+  if (!c.rerun && !c.gift && !o.giftable && !c.cancel && !c.redoDone && !o.redo && !o.cancelled) return null;
   const paid = o.payments.some(p => p.refundable > 0);
   return (
     <Card title="Xử lý">
@@ -107,9 +137,11 @@ function Handle({o, busy, post}: {o: OrderDetail; busy: boolean; post: Post}) {
         {c.rerun && <button className="btn pri" disabled={busy} title="Chạy lại đúng bước bị hỏng, khoảng $0.08" onClick={() => post('rerun', {}, 'Đã chạy lại. Tải lại trang sau vài phút để xem kết quả.')}>Chạy lại</button>}
         {c.redoDone && <button className="btn" disabled={busy} onClick={() => post('redo-done', {}, 'Đã bỏ khỏi hàng chờ làm lại.')}>Đã làm lại xong</button>}
         {c.gift && <button className="btn" disabled={busy} onClick={() => setAsk('gift')}>Tạo lại miễn phí</button>}
+        {o.giftable?.some(g => !g.no) && <button className="btn" disabled={busy} onClick={() => setAsk('pack')}>Tặng gói</button>}
         {c.cancel && <button className="btn bad" disabled={busy} onClick={() => setAsk('cancel')}>Huỷ đơn</button>}
       </div>
       {ask === 'gift' && c.gift && <div className="callout" style={{marginTop: 10}}>Khách có thêm một lượt tạo lại và nhận email kèm nút tạo lại.<div className="row" style={{marginTop: 8}}><button className="btn pri" disabled={busy} onClick={() => post('gift', {}, 'Đã tặng khách một lượt tạo lại.').then(() => setAsk(null))}>Tặng</button><button className="btn" onClick={() => setAsk(null)}>Thôi</button></div></div>}
+      {ask === 'pack' && o.giftable && <GiftPack o={o} busy={busy} post={post} onClose={() => setAsk(null)} />}
       {ask === 'cancel' && c.cancel && (
         <div className="callout bad" style={{marginTop: 10}}>
           {paid ? 'Khách đã trả tiền: huỷ xong máy lập đề nghị hoàn cho Tài chính duyệt.' : 'Khách sẽ thấy đơn đã được huỷ.'} Không mở lại đơn đã huỷ được.
