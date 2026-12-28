@@ -127,3 +127,8 @@ Sửa Gmail xong, đơn đang `failed` **không tự gửi lại**. Vào `/admin
 Đã loại trừ: Google không chặn Cloudflare nói chung (cùng tài khoản đăng nhập được từ mạng Cloudflare). Nếu lỗi lại, làm từ mục 3 bước 2 để lấy mã của Google trước khi đổi key.
 
 Còn lại tới lúc viết: hai đơn trên chưa được gửi lại thư.
+
+## Ảnh bìa và chân thư
+
+- Ảnh bìa trong email dùng link ký riêng (`mailCoverUrl` trong `src/worker/mediaSig.ts`), không hết hạn, chỉ mở được đúng ảnh đó. Link trần `/api/media/cover/...` trả 403.
+- Đoạn chữ hay logo nằm **dưới** khung email không có trong mẫu của app: khả năng cao do Google Workspace tự chèn. Kiểm tra ở Admin console > Apps > Google Workspace > Gmail > Compliance > Append footer.

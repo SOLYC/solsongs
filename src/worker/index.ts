@@ -18,6 +18,7 @@ import {kickSync, linesOf, songTiming} from './timing';
 import {canSync, sweepSync, syncResult} from './lyricSync';
 import {advanceBeat, beatResponse, beatView, sweepBeat} from './karaoke';
 import {songReadyEmail} from './email';
+import {mailCoverSig, mailCoverUrl, mediaSignature} from './mediaSig';
 import {storyTimeline} from './mvStory';
 import {sharePage} from './sharePreview';
 import {hasSample, SAMPLE_MAX_BYTES, saveSample, svcConfigured} from './myVoice';
@@ -53,12 +54,6 @@ const DENIED = 'Hãy đăng nhập để tiếp tục.';
 const loginRequired = (env: Env) => env.REQUIRE_LOGIN !== '0';
 const tokenMatches = (a: string | undefined, b: string | null | undefined) => !!a && !!b && a.length === b.length && [...a].reduce((d, ch, i) => d | ch.charCodeAt(0) ^ b.charCodeAt(i), 0) === 0;
 const MEDIA_URL_TTL_MS = 30 * 60_000;
-const encoder = new TextEncoder();
-const hex = (bytes: Uint8Array) => [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
-async function mediaSignature(ownerToken: string, key: string, expires: number): Promise<string> {
-  const cryptoKey = await crypto.subtle.importKey('raw', encoder.encode(ownerToken), {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']);
-  return hex(new Uint8Array(await crypto.subtle.sign('HMAC', cryptoKey, encoder.encode(`${key}\n${expires}`))));
-}
 /** `signedKey`: khoa ky khi khac duong dan (bat buoc voi file ngoai /api/media, vd nhac nen karaoke). Khong co khoa thi tra nguyen link. */
 async function signedMediaUrl(env: Env, row: OrderRow, path: string | null, signedKey?: string): Promise<string | null> {
   if (!path) return null;
@@ -933,7 +928,7 @@ app.get('/api/orders/:id/email', async c => {
   const u = new URL(c.req.url);
   // Link trong email luon tro ve ten mien chinh, tru khi chay local
   const origin = /^(localhost|127\.0\.0\.1)$/.test(u.hostname) ? u.origin : appOrigin(c.env);
-  const mail = songReadyEmail(v, origin);
+  const mail = songReadyEmail(v, origin, await mailCoverUrl(row.owner_token, v.takes[0]?.coverUrl));
   return c.req.query('format') === 'html' ? c.html(mail.html) : c.json(mail);
 });
 
@@ -1275,7 +1270,10 @@ app.get('/api/media/:kind/:id/:n', async c => {
     const shareRow = shareCode ? await getByShareCode(c.env, shareCode) : null;
     const shareAllowed = !!shareRow && shareRow.id === id && sentTake(shareRow) === n;
     const ownerRow = await getRow(c.env, id);
-    const ownerAllowed = !!ownerRow && await verifyMediaSig(ownerRow, key, Number(c.req.query('expires')), c.req.query('sig') ?? '');
+    const mailSig = c.req.query('mail');
+    const ownerAllowed = !!ownerRow && (mailSig
+      ? tokenMatches(mailSig, await mailCoverSig(ownerRow.owner_token, key))
+      : await verifyMediaSig(ownerRow, key, Number(c.req.query('expires')), c.req.query('sig') ?? ''));
     if (!shareAllowed && !ownerAllowed) return c.json({error: 'MEDIA_ACCESS_DENIED'}, 403);
   } else if (kind === 'albumcover') {
     const album = await albumView(c.env, id);
