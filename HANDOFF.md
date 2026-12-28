@@ -419,6 +419,13 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
   - Site key là var `TURNSTILE_SITE_KEY` (wrangler.jsonc); secret `TURNSTILE_SECRET` đặt bằng `wrangler secret put`. **Chưa có secret thì không kiểm** (và `/api/me` không gửi site key), nên deploy trước rồi đặt secret sau vẫn an toàn.
   - Local `.dev.vars` dùng khoá test của Cloudflare (luôn qua); secret thật cất ở `TURNSTILE_SECRET_PROD` trong `.dev.vars`.
 
+## Trợ lý hỗ trợ khách (đang làm, chưa nối vào app)
+
+- Tài liệu bot đọc: `src/content/support/*.md`. Giá viết `{{song}}`, `{{download}}`…, điền từ `PRICES`. **Đổi tính năng, giá, thời hạn thì sửa cả ở đây.**
+- `src/worker/support.ts`: luật, khuôn dữ liệu tài khoản, ghép prompt, đọc câu trả lời. Bot chỉ đọc; không đưa email, số Zalo, câu chuyện, lời bài cho AI.
+- Model chọn: `gpt-6.1-terra` mức `low`, lý do và chỗ lệch chính sách ở `docs/research/support-bot.md`. Sửa luật hay tài liệu thì chạy `npx tsx tools/bench_support.ts terra` (tiền thật, khoảng $0.05).
+- Còn thiếu: mockup khung chat, API, lấy đơn/giao dịch thật, giới hạn số câu, lưu hội thoại, đường dự phòng.
+
 ## Khiếu nại `/khieu-nai` (mockup `mockups/khieu-nai.html`, làm 2026-12-18)
 - Web `src/web/Claim.tsx`, danh sách loại/vấn đề dùng chung `src/shared/claims.ts`, máy chủ `src/worker/claims.ts`, bảng `claims` (migration `0014_claims.sql`).
 - `POST /api/claims` (multipart: `data` JSON + tối đa 3 ảnh `files`, mỗi ảnh 5 MB): kiểm Turnstile, tối đa 5 khiếu nại/email/ngày. Đã đăng nhập thì email lấy từ tài khoản.
