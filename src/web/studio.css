@@ -1011,3 +1011,43 @@ a.btn{text-decoration:none}
 .studio .step[data-step=album] .card .btn.outline:hover{background:linear-gradient(135deg,#e47a35,#c95a1e);border-color:#e47a35}
 .studio .step[data-step=album] .monitor .btn.ghost:hover{background:linear-gradient(135deg,#e47a35,#c95a1e);border-color:#e47a35}
 }
+
+/* ===== Trợ lý hỗ trợ khách (mockups/ho-tro-khach.html, src/web/Support.tsx) ===== */
+.studio .cw.mini{width:min(410px,calc(100vw - 48px));grid-template-columns:1fr}
+.studio .av.bot{background:#2B1E3F;box-shadow:0 0 0 2px rgba(255,198,61,.55)}
+.studio .pin{padding:0 8px 10px}
+.studio .pin .ci{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.1)}
+.studio .pin .ci.on{background:rgba(255,198,61,.1);border-color:rgba(255,198,61,.3)}
+.studio .cw .chead .icb{min-height:32px}
+.studio .cw{color-scheme:dark}.studio .cw :is(.msgs,.clist){scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}
+.studio .dc{margin-top:8px;width:290px;max-width:100%;border-radius:18px;padding:14px;background:var(--cream);color:var(--ink)}
+.studio .dc .k{font-size:10.5px;letter-spacing:.1em;font-weight:800;color:#b04d16;overflow-wrap:anywhere}
+.studio .dc h5{font:500 19px Lora,Georgia,serif;margin:4px 0 8px;color:var(--ink)}
+.studio .dc dl{display:grid;gap:4px;margin:0 0 12px;font-size:13px}
+.studio .dc dl div{display:flex;justify-content:space-between;gap:14px}
+.studio .dc dt{color:#5f6477;flex:none}
+.studio .dc dd{margin:0;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.studio .dc .pst{display:inline-block;border-radius:999px;padding:4px 11px;font-size:12px;font-weight:700}
+.studio .pst.ok{background:#dff1e6;color:#2f6b4e}.studio .pst.bad{background:#fbe0dc;color:#9c2b1f}.studio .pst.wip{background:#fdebc4;color:#7a5200}.studio .pst.off{background:#e9e3d8;color:#4b5266}
+.studio .m .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.studio .m .acts .btn{padding:10px 16px;font-size:13px}
+.studio .m .acts .ghost{background:none;border:1px solid rgba(255,255,255,.3);color:#fff}
+.studio .sug{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin:10px 0 0 36px}
+.studio .sug button{background:none;border:1px solid rgba(255,198,61,.5);color:#ffe2a0;border-radius:999px;padding:10px 15px;font:inherit;font-size:13.5px;text-align:left;cursor:pointer}
+.studio .sug button:hover{background:rgba(255,198,61,.12)}
+.studio .cw .note{margin:-4px 0 0;padding:0 18px 12px;font-size:11.5px;color:#a9a4bb;text-align:center}
+.studio .fail{align-self:flex-start;margin:8px 0 0 36px;max-width:82%;font-size:13px;line-height:1.5;color:#ffd0c8;background:rgba(255,138,138,.1);border:1px solid rgba(255,138,138,.3);border-radius:14px;padding:10px 14px}
+.studio .fail button{background:none;border:0;padding:0;color:#fff;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
+.studio .tp i{display:inline-block;width:6px;height:6px;border-radius:50%;background:#cfc6dd;margin-right:4px;animation:tp 1s infinite}
+.studio .tp i:nth-child(2){animation-delay:.15s}.studio .tp i:nth-child(3){animation-delay:.3s}
+@keyframes tp{50%{opacity:.25}}
+.studio .cw :is(.sug,.acts,.fail,.pin,.chead) button:focus-visible{outline:2px solid #FFC63D;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.studio .tp i{animation:none}}
+@media(max-width:760px){
+.studio .cw.mini{width:auto;z-index:60}
+.studio .chead .av.bot{display:none}
+.studio .chead{gap:10px;padding:12px 14px}
+.studio .cw .chead .icb{min-height:40px;min-width:40px}
+.studio .m .acts .btn,.studio .sug button{min-height:44px}
+.studio .cw.mini .comp input{font-size:16px}
+}

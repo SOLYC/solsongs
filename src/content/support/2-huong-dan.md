@@ -11,7 +11,7 @@
 
 1. Ở trang chủ bấm nút tạo bài, chọn "Kể câu chuyện của tôi".
 2. Bước 1: chọn người nhận, cách xưng hô, tên gọi, dịp tặng, kể kỷ niệm (ít nhất 20 ký tự). Điều đặc biệt và lời nhắn cuối bài không bắt buộc.
-3. Bước 2: chọn thể loại, giọng hát (nữ, nam, song ca, hoặc để Solsong chọn), có thể chỉnh thêm tempo, cảm xúc, thời kỳ, nhạc cụ. Xác minh email rồi bấm "Nghe bài hát của tôi".
+3. Bước 2: chọn thể loại (Ballad, Pop, Acoustic, Indie, Lofi, R&B, EDM/Remix, Bolero, Rap, Nhạc thiếu nhi, Dân ca đương đại, Hát ru), giọng hát (nữ, nam, song ca, hoặc để Solsong chọn), có thể chỉnh thêm tempo, cảm xúc, thời kỳ, nhạc cụ. Xác minh email rồi bấm "Nghe bài hát của tôi".
 4. Chờ bài xong. Có thể đóng trang; bài xong nằm trong "Bài hát của bạn" và có email báo.
 
 Mẹo: kể chi tiết cụ thể (nơi chốn, câu nói quen, món ăn) thì lời riêng hơn. Cách xưng hô chọn ở bước 1, có ô "Tự ghi" nếu không có sẵn.
@@ -44,7 +44,7 @@ Lượt bị lỗi không tính. Các bản cũ vẫn còn. Không sửa riêng 
 
 ## Gửi tặng
 
-Sau khi mở khoá, chọn bản muốn gửi rồi bấm "Sao chép" ở ô link chia sẻ, dán vào Zalo, Messenger hay email. Người nhận mở link là nghe được, không cần tài khoản. Đổi bản đang chọn thì link cũ phát bản mới chọn. Ai có link đều nghe được.
+Sau khi mở khoá, chọn bản muốn gửi rồi bấm "Sao chép" ở ô link chia sẻ, dán vào Zalo, Messenger hay email. Người nhận mở link là nghe được ngay trên trình duyệt, không cần tải app hay đăng ký tài khoản. Solsong là trang web, không có app phải cài. Đổi bản đang chọn thì link cũ phát bản mới chọn. Ai có link đều nghe được.
 
 ## Tải về
 

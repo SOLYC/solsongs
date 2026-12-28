@@ -239,7 +239,8 @@ export function submitHailuoH3(apiKey: string, o: {prompt: string; images: strin
 }
 
 // ── LLM proxy ───────────────────────────────────────────────────────────────
-export type LlmUsage = {input: number; output: number};
+/** cached: phan cua `input` nha cung cap da luu dem (tinh re hon). */
+export type LlmUsage = {input: number; output: number; cached?: number};
 
 /** Loi goi LLM kem ma HTTP (0 = dut giua chung) de biet loi tam thoi hay loi that. */
 export class LlmError extends Error {
