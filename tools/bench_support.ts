@@ -1,20 +1,26 @@
 // Bench tro ly ho tro khach: cung prompt va tai lieu, nhieu model, 40 cau hoi voi ho so khach GIA.
 // Chay: npx tsx tools/bench_support.ts [luna terra sol ...] [--lap=1] [--cau=1,5,9]
 // Ket qua: out/bench/support-<stamp>.json (day du) va .md (tron thu tu model, de cham khong biet model nao; dap an o cuoi file json).
-// Ton tien that: ca ba model mot luot khoang $1-1.5.
+// Ton tien that: ca ba model mot luot khoang $0.15.
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {parseSupport, SUPPORT_FORMAT, supportSystem, supportUser, type SupportAccount, type SupportTurn} from '../src/worker/support';
 
-const get = (k: string) => readFileSync('.dev.vars', 'utf-8').match(new RegExp(`^${k}\\s*=\\s*"?([^"\\r\\n]+)`, 'm'))?.[1];
-const KEY = get('OPENAI_API_KEY');
-if (!KEY) throw new Error('Thiếu OPENAI_API_KEY trong .dev.vars');
+/** File .dev.vars khac thi dat DEV_VARS=duong/dan. */
+const get = (k: string) => readFileSync(process.env.DEV_VARS ?? '.dev.vars', 'utf-8').match(new RegExp(`^${k}\\s*=\\s*"?([^"\\r\\n]+)`, 'm'))?.[1];
+const OPENAI = {url: 'https://api.openai.com/v1/chat/completions', key: get('OPENAI_API_KEY') ?? get('OPENAI_API_KEY_SOLSONG_V1')};
+/** Khong co json_schema: phai dan khuon trong prompt va dung json_object (api-docs.deepseek.com, 2026-12-28). */
+const DEEPSEEK = {url: 'https://api.deepseek.com/chat/completions', key: get('DEEPSEEK_API_KEY')};
+const JSON_HINT = '\n\nTrả về đúng một object JSON, không kèm gì khác. Ví dụ: {"reply": "câu trả lời", "button": "none"}. button là một trong: none, login, claim, songs, account.';
 
 /** USD moi 1 trieu token: vao, vao co dem, ghi dem, ra (developers.openai.com/api/docs/pricing, 2026-12-28). */
-const ARMS: Record<string, {model: string; effort: string; price: [number, number, number, number]}> = {
+const ARMS: Record<string, {model: string; effort: string; price: [number, number, number, number]; deepseek?: true}> = {
   luna: {model: 'gpt-6-luna', effort: 'low', price: [0.1, 0.01, 0.125, 0.5]},
   lunamed: {model: 'gpt-6-luna', effort: 'medium', price: [0.1, 0.01, 0.125, 0.5]},
   terra: {model: 'gpt-6.1-terra', effort: 'low', price: [1, 0.05, 1.25, 5]},
   sol: {model: 'gpt-6.2-sol', effort: 'low', price: [2, 0.1, 2.5, 10]},
+  // Gia gio cao diem (8-11h va 13-17h gio VN, thu 2-6); gio khac bang mot nua.
+  ds: {model: 'deepseek-flash', effort: 'none', price: [0.3, 0.006, 0, 1.2], deepseek: true},
+  dslow: {model: 'deepseek-flash', effort: 'low', price: [0.3, 0.006, 0, 1.2], deepseek: true},
 };
 
 const NOW = Date.parse('2026-12-28T15:30:00+07:00');
@@ -111,23 +117,27 @@ const args = process.argv.slice(2);
 const opt = (k: string) => args.find(a => a.startsWith(`--${k}=`))?.slice(k.length + 3);
 const arms = args.filter(a => !a.startsWith('--'));
 const run = arms.length ? arms : ['luna', 'terra', 'sol'];
-for (const a of run) if (!ARMS[a]) throw new Error(`Không có cấu hình ${a}`);
+for (const a of run) {
+  if (!ARMS[a]) throw new Error(`Không có cấu hình ${a}`);
+  if (!(ARMS[a].deepseek ? DEEPSEEK : OPENAI).key) throw new Error(`Thiếu API key cho ${a}`);
+}
 const laps = Number(opt('lap') ?? 1);
 const only = opt('cau')?.split(',').map(Number);
 const system = supportSystem(['1-gioi-thieu', '2-huong-dan', '3-tra-soat'].map(f => readFileSync(`src/content/support/${f}.md`, 'utf-8')));
 
 type Row = {q: number; arm: string; lap: number; sec: number; usd: number; in: number; cached: number; out: number; think: number; reply: string | null; button?: string; raw?: string; error?: string};
 async function ask(q: number, arm: string, lap: number): Promise<Row> {
-  const {model, effort, price} = ARMS[arm];
+  const {model, effort, price, deepseek} = ARMS[arm];
+  const {url, key: apiKey} = deepseek ? DEEPSEEK : OPENAI;
   const {who, ask: a} = QS[q];
   const user = supportUser(WHO[who], typeof a === 'string' ? [{from: 'khach', text: a}] : a, NOW);
   const t0 = Date.now();
   const base = {q: q + 1, arm, lap, sec: 0, usd: 0, in: 0, cached: 0, out: 0, think: 0, reply: null};
   try {
-    const r = await fetch('https://api.openai.com/v1/chat/completions', {
+    const r = await fetch(url, {
       method: 'POST', signal: AbortSignal.timeout(90_000),
-      headers: {'Content-Type': 'application/json', Authorization: `Bearer ${KEY}`},
-      body: JSON.stringify({model, reasoning_effort: effort, max_completion_tokens: 3000, response_format: SUPPORT_FORMAT, messages: [{role: 'system', content: system}, {role: 'user', content: user}]}),
+      headers: {'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}`},
+      body: JSON.stringify({model, reasoning_effort: effort, ...(deepseek ? {max_tokens: 3000, response_format: {type: 'json_object'}} : {max_completion_tokens: 3000, response_format: SUPPORT_FORMAT}), messages: [{role: 'system', content: deepseek ? system + JSON_HINT : system}, {role: 'user', content: user}]}),
     });
     const j: any = await r.json();
     const sec = (Date.now() - t0) / 1000;
