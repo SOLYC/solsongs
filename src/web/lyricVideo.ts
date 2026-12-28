@@ -1,5 +1,6 @@
 // Video lyric 9:16 cua Album, chep tu alPaint() trong ref/solsongs-v1.8.html: anh bia trong khung polaroid,
 // song am theo nhac, logo solsong.ai. Ve tren canvas 540x960 (xem truoc) hoac 720x1280 (xuat).
+import {LOGO_BARS} from '../shared/brandLogo';
 import type {AlbumTheme, LyricTiming} from '../shared/album';
 
 /** Chu chay theo loi: tam tat tu 2026-12-26 vi moc loi chua khop deu voi giong hat. Tat thi anh bia phong to lap cho trong. */
@@ -22,11 +23,6 @@ export type Frame = {
   hint: string;
 };
 
-const LOGO_B: [number, number, number][] = [
-  [27.5, 108.6, 148.1], [42, 85.6, 157.7], [56.5, 73.3, 162.9], [71, 65.8, 166.1], [85.5, 61.6, 167.8], [100, 60.3, 168.4],
-  [114.5, 61.6, 167.8], [129, 65.8, 166.1], [143.5, 73.3, 162.9], [158, 85.6, 157.7], [172.5, 108.6, 148.1],
-];
-
 function drawMark(c: CanvasRenderingContext2D, x: number, y: number, s: number, lw = 9.5) {
   const k = s / 172;
   c.save();
@@ -40,14 +36,14 @@ function drawMark(c: CanvasRenderingContext2D, x: number, y: number, s: number, 
   // theo tung thanh thi chi thanh dau dung gradient, cac thanh sau bi to tim.
   c.strokeStyle = g;
   c.beginPath();
-  for (const [bx, ty] of LOGO_B) {
+  for (const [bx, ty] of LOGO_BARS) {
     c.moveTo((bx - 14) * k, (ty - 46) * k);
     c.lineTo((bx - 14) * k, (131 - 46) * k);
   }
   c.stroke();
   c.strokeStyle = 'rgba(122,90,248,.55)';
   c.beginPath();
-  for (const [bx, , ry] of LOGO_B) {
+  for (const [bx, , ry] of LOGO_BARS) {
     c.moveTo((bx - 14) * k, (141 - 46) * k);
     c.lineTo((bx - 14) * k, (ry - 46) * k);
   }

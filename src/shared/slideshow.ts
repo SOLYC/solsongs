@@ -2,6 +2,7 @@
 // Dung chung cho xem truoc tren trinh duyet (src/web/slidePaint.ts) va ban render tren Modal (tools/modal/slides_app.py
 // chep lai dung cac cong thuc frameAt/coverWindow ben duoi, sua mot ben thi sua ca ben kia).
 import type {LyricTiming} from './album';
+import {assLogo} from './brandLogo';
 
 export const SLIDE_MIN = 5;
 export const SLIDE_MAX = 30;
@@ -173,6 +174,13 @@ const assTime = (s: number) => {
   const sec = Math.floor((cs % 6000) / 100);
   return `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}.${String(cs % 100).padStart(2, '0')}`;
 };
+/** Logo goc duoi phai: chieu cao bieu tuong va khoang cach toi mep. */
+export const LOGO_SIZE = 46;
+export const LOGO_EDGE = 26;
+/** Be Vietnam Pro Bold: co chu ASS tinh theo ca dong nen lon hon co chu CSS; be ngang chu "Solsong" o co do. */
+const LOGO_FS = 52;
+const LOGO_WORD_W = 137.6;
+
 const assText = (s: string) => s.replace(/[{}\\]/g, '').replace(/\n/g, ' ');
 
 /** Khung tieu de + loi chay (\kf to vang tung chu) + chu Solsong o goc, cho ffmpeg filter `subtitles`. */
@@ -196,7 +204,7 @@ export function buildAss(o: {ratio: SlideRatio; title: string; forLine: string; 
     `Style: Lyric,Be Vietnam Pro,${lyricSize},&H003DC6FF,&H00FFFFFF,&H64100A0A,&H8C100A0A,-1,0,0,0,100,100,0,0,1,3,2,2,48,48,${marginV},1`,
     `Style: Title,Lora,${titleSize},&H00FFFFFF,&H00FFFFFF,&H78100A0A,&H8C100A0A,-1,0,0,0,100,100,0,0,1,3,2,8,48,48,${portrait ? 120 : 60},1`,
     `Style: For,Be Vietnam Pro,${Math.round(titleSize * 0.5)},&H00F0F0F0,&H00F0F0F0,&H78100A0A,&H8C100A0A,0,0,0,0,100,100,0,0,1,2,2,8,48,48,${(portrait ? 120 : 60) + Math.round(titleSize * 1.4)},1`,
-    `Style: Mark,Lora,${portrait ? 26 : 24},&H30FFFFFF,&H30FFFFFF,&H78100A0A,&H8C100A0A,-1,0,0,0,100,100,0,0,1,1,1,3,28,28,24,1`,
+    `Style: Mark,Be Vietnam Pro,40,&H00FFFFFF,&H00FFFFFF,&H00100808,&H00100808,-1,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1`,
     '',
     '[Events]',
     'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
@@ -207,7 +215,7 @@ export function buildAss(o: {ratio: SlideRatio; title: string; forLine: string; 
   const titleEnd = Math.max(2.5, Math.min(4.5, (lines[0]?.start ?? 5) - 0.3));
   ev.push(`Dialogue: 0,${assTime(0.2)},${assTime(titleEnd)},Title,,0,0,0,,{\\fad(500,500)}${assText(o.title)}`);
   if (o.forLine) ev.push(`Dialogue: 0,${assTime(0.4)},${assTime(titleEnd)},For,,0,0,0,,{\\fad(500,500)}${assText(o.forLine)}`);
-  ev.push(`Dialogue: 0,${assTime(0)},${assTime(o.dur)},Mark,,0,0,0,,Solsong`);
+  ev.push(...assLogo(W - LOGO_EDGE, H - LOGO_EDGE, LOGO_SIZE, `${assTime(0)},${assTime(o.dur)}`, LOGO_FS, LOGO_WORD_W));
   lines.forEach((l, i) => {
     const next = lines[i + 1]?.start ?? Infinity;
     const start = Math.max(titleEnd, l.start - 0.3);
