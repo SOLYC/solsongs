@@ -168,6 +168,25 @@ ok('doi phong', (await api('ord00001', 'PUT', 'sing', {studio: 'ky_niem'})).stud
 ok('phong la bi bo qua', (await api('ord00001', 'PUT', 'sing', {studio: '../x'})).studio === 'ky_niem');
 ok('chua co video thi khong bat chia se', (await api('ord00001', 'PUT', 'sing', {onShare: true})).onShare === false);
 
+// ── Giong hat khac nguoi trong anh: phai chon van dung anh nay ──
+{
+  const brief = voice => db.prepare("UPDATE orders SET brief = ? WHERE id = 'ord00001'").bind(JSON.stringify({name: 'Lan', sender: 'Mai', dedication: '', ...(voice && {voice})})).run();
+  const both = {consent: true, adult: true};
+  await brief('female');
+  face = {...face, presents: 'male'};
+  let x = await photo('ord00001');
+  ok('giong nu, anh nam: canh bao', x.clash?.song === 'female' && x.clash?.photo === 'male' && !x.confirmed, JSON.stringify(x));
+  ok('chua chon thi khong xac nhan', (await api('ord00001', 'POST', 'sing/confirm', both)).status === 409 && !(await api('ord00001', 'GET', 'sing')).confirmed);
+  ok('van dung anh nay', (await api('ord00001', 'POST', 'sing/confirm', {...both, keepPhoto: true})).confirmed === true);
+  face = {...face, presents: 'female'};
+  ok('doi anh khop thi het canh bao', (await photo('ord00001')).clash === null && (await api('ord00001', 'POST', 'sing/confirm', both)).confirmed === true);
+  for (const [voice, presents] of [['duet', 'male'], ['female', 'unsure'], ['male', undefined], [undefined, 'male']]) {
+    await brief(voice);
+    face = {...face, presents};
+    ok(`khong canh bao: ${voice} ${presents}`, (await photo('ord00001')).clash === null && (await api('ord00001', 'POST', 'sing/confirm', both)).confirmed === true);
+  }
+}
+
 // ── Quay: bam dup, 1 goc hong 1 lan roi tu quay lai ──
 camFails = 1;
 const two = await Promise.all([0, 0].map(() => api('ord00001', 'POST', 'sing/shoot', {start: 10.5, dur: 180})));
@@ -198,7 +217,16 @@ ok('doan <= 2 phut, moi clip 5-15 giay', p.at(-1) - p[0] <= 120 && p.every((x, i
 ok('doi goc o khoang nghi', p.slice(1, -1).every(c => LINES.every(l => c <= l.start || c >= l.end)), p.join());
 const range = await mf.dispatchFetch(`https://v1.test${v.video.url}`, {headers: {Range: `bytes=${PART - 10}-${PART + 10}`}});
 ok('Range 206', range.status === 206);
-ok('tai du file', (await (await get(v.video.downloadUrl)).arrayBuffer()).byteLength === MP4);
+{
+  const names = await Promise.all([v.video.downloadUrl, v.video.url].map(async u => {
+    const r = await get(u);
+    ok('tai du file', (await r.arrayBuffer()).byteLength === MP4);
+    return r.headers.get('content-disposition') ?? '';
+  }));
+  const job = JSON.parse((await db.prepare("SELECT sing_video s FROM orders WHERE id = 'ord00001'").first()).s).file.jobId.slice(0, 6);
+  // Ca nut tai lan menu cua trinh phat deu ra ten theo bai, kem ma ban dung
+  ok('ten file theo bai', names[0].startsWith('attachment; ') && names[1].startsWith('inline; ') && names.every(n => n.includes(` - video hat - ${job}.mp4"`) && decodeURIComponent(n.split("UTF-8''")[1]).endsWith(` - video hát - ${job}.mp4`)), names.join(' | '));
+}
 // File hon 1 phan: phai tra du khoang duoc xin (iPhone bao loi neu nhan it hon), dung tung byte
 {
   const kv = await mf.getKVNamespace('BLOBS');
