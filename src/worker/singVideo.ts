@@ -529,7 +529,7 @@ async function stepJoin(env: Env, row: OrderRow, v: Shoot, save: Save, t0: numbe
         await save();
       }
     }
-    const r = await modal(env, `/job/${v.jobId}/join`, postJson({points: v.points, dur: v.dur}));
+    const r = await modal(env, `/job/${v.jobId}/join`, postJson({points: v.points, dur: v.dur, logo: 2}));
     if (!r.ok) throw new Error(`Gửi ghép lỗi ${r.status}`);
     v.callId = ((await r.json()) as {callId: string}).callId;
     return void (await save());

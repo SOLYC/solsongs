@@ -1,5 +1,5 @@
 // Tao thu muc job thu cho bo dung video anh (tools/modal/slides_render.py), khong goi API nao.
-// node --experimental-strip-types tools/slides_test_job.ts <out-dir> [9:16|16:9] [gentle|lively|polaroid] [dur]
+// npx tsx tools/slides_test_job.ts <out-dir> [9:16|16:9] [gentle|lively|polaroid] [dur]
 // Anh lay tu public/, nhac public/mock/take1.mp3, moc loi gia (moi cau 6 giay). Chep them thu muc fonts/ vao <out-dir>.
 import {copyFileSync, mkdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
