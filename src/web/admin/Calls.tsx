@@ -17,7 +17,7 @@ export function Calls({days}: {days: string}) {
           <tbody>{data.rows.map(r => <tr key={r.name}><td>{r.name}{!!r.errors.length && <div className="note" style={{margin: 0}}>{r.errors.join(', ')}</div>}</td><td className="num">{r.calls.toLocaleString('vi-VN')}</td><td className="num">{pct(r.fails, r.calls)}</td><td className="num">{took(r.midMs)}</td><td className="num">{r.tokens ? r.tokens.toLocaleString('vi-VN') : '—'}</td><td className="num">{usd(r.usd)}</td></tr>)}</tbody>
         </table></div>
       )}
-      <div className="note">{data.since ? `Bắt đầu ghi từ ${day(data.since)}, không có số cũ. ` : 'Bắt đầu ghi từ ngày lên bản này, không có số cũ. '}Mỗi lần app tự thử lại tính là một lượt. Không tính các lượt bot tự kiểm tra. Giữ 100 ngày.</div>
+      <div className="note">{data.since ? `Bắt đầu ghi từ ${day(data.since)}, không có số cũ. ` : 'Bắt đầu ghi từ ngày lên bản này, không có số cũ. '}Mỗi lần app tự thử lại tính là một lượt. Tính cả lượt lỗi, không tính lượt bot tự kiểm tra, nên số lượt có thể khác tab Nhà cung cấp và key. Giữ 100 ngày.</div>
     </Card>
   );
 }

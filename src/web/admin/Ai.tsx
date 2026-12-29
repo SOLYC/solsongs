@@ -41,7 +41,8 @@ export function Ai({days}: {days: string}) {
       <h2 className="sech">Chi tiêu của từng key trên {data.site}</h2>
       <div className="two">{data.keys.map((k, i) => <Key key={i} k={k} span={SPAN[days] ?? ''} />)}</div>
       <Since keys={data.keys} />
-      <div className="note" style={{margin: 0}}>Hai nhà cung cấp không cho đọc chi tiêu từng key qua API, nên app tự cộng mỗi lượt gọi. RunningHub là số tiền họ trả về theo từng lượt; OpenAI tính theo token và bảng giá, có thể lệch chút so với hoá đơn. Lượt gọi hỏng giữa chừng không tính được.</div>
+      <div className="note" style={{margin: 0}}>Hai nhà cung cấp không cho đọc chi tiêu từng key qua API, nên app tự cộng mỗi lượt gọi. RunningHub là số tiền họ trả về theo từng lượt; OpenAI tính theo token và bảng giá, có thể lệch chút so với hoá đơn. Chỉ đếm lượt chạy xong, có cả lượt bot tự kiểm tra; lượt lỗi xem ở tab Lượt gọi và lỗi.</div>
+      <div className="note" style={{margin: 0}}>Trang Billing của OpenAI là tiền của cả ví, gồm bản chính, bản v1 và các lần chạy thử, nên lớn hơn số ở đây.</div>
     </>
   );
 }
