@@ -22,6 +22,9 @@ async function json(url: string, want = 200): Promise<any> {
   });
 }
 
+/** Dau ghi chu khi web tam dung thanh toan: khong phai loi, nhung cung khong ke la "van chay". */
+export const PAUSED = 'đang tạm dừng';
+
 async function one(key: string, label: string, run: () => Promise<string | void>): Promise<HealthCheck> {
   try {
     return {key, label, ok: true, note: (await run()) || undefined};
@@ -59,6 +62,7 @@ export const webChecks = (origin: string, shareCode: () => Promise<string | null
     }),
     one('pay', 'Thanh toán', async () => {
       const p = await json(`${origin}/api/payments/readiness`);
+      if (p.status === 'PAUSED') return `${PAUSED}, khách chỉ nghe thử`;
       if (p.status !== 'READY' && p.status !== 'SIMULATED') throw new Bad('cổng thanh toán đang tắt');
     }),
     one('admin', 'Trang quản trị', async () => {

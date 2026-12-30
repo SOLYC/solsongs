@@ -567,13 +567,14 @@ app.get('/api/payments/readiness', c => {
   const readiness = paymentConfig(c.env as unknown as Record<string, unknown>);
   // Tra APP_ENV that (khong phai moi truong ghi so)
   return c.json({
-    status: readiness.simulated ? 'SIMULATED' : readiness.status, enabled: readiness.enabled || readiness.simulated, provider: readiness.provider,
-    environment: c.env.APP_ENV ?? 'local', simulated: readiness.simulated, videoOpen: videoEnabled(c.env),
+    status: readiness.simulated ? 'SIMULATED' : readiness.paused ? 'PAUSED' : readiness.status, enabled: (readiness.enabled && !readiness.paused) || readiness.simulated, provider: readiness.provider,
+    environment: c.env.APP_ENV ?? 'local', simulated: readiness.simulated, paused: readiness.paused, videoOpen: videoEnabled(c.env),
   });
 });
 
 app.post('/api/payments/vnpay/create', async c => {
   const readiness = paymentConfig(c.env as unknown as Record<string, unknown>);
+  if (readiness.paused) return c.json({error: 'Đang cập nhật tính năng thanh toán. Hiện tại bạn chỉ có thể nghe thử bài hát.'}, 503);
   if (!readiness.simulated && (!readiness.enabled || !readiness.config)) return c.json({error: readiness.status === 'DISABLED' ? 'PAYMENT_DISABLED' : 'PAYMENT_NOT_CONFIGURED'}, 503);
   const body = await c.req.json().catch(() => null) as {orderId?: unknown; chosen?: unknown; products?: unknown; bankCode?: unknown} | null;
   if (!body || typeof body.orderId !== 'string' || typeof body.chosen !== 'number' || !Array.isArray(body.products)) return c.json({error: 'Yêu cầu thanh toán không hợp lệ.'}, 400);

@@ -78,6 +78,7 @@ async function fromDog(req) {
   if (u.host === 'solsong.ai') return w.liveDown ? new R('x', {status: 522}) : (await mf.getWorker('songreel-poc')).fetch(req.url, {headers: {Range: req.headers.get('Range') ?? ''}, redirect: 'manual'});
   if (u.host === 'v1.solsong.ai') {
     if (w.siteDown) return new R('x', {status: 522});
+    if (w.paused && u.pathname === '/api/payments/readiness') return R.json({status: 'PAUSED', enabled: false, paused: true});
     const v1 = await mf.getWorker('songreel-staging');
     return v1.fetch(req.url, {headers: {Range: req.headers.get('Range') ?? ''}, redirect: 'manual'});
   }
@@ -189,6 +190,14 @@ const shown = async () => {
 let b = await shown();
 ok('bang trong admin du 25 muc', Object.keys(b.all).length === 25 && b.groups.length === 5 && b.all.wallet.note === 'còn $80.50' && b.all.probe.state === 'wait', b);
 ok('ghi moc bat dau', b.events.length === 1 && b.events[0].title === 'Bắt đầu theo dõi');
+
+// ── Tam dung thanh toan: khong bao loi, ghi chu ro ──
+w.paused = true;
+ok('tam dung thanh toan khong bao', (await tick(6)) === '' && (await tick(6)) === '');
+b = await shown();
+ok('admin ghi ro dang tam dung', b.all.pay.state === 'ok' && b.all.pay.note.startsWith('đang tạm dừng'), b.all.pay);
+w.paused = false;
+await tick(6);
 
 // ── Loi 1 lan bo qua, 2 lan moi bao, het thi bao on ──
 w.siteDown = true;
