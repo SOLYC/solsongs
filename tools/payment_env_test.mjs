@@ -8,6 +8,7 @@ import {readdirSync, readFileSync} from 'node:fs';
 import {build} from 'esbuild';
 import {convertV4MiniflareOptions, Miniflare, Response as MfResponse} from 'miniflare';
 import {unstable_readConfig} from 'wrangler';
+import {workerModules} from './worker_modules.mjs';
 
 const SECRET = 'fake-vnpay-secret';
 let passed = 0;
@@ -17,7 +18,9 @@ const check = (name, actual, expected) => { assert.deepEqual(actual, expected, n
 const bundled = await build({entryPoints: ['src/worker/payment.ts'], bundle: true, format: 'esm', write: false});
 const {paymentConfig} = await import(`data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString('base64')}`);
 const staging = {...unstable_readConfig({config: 'wrangler.jsonc', env: 'staging'}).vars, VNPAY_HASH_SECRET: SECRET};
-const main = {...unstable_readConfig({config: 'wrangler.jsonc'}).vars, VNPAY_HASH_SECRET: SECRET};
+const {PAYMENT_PAUSED: mainPaused, ...mainVars} = unstable_readConfig({config: 'wrangler.jsonc'}).vars;
+// Cac muc duoi thu luong ban binh thuong; tam dung co muc rieng (7)
+const main = {...mainVars, VNPAY_HASH_SECRET: SECRET};
 check('wrangler staging vars', [staging.APP_ENV, staging.VNPAY_ENV, staging.PAYMENT_MOCK_ENABLED], ['staging', 'test', 'true']);
 check('main has no simulated flag', main.PAYMENT_MOCK_ENABLED, undefined);
 check('video sales on for staging and main', [staging.VIDEO_ENABLED, main.VIDEO_ENABLED], ['true', 'true']);
@@ -64,11 +67,12 @@ for (const [name, o, status] of [
 const OUT = '.wrangler/payment-env-test';
 execSync(`npx wrangler deploy --dry-run --env staging --outdir ${OUT}`, {stdio: 'pipe'});
 const outside = [];
-const start = bindings => new Miniflare(convertV4MiniflareOptions({
-  modules: true, script: readFileSync(`${OUT}/index.js`, 'utf8'), compatibilityDate: '2026-11-01',
+const options = bindings => convertV4MiniflareOptions({
+  modules: workerModules(OUT), compatibilityDate: '2026-11-01',
   d1Databases: {DB: 'payment-env-test'}, kvNamespaces: ['BLOBS'], bindings,
   outboundService(req) { outside.push(req.url); return new MfResponse('blocked', {status: 599}); },
-}));
+});
+const start = bindings => new Miniflare(options(bindings));
 async function prepare(mf) {
   const db = await mf.getD1Database('DB');
   for (const f of readdirSync('migrations').sort()) {
@@ -89,7 +93,7 @@ try {
   const db = await prepare(mf);
   const call = (path, init = {}) => mf.dispatchFetch(`https://v1.solsong.ai${path}`, {redirect: 'manual', ...init});
 
-  check('readiness', await (await call('/api/payments/readiness')).json(), {status: 'READY', enabled: true, provider: 'vnpay', environment: 'staging', simulated: false, videoOpen: true});
+  check('readiness', await (await call('/api/payments/readiness')).json(), {status: 'READY', enabled: true, provider: 'vnpay', environment: 'staging', simulated: false, paused: false, videoOpen: true});
 
   const created = await call('/api/payments/vnpay/create', {
     method: 'POST', headers: {'Content-Type': 'application/json', 'X-Order-Token': 'tok', 'Idempotency-Key': 'payment-env-test-0001'},
@@ -124,7 +128,7 @@ try {
     method: 'POST', headers: {'Content-Type': 'application/json', 'X-Order-Token': token, 'Idempotency-Key': key},
     body: JSON.stringify({orderId: 'o1', chosen: 1, products, bankCode: 'VNPAYQR'}),
   });
-  check('sim readiness', await (await scall('/api/payments/readiness')).json(), {status: 'SIMULATED', enabled: true, provider: 'vnpay', environment: 'staging', simulated: true, videoOpen: true});
+  check('sim readiness', await (await scall('/api/payments/readiness')).json(), {status: 'SIMULATED', enabled: true, provider: 'vnpay', environment: 'staging', simulated: true, paused: false, videoOpen: true});
   check('sim, not the owner', (await buy(['song'], 'payment-env-test-0002', 'other')).status, 403);
   check('sim, nothing granted', (await sdb.prepare('SELECT COUNT(*) AS n FROM entitlements').first()).n, 0);
   const s1 = await buy(['song', 'karaoke'], 'payment-env-test-0003');
@@ -147,7 +151,7 @@ try {
     method: 'POST', headers: {'Content-Type': 'application/json', 'X-Order-Token': 'tok', 'Idempotency-Key': `payment-env-live-${String(++n).padStart(4, '0')}`},
     body: JSON.stringify({orderId: 'o1', chosen: 0, products}),
   });
-  check('live readiness', await (await lcall('/api/payments/readiness')).json(), {status: 'READY', enabled: true, provider: 'vnpay', environment: 'production', simulated: false, videoOpen: false});
+  check('live readiness', await (await lcall('/api/payments/readiness')).json(), {status: 'READY', enabled: true, provider: 'vnpay', environment: 'production', simulated: false, paused: false, videoOpen: false});
   for (const products of [['song', 'sing'], ['song', 'slideshow'], ['song', 'karaoke', 'slideshow', 'sing']]) check(`live refuses ${products}`, (await lbuy(products)).status, 409);
   check('live, nothing written', (await ldb.prepare('SELECT COUNT(*) AS n FROM payment_attempts').first()).n, 0);
   check('live still sells the rest', (await lbuy(['song', 'download', 'acoustic', 'karaoke'])).status, 200);
@@ -260,10 +264,24 @@ try {
   check('other customer pays full', await price('sid-khach', ['song', 'karaoke']), [198000, '19800000']);
   check('not signed in pays full', await price(null, ['song', 'karaoke']), [198000, '19800000']);
   // Bien that cua ban chinh: video dang ban, dung gia
-  check('main readiness', await (await tester.dispatchFetch('https://solsong.ai/api/payments/readiness')).json(), {status: 'READY', enabled: true, provider: 'vnpay', environment: 'production', simulated: false, videoOpen: true});
+  check('main readiness', await (await tester.dispatchFetch('https://solsong.ai/api/payments/readiness')).json(), {status: 'READY', enabled: true, provider: 'vnpay', environment: 'production', simulated: false, paused: false, videoOpen: true});
   await tdb.prepare('UPDATE orders SET unlocked_at = 1').run();
   check('main sells the photo video', await price('sid-khach', ['slideshow']), [99000, '9900000']);
   check('main sells the singing video', await price('sid-khach', ['sing']), [499000, '49900000']);
+
+  // ── 7. Tam dung thanh toan: khong tao giao dich moi, nhung tien cua giao dich da tao truoc van mo khoa ──
+  check('pause is on for main only', [mainPaused, staging.PAYMENT_PAUSED], ['true', undefined]);
+  check('pause does not touch the simulated v1', [paymentConfig({...staging, PAYMENT_PAUSED: 'true'}).simulated, paymentConfig({...staging, PAYMENT_PAUSED: 'true'}).paused], [true, false]);
+  const before = await fresh('hold');
+  const count = async () => (await (await live.getD1Database('DB')).prepare('SELECT COUNT(*) AS n FROM payment_attempts').first()).n;
+  const had = await count();
+  await live.setOptions(options({...main, PAYMENT_PAUSED: mainPaused}));
+  const nowDb = await live.getD1Database('DB');
+  check('paused readiness', await (await lcall('/api/payments/readiness')).json(), {status: 'PAUSED', enabled: false, provider: 'vnpay', environment: 'production', simulated: false, paused: true, videoOpen: true});
+  const no = await lreq('payment-env-paused-01');
+  check('paused refuses a new payment', [no.status, (await no.json()).error.startsWith('Đang cập nhật tính năng thanh toán'), await count()], [503, true, had]);
+  check('paused still settles an earlier payment', await before.send({vnp_TransactionNo: '920'}), [200, '00']);
+  check('paused: the song is unlocked', !!(await nowDb.prepare("SELECT unlocked_at AS u FROM orders WHERE id = 'hold'").first()).u, true);
   check('no outside requests', outside, []);
 } finally {
   await Promise.all([mf.dispose(), sim.dispose(), live.dispose(), tester.dispose()]);

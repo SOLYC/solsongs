@@ -6,7 +6,7 @@ import {type Fault, type Link, LLM, needsOrders, type Orders, redAlert, todos} f
 import {readUsd, type Seen, totals, type Wallet, WALLET_SITE, walletCheck, walletNote} from './openaiWallet';
 import {COMMANDS, hookSecret, tg} from './telegram';
 import {changes} from './release';
-import {webChecks} from './web';
+import {PAUSED, webChecks} from './web';
 
 type Env = {WATCH: DurableObjectNamespace<Watch>; TELEGRAM_BOT_TOKEN?: string; TELEGRAM_CHAT_ID?: string; V1: HealthApi; LIVE: HealthApi};
 type Target = {name: string; origin: string; api: (env: Env) => HealthApi};
@@ -113,7 +113,7 @@ const faults = (s: State, keys: string[]): Fault[] => keys.map(key => ({key, lab
 const boardLink = (t: Target): Link => ({text: 'Mở trang tình trạng', url: `${t.origin}/admin#system`});
 /** Muc cua khach vua kiem tra va dang dat, de noi ro phan nao khong bi anh huong. */
 const FINE: Record<string, string> = {login: 'đăng nhập', listen: 'nghe bài', pay: 'thanh toán'};
-const fine = (s: State) => (s.bad.home || s.bad.db ? [] : (s.last.web?.checks ?? []).filter(c => c.ok && FINE[c.key] && !(c.key === 'login' && (s.bad.gmail || s.bad.turnstile)) && !(c.key === 'pay' && (s.bad.vnpay || s.bad['pay-lost'])) && !c.note?.startsWith('chưa')).map(c => FINE[c.key]));
+const fine = (s: State) => (s.bad.home || s.bad.db ? [] : (s.last.web?.checks ?? []).filter(c => c.ok && FINE[c.key] && !(c.key === 'pay' && c.note?.startsWith(PAUSED)) && !(c.key === 'login' && (s.bad.gmail || s.bad.turnstile)) && !(c.key === 'pay' && (s.bad.vnpay || s.bad['pay-lost'])) && !c.note?.startsWith('chưa')).map(c => FINE[c.key]));
 /** Vi tri cac dong in dam trong tin, theo cach Telegram dem ky tu. */
 function boldAt(text: string, lines: string[] = []) {
   let offset = 0;
