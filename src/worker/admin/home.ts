@@ -212,6 +212,7 @@ export async function homeView(c: Ctx) {
   if (['AD', 'TC', 'QV', 'DH'].includes(s.role)) {
     const pay = paymentConfig(env as unknown as Record<string, unknown>);
     if (pay.simulated) alerts.push({tone: 'stale', tag: 'Môi trường', text: 'Thanh toán giả lập: khách bấm là mở khoá, không có tiền thật.'});
+    else if (pay.paused) alerts.push({tone: 'stale', tag: 'VNPAY', text: 'Đang tạm dừng thanh toán: khách chỉ nghe thử, chưa mua được.'});
     else if (!pay.config) alerts.push({tone: 'p2', tag: 'VNPAY', text: 'Cổng thanh toán chưa bật được trên bản này: khách chưa trả tiền được, không tra soát và hoàn được.'});
     else if (env.VNPAY_ENV !== 'production') alerts.push({tone: 'stale', tag: 'Môi trường', text: 'VNPAY đang chạy sandbox: mọi số tiền là tiền thử.'});
   }
