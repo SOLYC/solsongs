@@ -12,6 +12,7 @@ import {AccountPage} from './AccountPage';
 import {TermsPrompt} from './Privacy';
 import {Chat, useChatUnread, type ShareSong} from './Chat';
 import {Gate} from './Gate';
+import {PaymentPaused} from './PaymentPaused';
 import {PaymentResult} from './PaymentResult';
 import {Result, type Purchase} from './Result';
 import {SongsNav, StudioShell, WaveMark} from './StudioShell';
@@ -150,6 +151,9 @@ function Studio() {
   // Video da mo ban chua (VIDEO_ENABLED cua worker). Ban mock: ?soon=1 de xem luc chua mo
   const [videoOpen, setVideoOpen] = useState(MOCK && !new URLSearchParams(location.search).has('soon'));
   const [paymentSimulated, setPaymentSimulated] = useState(false);
+  // Dang tam dung thanh toan (PAYMENT_PAUSED cua worker): moi nut mua chi mo cua so bao. Ban mock: ?paused=1
+  const [paymentPaused, setPaymentPaused] = useState(MOCK && new URLSearchParams(location.search).has('paused'));
+  const [showPaused, setShowPaused] = useState(false);
   const [paymentResult, setPaymentResult] = useState<PendingPayment | null>(readPendingPayment);
   /** Bo theo doi thanh toan dang cho (khach roi bai do: ve trang chu, mo bai khac, tao bai moi). Ket qua van ve qua IPN cua VNPAY. */
   const dropPendingPayment = (keep?: string) => {
@@ -208,7 +212,7 @@ function Studio() {
   useEffect(() => {
     if (MOCK) { setPaymentEnabled(false); return; }
     let active = true;
-    void getPaymentReadiness().then(r => { if (active) { setPaymentEnabled(r.enabled); setPaymentSimulated(!!r.simulated); setVideoOpen(!!r.videoOpen); } }).catch(() => { if (active) setPaymentEnabled(false); });
+    void getPaymentReadiness().then(r => { if (active) { setPaymentEnabled(r.enabled); setPaymentSimulated(!!r.simulated); setPaymentPaused(!!r.paused); setVideoOpen(!!r.videoOpen); } }).catch(() => { if (active) setPaymentEnabled(false); });
     return () => { active = false; };
   }, []);
 
@@ -282,8 +286,14 @@ function Studio() {
   }, [user?.email]);
 
 
+  /** Dang tam dung thanh toan thi mo cua so bao va tra ve true. */
+  const pausedNow = () => {
+    if (paymentPaused) setShowPaused(true);
+    return paymentPaused;
+  };
+
   const pay = async (p: Purchase): Promise<PaymentAttemptView | void> => {
-    if (!order) return;
+    if (!order || pausedNow()) return;
     setPayError(null);
     try {
       if (MOCK) {
@@ -309,7 +319,7 @@ function Studio() {
   };
 
   const payDownload = async (bankCode?: 'VNPAYQR') => {
-    if (!order) return;
+    if (!order || pausedNow()) return;
     setPayError(null);
     try {
       if (MOCK) {
@@ -326,7 +336,7 @@ function Studio() {
   };
 
   const payKaraoke = async (bankCode?: 'VNPAYQR') => {
-    if (!order) return;
+    if (!order || pausedNow()) return;
     setPayError(null);
     try {
       if (MOCK) {
@@ -344,6 +354,7 @@ function Studio() {
 
   /** Mua goi tai ve cho 1 bai ngay tu trang Album: sang cong VNPAY, loi thi nem ra de trang Album hien. */
   const payAlbumDownload = async (id: string, chosen: number) => {
+    if (pausedNow()) return;
     if (!paymentEnabled) throw new Error('Thanh toán chưa sẵn sàng, bạn thử lại sau ít phút nhé.');
     // Luon tao giao dich moi: khach co the vua huy hoac de qua han lan truoc
     const attempt = await createPayment(id, chosen, ['download'], undefined, true);
@@ -353,7 +364,7 @@ function Studio() {
 
   /** Mua them 1 san pham video sau khi da mo khoa. */
   const payVideo = async (product: 'slideshow' | 'sing', bankCode?: 'VNPAYQR') => {
-    if (!order) return;
+    if (!order || pausedNow()) return;
     setPayError(null);
     try {
       if (MOCK) {
@@ -567,6 +578,7 @@ function Studio() {
           <TermsPrompt user={user} onUser={setUser} />
         </div>
       )}
+      {showPaused && <PaymentPaused onClose={() => setShowPaused(false)} />}
       {showGate && (
         // .studio boc ngoai de CSS v32 (scoped .studio) ap dung; cua so la position: fixed nen khung cao 0
         <div className="studio" style={{minHeight: 0}}>
@@ -619,7 +631,7 @@ function Studio() {
       );
     }
     if (isAlbum) {
-      return <AlbumStudio orderIds={mine} onHome={goHome} onSong={closeAlbum} onNewSong={() => reset()} onBuyDownload={payAlbumDownload} />;
+      return <AlbumStudio orderIds={mine} onHome={goHome} onSong={closeAlbum} onNewSong={() => reset()} onBuyDownload={payAlbumDownload} paymentPaused={paymentPaused} />;
     }
     if (!orderId && !isStarted) return <Home onStart={start} onAlbum={openAlbum} onMine={user ? openSongs : mine.length ? () => setGateReq({kind: 'acct', then: openSongs}) : undefined} />;
     if (!orderId && path === 'entry') {
@@ -699,6 +711,8 @@ function Studio() {
           videoOpen={videoOpen}
           paymentEnabled={paymentEnabled}
           paymentSimulated={paymentSimulated}
+          paymentPaused={paymentPaused}
+          onPaused={() => setShowPaused(true)}
           paymentMessage={paymentMessage}
           onNew={() => reset()}
           onHome={goHome}

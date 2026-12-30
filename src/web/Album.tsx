@@ -241,7 +241,7 @@ function trackState(t: AlbumTrack) {
   return {ok: true, label: 'Đã mở tải về', need: null};
 }
 
-export function AlbumStudio({orderIds, onHome, onSong, onNewSong, onBuyDownload}: {
+export function AlbumStudio({orderIds, onHome, onSong, onNewSong, onBuyDownload, paymentPaused}: {
   /** Cac bai da tao tren trinh duyet nay, moi nhat truoc. */
   orderIds: string[];
   onHome: () => void;
@@ -249,6 +249,8 @@ export function AlbumStudio({orderIds, onHome, onSong, onNewSong, onBuyDownload}
   onNewSong: () => void;
   /** Mua goi tai ve cho 1 bai (chuyen sang cong thanh toan). */
   onBuyDownload: (orderId: string, chosen: number) => Promise<void>;
+  /** Dang tam dung thanh toan: onBuyDownload chi mo cua so bao. */
+  paymentPaused: boolean;
 }) {
   const {user} = useAccount();
   const [orders, setOrders] = useState<OrderView[]>([]);
@@ -406,6 +408,7 @@ export function AlbumStudio({orderIds, onHome, onSong, onNewSong, onBuyDownload}
       return;
     }
     if (st.need === 'dl') {
+      if (paymentPaused) return void onBuyDownload(T.orderId, 0);
       setBusy(true);
       try {
         if (!MOCK) {
