@@ -8,6 +8,7 @@ import {readdirSync, readFileSync} from 'node:fs';
 import {build} from 'esbuild';
 import {convertV4MiniflareOptions, Miniflare, Response as MfResponse} from 'miniflare';
 import {unstable_readConfig} from 'wrangler';
+import {workerModules} from './worker_modules.mjs';
 
 const SECRET = 'fake-vnpay-secret';
 let passed = 0;
@@ -67,7 +68,7 @@ const OUT = '.wrangler/payment-env-test';
 execSync(`npx wrangler deploy --dry-run --env staging --outdir ${OUT}`, {stdio: 'pipe'});
 const outside = [];
 const options = bindings => convertV4MiniflareOptions({
-  modules: true, script: readFileSync(`${OUT}/index.js`, 'utf8'), compatibilityDate: '2026-11-01',
+  modules: workerModules(OUT), compatibilityDate: '2026-11-01',
   d1Databases: {DB: 'payment-env-test'}, kvNamespaces: ['BLOBS'], bindings,
   outboundService(req) { outside.push(req.url); return new MfResponse('blocked', {status: 599}); },
 });
