@@ -302,6 +302,7 @@ export function AlbumStudio({orderIds, onHome, onSong, onNewSong, onBuy, payment
   const [paidId, setPaidId] = useState(focus.paid ? focus.id : null);
   // Cua so mua (ma don) va loi khi mo cong thanh toan
   const [buying, setBuying] = useState<string | null>(null);
+  const [wantDl, setWantDl] = useState(false);
   const [buyError, setBuyError] = useState<string | null>(null);
   // Tang de trinh phat album dung lai (dang nghe thu ban khac trong cua so mua)
   const [hold, setHold] = useState(0);
@@ -488,12 +489,15 @@ export function AlbumStudio({orderIds, onHome, onSong, onNewSong, onBuy, payment
     openGate({kind: 'pay', title: orders.find(o => o.id === id)?.title ?? undefined, then: () => void buy(id, p)});
   };
   /** Nut mua o tung bai va duoi trinh phat: chua mua bai thi mo cua so chon, mua roi thi mua goi tai. */
-  const askBuy = (t: AlbumTrack) => {
+  const askBuy = (t: AlbumTrack, download = false) => {
     if (busy) return;
     if (paymentPaused) return void onBuy(t.orderId, {chosen: 0, products: ['song']});
     setBuyError(null);
     setHold(n => n + 1);
-    if (!t.unlocked) return setBuying(t.orderId);
+    if (!t.unlocked) {
+      setWantDl(download);
+      return setBuying(t.orderId);
+    }
     startBuy(t.orderId, {chosen: orders.find(o => o.id === t.orderId)?.chosen ?? 0, products: ['download']});
   };
 
@@ -633,9 +637,12 @@ export function AlbumStudio({orderIds, onHome, onSong, onNewSong, onBuy, payment
             <b>{need === 'unlock' ? 'Bạn đang nghe thử 40 giây' : isNew ? '✓ Đã thanh toán, nghe trọn bài được rồi' : 'Bài này đã mua'}</b>
             <span>{need === 'unlock' ? 'Mua để nghe trọn bài, gửi link và tải về máy.' : 'Mua thêm gói tải về để lưu nhạc và video vào máy.'}</span>
           </p>
-          <button type="button" className="btn primary wide" disabled={busy} onClick={() => askBuy(t)}>
-            {need === 'unlock' ? `Mua bài này · từ ${vnd(PRICES.song)}` : busy ? 'Đang mở thanh toán…' : `Tải về máy · ${vnd(PRICES.download)}`}
+          <button type="button" className="btn primary wide" disabled={busy} onClick={() => askBuy(t, true)}>
+            {need === 'dl' && busy ? 'Đang mở thanh toán…' : `⬇ Tải về máy · ${vnd(need === 'unlock' ? PRICES.song + PRICES.download : PRICES.download)}`}
           </button>
+          {need === 'unlock' && (
+            <button type="button" className="btn ghost wide" disabled={busy} onClick={() => askBuy(t)}>Chỉ nghe và gửi link · {vnd(PRICES.song)}</button>
+          )}
           {err}
         </div>
       );
@@ -792,6 +799,7 @@ export function AlbumStudio({orderIds, onHome, onSong, onNewSong, onBuy, payment
         <BuySheet
           order={buyingOrder}
           title={buyingOrder.title ?? `Bài hát cho ${buyingOrder.recipient}`}
+          download={wantDl}
           simulated={MOCK || paymentSimulated}
           busy={busy}
           error={buyError}

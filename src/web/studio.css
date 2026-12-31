@@ -1090,7 +1090,7 @@ a.btn{text-decoration:none}
 .studio .al-buy{margin:6px 18px 18px;padding:14px;border-radius:16px;background:rgba(255,255,255,.09);border:1px solid rgba(255,198,61,.5)}
 .studio .al-buy p{margin:0 0 12px;color:#cfc6dd}.studio .al-buy p b{display:block;color:#fff;font-size:15.5px}.studio .al-buy p span{font-size:13.5px;line-height:1.45}
 .studio .al-buy .al-msg{margin:10px 0 0;font-size:13.5px;color:#FFC63D}
-.studio .al-buy .btn{min-height:46px;justify-content:center;text-align:center}.studio .al-buy .wide{width:100%}
+.studio .al-buy .btn{min-height:46px;justify-content:center;text-align:center}.studio .al-buy .wide{width:100%}.studio .al-buy .wide+.wide{margin-top:8px;padding-inline:8px;font-size:14px}
 .studio .al-dl{display:grid;grid-template-columns:1fr 1fr;gap:8px}.studio .al-dl .btn{white-space:nowrap;padding-left:8px;padding-right:8px;font-size:14px}.studio .al-dl .btn:first-child{grid-column:1/-1}
 .studio .al-buy .btn.ghost{border:1.5px solid rgba(255,255,255,.4)!important;color:#fff!important;background:none}
 .studio .al-sheet .al-q{font-weight:700;margin:14px 0 8px;font-size:15px;color:#1b1d28}

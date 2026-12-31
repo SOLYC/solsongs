@@ -17,9 +17,11 @@ export const isAlbumPayment = (paymentId: string) => {
 export type AlbumPurchase = {chosen: number; products: ('song' | 'download')[]};
 
 /** Cua so mua 1 bai chua mo khoa: chon ban 1/2, chon co tai ve hay khong. */
-export function BuySheet({order, title, simulated, busy, error, onListen, onBuy, onClose}: {
+export function BuySheet({order, title, download, simulated, busy, error, onListen, onBuy, onClose}: {
   order: OrderView;
   title: string;
+  /** Mo tu nut "Tai ve may": chon san muc kem tai ve. */
+  download: boolean;
   /** Ban thu: bam la mo khoa, khong tru tien. */
   simulated: boolean;
   busy: boolean;
@@ -30,7 +32,7 @@ export function BuySheet({order, title, simulated, busy, error, onListen, onBuy,
   onClose: () => void;
 }) {
   const [take, setTake] = useState(Math.min(order.chosen ?? 0, order.takes.length - 1));
-  const [withDl, setWithDl] = useState(false);
+  const [withDl, setWithDl] = useState(download);
   const [playing, setPlaying] = useState<number | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
