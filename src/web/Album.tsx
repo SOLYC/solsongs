@@ -6,16 +6,20 @@ import {useAccount} from './account';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import type {AlbumInput, AlbumTheme, LyricTiming} from '../shared/album';
 import {PRICES, takeLyrics, type LyricSection, type OrderView} from '../shared/catalog';
-import {buyDownload, createAlbum, getAlbum, getOrder, getTiming, MOCK, updateAlbum} from './api';
+import {BuySheet, type AlbumPurchase} from './AlbumBuy';
+import {buyDownload, createAlbum, getAlbum, getOrder, getTiming, MOCK, unlockOrder, updateAlbum} from './api';
 import {loadImage, paint, recorderMime, type Frame} from './lyricVideo';
 import {canExportMp4, exportMp4, sliceAudio} from './videoExport';
 import {BEDS, instrumental} from './homeBed';
 import {StudioShell, WaveMark} from './StudioShell';
 import {LegalStrip} from './Solyc';
+import {saveBlob, toWav} from './wav';
 import {Icon, IconBtn, mediaSession, PlayBtn, RepeatBtn, Seek, shareLink} from './PlayerControls';
 
 const PREVIEW_SEC = 40;
 const ALBUM_KEY = 'solsongs_album';
+/** Cac bai dang chon theo thu tu, ca bai chua mua: link album tren server chi tra bai da mua. */
+const PICKS_KEY = 'solsongs_album_picks';
 const SAVE_DELAY_MS = 1500;
 
 const vnd = (n: number) => `${n.toLocaleString('vi-VN')}đ`;
@@ -204,12 +208,30 @@ function useLyricPlayer(canvas: React.RefObject<HTMLCanvasElement | null>, meta:
 
 // ── Album cua khach ─────────────────────────────────────────────────────────
 type Saved = {code: string; token: string};
+/** File nhac MP3 co ten bai, anh bia, loi (can goi tai ve). */
+const mp3Url = (t: AlbumTrack) => (MOCK ? t.audioUrl : `/api/orders/${t.orderId}/mp3/${t.take}`);
 
 const readSaved = (): Saved | null => {
   try {
     return JSON.parse(localStorage.getItem(ALBUM_KEY) ?? 'null');
   } catch {
     return null;
+  }
+};
+
+const readPicks = (code: string): string[] => {
+  try {
+    const v = JSON.parse(localStorage.getItem(PICKS_KEY) ?? 'null') as {code?: string; ids?: unknown} | null;
+    return v?.code === code && Array.isArray(v.ids) ? v.ids.filter(x => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+};
+const savePicks = (code: string, ids: string[]) => {
+  try {
+    localStorage.setItem(PICKS_KEY, JSON.stringify({code, ids}));
+  } catch {
+    /* trinh duyet chan luu */
   }
 };
 
@@ -241,18 +263,20 @@ function trackState(t: AlbumTrack) {
   return {ok: true, label: 'Đã mở tải về', need: null};
 }
 
-export function AlbumStudio({orderIds, onHome, onSong, onNewSong, onBuyDownload, paymentPaused}: {
+export function AlbumStudio({orderIds, onHome, onSong, onNewSong, onBuy, paymentPaused, paymentSimulated}: {
   /** Cac bai da tao tren trinh duyet nay, moi nhat truoc. */
   orderIds: string[];
   onHome: () => void;
   onSong: () => void;
   onNewSong: () => void;
-  /** Mua goi tai ve cho 1 bai (chuyen sang cong thanh toan). */
-  onBuyDownload: (orderId: string, chosen: number) => Promise<void>;
-  /** Dang tam dung thanh toan: onBuyDownload chi mo cua so bao. */
+  /** Mua bai va/hoac goi tai ve cho 1 bai (chuyen sang cong thanh toan, xong quay lai album). */
+  onBuy: (orderId: string, p: AlbumPurchase) => Promise<void>;
+  /** Dang tam dung thanh toan: onBuy chi mo cua so bao. */
   paymentPaused: boolean;
+  /** Ban thu v1: bam la mo khoa. */
+  paymentSimulated: boolean;
 }) {
-  const {user} = useAccount();
+  const {user, openGate} = useAccount();
   const [orders, setOrders] = useState<OrderView[]>([]);
   const [title, setTitle] = useState('');
   const [forName, setForName] = useState('');
@@ -268,7 +292,20 @@ export function AlbumStudio({orderIds, onHome, onSong, onNewSong, onBuyDownload,
   const [drag, setDrag] = useState<{from: number; to: number} | null>(null);
   // Bai dang phat o phong nghe (to dam ben trai) va yeu cau phat khi bam vao bai
   const [curId, setCurId] = useState<string | null>(null);
-  const [req, setReq] = useState<{orderId: string; n: number} | null>(null);
+  const [req, setReq] = useState<{orderId: string; n: number; quiet?: boolean} | null>(null);
+  // Vua thanh toan xong hoac tu link album sang (?album=1&song=<don>[&paid=1]): chon san bai do va cuon toi nut tai/mua
+  const [focus] = useState(() => {
+    const p = new URLSearchParams(location.search);
+    return {id: p.get('song'), paid: p.has('paid')};
+  });
+  const focused = useRef(false);
+  const [paidId, setPaidId] = useState(focus.paid ? focus.id : null);
+  // Cua so mua (ma don) va loi khi mo cong thanh toan
+  const [buying, setBuying] = useState<string | null>(null);
+  const [buyError, setBuyError] = useState<string | null>(null);
+  // Tang de trinh phat album dung lai (dang nghe thu ban khac trong cua so mua)
+  const [hold, setHold] = useState(0);
+  const [wavId, setWavId] = useState<string | null>(null);
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
   // Bai dang dung video (tien do %) va file da dung xong (bam lai de tai lai)
@@ -307,6 +344,11 @@ export function AlbumStudio({orderIds, onHome, onSong, onNewSong, onBuyDownload,
         setForName(v => v || first.recipient);
         setSub(v => v || first.occasion);
       }
+      if (focus.id && !focused.current && ok.some(o => o.id === focus.id)) {
+        focused.current = true;
+        setReq(r => ({orderId: focus.id!, n: (r?.n ?? 0) + 1, quiet: true}));
+        window.setTimeout(() => document.querySelector('.al-buy')?.scrollIntoView({block: 'center'}), 80);
+      }
     });
     return () => {
       stop = true;
@@ -323,9 +365,10 @@ export function AlbumStudio({orderIds, onHome, onSong, onNewSong, onBuyDownload,
         if (a.sub) setSub(a.sub);
         setTheme(a.theme);
         if (a.coverUrl) setCover(await loadImage(a.coverUrl));
-        const inAlbum = new Set(a.tracks.map(t => t.orderId));
-        if (a.tracks.length) setOrder(a.tracks.map(t => t.orderId));
-        if (a.tracks.length) setOff(Object.fromEntries(orderIds.map(id => [id, !inAlbum.has(id)])));
+        // Bai chua mua khong co trong a.tracks: lay tu danh sach nho tren trinh duyet, khong thi mat khoi album
+        const inAlbum = new Set([...readPicks(saved.code), ...a.tracks.map(t => t.orderId)]);
+        if (inAlbum.size) setOrder([...inAlbum]);
+        if (inAlbum.size) setOff(Object.fromEntries(orderIds.map(id => [id, !inAlbum.has(id)])));
       })
       .catch(() => undefined);
   }, []);
@@ -333,32 +376,48 @@ export function AlbumStudio({orderIds, onHome, onSong, onNewSong, onBuyDownload,
   // Luu album (tao lan dau, sau do cap nhat) khi da co anh bia
   const input: AlbumInput = {title, forName, sub, theme, orderIds: selected.filter(t => !t.sample).map(t => t.orderId)};
   const inputKey = JSON.stringify(input);
+  const saveAlbum = async () => {
+    try {
+      if (saved) {
+        await updateAlbum(saved.code, saved.token, input, coverFile);
+        savePicks(saved.code, input.orderIds);
+      } else {
+        if (!MOCK && !user) {
+          setStatus('Đăng nhập để lưu album và lấy link.');
+          return;
+        }
+        const s = await createAlbum(input, coverFile);
+        setSaved(s);
+        savePicks(s.code, input.orderIds);
+        try {
+          localStorage.setItem(ALBUM_KEY, JSON.stringify(s));
+        } catch {
+          /* trinh duyet chan luu */
+        }
+      }
+      setCoverFile(null);
+    } catch (e) {
+      setStatus(`Chưa lưu được album: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+  // Lan luu dang hen gio hoac dang chay: sang cong thanh toan thi luu xong da, khong mat ten va anh bia vua sua
+  const pending = useRef<{timer: number; run: () => Promise<void>} | null>(null);
+  const saving = useRef<Promise<void>>(Promise.resolve());
+  const flushSave = () => {
+    const p = pending.current;
+    if (p) {
+      window.clearTimeout(p.timer);
+      pending.current = null;
+      saving.current = p.run();
+    }
+    return saving.current;
+  };
   // Luu ngay khi co bai that (link album hien luon), hoac khi co anh bia
   useEffect(() => {
     if (!cover && !real.length) return;
-    const id = window.setTimeout(async () => {
-      try {
-        if (saved) {
-          await updateAlbum(saved.code, saved.token, input, coverFile);
-        } else {
-          if (!MOCK && !user) {
-            setStatus('Đăng nhập để lưu album và lấy link.');
-            return;
-          }
-          const s = await createAlbum(input, coverFile);
-          setSaved(s);
-          try {
-            localStorage.setItem(ALBUM_KEY, JSON.stringify(s));
-          } catch {
-            /* trinh duyet chan luu */
-          }
-        }
-        setCoverFile(null);
-      } catch (e) {
-        setStatus(`Chưa lưu được album: ${e instanceof Error ? e.message : String(e)}`);
-      }
-    }, SAVE_DELAY_MS);
-    return () => window.clearTimeout(id);
+    const timer = window.setTimeout(() => void flushSave(), SAVE_DELAY_MS);
+    pending.current = {timer, run: saveAlbum};
+    return () => window.clearTimeout(timer);
   }, [inputKey, cover, coverFile, real.length]);
 
   const pickCover = async (f: File | undefined) => {
@@ -398,34 +457,65 @@ export function AlbumStudio({orderIds, onHome, onSong, onNewSong, onBuyDownload,
     a.remove();
   };
 
+  /** Mua: sang cong thanh toan (ban thu thi mo khoa ngay) roi quay lai album dung bai nay. */
+  const buy = async (id: string, p: AlbumPurchase) => {
+    setBusy(true);
+    setBuyError(null);
+    try {
+      if (MOCK) {
+        const o = p.products.includes('song')
+          ? await unlockOrder(id, {chosen: p.chosen, download: p.products.includes('download'), acoustic: false, karaoke: false})
+          : await buyDownload(id);
+        setOrders(list => list.map(x => (x.id === o.id ? o : x)));
+        setPaidId(id);
+        setReq(r => ({orderId: id, n: (r?.n ?? 0) + 1, quiet: true}));
+        window.setTimeout(() => document.querySelector('.al-buy')?.scrollIntoView({block: 'center'}), 80);
+      } else {
+        await flushSave();
+        await onBuy(id, p);
+      }
+      setBuying(null);
+    } catch (e) {
+      setBuyError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  /** Chua dang nhap thi dang nhap truoc, xong mua tiep. */
+  const startBuy = (id: string, p: AlbumPurchase) => {
+    if (MOCK || user) return void buy(id, p);
+    setBuying(null);
+    openGate({kind: 'pay', title: orders.find(o => o.id === id)?.title ?? undefined, then: () => void buy(id, p)});
+  };
+  /** Nut mua o tung bai va duoi trinh phat: chua mua bai thi mo cua so chon, mua roi thi mua goi tai. */
+  const askBuy = (t: AlbumTrack) => {
+    if (busy) return;
+    if (paymentPaused) return void onBuy(t.orderId, {chosen: 0, products: ['song']});
+    setBuyError(null);
+    setHold(n => n + 1);
+    if (!t.unlocked) return setBuying(t.orderId);
+    startBuy(t.orderId, {chosen: orders.find(o => o.id === t.orderId)?.chosen ?? 0, products: ['download']});
+  };
+
+  const saveWav = async (t: AlbumTrack) => {
+    setWavId(t.orderId);
+    setStatus('');
+    try {
+      const year = String(new Date(orders.find(o => o.id === t.orderId)?.createdAt ?? Date.now()).getFullYear());
+      saveBlob(await toWav(mp3Url(t), {title: t.title, artist: 'Solsong', year, comment: 'solsong.ai', copyright: `© ${year} Solsong`}), `${fileName(t.title)} (WAV).wav`);
+    } catch (e) {
+      setStatus(`Chưa tải được WAV: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setWavId(null);
+    }
+  };
+
   /** Nut tai o tung bai: da dung thi tai lai, chua mua goi tai thi mua, con lai dung video roi tu tai ve. */
   const exportTrack = async (T: AlbumTrack) => {
     if (busy) return;
     const st = trackState(T);
     if (files[T.orderId]) return saveFile(files[T.orderId]);
-    if (st.need === 'unlock') {
-      setStatus('Bài này mới có bản nghe thử. Mở khoá bài hát ở trang Bài hát trước.');
-      return;
-    }
-    if (st.need === 'dl') {
-      if (paymentPaused) return void onBuyDownload(T.orderId, 0);
-      setBusy(true);
-      try {
-        if (!MOCK) {
-          setStatus('Đang mở cổng thanh toán VNPAY…');
-          await onBuyDownload(T.orderId, orders.find(o => o.id === T.orderId)?.chosen ?? 0);
-          return;
-        }
-        const o = await buyDownload(T.orderId);
-        setOrders(list => list.map(x => (x.id === o.id ? o : x)));
-        setStatus(`✓ Đã mở khoá tải về cho “${T.title}” (${vnd(PRICES.download)}, giả lập). Bấm ⬇ Video để tải.`);
-      } catch (e) {
-        setStatus(e instanceof Error ? e.message : String(e));
-      } finally {
-        setBusy(false);
-      }
-      return;
-    }
+    if (st.need) return askBuy(T);
     if (!cover) {
       setStatus('Hãy tải ảnh bìa lên trước khi tải video.');
       return;
@@ -505,7 +595,6 @@ export function AlbumStudio({orderIds, onHome, onSong, onNewSong, onBuyDownload,
 
   const dlButton = (t: AlbumTrack) => {
     const s = trackState(t);
-    if (s.need === 'unlock') return <span className="st2">{s.label}</span>;
     if (exp?.id === t.orderId)
       return (
         <button type="button" className="vdl busy" disabled>
@@ -514,12 +603,12 @@ export function AlbumStudio({orderIds, onHome, onSong, onNewSong, onBuyDownload,
         </button>
       );
     const has = !!files[t.orderId];
-    const label = has ? '✓ Đã tải' : s.need === 'dl' ? `Mở khoá tải · ${vnd(PRICES.download)}` : '⬇ Video';
+    const label = has ? '✓ Đã tải' : s.need === 'unlock' ? 'Mua bài' : s.need === 'dl' ? 'Mua gói tải' : '⬇ Video';
     return (
       <button
         type="button"
-        className={['vdl', has && 'done', s.need === 'dl' && 'pay'].filter(Boolean).join(' ')}
-        title={has ? 'Tải lại video' : s.need === 'dl' ? 'Mở khoá tải về cho bài này' : 'Dựng và tải video 9:16 (MP4)'}
+        className={['vdl', has && 'done', s.need && 'pay'].filter(Boolean).join(' ')}
+        title={has ? 'Tải lại video' : s.need === 'unlock' ? `Mua bài này, từ ${vnd(PRICES.song)}` : s.need === 'dl' ? `Mua gói tải về cho bài này, ${vnd(PRICES.download)}` : 'Dựng và tải video 9:16 (MP4)'}
         disabled={busy}
         onClick={e => {
           e.preventDefault();
@@ -530,6 +619,44 @@ export function AlbumStudio({orderIds, onHome, onSong, onNewSong, onBuyDownload,
       </button>
     );
   };
+
+  /** Khung duoi trinh phat, theo bai dang chon: mua bai, mua goi tai, hoac tai ve. */
+  const buyBar = (t: AlbumTrack) => {
+    if (t.sample) return null;
+    const need = trackState(t).need;
+    const isNew = paidId === t.orderId;
+    const err = buyError && !buying ? <p className="al-msg" role="alert">{buyError}</p> : null;
+    if (need)
+      return (
+        <div className="al-buy">
+          <p>
+            <b>{need === 'unlock' ? 'Bạn đang nghe thử 40 giây' : isNew ? '✓ Đã thanh toán, nghe trọn bài được rồi' : 'Bài này đã mua'}</b>
+            <span>{need === 'unlock' ? 'Mua để nghe trọn bài, gửi link và tải về máy.' : 'Mua thêm gói tải về để lưu nhạc và video vào máy.'}</span>
+          </p>
+          <button type="button" className="btn primary wide" disabled={busy} onClick={() => askBuy(t)}>
+            {need === 'unlock' ? `Mua bài này · từ ${vnd(PRICES.song)}` : busy ? 'Đang mở thanh toán…' : `Tải về máy · ${vnd(PRICES.download)}`}
+          </button>
+          {err}
+        </div>
+      );
+    return (
+      <div className="al-buy">
+        <p>
+          <b>{isNew ? '✓ Đã thanh toán, tải về được rồi' : 'Tải về máy'}</b>
+          <span>Lưu “{t.title}” vào máy</span>
+        </p>
+        <div className="al-dl">
+          <a className="btn primary" href={mp3Url(t)} download={`${fileName(t.title)}.mp3`}>⬇ Nhạc · MP3</a>
+          <button type="button" className="btn ghost" disabled={!!wavId} onClick={() => void saveWav(t)}>{wavId === t.orderId ? 'Đang tạo WAV…' : '⬇ Nhạc · WAV'}</button>
+          <button type="button" className="btn ghost" disabled={busy} onClick={() => void exportTrack(t)}>
+            {exp?.id === t.orderId ? `Đang dựng ${exp.pct}%` : files[t.orderId] ? '✓ Video · MP4' : '⬇ Video · MP4'}
+          </button>
+        </div>
+        {status && <p className="al-msg">{status}</p>}
+      </div>
+    );
+  };
+  const buyingOrder = orders.find(o => o.id === buying);
 
   return (
     <StudioShell onHome={onHome} tab="album" onSong={onSong} wide>
@@ -633,7 +760,11 @@ export function AlbumStudio({orderIds, onHome, onSong, onNewSong, onBuyDownload,
                 )}
               </div>
             </div>
-            <p className="note">Bấm <b>⬇ Video</b> ở từng bài để tải video 9:16 (MP4) về máy: ảnh bìa trong khung polaroid, sóng âm chạy theo nhạc.</p>
+            <p className="note">
+              {selected.some(t => !t.unlocked)
+                ? 'Bài chưa mua phát 40 giây nghe thử. Mua và tải về ngay ở đây, không cần quay lại trang Bài hát.'
+                : <>Bấm <b>⬇ Video</b> ở từng bài để tải video 9:16 (MP4) về máy: ảnh bìa trong khung polaroid, sóng âm chạy theo nhạc.</>}
+            </p>
             <div className="mstatus light" aria-live="polite">{status}</div>
             {/* Canvas an de dung video khi tai ve */}
             <canvas ref={canvas} width={720} height={1280} hidden />
@@ -645,7 +776,7 @@ export function AlbumStudio({orderIds, onHome, onSong, onNewSong, onBuyDownload,
               <span className="ratio">9:16</span>
             </div>
             <div className="al-preview">
-              <AlbumPlayer meta={meta} tracks={preview} hint={hint} request={req} onCur={setCurId} />
+              <AlbumPlayer meta={meta} tracks={preview} hint={hint} request={req} onCur={setCurId} hold={hold} extra={buyBar} />
             </div>
             <div className="quote">
               <div className="now"><span>Link album</span><span className="lvl">CHIA SẺ</span></div>
@@ -657,6 +788,21 @@ export function AlbumStudio({orderIds, onHome, onSong, onNewSong, onBuyDownload,
           </section>
         </div>
       </section>
+      {buyingOrder && (
+        <BuySheet
+          order={buyingOrder}
+          title={buyingOrder.title ?? `Bài hát cho ${buyingOrder.recipient}`}
+          simulated={MOCK || paymentSimulated}
+          busy={busy}
+          error={buyError}
+          onListen={() => setHold(n => n + 1)}
+          onBuy={p => startBuy(buyingOrder.id, p)}
+          onClose={() => {
+            setBuying(null);
+            setBuyError(null);
+          }}
+        />
+      )}
     </StudioShell>
   );
 }
@@ -666,13 +812,18 @@ export function AlbumStudio({orderIds, onHome, onSong, onNewSong, onBuyDownload,
  * Trinh phat album kieu link /a/ (khung video lyric, thanh tua, dieu khien, danh sach bai).
  * Dung cho trang nguoi nhan mo link va cot "Phong nghe" cua xuong album (xem truoc dung nhu ban gui di).
  */
-function AlbumPlayer({meta, tracks, error = null, hint, request, onCur, children}: {
+function AlbumPlayer({meta, tracks, error = null, hint, request, onCur, hold = 0, extra, children}: {
   meta: Meta | null;
   tracks: AlbumTrack[];
   error?: string | null;
   hint: string;
   /** Yeu cau phat 1 bai tu ben ngoai (bam vao bai o cot trai); `n` tang moi lan bam. */
-  request?: {orderId: string; n: number} | null;
+  /** `quiet`: chi chon bai, khong phat. */
+  request?: {orderId: string; n: number; quiet?: boolean} | null;
+  /** Tang thi dung phat (dang nghe thu ban khac o cua so mua). */
+  hold?: number;
+  /** Khung duoi nut dieu khien cho bai dang chon (mua, tai ve). */
+  extra?: (t: AlbumTrack) => React.ReactNode;
   /** Bao bai dang chon de cot trai to dam. */
   onCur?: (orderId: string | null) => void;
   children?: React.ReactNode;
@@ -707,13 +858,26 @@ function AlbumPlayer({meta, tracks, error = null, hint, request, onCur, children
   // Danh sach doi (vd bo chon bai dang phat): quay ve bai dau
   const ids = tracks.map(t => t.orderId).join('|');
   const T = tracks[cur] ?? tracks[0];
+  const curKey = useRef<string | null>(null);
   useEffect(() => {
+    // Doi thu tu hoac them/bot bai: van giu dung bai dang chon
+    const at = tracks.findIndex(t => t.orderId === curKey.current);
+    if (at >= 0) {
+      if (at !== cur) setCur(at);
+      return;
+    }
     if (cur < tracks.length) return;
     player.stop();
     setCur(0);
     setPos(0);
   }, [ids]);
-  useEffect(() => onCur?.(T?.orderId ?? null), [T?.orderId]);
+  useEffect(() => {
+    curKey.current = T?.orderId ?? null;
+    onCur?.(T?.orderId ?? null);
+  }, [T?.orderId]);
+  useEffect(() => {
+    if (hold) player.stop();
+  }, [hold]);
 
   useEffect(() => {
     if (meta && !player.isPlaying && pos === 0) player.still();
@@ -775,7 +939,11 @@ function AlbumPlayer({meta, tracks, error = null, hint, request, onCur, children
   useEffect(() => {
     if (!request) return;
     const i = tracks.findIndex(t => t.orderId === request.orderId);
-    if (i >= 0) void playFrom(i);
+    if (i < 0) return;
+    if (!request.quiet) return void playFrom(i);
+    player.stop();
+    setCur(i);
+    setPos(0);
   }, [request?.n]);
 
   // Man hinh khoa dien thoai
@@ -839,6 +1007,7 @@ function AlbumPlayer({meta, tracks, error = null, hint, request, onCur, children
             <IconBtn label="Bài sau" big disabled={!tracks.length} onClick={() => skip(1)}>{Icon.next}</IconBtn>
             <RepeatBtn mode={repeat} label={repeatLabel} onClick={() => setRepeat(r => (r + 1) % 3)} />
           </div>
+          {T && extra?.(T)}
           {tracks.length > 0 && (
             <div className="pl-list">
               <div className="grab" />
@@ -880,6 +1049,20 @@ export function AlbumPublic({code, onCreate}: {code: string; onCreate: () => voi
   const [meta, setMeta] = useState<Meta | null>(null);
   const [tracks, setTracks] = useState<AlbumTrack[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // Chu album mo link tren trinh duyet da tao album. Ban mock: ?own=1
+  const [isMine] = useState(() => readSaved()?.code === code || (MOCK && new URLSearchParams(location.search).has('own')));
+  const bar = (t: AlbumTrack) =>
+    t.dlPaid ? (
+      <div className="al-buy">
+        <p><b>Tải bài này về máy</b><span>{isMine ? 'Người nhận mở link cũng tải được' : 'Người tặng đã mua gói tải về'}</span></p>
+        <a className="btn primary wide" href={mp3Url(t)} download={`${fileName(t.title)}.mp3`}>⬇ Tải bài hát · MP3</a>
+      </div>
+    ) : isMine ? (
+      <div className="al-buy">
+        <p><b>Đây là album của bạn</b><span>Người nhận chỉ nghe được. Muốn tải về thì mua thêm gói tải.</span></p>
+        <a className="btn primary wide" href={`/?${MOCK ? 'mock=1&' : ''}album=1&song=${encodeURIComponent(t.orderId)}`}>Tải về máy · {vnd(PRICES.download)}</a>
+      </div>
+    ) : null;
 
   useEffect(() => {
     getAlbum(code)
@@ -894,7 +1077,7 @@ export function AlbumPublic({code, onCreate}: {code: string; onCreate: () => voi
 
   return (
     <div className="studio sp-page">
-      <AlbumPlayer meta={meta} tracks={tracks} error={error} hint="Bấm ▶ để nghe album">
+      <AlbumPlayer meta={meta} tracks={tracks} error={error} hint="Bấm ▶ để nghe album" extra={bar}>
         <div className="sp-foot">
           <p>Được tạo trên <b>Solsong</b> — Sound you can see.</p>
           <button className="btn primary" onClick={onCreate}>Tạo bài hát tặng người bạn thương →</button>
