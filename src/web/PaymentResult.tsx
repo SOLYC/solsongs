@@ -15,11 +15,13 @@ const fmtTime = (ms: number | null) => (ms ? new Date(ms).toLocaleString('vi-VN'
  * Man hinh ket qua thanh toan cho khach sau khi VNPAY chuyen ve (Return URL).
  * Trang thai lay tu may chu (da xac nhan qua IPN), khong tin tham so tren URL.
  */
-export function PaymentResult({paymentId, onOpenOrder, onHome, onAlbum}: {
+export function PaymentResult({paymentId, onOpenOrder, onHome, onAlbum, onBackToAlbum}: {
   paymentId: string;
   onOpenOrder: (orderId: string) => void;
   onHome: () => void;
   onAlbum: () => void;
+  /** Giao dich mo tu trang Album: xong thi quay lai album dung bai do, khong dung o man nay. */
+  onBackToAlbum?: (orderId: string, paid: boolean) => void;
 }) {
   const [r, setR] = useState<PaymentResultView | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -32,6 +34,7 @@ export function PaymentResult({paymentId, onOpenOrder, onHome, onAlbum}: {
       getPaymentResult(paymentId)
         .then(v => {
           if (stop) return;
+          if (v.status === 'PAID' && onBackToAlbum) return onBackToAlbum(v.orderId, true);
           setR(v);
           // IPN co the den sau Return URL vai giay: dang cho thi hoi lai
           if (['PENDING', 'CREATED'].includes(v.status) && ++polls < MAX_POLLS) timer = setTimeout(load, POLL_MS);
@@ -92,8 +95,8 @@ export function PaymentResult({paymentId, onOpenOrder, onHome, onAlbum}: {
           )}
           {r && (
             <div style={{display: 'grid', gap: 10, marginTop: 14}}>
-              <button className="btn primary big wide" onClick={() => onOpenOrder(r.orderId)}>
-                {kind === 'ok' ? '🎧 Nghe bài hát của bạn' : kind === 'fail' ? 'Thanh toán lại' : 'Xem đơn hàng'}
+              <button className="btn primary big wide" onClick={() => (onBackToAlbum ? onBackToAlbum(r.orderId, false) : onOpenOrder(r.orderId))}>
+                {onBackToAlbum ? 'Quay lại album' : kind === 'ok' ? '🎧 Nghe bài hát của bạn' : kind === 'fail' ? 'Thanh toán lại' : 'Xem đơn hàng'}
               </button>
               <button className="btn ghost sm" onClick={onHome}>Về trang chủ</button>
             </div>
