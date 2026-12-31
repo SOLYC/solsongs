@@ -22,6 +22,7 @@ import {PolicyPage} from './Policy';
 import {policyFromPath} from './policies';
 import {Claim} from './Claim';
 import {Waiting} from './Waiting';
+import {isAlbumPayment, markAlbumPayment, type AlbumPurchase} from './AlbumBuy';
 import {NoAccess} from './NoAccess';
 import {Wizard} from './Wizard';
 import {Entry, OwnStudio} from './OwnStudio';
@@ -357,12 +358,13 @@ function Studio() {
     }
   };
 
-  /** Mua goi tai ve cho 1 bai ngay tu trang Album: sang cong VNPAY, loi thi nem ra de trang Album hien. */
-  const payAlbumDownload = async (id: string, chosen: number) => {
+  /** Mua bai hoac goi tai ve ngay tu trang Album: sang cong VNPAY, loi thi nem ra de trang Album hien. */
+  const payFromAlbum = async (id: string, p: AlbumPurchase) => {
     if (pausedNow()) return;
     if (!paymentEnabled) throw new Error('Thanh toán chưa sẵn sàng, bạn thử lại sau ít phút nhé.');
     // Luon tao giao dich moi: khach co the vua huy hoac de qua han lan truoc
-    const attempt = await createPayment(id, chosen, ['download'], undefined, true);
+    const attempt = await createPayment(id, p.chosen, p.products, undefined, true);
+    markAlbumPayment(attempt.paymentId);
     try { sessionStorage.setItem(PAYMENT_KEY, JSON.stringify({paymentId: attempt.paymentId, orderId: attempt.orderId})); } catch { /* ignore storage restrictions */ }
     location.assign(attempt.paymentUrl);
   };
@@ -655,6 +657,13 @@ function Studio() {
             goHome();
           }}
           onAlbum={openAlbum}
+          onBackToAlbum={isAlbumPayment(resultPaymentId) ? (id, paid) => {
+            setResultPaymentId(null);
+            setPaymentResult(null);
+            try { sessionStorage.removeItem(PAYMENT_KEY); } catch { /* ignore storage restrictions */ }
+            history.replaceState(null, '', qs(`album=1&song=${encodeURIComponent(id)}${paid ? '&paid=1' : ''}`));
+            setIsAlbum(true);
+          } : undefined}
         />
       );
     }
@@ -665,7 +674,7 @@ function Studio() {
       );
     }
     if (isAlbum) {
-      return <AlbumStudio orderIds={mine} onHome={goHome} onSong={closeAlbum} onNewSong={() => reset()} onBuyDownload={payAlbumDownload} paymentPaused={paymentPaused} />;
+      return <AlbumStudio orderIds={mine} onHome={goHome} onSong={closeAlbum} onNewSong={() => reset()} onBuy={payFromAlbum} paymentPaused={paymentPaused} paymentSimulated={paymentSimulated} />;
     }
     if (!orderId && !isStarted) return <Home onStart={start} onAlbum={openAlbum} onMine={user ? openSongs : mine.length ? () => setGateReq({kind: 'acct', then: openSongs}) : undefined} />;
     if (!orderId && path === 'entry') {
