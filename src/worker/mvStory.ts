@@ -1,5 +1,5 @@
 // MV ke chuyen theo workflow CAM V1.1 (ref/CAM_CREATIVE_AI_MV_PIPELINE_V1_1), chay het tren RunningHub:
-//   timing  : Whisper (OpenAI) nghe ban thu + can vao loi -> moc tung cau -> chia beat (moi cau 1 beat, nhac dao rieng)
+//   timing  : Whisper nghe ban thu + can vao loi -> moc tung cau -> chia beat (moi cau 1 beat, nhac dao rieng)
 //   script  : GPT viet truc chuyen, gom beat thanh SQ 5-15s, asset toi thieu (chr/loc/prop) va ShotSpec tung SQ
 //   sheets  : Seedream 5.5 ve character master (3 khung), location plate, prop master theo template CAM
 //   frames  : Seedream 5.5 ve 1 keyframe moi SQ (de khach duyet, va lam anh tham chieu khi quay)

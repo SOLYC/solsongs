@@ -34,7 +34,7 @@ export type Env = {
   /** Cloudflare Turnstile: site key (var, gui cho trinh duyet) va secret (kiem token o may chu). */
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET?: string;
-  /** Whisper de do moc loi cho MV Pro. Khong co thi dung moc uoc luong. */
+  /** LLM viet loi, soat anh (llm.ts). */
   OPENAI_API_KEY?: string;
   /** Gmail gui email "bai hat da xong" (App Password). Thieu thi don ghi email_status = 'unconfigured'. */
   SMTP_GMAIL_USER?: string;
@@ -43,7 +43,7 @@ export type Env = {
   CLAIMS_EMAIL?: string;
   /** 'off' thi tat Music Director (phan tich cau chuyen + dao dien am nhac), dung bang style cu. */
   MUSIC_DIRECTOR?: string;
-  /** Workers AI (Whisper nghe giong tach de do moc loi). */
+  /** Workers AI: Whisper nghe giong tach, du phong cho Whisper tren Modal (lyricSync.ts). */
   AI?: Ai;
   /** Payment and Admin configuration. All payment routes fail closed unless explicitly enabled. */
   APP_ENV?: string;

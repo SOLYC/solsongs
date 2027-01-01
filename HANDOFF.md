@@ -65,8 +65,8 @@ Bài hát tặng riêng: trang chủ → khách điền bảng hỏi → AI vi�
   - Cron chạy mỗi phút để xử lý tiếp các đơn mà khách đã đóng tab.
 - **D1 `songreel`** (`1acf107e-…`): bảng `orders` và `mvs`, xem `migrations/`. `0003_acoustic.sql` thêm cột `orders.acoustic`; `0004_mv_story.sql` thêm `mvs.story` và `mvs.approved_at`; `0007_regens.sql` thêm `orders.regens` (tạo lại); `0010_karaoke_paid.sql` thêm `orders.karaoke_paid` (karaoke trả phí). **Deploy bản có cột mới phải chạy `wrangler d1 migrations apply songreel --remote` trước.**
 - **KV `songreel-blobs`** (`0be48f4b…`): lưu mp3 và ảnh bìa. Dùng KV vì token wrangler không có quyền R2.
-- **Secrets:** `RUNNINGHUB_API_KEY`, `OPENAI_API_KEY` (LLM và Whisper); từ 2026-12-25 bản chính và v1 dùng key riêng, ví RunningHub vẫn chung và `SMTP_GMAIL_USER` / `SMTP_GMAIL_APP_PASSWORD` (gửi mọi email, xem `docs/GMAIL.md`). Bản local nằm trong `.dev.vars` (đã gitignore).
-- **Workers AI** (binding `AI`): Whisper `@cf/openai/whisper` đo mốc lời, tính vào account SOLYC (10.000 neuron/ngày miễn phí, ~41 neuron/phút audio).
+- **Secrets:** `RUNNINGHUB_API_KEY`, `OPENAI_API_KEY` (LLM); từ 2026-12-25 bản chính và v1 dùng key riêng, ví RunningHub vẫn chung và `SMTP_GMAIL_USER` / `SMTP_GMAIL_APP_PASSWORD` (gửi mọi email, xem `docs/GMAIL.md`). Bản local nằm trong `.dev.vars` (đã gitignore).
+- **Workers AI** (binding `AI`): Whisper `@cf/openai/whisper` đo mốc lời (dự phòng cho Whisper trên Modal), tính vào account SOLYC (10.000 neuron/ngày miễn phí, ~41 neuron/phút audio).
 - **Gói Cloudflare:** account SOLYC đang ở gói **Free** (CPU 10 ms/request, không có Containers). Bước đo mốc lời cần ~0,7s CPU nên chỉ chạy được khi lên Workers Paid; trên gói Free nó thử 2 lần rồi quay về mốc ước lượng.
 - **RunningHub** (`src/worker/runninghub.ts`) theo developer kit chính thức: https://github.com/HM-RunningHub/ComfyUI_RH_OpenAPI/tree/main/developer-kit (`llms.txt`, `rh-api-contract.md`).
   - Endpoint và tham số chỉ lấy từ `model-registry.public.json` của kit, không tự đặt. Base URL giữ `https://www.runninghub.ai/openapi/v2` (key chạy trên `.ai`).
@@ -525,6 +525,7 @@ Luôn dùng `npm run key -- <TÊN_KEY> <v1|live>`: nhập key ẩn, **thử key 
 - `align_check.ts`: kiểm tra căn lời và chia shot trên 1 kết quả Whisper.
 - `sq_check.ts`: kiểm tra gom beat thành SQ (không gọi API).
 - `assemble_timeline.py <base> <mv-id> [out.mp4]`: ghép MV từ `timeline.json` bằng ffmpeg (cắt thẳng, có nhạc, chưa có phụ đề). Không tốn tiền.
+- `lyric_whisper_bench.py`: so Whisper `large-v2` trên Modal với `whisper-1` trên cùng giọng tách (app Modal tạm, OpenAI tối đa $0.30). Cách chạy ở đầu file. Sau 2027-02-26 phần `whisper-1` không chạy được nữa.
 - `lyric_sync_bench.py <base> <order-id>...`: thử các cách đo mốc lời trên bài thật (tách giọng, OpenAI và Cloudflare Whisper), lưu `out/lyric-bench/` (~$0.07/bài). So kết quả: `node --experimental-strip-types tools/lyric_sync_compare.ts out/lyric-bench`.
 
 ## Việc tiếp theo (cập nhật 2026-11-23 chiều)
@@ -543,15 +544,21 @@ Luôn dùng `npm run key -- <TÊN_KEY> <v1|live>`: nhập key ẩn, **thử key 
 **Cách làm** (dùng cho trang nghe, video lyric, MV):
 1. Tách giọng: RunningHub `mureka-ai/stem-song`, model `audio-separation-1` (~30s, $0.06). Không dùng `audio-separation-2` ($0.70, không hơn).
 2. Kết quả là zip ~100 MB. Worker đọc riêng `vocals.wav` bằng HTTP Range (`zipRange.ts`, COS của RunningHub có hỗ trợ), giải nén `deflate-raw`, hạ về 16 kHz mono (`wav.ts`, lọc FIR; bản lọc trung bình đơn giản làm OpenAI căn kém hơn).
-3. Cùng lúc cho OpenAI `whisper-1` (có lời bài làm gợi ý) và Cloudflare `@cf/openai/whisper` (không gợi ý) nghe giọng tách, căn lời từng bên bằng `align.ts`, lấy bên căn được nhiều câu hơn (bằng nhau thì OpenAI).
+3. Gửi giọng tách cho Whisper `large-v2` trên Modal (`slides_app.py`, `POST /listen`, GPU T4, `faster-whisper`), kèm lời bài làm gợi ý. Việc chạy bất đồng bộ: worker chờ tối đa 20 giây, chưa xong thì lưu mã việc (`hear`) và lượt cron sau hỏi tiếp; quá 5 phút thì bỏ. Sau đó Cloudflare `@cf/openai/whisper` (không gợi ý) nghe cùng file. Căn lời từng bên bằng `align.ts`, lấy bên căn được nhiều câu hơn (bằng nhau thì Modal). Modal hỏng thì còn Cloudflare. Cần `SLIDES_URL` và `SVC_TOKEN`.
 4. RunningHub tách lỗi 2 lần (hay gặp "model busy"): tách bằng Demucs trên Modal (`slides_app.py`, `POST /stem`, GPU T4, `modalStem`) rồi làm tiếp bước 3. Cần `SLIDES_URL` và `SVC_TOKEN`.
 5. Hỏng hết thì trả null, nơi gọi dùng mốc ước lượng (lệch 5–15 giây, đo trên 4 bài). Sau 30 phút có người mở lại thì đo lại, tối đa 3 đợt; bản hỏng từ trước cũng được đo lại.
-- **Câu không ai hát và chữ bịa** (2026-12-26): Suno hay bỏ hẳn một đoạn lời, còn Whisper hay bịa chữ khi gặp đoạn im dài. `alignLyrics` có `voice` thì bỏ chữ nghe được ở chỗ không có giọng (`voice.sung`) và bỏ khỏi kết quả câu không được hát, nên số câu trả về có thể ít hơn lời bài. Đo được dưới 80% số câu có hát (`GOOD_RATIO`) thì cắt riêng các đoạn có giọng (`voice.pieces`, tối đa 28 giây) cho OpenAI nghe lại một lần, thêm nhiều nhất ~$0.012. Thử thật trên một bài hỏng: 0/18 câu thành 10/10 câu có hát. Kiểm tra: `node tools/lyric_timing_test.mjs`.
-- **Tìm lỗi phụ đề:** `node tools/sync_log.mjs <mã đơn> [bản] [--live]` in **tách bằng gì** (trường `stemBy`: RunningHub hay Modal Demucs) và nhật ký từng bước: bên nào làm (RunningHub, Modal, OpenAI, Cloudflare), được hay lỗi, lý do, số giây, mã task. Nhật ký nằm trong KV `sync/<order>/<take>` (trường `log`, giữ qua các đợt đo lại, 60 dòng cuối, 60 ngày). Cùng nội dung in ra log Worker (`"log":"lyric-sync"`); log Modal bắt đầu bằng `stem <đơn>/<bản>`.
+- **Câu không ai hát và chữ bịa** (2026-12-26): Suno hay bỏ hẳn một đoạn lời, còn Whisper hay bịa chữ khi gặp đoạn im dài. `alignLyrics` có `voice` thì bỏ chữ nghe được ở chỗ không có giọng (`voice.sung`) và bỏ khỏi kết quả câu không được hát, nên số câu trả về có thể ít hơn lời bài. Lượt đầu nghe ra dưới 80% lời bài (`heard_share` trong `slides_app.py`) thì Modal nghe lại riêng các đoạn có giọng (`voice.pieces`, tối đa 28 giây) ngay trong cùng việc, trả về ở trường `again`. Thử thật trên một bài hỏng: 0/18 câu thành 10/10 câu có hát. Kiểm tra: `node tools/lyric_timing_test.mjs`.
+- **Tìm lỗi phụ đề:** `node tools/sync_log.mjs <mã đơn> [bản] [--live]` in **tách bằng gì** (trường `stemBy`: RunningHub hay Modal Demucs) và nhật ký từng bước: bên nào làm (RunningHub, Modal, Cloudflare; bản đo trước 2027-01 có cả OpenAI), được hay lỗi, lý do, số giây, mã task. Nhật ký nằm trong KV `sync/<order>/<take>` (trường `log`, giữ qua các đợt đo lại, 60 dòng cuối, 60 ngày). Cùng nội dung in ra log Worker (`"log":"lyric-sync"`); log Modal bắt đầu bằng `stem <đơn>/<bản>`.
 - So trên 2 bài đã có mốc chuẩn (2026-12-25, Cloudflare Whisper): mốc đầu câu từ giọng Modal lệch trung vị 0,00 giây, 90% câu dưới 0,24 và 0,84 giây.
 - Trạng thái lưu KV `sync/<order>/<take>` (metadata `status` để cron liệt kê). Cron `sweepSync` đẩy tối đa 5 bản mỗi phút. Bước nặng ghi `processTries` trước khi chạy, quá 2 lần thì bỏ (để không kẹt nếu worker chết vì hết CPU).
 - **Cần gói Workers Paid**: bước 2–3 tốn ~0,7s CPU (đo bằng node: giải nén ~0,1s, hạ mẫu ~0,6s).
-- Chi phí mỗi bản: ~$0.06 tách giọng + ~$0.012 OpenAI + Cloudflare gần như miễn phí. Chỉ đo khi mở khoá, đổi bản gửi đi, xem trang nghe / video lyric, hoặc dựng MV.
+- Chi phí mỗi bản: ~$0.06 tách giọng + khoảng $0.005–0.015 Modal (ước tính, GPU T4 $0.00015/giây, cao hơn khi máy phải khởi động) + Cloudflare gần như miễn phí. Chỉ đo khi mở khoá, đổi bản gửi đi, xem trang nghe / video lyric, hoặc dựng MV.
+
+**Bỏ OpenAI `whisper-1`** (2027-01-01): OpenAI tắt model này ngày 2027-02-26, và tài liệu ghi `timestamp_granularities[]` chỉ chạy với `whisper-1` nên `gpt-transcribe` không thay được. `large-v2` là bản mã nguồn mở mà OpenAI từng giới thiệu cho API này.
+- So trên 10 bài của v1 (5 bài khó), cùng giọng tách Demucs, `tools/lyric_whisper_bench.py`: `whisper-1` đo được 214 câu, `large-v2` 213 câu. Mốc đầu câu lệch trung vị 0,00 giây, 13/208 câu lệch quá 0,5 giây, 6,5% số chữ lệch quá 0,3 giây. Mức lệch này ngang với chính `whisper-1` giữa kết quả đã lưu và lần đo lại (13/210 câu, 9,4% số chữ). Chưa có người nghe lại để so với bài thật.
+- Chỉ dùng Cloudflare thì không đủ: trong 108 bài cả hai bên cùng nghe (v1 và bản chính), OpenAI khớp từ 80% số câu ở 101 bài, Cloudflare 62 bài.
+- **Thứ tự deploy:** `modal deploy tools/modal/slides_app.py` trước, worker sau. Worker mới gặp app Modal cũ thì `/listen` trả 404 và chỉ còn Cloudflare. App Modal dùng chung cho solsong.ai và v1, phần thêm vào không đổi các đường dẫn cũ.
+- Model căn lời tiếng Việt có sẵn (`nguyenvulebinh/lyric-alignment`, MMS) cấm dùng thương mại.
 
 **Kết quả thử trên 5 bài thật** (2026-12-05, `tools/lyric_sync_bench.py`, mỗi bài ~2 phút, 18 câu):
 

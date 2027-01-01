@@ -61,8 +61,9 @@ async function timed(sec: number, run: (signal: AbortSignal) => Promise<LlmReply
 }
 
 /** Che do nhanh cua OpenAI gap doi. Xem docs/research/llm-sol.md. */
-const PRICE = {openai: [2, 10], runninghub: [0.7, 3.5]} satisfies Record<Provider, Price>;
-async function billed(env: Env, p: Provider, task: LlmTask, fast: boolean | undefined, run: Promise<LlmReply>): Promise<LlmReply> {
+type LlmProvider = Exclude<Provider, 'modal'>;
+const PRICE = {openai: [2, 10], runninghub: [0.7, 3.5]} satisfies Record<LlmProvider, Price>;
+async function billed(env: Env, p: LlmProvider, task: LlmTask, fast: boolean | undefined, run: Promise<LlmReply>): Promise<LlmReply> {
   const t0 = Date.now();
   // Cau hoi do cua watchdog van tinh tien (dong rieng 'probe'), nhung khong tinh vao ty le loi va thoi gian tra loi
   const real = task !== 'probe';

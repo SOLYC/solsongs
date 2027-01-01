@@ -3,15 +3,15 @@
 import type {SpendKind} from '../shared/admin';
 import type {Env} from './pipeline';
 
-export type Provider = 'runninghub' | 'openai';
-/** OpenAI whisper-1, USD moi phut am thanh. */
-export const WHISPER_USD_PER_MIN = 0.006;
+export type Provider = 'runninghub' | 'openai' | 'modal';
+/** GPU T4 tren Modal, USD moi giay chay (chua tinh luc khoi dong va cho). */
+export const MODAL_T4_USD_PER_SEC = 0.00015;
 
 export const vnDay = (t = Date.now()) => new Date(t + 7 * 3600_000).toISOString().slice(0, 10);
 
 /** Dau van tay cua key dang dung, de biet doi key luc nao. null: chua dat key. */
 export async function keyTag(env: Env, p: Provider): Promise<string | null> {
-  const k = (p === 'openai' ? env.OPENAI_API_KEY : env.RUNNINGHUB_API_KEY)?.trim();
+  const k = {openai: env.OPENAI_API_KEY, runninghub: env.RUNNINGHUB_API_KEY, modal: env.SVC_TOKEN}[p]?.trim();
   if (!k) return null;
   const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(k)));
   return [...h.slice(0, 5)].map(x => x.toString(16).padStart(2, '0')).join('');

@@ -1,4 +1,4 @@
-// Moc thoi gian tung cau hat: Whisper (OpenAI) nghe ban thu kem loi lam goi y, roi can ket qua vao loi co san.
+// Moc thoi gian tung cau hat: Whisper nghe giong tach kem loi lam goi y, roi can ket qua vao loi co san.
 // Whisper hay bia chu o doan nhac khong loi, nen chi lay moc cua nhung tu khop voi loi va noi suy phan con lai.
 // Chia canh MV (ban Pro) theo moc do: moi canh 4-15s, vua voi clip Seedance.
 import type {Voice} from './voice';

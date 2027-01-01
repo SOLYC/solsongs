@@ -9,7 +9,7 @@ import {AdminError, audit, body, type Ctx, has, need} from './guard';
 import {periodDays, periodStart} from './payments';
 import {monthParts} from './reports';
 
-const NAME: Record<string, string> = {runninghub: 'RunningHub', openai: 'OpenAI'};
+const NAME: Record<string, string> = {runninghub: 'RunningHub', openai: 'OpenAI', modal: 'Modal'};
 type Raw = {provider: string; kind: SpendKind; calls: number; fails: number; tokens: number; usd: number};
 export async function callsView(c: Ctx) {
   await need(c, 'R04', 'Xem lượt gọi và lỗi');

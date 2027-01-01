@@ -39,7 +39,7 @@ const answer = b => {
 async function outboundService(req) {
   const u = new URL(req.url);
   const b = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
-  if (u.host === 'api.openai.com' && !u.pathname.includes('transcriptions')) {
+  if (u.host === 'api.openai.com') {
     llm.push('oa');
     return openai === 200 ? R.json({choices: [{message: {content: JSON.stringify(answer(b))}}], usage: {prompt_tokens: 10, completion_tokens: 5}}) : R.json({error: {message: 'x'}}, {status: openai});
   }
@@ -55,8 +55,9 @@ async function outboundService(req) {
   }
   if (u.host === 'slides.test' && u.pathname === '/stem') return modal === 200 ? R.json({callId: 'fc-test0001'}) : new R('x', {status: modal});
   if (u.host === 'slides.test' && u.pathname.startsWith('/stem/')) return stemWav ? new R(stemWav) : R.json({status: 'running'}, {status: 202});
-  if (u.host === 'api.openai.com' && u.pathname.includes('transcriptions')) {
-    return R.json({words: ['Con', 'nhớ', 'mẹ', 'Mẹ', 'Thu', 'ơi'].map((word, i) => ({word, start: 2 + i, end: 2.8 + i}))});
+  if (u.host === 'slides.test' && u.pathname === '/listen') return R.json({callId: 'fc-hear0001'});
+  if (u.host === 'slides.test' && u.pathname.startsWith('/listen/')) {
+    return R.json({again: null, sec: 5, words: ['Con', 'nhớ', 'mẹ', 'Mẹ', 'Thu', 'ơi'].map((word, i) => ({word, start: 2 + i, end: 2.8 + i}))});
   }
   if (u.pathname.includes('suno')) {
     if (sunoFail) return R.json({errorCode: '1', errorMessage: sunoFail}, {status: 400});
@@ -282,9 +283,9 @@ for (let i = 2 * 16000; i < 8 * 16000; i++) dv.setInt16(44 + i * 2, i % 16000 < 
 await tick();
 y = await sync();
 t = await timing();
-ok('Modal xong: moc do that', y.source === 'openai' && t.measured === true && Math.abs(t.lines[0].start - 2) < 0.5, `${y.note} ${JSON.stringify(t).slice(0, 200)}`);
+ok('Modal xong: moc do that', y.source === 'modal' && t.measured === true && Math.abs(t.lines[0].start - 2) < 0.5, `${y.note} ${JSON.stringify(t).slice(0, 200)}`);
 const has = (step, by, good) => y.log.some(l => l.step === step && l.by === by && l.ok === good && l.info);
-ok('nhat ky do: du tung buoc, tung ben', has('tách giọng', 'runninghub', false) && has('gửi tách giọng', 'modal', true) && has('tách giọng', 'modal', true) && has('nghe lời', 'openai', true) && y.log.at(-1).step === 'kết quả' && y.log.at(-1).ok, JSON.stringify(y.log));
+ok('nhat ky do: du tung buoc, tung ben', has('tách giọng', 'runninghub', false) && has('gửi tách giọng', 'modal', true) && has('tách giọng', 'modal', true) && has('nghe lời', 'modal', true) && y.log.at(-1).step === 'kết quả' && y.log.at(-1).ok, JSON.stringify(y.log));
 ok('ghi ro tach bang gi', y.stemBy?.includes('Demucs') && y.log.at(-1).info.includes('Demucs'), y.stemBy);
 
 // Ban tung do hong (don cu): mo lai sau 30 phut thi do lai, khong dung uoc luong mai
