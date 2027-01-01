@@ -10,6 +10,8 @@ import {CLAIM_PATH} from './Solyc';
 import {WaveMark} from './StudioShell';
 import {askSupport, getSupport, savePrefill} from './supportApi';
 import {COMPOSE_TEXT_MAX, MEMORY_MAX} from '../shared/compose';
+import {HEAR_SEC} from '../shared/hear';
+import {useMic} from './useMic';
 import {Turnstile, type TurnstileHandle} from './Turnstile';
 
 const ASK_GUEST = ['Giá thế nào?', 'Người nhận có cần tải app không?', 'Kiểm tra đơn của tôi'];
@@ -20,6 +22,13 @@ export type SupportNav = ComposeNav & {onSong: (id: string) => void; onSongs: ()
 /** Khach hoi luc chua dang nhap roi bam Dang nhap: giu cau do lai (khung chat bi go khi cong dang nhap mo), dang nhap xong thi hoi lai. */
 let afterLogin: string | null = null;
 export const askAfterLogin = () => afterLogin !== null || composing();
+
+const ICON_MIC = (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+    <rect x="9" y="3" width="6" height="11" rx="3" />
+    <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" />
+  </svg>
+);
 
 export const BotAv = ({small}: {small?: boolean}) => (
   <span className={small ? 'av bot s' : 'av bot'} aria-hidden="true">
@@ -67,12 +76,33 @@ export function SupportPane({user, nav, onClose, onBack}: {user: User | null; na
     nav.onForm(a);
   }}, async () => (await human.current?.take()) ?? '');
 
+  /** Chu trong o go co phan do noi ra: doi sang o nhieu dong de khach doc lai duoc ca cau. */
+  const [spoke, setSpoke] = useState(false);
+  const textMax = !flow.active ? SUPPORT_TEXT_MAX : flow.rewriting ? MEMORY_MAX : COMPOSE_TEXT_MAX;
+  const [cut, setCut] = useState(false);
+  /** May tinh: noi xong thi dat con tro vao o go (dien thoai thi khong, ban phim se che man hinh). */
+  const toBox = useRef(false);
+  const mic = useMic(flow.active && flow.long ? HEAR_SEC.story : HEAR_SEC.ask, user?.email, text => {
+    const all = [draft.trim(), text].filter(Boolean).join(' ');
+    setDraft(all.slice(0, textMax));
+    setCut(all.length > textMax);
+    setSpoke(true);
+    toBox.current = matchMedia('(hover: hover)').matches;
+  });
+  const micNote = mic.msg || (cut ? 'Bạn nói hơi dài nên phần cuối bị bỏ. Bạn xem lại giúp nhé.' : '');
+  const clearMic = () => {
+    setSpoke(false);
+    setCut(false);
+    mic.clear();
+  };
+
   const ask = async (text: string) => {
     const q = text.trim();
     if (!q || wait) return;
     const run = live.current;
     afterLogin = null;
     setDraft('');
+    clearMic();
     setFailed(null);
     setAsked(true);
     setWait(q);
@@ -144,9 +174,11 @@ export function SupportPane({user, nav, onClose, onBack}: {user: User | null; na
   const spent = left <= 0 && !flow.active;
   const submit = (e: SyntheticEvent) => {
     e.preventDefault();
+    if (mic.state !== 'idle') return;
     if (flow.active) {
       if (flow.busy || !draft.trim()) return;
       setDraft('');
+      clearMic();
       flow.say(draft);
     } else if (!spent) void ask(draft);
   };
@@ -156,9 +188,14 @@ export function SupportPane({user, nav, onClose, onBack}: {user: User | null; na
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = `${Math.min(el.scrollHeight + 2, 150)}px`;
+    if (toBox.current) {
+      toBox.current = false;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    }
     const m = box.current;
     if (m && m.scrollHeight - m.scrollTop - m.clientHeight < 160) m.scrollTop = m.scrollHeight;
-  }, [draft, flow.long]);
+  }, [draft, flow.long, spoke, mic.state]);
   const mine = (text: string, at?: number) => (
     <div className="col">
       <div className="bub">{text}</div>
@@ -253,14 +290,27 @@ export function SupportPane({user, nav, onClose, onBack}: {user: User | null; na
         )}
       </div>
       <form className="comp" autoComplete="off" onSubmit={submit}>
-        {flow.active && flow.long ? (
-          <textarea ref={long} rows={1} aria-label="Kỷ niệm" maxLength={flow.rewriting ? MEMORY_MAX : COMPOSE_TEXT_MAX} placeholder={flow.hint} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => {
+        {mic.state === 'rec' || mic.state === 'hear' ? (
+          <div className="mic-on" role="status">
+            {mic.state === 'rec' ? <><i aria-hidden="true" />Đang nghe<span aria-hidden="true">{`${Math.floor(mic.secs / 60)}:${String(mic.secs % 60).padStart(2, '0')}`}</span></> : 'Đang chuyển thành chữ…'}
+          </div>
+        ) : (flow.active && flow.long) || (spoke && !spent) ? (
+          <textarea ref={long} rows={1} aria-label={flow.active && flow.long ? 'Kỷ niệm' : 'Câu hỏi'} maxLength={textMax} placeholder={flow.active ? flow.hint : 'Bạn cần giúp gì?'} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia('(hover: hover)').matches) submit(e);
           }} />
-        ) : <input ref={input} aria-label="Câu hỏi" maxLength={flow.active ? COMPOSE_TEXT_MAX : SUPPORT_TEXT_MAX} placeholder={flow.active ? flow.hint : spent ? 'Hết lượt hỏi hôm nay' : 'Bạn cần giúp gì?'} disabled={spent} value={spent ? '' : draft} onChange={e => setDraft(e.target.value)} />}
-        <button className="cb send" type="submit" aria-label="Gửi" disabled={spent || !!wait || flow.busy || !msgs}>➤</button>
+        ) : <input ref={input} aria-label="Câu hỏi" maxLength={textMax} placeholder={flow.active ? flow.hint : spent ? 'Hết lượt hỏi hôm nay' : 'Bạn cần giúp gì?'} disabled={spent} value={spent ? '' : draft} onChange={e => setDraft(e.target.value)} />}
+        {mic.state === 'rec' || mic.state === 'hear'
+          ? <button className="cb" type="button" aria-label="Huỷ, không dùng lời vừa nói" onClick={mic.cancel}>✕</button>
+          : <button className="cb" type="button" aria-label="Nói thay vì gõ" disabled={spent || !!wait || flow.busy || !msgs || mic.state === 'open'} onClick={() => {
+            setCut(false);
+            void mic.start();
+          }}>{ICON_MIC}</button>}
+        {mic.state === 'rec'
+          ? <button className="cb send" type="button" aria-label="Nói xong" onClick={mic.stop}>✓</button>
+          : <button className="cb send" type="submit" aria-label="Gửi" disabled={spent || !!wait || flow.busy || !msgs || mic.state !== 'idle'}>➤</button>}
       </form>
-      <p className="note">Trợ lý AI có thể nhầm. Đừng gửi mật khẩu, mã đăng nhập hay số thẻ.</p>
+      {micNote && <p className="note mic-msg" role="alert">{micNote}</p>}
+      <p className="note">{mic.state === 'rec' || mic.state === 'hear' ? 'Giọng nói được gửi cho OpenAI để chuyển thành chữ. Solsong không lưu bản thu.' : 'Trợ lý AI có thể nhầm. Đừng gửi mật khẩu, mã đăng nhập hay số thẻ.'}</p>
     </>
   );
 }

@@ -23,6 +23,23 @@ export async function transcribeWords(apiKey: string, audio: ArrayBuffer, mime: 
   return (Array.isArray(data.words) ? data.words : []).map((w: any) => ({word: String(w.word), start: Number(w.start), end: Number(w.end)}));
 }
 
+const SPEECH_PROMPT = 'Khách hàng Việt Nam nói chuyện với trợ lý Solsong về bài hát tặng người thân, giá, đơn hàng, thanh toán, hoặc kể một kỷ niệm.';
+const SPEECH_WORDS = ['Solsong', 'bolero', 'ballad', 'acoustic', 'karaoke', 'điệp khúc'];
+
+/** Loi noi thanh chu (gpt-transcribe, khong co moc thoi gian). Im lang thi tra chu trong. `seconds`: so giay bi tinh tien. */
+export async function transcribeSpeech(apiKey: string, audio: ArrayBuffer, mime: string, name: string): Promise<{text: string; seconds: number}> {
+  const fd = new FormData();
+  fd.set('file', new Blob([audio], {type: mime}), name);
+  fd.set('model', 'gpt-transcribe');
+  fd.append('languages[]', 'vi');
+  fd.set('prompt', SPEECH_PROMPT);
+  for (const k of SPEECH_WORDS) fd.append('keywords[]', k);
+  const r = await fetch('https://api.openai.com/v1/audio/transcriptions', {method: 'POST', headers: {Authorization: `Bearer ${apiKey}`}, body: fd, signal: AbortSignal.timeout(25_000)});
+  const data: any = await r.json().catch(() => ({}));
+  if (!r.ok || typeof data.text !== 'string') throw new Error(`Nghe giọng nói lỗi ${r.status}: ${data.error?.message ?? 'không rõ'}`);
+  return {text: data.text, seconds: Number(data.usage?.seconds) || 0};
+}
+
 /**
  * Goi LLM thang OpenAI. Chi goi qua llm.ts. `maxTokens` gom ca phan suy nghi; Sol khong nhan effort 'none'.
  */

@@ -30,6 +30,8 @@ Solsong không sử dụng bài hát, ảnh hoặc câu chuyện của khách đ
 
 Để tạo nội dung, thông tin khách nhập trong luồng tạo bài được chuyển thành prompt và gửi tới các dịch vụ AI **Suno, Higgsfield và ChatGPT**. Email và số Zalo không thuộc prompt; ảnh được xử lý trên thiết bị khách và không được gửi cho các dịch vụ AI.
 
+Khi khách bấm nút micro trong khung chat, đoạn giọng nói vừa thu được gửi tới **OpenAI** (đơn vị cung cấp ChatGPT) để chuyển thành chữ. Solsong không lưu đoạn thu này; chữ nhận được hiện trong ô nhập để khách xem lại trước khi gửi. Khách không muốn gửi giọng nói thì gõ chữ như bình thường.
+
 Trước khi gửi yêu cầu tạo bài, Solsong sẽ hiển thị thông báo về các nhà cung cấp và loại nội dung được gửi. Khi xác nhận gửi yêu cầu sau khi đọc thông báo, khách đồng ý với việc chuyển prompt cần thiết để cung cấp dịch vụ. Vì việc gửi prompt là cần thiết để tạo bài, khách không nên tiếp tục nếu không đồng ý.
 
 Nhà cung cấp AI có thể xử lý prompt theo điều khoản và chính sách riêng của họ, kể cả tại quốc gia khác. Solsong không cam kết thay cho nhà cung cấp về nơi xử lý, thời hạn lưu, việc xóa hoặc cách nhà cung cấp sử dụng dữ liệu. Khách nên tránh nhập dữ liệu nhạy cảm, thông tin định danh không cần thiết hoặc thông tin riêng tư của người khác.

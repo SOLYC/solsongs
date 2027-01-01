@@ -20,6 +20,8 @@ Mẹo: kể chi tiết cụ thể (nơi chốn, câu nói quen, món ăn) thì l
 
 Bấm "Tạo bài hát cùng mình" trong khung chat này. Khách nói tặng ai, dịp gì, kể một kỷ niệm; Solsong hỏi thêm một hai câu rồi gợi ý ba hướng viết để chọn. Chọn giọng hát, xem lại, bấm "Tạo bài hát" (lúc này mới cần đăng nhập). Đang làm mà muốn chỉnh kỹ hơn thì bấm "Điền mẫu" ở góc trên, các ô đã điền sẵn. Bài dùng lời có sẵn thì chưa tạo được trong chat, phải mở mẫu.
 
+Ngại gõ thì bấm nút micro cạnh ô nhập, nói xong bấm ✓, lời nói hiện thành chữ để xem lại rồi mới gửi. Mỗi lần nói tối đa 1 phút, lúc kể kỷ niệm là 2 phút. Micro bị chặn: cho phép micro trong cài đặt trình duyệt, hoặc mở trang bằng Chrome, Safari. Trợ lý vẫn trả lời bằng chữ, chưa nói thành tiếng.
+
 ## Tạo bài bằng lời có sẵn
 
 Chọn "Hát lời của bạn". Cần tên bài và ít nhất 4 câu. Đánh dấu đoạn bằng [Verse], [Chorus] nếu muốn. Bài tối đa khoảng 2 phút nên lời quá dài cần rút bớt. Khách phải có quyền dùng lời đó.
