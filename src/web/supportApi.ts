@@ -29,6 +29,15 @@ async function call<T = SupportThread>(body?: object, path = ''): Promise<T> {
 export const getSupport = (): Promise<SupportThread> => (MOCK ? Promise.resolve({messages: [], left: SUPPORT_DAILY.guest}) : call());
 export const askSupport = (text: string, signedIn: boolean): Promise<SupportThread> => (MOCK ? mockAsk(text, signedIn) : call({text}));
 
+/** Loi noi thanh chu. `told`: cau bao loi cua may chu, hien thang cho khach. */
+export async function hearSupport(audio: Blob): Promise<{text: string}> {
+  if (MOCK) return new Promise(r => setTimeout(() => r({text: 'Mẹ dậy từ bốn giờ sáng đi chợ, tối về vẫn để phần cơm cho mình.'}), 900));
+  const r = await fetch('/api/support/hear', {method: 'POST', headers: {'Content-Type': audio.type}, body: audio, signal: AbortSignal.timeout(40_000)});
+  const j = (await r.json().catch(() => null)) as {text?: string; error?: string} | null;
+  if (!r.ok || typeof j?.text !== 'string') throw Object.assign(new Error(j?.error ?? `Lỗi ${r.status}`), {told: !!j?.error});
+  return {text: j.text};
+}
+
 /** Tao bai trong khung chat: doc cau khach go, hoi them ve ky niem, goi y huong bai. */
 export const askCompose = (b: ComposeAsk): Promise<ReadResult | StoryResult> => (MOCK ? mockCompose(b) : call(b, '/compose'));
 

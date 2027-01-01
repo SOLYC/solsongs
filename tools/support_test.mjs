@@ -1,6 +1,6 @@
 // Kiem tra tro ly ho tro (/api/support) trong Miniflare voi du lieu gia va AI gia. Khong goi ra ngoai, khong ton tien.
 //   node tools/support_test.mjs
-//   node tools/support_test.mjs --serve   giu server o :8787 (them npm run dev), AI THAT bang key trong .dev.vars. Dang nhap minh@vidu.vn hoac lan@vidu.vn, ma hien ngay tren man hinh
+//   node tools/support_test.mjs --serve   giu server o :8787 (them npm run dev), AI THAT bang key trong .dev.vars (hoac DEV_VARS=duong dan). Dang nhap minh@vidu.vn hoac lan@vidu.vn, ma hien ngay tren man hinh
 import assert from 'node:assert/strict';
 import {execSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -11,16 +11,24 @@ import {workerModules} from './worker_modules.mjs';
 const SERVE = process.argv.includes('--serve');
 const OUT = '.wrangler/support-test';
 execSync(`npx wrangler deploy --dry-run --outdir ${OUT}`, {stdio: 'pipe'});
-const real = SERVE && readFileSync('.dev.vars', 'utf8').match(/^OPENAI_API_KEY\s*=\s*"?([^"\r\n]+)/m)?.[1];
+const real = SERVE && readFileSync(process.env.DEV_VARS ?? '.dev.vars', 'utf8').match(/^OPENAI_API_KEY(?:_SOLSONG_V1)?\s*=\s*"?([^"\r\n]+)/m)?.[1];
 const asked = [];
 let answer = {reply: 'ok', button: 'none', card: '', issue: ''};
 let down = false;
+const heard = [];
+let speech = {text: 'Bài của tôi xong chưa?', seconds: 6};
 const mf = new Miniflare(convertV4MiniflareOptions({
   modules: workerModules(OUT), compatibilityDate: '2026-11-01', port: SERVE ? 8787 : 0, d1Databases: {DB: 'support-test'}, kvNamespaces: ['BLOBS'],
   bindings: {REQUIRE_LOGIN: '0', DEV_LOGIN_CODES: '1', APP_ENV: 'staging', APP_BASE_URL: 'https://v1.test', RUNNINGHUB_API_KEY: 'k', OPENAI_API_KEY: real || 'o', PAYMENT_PROVIDER: 'vnpay', PAYMENT_ENABLED: 'true', PAYMENT_MOCK_ENABLED: 'true'},
   serviceBindings: {ASSETS: () => new R('x')},
   async outboundService(q) {
     if (real && q.url === 'https://api.openai.com/v1/chat/completions') return fetch(q.url, {method: 'POST', headers: {'Content-Type': 'application/json', Authorization: q.headers.get('Authorization')}, body: await q.text()}).then(async r => new R(await r.text(), {status: r.status}));
+    if (q.url.endsWith('/audio/transcriptions')) {
+      if (real) return fetch(q.url, {method: 'POST', headers: {'Content-Type': q.headers.get('Content-Type'), Authorization: q.headers.get('Authorization')}, body: await q.arrayBuffer()}).then(async r => new R(await r.text(), {status: r.status}));
+      const f = await q.formData();
+      heard.push({name: f.get('file').name, model: f.get('model'), lang: f.getAll('languages[]')});
+      return down ? R.json({error: {message: 'hong'}}, {status: 500}) : R.json({text: speech.text, usage: {type: 'duration', seconds: speech.seconds}});
+    }
     if (!q.url.endsWith('/chat/completions')) return new R('chan', {status: 599});
     asked.push({to: new URL(q.url).host, body: await q.json()});
     if (down || real) return R.json({error: {message: 'hong'}}, {status: 500});
@@ -187,6 +195,36 @@ ok('phan tich va viet loi deu thay huong bai', told.length > 1 && told.every(t =
 is('huong bai chua tu cam thi chan', (await post({...full, angle: {title: 'ma túy', idea: 'x'}})).status, 400);
 const old = await (await post({...full, angle: undefined})).json();
 is('khong co huong bai: nhu cu', JSON.parse((await db.prepare('SELECT brief FROM orders WHERE id = ?').bind(old.id).first()).brief).angle, undefined);
+
+// Noi thay vi go
+const say = async (cookie, o = {}) => {
+  const x = await mf.dispatchFetch('https://v1.test/api/support/hear', {method: 'POST', headers: {'Content-Type': o.type ?? 'audio/webm;codecs=opus', 'CF-Connecting-IP': o.ip ?? '7.7.7.7', ...(cookie && {Cookie: cookie})}, body: o.body ?? new Uint8Array(900)});
+  return {status: x.status, cookie: x.headers.get('set-cookie'), ...(await x.json())};
+};
+const used = async key => (await db.prepare("SELECT n FROM support_usage WHERE key = ?").bind(key).first())?.n ?? 0;
+const kept = (await call(minh)).messages.length;
+is('noi thanh chu', [(await say(minh)).text, heard.at(-1)], ['Bài của tôi xong chưa?', {name: 'noi.webm', model: 'gpt-transcribe', lang: ['vi']}]);
+is('khong luu vao doan chat', (await call(minh)).messages.length, kept);
+speech = {text: ' Nguyễn Thị Tuyết. ', seconds: 2};
+is('ten rieng: bo dau cham thua; iPhone gui mp4', [(await say(minh, {type: 'audio/mp4'})).text, heard.at(-1).name], ['Nguyễn Thị Tuyết', 'noi.mp4']);
+is('sai loai file, rong, qua lon', [(await say(minh, {type: 'text/html'})).status, (await say(minh, {body: new Uint8Array(0)})).status, (await say(minh, {body: new Uint8Array(4_000_001)})).status], [400, 400, 413]);
+is('chi tinh 2 luot', await used('noi:minh@vidu.vn'), 2);
+down = true;
+const bad = await say(minh);
+is('nghe loi: bao cho khach, hoan luot', [bad.status, bad.error, await used('noi:minh@vidu.vn')], [502, 'Mình chưa nghe được lúc này. Bạn thử lại hoặc gõ giúp nhé.', 2]);
+down = false;
+const noi = await db.prepare("SELECT calls, usd FROM api_spend WHERE kind = 'hear'").first();
+ok('chi tieu theo so giay', noi.calls === 2 && Math.abs(noi.usd - (8 / 60) * 0.0045) < 1e-9);
+speech = {text: 'dài', seconds: 1300};
+await say(minh);
+is('ban thu dai bat thuong tru them luot', await used('noi:minh@vidu.vn'), 13);
+speech = {text: '', seconds: 3};
+const moi = await say('', {ip: '8.8.8.8'});
+is('khach chua dang nhap: duoc dung, im lang tra chu trong', [moi.status, moi.text, /ss_help=/.test(moi.cookie)], [200, '', true]);
+const moiSid = moi.cookie.split(';')[0];
+for (let i = 0; i < 19; i++) await say(moiSid, {ip: '8.8.8.8'});
+const over = await say(moiSid, {ip: '8.8.8.8'});
+is('khach chua dang nhap het 20 luot', [over.status, over.limit], [429, true]);
 
 // So chi tieu va don dep
 const tao = await db.prepare("SELECT calls, usd FROM api_spend WHERE kind = 'compose' AND provider = 'openai'").first();

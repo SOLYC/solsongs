@@ -159,19 +159,20 @@ const LIMIT = 'Bạn đã hỏi hết lượt hôm nay. Mai bạn hỏi tiếp �
 /** IPv6: ca nha dung chung 4 nhom dau. */
 const ipKey = async (ip: string) => `ip:${(await sha256(`support|${vnDay()}|${ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip}`)).slice(0, 32)}`;
 
-/** Tru luot truoc khi hoi AI (hai cau gui cung luc van dem dung). Tra ve ham hoan luot khi AI hong. */
-export async function takeTurn(env: Env, w: Who, prefix: string, max: {user: number; guest: number; ip: number}, limitText: string): Promise<{left: number; giveBack: () => Promise<unknown>}> {
+/** Tru luot truoc khi hoi AI (hai cau gui cung luc van dem dung). Tra ve ham hoan luot khi AI hong, va ham tru them. */
+export async function takeTurn(env: Env, w: Who, prefix: string, max: {user: number; guest: number; ip: number}, limitText: string): Promise<{left: number; giveBack: () => Promise<unknown>; add: (n: number) => Promise<unknown>}> {
   const day = vnDay();
   const keys: [string, number][] = [[prefix + keyOf(w)!, w.user ? max.user : max.guest]];
   if (!w.user && w.ip) keys.push([prefix + (await ipKey(w.ip)), max.ip]);
   const res = await env.DB.batch<{n: number}>(keys.map(([k]) => env.DB.prepare('INSERT INTO support_usage (day, key, n) VALUES (?, ?, 1) ON CONFLICT(day, key) DO UPDATE SET n = n + 1 RETURNING n').bind(day, k)));
   const giveBack = () => env.DB.batch(keys.map(([k]) => env.DB.prepare('UPDATE support_usage SET n = n - 1 WHERE day = ? AND key = ? AND n > 0').bind(day, k)));
+  const add = (n: number) => env.DB.batch(keys.map(([k]) => env.DB.prepare('UPDATE support_usage SET n = n + ? WHERE day = ? AND key = ?').bind(n, day, k)));
   const left = Math.min(...keys.map(([, max], i) => max - res[i].results[0].n));
   if (left < 0) {
     await giveBack();
     throw new SupportError(limitText, 429, true);
   }
-  return {left, giveBack};
+  return {left, giveBack, add};
 }
 
 type MsgRow = {id: string; role: 'khach' | 'tro_ly'; text: string; meta: string | null; created_at: number};
