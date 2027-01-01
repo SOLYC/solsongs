@@ -70,47 +70,47 @@ ul,ol{padding-left:22px;margin:0;max-width:68ch}li{margin-bottom:11px}.st li{mar
 <header><div class="w"><div>
 <h1>Khách nói, trợ lý Solsong trả lời bằng giọng</h1>
 <p>Đề xuất: giữ nguyên trợ lý đang chạy trên v1, thêm “tai” để nghe khách và “miệng” để đọc câu trả lời. Khách bấm một nút rồi nói qua lại, không phải bấm từng câu. Chữ và nút bấm vẫn hiện trên màn hình.</p>
-<div class="key"><div><b>khoảng 2.000₫</b><span>tiền AI cho một cuộc 10 lượt hỏi đáp</span></div><div><b>dưới 5 giây</b><span>mục tiêu từ lúc khách nói xong tới lúc bot lên tiếng, chưa đo</span></div></div>
+<div class="key"><div><b>khoảng 1.400₫</b><span>tiền AI cho một cuộc 10 lượt hỏi đáp</span></div><div><b>khoảng 4 giây</b><span>đo thử từ lúc gửi câu nói tới lúc bot lên tiếng; khách sẽ thấy khoảng 5 giây</span></div></div>
 <div class="tabs" id="tabs"></div><small id="cap" aria-live="polite"></small>
 </div><div class="ph" id="ph" aria-label="Màn hình mẫu trên điện thoại"></div></div></header>
 
 <section><div class="w"><h2>Chỉ thêm hai đầu, phần suy nghĩ giữ nguyên</h2>
-<p>Bot nói đúng câu đang hiện trên màn hình, nên giá tiền, mã giao dịch và các luật “không hứa hoàn tiền” vẫn theo phần đã thử kỹ.</p>
+<p>Bot đọc câu đang hiện trên màn hình, nên giá tiền và các luật “không hứa hoàn tiền” vẫn theo phần đã thử kỹ.</p>
 <ol class="st"><li><h3>Khách nói</h3><p>Trình duyệt thu tiếng và tự nhận ra lúc khách dừng. Mỗi câu hỏi tối đa 30 giây.</p></li>
 <li><h3>Chuyển thành chữ</h3><p>OpenAI gpt-transcribe. Bản thu không lưu lại ở Solsong.</p></li>
-<li class="old"><h3>Trợ lý trả lời</h3><p>Đã có trên v1: xem đơn, thanh toán, đưa thẻ và nút bấm. Mất giữa khoảng 2,6 giây.</p></li>
-<li><h3>Đọc thành tiếng</h3><p>Google Chirp 3 HD, có 30 giọng tiếng Việt. Đọc xong thì tự nghe tiếp.</p></li></ol></div></section>
+<li class="old"><h3>Trợ lý trả lời</h3><p>Đã có trên v1: xem đơn, thanh toán, đưa thẻ và nút bấm. Khi nói thì trả lời ngắn lại, 1–2 câu.</p></li>
+<li><h3>Đọc thành tiếng</h3><p>Giọng của OpenAI, không cần thêm tài khoản. Nếu nghe lơ lớ thì đổi sang Google. Đọc xong tự nghe tiếp.</p></li></ol></div></section>
 
 <section class="zone"><div class="w"><h2>Chi phí một cuộc 10 lượt</h2>
-<p>Giả định mỗi lượt khách nói 10 giây, bot đáp khoảng 200 ký tự (14 giây), chờ 4 giây.</p>
+<p>Giả định mỗi lượt khách nói 10 giây, cách đề xuất đáp ngắn khoảng 105 ký tự. Hai cách gọi trực tiếp tính với câu đáp 14 giây.</p>
 <div class="br" id="br"></div>
-<p class="sm">Ước tính từ bảng giá ngày 01/01/2027, 1 USD = 26.000₫, chưa đo thật. Google miễn phí 1 triệu ký tự đầu mỗi tháng (khoảng 5.000 câu trả lời), lúc đó cách đề xuất chỉ còn khoảng 500₫ một cuộc. Gemini Live có thể cao hơn vì hội thoại dài bị tính lại phần đã nói.</p>
+<p class="sm">Ước tính từ bảng giá ngày 01/01/2027, 1 USD = 26.000₫, riêng phần đọc đã đo thật. Hai cách gọi trực tiếp sẽ rẻ hơn một chút nếu cũng đáp ngắn. Gemini Live có thể cao hơn vì hội thoại dài bị tính lại phần đã nói.</p>
 </div></section>
 
 <section><div class="w"><h2>Vì sao chưa chọn gọi trực tiếp</h2>
 <p>Hai cách “gọi trực tiếp” nghe tự nhiên hơn và cho khách chen ngang. Đổi lại, AI tự diễn đạt câu nói, nên phải viết và thử lại toàn bộ luật về tiền và đơn hàng.</p>
 <table class="stack"><thead><tr><th>Cách</th><th>Tiếng Việt</th><th>Kiểm soát câu trả lời</th><th>Cảm giác trò chuyện</th></tr></thead><tbody>
-<tr><td>Nghe, nghĩ, đọc (đề xuất)</td><td data-l="Tiếng Việt">Giọng đọc có ghi rõ hỗ trợ; phần nghe cần thử</td><td data-l="Kiểm soát">Đọc đúng câu đã duyệt theo luật hiện có</td><td data-l="Cảm giác">Lần lượt từng người, chờ vài giây; chạm để ngắt lời bot</td></tr>
+<tr><td>Nghe, nghĩ, đọc (đề xuất)</td><td data-l="Tiếng Việt">Nghe thử sai khoảng 1–4% số tiếng, mới thử với giọng AI</td><td data-l="Kiểm soát">Đọc câu do trợ lý hiện tại viết theo luật đã có</td><td data-l="Cảm giác">Lần lượt từng người, chờ vài giây; chạm để ngắt lời bot</td></tr>
 <tr><td>Gemini Live</td><td data-l="Tiếng Việt">Ghi “hơn 70 ngôn ngữ”, chưa thấy nêu tên tiếng Việt</td><td data-l="Kiểm soát">AI tự nói, phải thử lại từ đầu</td><td data-l="Cảm giác">Nhanh, gần với gọi điện</td></tr>
 <tr><td>OpenAI GPT-Live</td><td data-l="Tiếng Việt">Tài liệu không có giọng tiếng Việt</td><td data-l="Kiểm soát">AI có thể nói lại theo ý mình</td><td data-l="Cảm giác">Nhanh, gần với gọi điện</td></tr>
 </tbody></table></div></section>
 
 <section class="zone"><div class="w two"><div><h2>Làm theo ba bước</h2><ol>
-<li><b>Thử giọng.</b> Thu khoảng 20 câu thật giọng Bắc, Trung, Nam, cả lúc ồn. Đo chữ sai và thời gian chờ. Gửi 3 giọng đọc để chọn. Nghe sai nhiều hoặc chờ quá lâu thì dừng, xem lại Gemini Live.</li>
+<li><b>Thử giọng.</b> Đã đo bằng giọng AI: nghe được tiếng Việt, chờ khoảng 4 giây. Còn lại: thu giọng người thật ba miền, và chọn giọng đọc bằng tai.</li>
 <li><b>Hỏi đáp và kể kỷ niệm bằng giọng trên v1.</b> Hỏi giá, hỏi đơn, và nói câu chuyện thay vì gõ khi tạo bài.</li>
 <li><b>Tạo bài hoàn toàn bằng giọng.</b> Bot hỏi từng bước, khách trả lời bằng lời từ đầu tới lúc nghe thử.</li></ol></div>
 <div><h2>Những chỗ dễ vướng</h2><ul>
 <li><b>Mở link trong Zalo, Facebook:</b> micro có thể bị chặn. Khi đó hiện cách mở bằng trình duyệt, và vẫn gõ chữ được.</li>
-<li><b>Nghe nhầm tên người, mã giao dịch:</b> chữ luôn hiện để khách sửa. Mã đơn lấy từ dữ liệu, không lấy từ lời nói.</li>
+<li><b>Nghe nhầm:</b> đã gặp “gặp nhau” thành “đập nhau”. Chữ luôn hiện để khách sửa, và khách xem lại kỷ niệm trước khi viết lời. Mã đơn lấy từ dữ liệu, không lấy từ lời nói.</li>
 <li><b>Bị dùng phá để tốn tiền:</b> tính chung hạn mức đang có, 30 câu mỗi ngày khi đã đăng nhập, 10 câu khi chưa.</li>
-<li><b>Quyền riêng tư:</b> giọng nói được gửi tới OpenAI, câu trả lời gửi tới Google. Phải ghi trong chính sách bảo mật trước khi lên solsong.ai.</li>
+<li><b>Quyền riêng tư:</b> giọng nói được gửi tới OpenAI. Phải ghi trong chính sách bảo mật trước khi lên solsong.ai.</li>
 <li><b>Phải nói rõ là giọng AI:</b> màn hình và câu chào đều ghi “trợ lý AI”.</li></ul></div></div></section>
 
 <section class="ask"><div class="w"><h2>Cần duyệt để bắt đầu</h2><ol>
-<li>Đồng ý làm theo cách đề xuất, bắt đầu bằng bước thử giọng.</li>
-<li>Mở tài khoản Google Cloud có thanh toán cho công ty để dùng giọng đọc.</li>
-<li>Sau bước thử: chọn một giọng trong 3 giọng mẫu, nam hay nữ, miền nào.</li></ol>
-<p class="sm" style="margin-top:26px">Nguồn giá và tính năng: <a href="https://developers.openai.com/api/docs/pricing">giá OpenAI</a>, <a href="https://developers.openai.com/api/docs/guides/live">GPT-Live</a>, <a href="https://cloud.google.com/text-to-speech/pricing">giá giọng đọc Google</a>, <a href="https://docs.cloud.google.com/text-to-speech/docs/chirp3-hd">Chirp 3 HD</a>, <a href="https://aistudio.google.com/docs/pricing">giá Gemini Live</a>. Thời gian và giá phần suy nghĩ: đo ngày 28/12/2026 khi chọn model cho trợ lý.</p></div></section>
+<li>Đồng ý làm theo cách đề xuất.</li>
+<li>Nghe 4 giọng mẫu và chọn một. Không giọng nào đạt thì mở tài khoản Google Cloud để thử giọng Google.</li>
+<li>Nhờ vài người ba miền thu giúp 20 câu.</li></ol>
+<p class="sm" style="margin-top:26px">Nguồn giá và tính năng: <a href="https://developers.openai.com/api/docs/pricing">giá OpenAI</a>, <a href="https://developers.openai.com/api/docs/guides/live">GPT-Live</a>, <a href="https://cloud.google.com/text-to-speech/pricing">giá giọng đọc Google</a>, <a href="https://docs.cloud.google.com/text-to-speech/docs/chirp3-hd">Chirp 3 HD</a>, <a href="https://aistudio.google.com/docs/pricing">giá Gemini Live</a>. Thời gian chờ: đo ngày 01/01/2027.</p></div></section>
 
 <script>{
 const $=i=>document.getElementById(i);
@@ -136,6 +136,6 @@ $('tabs').innerHTML=Object.entries(S).map(([k,[n]])=>`<button type="button" data
 const run=()=>{const L=[['open',1200],['listen',2600],['think',2200],['speak',0]];let i=0;const n=()=>{show(L[i][0]);const w=L[i++][1];if(w)timer=setTimeout(n,w)};n()};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(!b)return;clearTimeout(timer);b.dataset.go==='run'?run():show(b.dataset.go)});
 show('speak');
-const C=[['Nghe, nghĩ, đọc (đề xuất)','$0,0075 nghe + $0,011 nghĩ + $0,06 đọc',2000,1],['Gemini Live','mức thấp nhất, gồm phần tra đơn',1600],['OpenAI GPT-Live','$0,05 mỗi phút, gồm phần tra đơn',6400]];
+const C=[['Nghe, nghĩ, đọc (đề xuất)','$0,0075 nghe + $0,011 nghĩ + $0,035 đọc',1400,1],['Gemini Live','mức thấp nhất, gồm phần tra đơn',1600],['OpenAI GPT-Live','$0,05 mỗi phút, gồm phần tra đơn',6400]];
 $('br').innerHTML=C.map(([n,s,v,p])=>`<div class="r ${p?'pick':''}"><div><b>${n}</b><small>${s}</small></div><div class="t"><i style="width:${v/6400*72}%"></i>khoảng ${v.toLocaleString('vi-VN')}₫</div></div>`).join('');
 }</script></body></html>
