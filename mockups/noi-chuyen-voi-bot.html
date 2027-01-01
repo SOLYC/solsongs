@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nói chuyện với trợ lý Solsong</title>
+<meta name="claude:search" content="Phương án cho khách nói chuyện bằng giọng với trợ lý AI của Solsong. Có màn hình mẫu bấm được, cách hoạt động, chi phí mỗi cuộc, so sánh ba cách làm, rủi ro và các việc cần duyệt. Nền tím mận, chữ vàng, phần dưới nền kem.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Lora:wght@500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#141a2b);--ink:light-dark(#1d2a44,#f6efe2);--soft:light-dark(#4b5266,#c3bdd0);--line:light-dark(#e3d9ea,#3a3352);--zone:light-dark(#f4eef8,#211a35);--hot:light-dark(#a84a14,#ffc63d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Be Vietnam Pro",system-ui,sans-serif;overflow-x:clip}
+.w{max-width:1160px;margin:auto;padding-inline:20px}
+h1,h2,h3{line-height:1.15;text-wrap:balance;margin:0}
+h1,h2{font-family:Lora,"Times New Roman",serif;font-weight:600}
+h1{font-size:clamp(32px,5vw,50px)}h2{font-size:clamp(25px,3.4vw,34px);margin-bottom:12px}h3{font-size:18px;margin-bottom:6px}
+p{margin:0 0 14px;max-width:68ch}a{color:inherit;text-underline-offset:3px}
+button{font:inherit;cursor:pointer;min-height:44px}button:focus-visible{outline:3px solid #ffc63d;outline-offset:2px}
+header{background:#2b1e3f;color:#fff;padding:44px 0 52px}
+header .w{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:32px 64px;align-items:center}
+header p{color:#e2d9ee;font-size:17px;margin-top:18px}
+.key{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin:28px 0}
+.key b{display:block;font:600 30px/1.15 Lora,serif;color:#ffc63d}.key span{font-size:14px;color:#e2d9ee}
+.tabs{display:flex;flex-wrap:wrap;gap:8px}
+.tabs button{background:none;color:#fff;border:1px solid #7b6b98;border-radius:99px;padding:6px 16px;font-size:14px}
+.tabs button[aria-pressed=true]{background:#ffc63d;color:#2b1e3f;border-color:#ffc63d;font-weight:600}
+.tabs+small{display:block;margin-top:12px;color:#c9bedb;font-size:13.5px}
+/* dien thoai */
+.ph{height:690px;border-radius:38px;border:9px solid #0c0914;background:#1b1730;color:#fff;display:flex;flex-direction:column;overflow:hidden;font-size:14.5px;line-height:1.5}
+.hd{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid #ffffff1f}
+.hd div{flex:1;font-weight:600}.hd small{display:block;font-weight:400;color:#b9b1cc;font-size:13px}
+.hd button{background:none;border:0;color:#fff;min-width:44px;font-size:17px}
+.ms{scrollbar-width:thin;scrollbar-color:#ffffff40 transparent;flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+.b{background:#ffffff17;border-radius:18px 18px 18px 5px;padding:10px 14px;max-width:86%;align-self:start}
+.b.me{background:#c95a1e;border-radius:18px 18px 5px 18px;align-self:end}
+.b.now{outline:1.5px solid #ffc63d}
+.ca{background:#fbf6ee;color:#1d2a44;border-radius:16px;padding:13px;width:86%;font-size:13px}
+.ca b{display:block;font:500 18px Lora,serif}.ca div{display:flex;justify-content:space-between;margin:4px 0}.ca i{font-style:normal;font-weight:600;background:#fbe0dc;color:#9c2b1f;border-radius:99px;padding:3px 10px;display:inline-block;margin-top:6px}
+.go{align-self:start;background:#c95a1e;color:#fff;border:0;border-radius:99px;padding:8px 18px;font-weight:600}
+.cp{display:flex;gap:8px;padding:12px;border-top:1px solid #ffffff1f}
+.cp span{flex:1;border:1px solid #ffffff40;border-radius:99px;padding:10px 16px;color:#b9b1cc}
+.cp button{border:0;border-radius:99px;background:#ffc63d;color:#2b1e3f;font-weight:600;padding:0 16px}
+.vo{background:#2b1e3f;border-top:1px solid #ffffff1f;padding:16px;text-align:center}
+.vo strong{display:block;font-size:16px}.vo small{color:#d6cce4;font-size:13.5px}
+.wv{height:62px;display:flex;justify-content:center;align-items:center;gap:6px;margin:8px 0}
+.wv i{width:7px;height:var(--h);border-radius:9px;background:linear-gradient(#ffc63d,#f0506e)}
+.listen .wv i,.speak .wv i{animation:a .9s ease-in-out infinite alternate;animation-delay:var(--d)}
+.speak .wv i{animation-duration:.55s}.think .wv i{height:8px;animation:t 1s infinite alternate;animation-delay:var(--d)}
+@keyframes a{from{height:10px}}@keyframes t{from{opacity:.25}}
+@media(prefers-reduced-motion:reduce){.wv i{animation:none!important}}
+.ct{display:flex;justify-content:center;gap:8px;margin-top:12px}
+.ct button{background:#ffffff1c;color:#fff;border:0;border-radius:99px;padding:6px 15px;font-size:14px}.ct .end{background:#b3314c}
+section{padding:60px 0}.zone{background:var(--zone)}
+.st{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;margin-top:26px;padding:0;list-style:none}
+.st li{border-top:5px solid #f0506e;padding-top:14px}.st li.old{border-color:#ffc63d}
+.st p{font-size:15px;color:var(--soft);margin:0}
+.br{display:grid;gap:22px;margin:26px 0}
+.br .r{display:grid;grid-template-columns:230px minmax(0,1fr);gap:6px 24px;align-items:center}
+.br small{display:block;color:var(--soft);font-size:14px}
+.br .t{display:flex;align-items:center;gap:12px;font-weight:600;white-space:nowrap}
+.br .t i{height:30px;border-radius:0 8px 8px 0;background:#8b77ab;flex:none}.br .pick .t i{background:#e0662a}
+.sm{font-size:14px;color:var(--soft)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:40px 64px}
+table{width:100%;border-collapse:collapse;margin-top:22px;font-size:15px}
+th,td{text-align:start;vertical-align:top;padding:13px 16px 13px 0;border-bottom:1px solid var(--line)}th{font-weight:600}
+td:nth-child(2){font-weight:500}tr>:first-child{font-weight:600;width:19%}
+ul,ol{padding-left:22px;margin:0;max-width:68ch}li{margin-bottom:11px}.st li{margin:0}
+.ask{background:#2b1e3f;color:#fff}.ask li::marker{color:#ffc63d;font-weight:700}.ask .sm{color:#d6cce4}
+@media(max-width:900px){header .w,.two{grid-template-columns:minmax(0,1fr)}.ph{width:100%;max-width:380px;margin:auto}.st{grid-template-columns:1fr 1fr}}
+@media(max-width:600px){section{padding:44px 0}.st,.br .r{grid-template-columns:minmax(0,1fr)}.stack thead{display:none}.stack tr{display:block;padding:12px 0;border-bottom:1px solid var(--line)}.stack td{display:block;border:0;padding:3px 0;width:auto!important}.stack td+td::before{content:attr(data-l) ": ";color:var(--soft);font-weight:400}}
+</style></head><body>
+<header><div class="w"><div>
+<h1>Khách nói, trợ lý Solsong trả lời bằng giọng</h1>
+<p>Đề xuất: giữ nguyên trợ lý đang chạy trên v1, thêm “tai” để nghe khách và “miệng” để đọc câu trả lời. Khách bấm một nút rồi nói qua lại, không phải bấm từng câu. Chữ và nút bấm vẫn hiện trên màn hình.</p>
+<div class="key"><div><b>khoảng 2.000₫</b><span>tiền AI cho một cuộc 10 lượt hỏi đáp</span></div><div><b>dưới 5 giây</b><span>mục tiêu từ lúc khách nói xong tới lúc bot lên tiếng, chưa đo</span></div></div>
+<div class="tabs" id="tabs"></div><small id="cap" aria-live="polite"></small>
+</div><div class="ph" id="ph" aria-label="Màn hình mẫu trên điện thoại"></div></div></header>
+
+<section><div class="w"><h2>Chỉ thêm hai đầu, phần suy nghĩ giữ nguyên</h2>
+<p>Bot nói đúng câu đang hiện trên màn hình, nên giá tiền, mã giao dịch và các luật “không hứa hoàn tiền” vẫn theo phần đã thử kỹ.</p>
+<ol class="st"><li><h3>Khách nói</h3><p>Trình duyệt thu tiếng và tự nhận ra lúc khách dừng. Mỗi câu hỏi tối đa 30 giây.</p></li>
+<li><h3>Chuyển thành chữ</h3><p>OpenAI gpt-transcribe. Bản thu không lưu lại ở Solsong.</p></li>
+<li class="old"><h3>Trợ lý trả lời</h3><p>Đã có trên v1: xem đơn, thanh toán, đưa thẻ và nút bấm. Mất giữa khoảng 2,6 giây.</p></li>
+<li><h3>Đọc thành tiếng</h3><p>Google Chirp 3 HD, có 30 giọng tiếng Việt. Đọc xong thì tự nghe tiếp.</p></li></ol></div></section>
+
+<section class="zone"><div class="w"><h2>Chi phí một cuộc 10 lượt</h2>
+<p>Giả định mỗi lượt khách nói 10 giây, bot đáp khoảng 200 ký tự (14 giây), chờ 4 giây.</p>
+<div class="br" id="br"></div>
+<p class="sm">Ước tính từ bảng giá ngày 01/01/2027, 1 USD = 26.000₫, chưa đo thật. Google miễn phí 1 triệu ký tự đầu mỗi tháng (khoảng 5.000 câu trả lời), lúc đó cách đề xuất chỉ còn khoảng 500₫ một cuộc. Gemini Live có thể cao hơn vì hội thoại dài bị tính lại phần đã nói.</p>
+</div></section>
+
+<section><div class="w"><h2>Vì sao chưa chọn gọi trực tiếp</h2>
+<p>Hai cách “gọi trực tiếp” nghe tự nhiên hơn và cho khách chen ngang. Đổi lại, AI tự diễn đạt câu nói, nên phải viết và thử lại toàn bộ luật về tiền và đơn hàng.</p>
+<table class="stack"><thead><tr><th>Cách</th><th>Tiếng Việt</th><th>Kiểm soát câu trả lời</th><th>Cảm giác trò chuyện</th></tr></thead><tbody>
+<tr><td>Nghe, nghĩ, đọc (đề xuất)</td><td data-l="Tiếng Việt">Giọng đọc có ghi rõ hỗ trợ; phần nghe cần thử</td><td data-l="Kiểm soát">Đọc đúng câu đã duyệt theo luật hiện có</td><td data-l="Cảm giác">Lần lượt từng người, chờ vài giây; chạm để ngắt lời bot</td></tr>
+<tr><td>Gemini Live</td><td data-l="Tiếng Việt">Ghi “hơn 70 ngôn ngữ”, chưa thấy nêu tên tiếng Việt</td><td data-l="Kiểm soát">AI tự nói, phải thử lại từ đầu</td><td data-l="Cảm giác">Nhanh, gần với gọi điện</td></tr>
+<tr><td>OpenAI GPT-Live</td><td data-l="Tiếng Việt">Tài liệu không có giọng tiếng Việt</td><td data-l="Kiểm soát">AI có thể nói lại theo ý mình</td><td data-l="Cảm giác">Nhanh, gần với gọi điện</td></tr>
+</tbody></table></div></section>
+
+<section class="zone"><div class="w two"><div><h2>Làm theo ba bước</h2><ol>
+<li><b>Thử giọng.</b> Thu khoảng 20 câu thật giọng Bắc, Trung, Nam, cả lúc ồn. Đo chữ sai và thời gian chờ. Gửi 3 giọng đọc để chọn. Nghe sai nhiều hoặc chờ quá lâu thì dừng, xem lại Gemini Live.</li>
+<li><b>Hỏi đáp và kể kỷ niệm bằng giọng trên v1.</b> Hỏi giá, hỏi đơn, và nói câu chuyện thay vì gõ khi tạo bài.</li>
+<li><b>Tạo bài hoàn toàn bằng giọng.</b> Bot hỏi từng bước, khách trả lời bằng lời từ đầu tới lúc nghe thử.</li></ol></div>
+<div><h2>Những chỗ dễ vướng</h2><ul>
+<li><b>Mở link trong Zalo, Facebook:</b> micro có thể bị chặn. Khi đó hiện cách mở bằng trình duyệt, và vẫn gõ chữ được.</li>
+<li><b>Nghe nhầm tên người, mã giao dịch:</b> chữ luôn hiện để khách sửa. Mã đơn lấy từ dữ liệu, không lấy từ lời nói.</li>
+<li><b>Bị dùng phá để tốn tiền:</b> tính chung hạn mức đang có, 30 câu mỗi ngày khi đã đăng nhập, 10 câu khi chưa.</li>
+<li><b>Quyền riêng tư:</b> giọng nói được gửi tới OpenAI, câu trả lời gửi tới Google. Phải ghi trong chính sách bảo mật trước khi lên solsong.ai.</li>
+<li><b>Phải nói rõ là giọng AI:</b> màn hình và câu chào đều ghi “trợ lý AI”.</li></ul></div></div></section>
+
+<section class="ask"><div class="w"><h2>Cần duyệt để bắt đầu</h2><ol>
+<li>Đồng ý làm theo cách đề xuất, bắt đầu bằng bước thử giọng.</li>
+<li>Mở tài khoản Google Cloud có thanh toán cho công ty để dùng giọng đọc.</li>
+<li>Sau bước thử: chọn một giọng trong 3 giọng mẫu, nam hay nữ, miền nào.</li></ol>
+<p class="sm" style="margin-top:26px">Nguồn giá và tính năng: <a href="https://developers.openai.com/api/docs/pricing">giá OpenAI</a>, <a href="https://developers.openai.com/api/docs/guides/live">GPT-Live</a>, <a href="https://cloud.google.com/text-to-speech/pricing">giá giọng đọc Google</a>, <a href="https://docs.cloud.google.com/text-to-speech/docs/chirp3-hd">Chirp 3 HD</a>, <a href="https://aistudio.google.com/docs/pricing">giá Gemini Live</a>. Thời gian và giá phần suy nghĩ: đo ngày 28/12/2026 khi chọn model cho trợ lý.</p></div></section>
+
+<script>{
+const $=i=>document.getElementById(i);
+const hi='<div class="b">Chào Minh, mình là trợ lý AI của Solsong. Bạn cần mình giúp gì?</div>';
+const q='Mình trả tiền rồi mà bài Gửi vợ yêu vẫn bị khoá.';
+const ans='Tiền đã về Solsong nhưng gói chưa mở, đây là lỗi phía Solsong. Bạn đừng trả thêm. Bạn bấm nút bên dưới để gửi nhân viên kiểm tra nhé.';
+const card='<div class="ca"><b>Gửi vợ yêu</b><div><span>Gói</span><span>Cơ bản</span></div><div><span>Số tiền</span><span>149.000₫</span></div><i>Đã thu, chưa mở gói</i></div><button class="go" type="button">Gửi khiếu nại</button>';
+const wave='<div class="wv" aria-hidden="true">'+[22,38,54,34,60,44,58,30,48,26].map((h,i)=>`<i style="--h:${h}px;--d:-${i*.17}s"></i>`).join('')+'</div>';
+const voice=(c,t,s,b)=>`<div class="vo ${c}"><strong>${t}</strong><small>${s}</small>${wave}<div class="ct">${b?`<button type="button" data-go="${b[1]}">${b[0]}</button>`:''}<button type="button" data-go="open">Gõ chữ</button><button type="button" class="end" data-go="open">Kết thúc</button></div></div>`;
+const type='<div class="cp"><span>Bạn cần giúp gì?</span><button type="button" data-go="listen">Nói chuyện</button></div>';
+const S={
+open:['Mở chat','Ô gõ chữ vẫn như cũ, thêm nút “Nói chuyện”.',hi+type],
+listen:['Đang nghe','Khách ngừng nói là tự gửi. Nút “Xong” để gửi ngay.',hi+voice('listen','Mình đang nghe…','Bạn cứ nói, ngừng một chút là mình trả lời',['Xong','think'])],
+think:['Đang xem','Câu khách nói hiện thành chữ, sai thì thấy ngay.',hi+`<div class="b me">${q}</div>`+voice('think','Mình xem đơn cho bạn nhé','Đang tìm câu trả lời')],
+speak:['Đang trả lời','Bot đọc đúng câu trên màn hình, kèm thẻ giao dịch và nút bấm. Đọc xong tự nghe tiếp.',hi+`<div class="b me">${q}</div><div class="b now">${ans}</div>${card}`+voice('speak','Trợ lý AI đang nói','Chạm “Ngắt lời” để hỏi tiếp',['Ngắt lời','listen'])],
+block:['Micro bị chặn','Hay gặp khi mở link trong Zalo, Facebook. Khách vẫn gõ chữ được.',hi+'<div class="b">Mình chưa dùng được micro. Bạn cho phép micro trong cài đặt, hoặc mở trang bằng Chrome hay Safari. Bạn cũng có thể gõ câu hỏi ở dưới.</div>'+type]};
+let timer;
+const show=k=>{const [,cap,h]=S[k],at=Math.max(h.lastIndexOf('<div class="vo'),h.lastIndexOf('<div class="cp'));
+$('ph').innerHTML=`<div class="hd"><div>Hỗ trợ Solsong<small>Trợ lý AI</small></div><button type="button" aria-label="Đóng" data-go="open">✕</button></div><div class="ms">${h.slice(0,at)}</div>${h.slice(at)}`;
+$('cap').textContent=cap;for(const b of $('tabs').children)b.setAttribute('aria-pressed',b.dataset.go===k);
+const m=document.querySelector('.ms');m.scrollTop=m.scrollHeight};
+$('tabs').innerHTML=Object.entries(S).map(([k,[n]])=>`<button type="button" data-go="${k}">${n}</button>`).join('')+'<button type="button" data-go="run">▶ Chạy thử</button>';
+const run=()=>{const L=[['open',1200],['listen',2600],['think',2200],['speak',0]];let i=0;const n=()=>{show(L[i][0]);const w=L[i++][1];if(w)timer=setTimeout(n,w)};n()};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(!b)return;clearTimeout(timer);b.dataset.go==='run'?run():show(b.dataset.go)});
+show('speak');
+const C=[['Nghe, nghĩ, đọc (đề xuất)','$0,0075 nghe + $0,011 nghĩ + $0,06 đọc',2000,1],['Gemini Live','mức thấp nhất, gồm phần tra đơn',1600],['OpenAI GPT-Live','$0,05 mỗi phút, gồm phần tra đơn',6400]];
+$('br').innerHTML=C.map(([n,s,v,p])=>`<div class="r ${p?'pick':''}"><div><b>${n}</b><small>${s}</small></div><div class="t"><i style="width:${v/6400*72}%"></i>khoảng ${v.toLocaleString('vi-VN')}₫</div></div>`).join('');
+}</script></body></html>
