@@ -32,6 +32,7 @@ import {TURNSTILE_FAIL, TURNSTILE_HEADER, turnstileOk} from './turnstile';
 import {ratePage} from './rate';
 import {trimCalls} from './spend';
 import {compose} from './compose';
+import {hear} from './hear';
 import {askSupport, SupportError, supportThread, sweepSupport, type Who} from './supportChat';
 import {CLAIM_FILE_TTL_MS, ClaimError, checkFiles, cleanClaim, createClaim, sendClaimMails} from './claims';
 import {sweepTrash} from './trash';
@@ -40,6 +41,7 @@ import {recordTerms} from './auth';
 import {addPhoto, advanceSlides, photoResponse, sharedRatio, SlideError, slidesView, startRender, sweepSlides, updateCfg, videoResponse} from './slideshow';
 import type {SlideRatio} from '../shared/slideshow';
 import {advanceSing, confirmPhoto, deleteSing, reshoot, setPhoto, sharedSing, SingError, singMedia, singMediaKey, singView, startShoot, sweepSing, updateSing} from './singVideo';
+import {HEAR_MAX_BYTES} from '../shared/hear';
 import {SING_PHOTO_BYTES} from '../shared/singVideo';
 
 /** Cho worker watchdog goi qua service binding. */
@@ -293,9 +295,14 @@ app.get('/api/support', async c => c.json(await supportThread(c.env, await helpW
 app.post('/api/support', c => helpPost(c, (who, b) => askSupport(c.env, who, b.text)));
 /** Tao bai trong khung chat: khong luu cau chuyen, xem compose.ts. */
 app.post('/api/support/compose', c => helpPost(c, (who, b) => compose(c.env, who, b)));
-async function helpPost(c: Ctx, run: (who: Who, body: {text?: unknown}) => Promise<object>) {
+/** Loi noi thanh chu, khong luu ban thu, xem hear.ts. */
+app.post('/api/support/hear', async c => {
+  if (Number(c.req.header('Content-Length') ?? 0) > HEAR_MAX_BYTES) return c.json({error: 'Bản thu dài quá.', limit: false}, 413);
+  return helpPost(c, async who => hear(c.env, who, await c.req.arrayBuffer(), c.req.header('Content-Type') ?? ''), false);
+});
+async function helpPost(c: Ctx, run: (who: Who, body: {text?: unknown}) => Promise<object>, json = true) {
   const who = await helpWho(c);
-  const b = ((await c.req.json().catch(() => null)) ?? {}) as {text?: unknown};
+  const b = ((json && (await c.req.json().catch(() => null))) || {}) as {text?: unknown};
   if (!who.user && !who.guest) {
     who.guest = crypto.randomUUID().replace(/-/g, '');
     setCookie(c, HELP_COOKIE, who.guest, {path: '/api/support', httpOnly: true, secure: true, sameSite: 'Lax', maxAge: SUPPORT_KEEP_DAYS * 86400});

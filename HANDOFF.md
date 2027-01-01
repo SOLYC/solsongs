@@ -444,6 +444,15 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - Kiểm tra: `node tools/support_test.mjs`; sửa prompt thì chạy `npx tsx tools/bench_compose.ts read` và `story` (AI thật, mỗi phần dưới $0.1).
 - **Trước khi lên solsong.ai:** chính sách bảo mật phải nói cả việc lời kể trong chat được gửi tới dịch vụ AI, kể cả khi khách chưa đăng nhập.
 
+## Nói thay vì gõ trong khung chat (làm 2027-01-01)
+
+- Nút micro cạnh nút gửi trong `SupportPane`: bấm để nói, ✓ để dừng, ✕ để huỷ. Chữ hiện ở ô nhập, **khách xem lại rồi mới gửi** (máy có lúc nghe nhầm đổi nghĩa). Bot vẫn trả lời bằng chữ; giọng đọc chưa làm, đang chờ chọn nguồn giọng.
+- Web: `src/web/useMic.ts`. API `POST /api/support/hear` (`src/worker/hear.ts`): nhận thẳng bản thu webm/mp4/ogg, gọi `gpt-transcribe`, trả chữ. **Không lưu bản thu, không ghi nội dung ra log.** Không có đường dự phòng: OpenAI hỏng thì báo khách gõ.
+- Mỗi lần tối đa 60 giây, kể kỷ niệm 120 giây (`src/shared/hear.ts`). Mỗi ngày: đăng nhập 60 lượt, khách lạ 20, mỗi IP 120 (`support_usage`, khoá `noi:`). Nghe lỗi thì hoàn lượt; bản thu dài bất thường bị trừ thêm lượt. Không cần migration.
+- Giá $0.0045 mỗi phút, ghi dòng "Khách nói trong chat" trong admin.
+- Chính sách bảo mật mục 3 và `PROCESSORS` đã nói việc gửi giọng cho OpenAI.
+- Kiểm tra: `node tools/support_test.mjs`. **Chưa thử:** micro trên iPhone, Android, và trong Zalo, Facebook.
+
 ## Khiếu nại `/khieu-nai` (mockup `mockups/khieu-nai.html`, làm 2026-12-18)
 - Web `src/web/Claim.tsx`, danh sách loại/vấn đề dùng chung `src/shared/claims.ts`, máy chủ `src/worker/claims.ts`, bảng `claims` (migration `0014_claims.sql`).
 - `POST /api/claims` (multipart: `data` JSON + tối đa 3 ảnh `files`, mỗi ảnh 5 MB): kiểm Turnstile, tối đa 5 khiếu nại/email/ngày. Đã đăng nhập thì email lấy từ tài khoản.

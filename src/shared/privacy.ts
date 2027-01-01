@@ -15,6 +15,7 @@ export const DAY_MS = 86_400_000;
 /** Ben duoc nhan du lieu de cung cap dich vu (chinh sach bao mat muc 3, 6). */
 export const PROCESSORS = [
   {name: 'Suno, Higgsfield, ChatGPT', role: 'tạo lời, nhạc và hình từ nội dung bạn nhập (không gồm email, số Zalo, ảnh)'},
+  {name: 'OpenAI', role: 'chuyển giọng nói thành chữ khi bạn bấm micro trong khung chat (Solsong không lưu bản thu)'},
   {name: 'VNPAY', role: 'xử lý thanh toán'},
   {name: 'Cloudflare', role: 'lưu trữ và vận hành website'},
   {name: 'Google (Gmail)', role: 'gửi email'},
