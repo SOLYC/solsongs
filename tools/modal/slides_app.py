@@ -177,7 +177,8 @@ def heard_share(words: list, hint: str) -> float:
     return sum(m.size for m in SequenceMatcher(None, want, got, autojunk=False).get_matching_blocks()) / (len(want) or 1)
 
 
-@app.cls(image=listen_image, gpu='T4', timeout=300, max_containers=4, scaledown_window=30)
+# L4 chỉ dùng khi Modal hết T4: chờ quá 5 phút thì worker bỏ, chỉ còn Cloudflare
+@app.cls(image=listen_image, gpu=['T4', 'L4'], timeout=300, max_containers=4, scaledown_window=30)
 class Listener:
     @modal.enter()
     def load(self):
