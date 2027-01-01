@@ -1,20 +1,7 @@
 // Doi WAV PCM 16-bit (vd 44.1 kHz stereo cua file tach giong) thanh WAV 16 kHz mono cho Whisper:
-// nho hon ~5 lan (OpenAI gioi han 25 MB), Whisper cung chi nghe o 16 kHz.
+// nho hon ~5 lan, Whisper cung chi nghe o 16 kHz.
 
 const RATE = 16000;
-
-/** Cat [a, b] giay tu WAV 16 kHz mono header 44 byte (nhu toWhisperWav tra ve). */
-export function sliceWav(wav: Uint8Array, a: number, b: number): Uint8Array<ArrayBuffer> {
-  const at = (t: number) => Math.min(wav.length, 44 + Math.max(0, Math.round(t * RATE)) * 2);
-  const data = wav.subarray(at(a), at(b));
-  const out = new Uint8Array(44 + data.length);
-  out.set(wav.subarray(0, 44));
-  out.set(data, 44);
-  const dv = new DataView(out.buffer);
-  dv.setUint32(4, 36 + data.length, true);
-  dv.setUint32(40, data.length, true);
-  return out;
-}
 
 export function toWhisperWav(src: Uint8Array): Uint8Array {
   const dv = new DataView(src.buffer, src.byteOffset, src.byteLength);

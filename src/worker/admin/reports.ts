@@ -24,7 +24,7 @@ export async function aiCost(env: Env, from: number, to: number) {
     one<{llm: number; support: number; compose: number; probe: number; voice: number; since: string | null}>(env, `SELECT COALESCE(SUM(CASE WHEN kind = 'llm' THEN usd END), 0) AS llm, COALESCE(SUM(CASE WHEN kind = 'support' THEN usd END), 0) AS support, COALESCE(SUM(CASE WHEN kind = 'compose' THEN usd END), 0) AS compose, COALESCE(SUM(CASE WHEN kind = 'probe' THEN usd END), 0) AS probe, COALESCE(SUM(CASE WHEN kind NOT IN ('llm','support','compose','probe') THEN usd END), 0) AS voice, (SELECT MIN(day) FROM api_spend) AS since
       FROM api_spend WHERE kind IN ${DAILY} AND day >= ? AND day < ?`, vnDay(from), vnDay(to - 1 + DAY)),
   ]);
-  const rows = [['Tạo nhạc', o.music, 'RunningHub'], ['Quay video bạn hát', o.sing, 'RunningHub'], ['Phim ca nhạc', mv.usd, 'RunningHub'], ['Viết lời, soát ảnh', d.llm, 'OpenAI'], ['Trợ lý hỗ trợ khách', d.support, 'OpenAI'], ['Gợi ý khi tạo bài trong chat', d.compose, 'OpenAI'], ['Bot tự kiểm tra', d.probe, 'RunningHub, OpenAI'], ['Tách giọng, khớp lời', d.voice, 'RunningHub, OpenAI']] as const;
+  const rows = [['Tạo nhạc', o.music, 'RunningHub'], ['Quay video bạn hát', o.sing, 'RunningHub'], ['Phim ca nhạc', mv.usd, 'RunningHub'], ['Viết lời, soát ảnh', d.llm, 'OpenAI'], ['Trợ lý hỗ trợ khách', d.support, 'OpenAI'], ['Gợi ý khi tạo bài trong chat', d.compose, 'OpenAI'], ['Bot tự kiểm tra', d.probe, 'RunningHub, OpenAI'], ['Tách giọng, khớp lời', d.voice, 'RunningHub, Modal']] as const;
   return {rows: rows.filter(r => r[1] > 0).map(([label, usd, provider]) => ({label, usd, provider})), total: rows.reduce((n, r) => n + r[1], 0), since: d.since};
 }
 

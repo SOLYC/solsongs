@@ -56,42 +56,65 @@ const BLOBS = {
 };
 const stmt = {bind: () => stmt, run: async () => ({}), first: async () => null, all: async () => ({results: []})};
 const DB = {prepare: () => stmt, batch: async () => []};
-const env = {BLOBS, DB, OPENAI_API_KEY: 'x', SLIDES_URL: 'https://slides.test', SVC_TOKEN: 'svc'};
-let heard = 0;
-let retryDown = false;
-let firstGood = false;
+const env = {BLOBS, DB, SLIDES_URL: 'https://slides.test', SVC_TOKEN: 'svc'};
+const JUNK = [{word: 'kabul', start: 1, end: 2}, {word: 'rats', start: 3, end: 4}];
+let sent = [];
+let reply = () => Response.json({words: sung, again: null, sec: 5});
 globalThis.fetch = async (url, init) => {
   const u = new URL(url);
-  if (u.host === 'slides.test') return new Response(wav);
-  if (u.host === 'api.openai.com') {
-    heard++;
-    const len = (init.body.get('file').size - 44) / 2 / RATE;
-    if (len > 59) return Response.json({words: firstGood ? sung : [{word: 'kabul', start: 1, end: 2}, {word: 'rats', start: 3, end: 4}]});
-    if (retryDown) return Response.json({error: {message: 'down'}}, {status: 500});
-    // Doan nao: tim theo do dai
-    const [a, b] = cut.find(([x, y]) => Math.abs(y - x - len) < 0.01);
-    return Response.json({words: sung.filter(w => w.start >= a && w.start < b).map(w => ({...w, start: w.start - a, end: w.end - a}))});
+  if (u.host !== 'slides.test') throw new Error(`gọi lạ: ${url}`);
+  if (u.pathname.startsWith('/stem/')) return new Response(wav);
+  if (u.pathname === '/listen') {
+    sent.push({size: init.body.get('file').size, hint: init.body.get('hint'), pieces: JSON.parse(init.body.get('pieces'))});
+    return Response.json({callId: 'fc-hear'});
   }
-  throw new Error(`gọi lạ: ${url}`);
+  return reply();
 };
 const log = console.log;
 console.log = console.warn = () => {};
 const run = async id => {
   kv.set(`sync/${id}/0`, JSON.stringify({status: 'stem', call: 'fc-1', callAt: Date.now(), startedAt: Date.now(), processTries: 0, costUsd: 0, source: null, note: '', lines: null}));
-  heard = 0;
+  sent = [];
   return lyricSync(env, id, '0', LINES);
 };
+reply = () => Response.json({words: JUNK, again: sung, sec: 9});
 const r = await run('aaaaaa');
-ok('nghe lại theo đoạn cứu được bài', r.state === 'done' && r.timed?.length === 3 && r.source === 'openai', JSON.stringify(r));
-ok('mốc đổi về thời gian cả bài', Math.abs((r.timed?.[0].start ?? 0) - 26) < 0.15, r.timed?.[0].start);
+ok('nghe lại theo đoạn cứu được bài', r.state === 'done' && r.timed?.length === 3 && r.source === 'modal', JSON.stringify(r));
+ok('mốc đúng thời gian cả bài', Math.abs((r.timed?.[0].start ?? 0) - 26) < 0.15, r.timed?.[0].start);
 ok('kết quả được lưu', (await syncResult(env, 'aaaaaa', '0'))?.timed?.length === 3);
-firstGood = true;
-await run('bbbbbb');
-ok('lượt đầu tốt thì không nghe lại', heard === 1, heard);
-firstGood = false;
-retryDown = true;
+ok('gửi đủ giọng, lời bài và các đoạn có giọng', sent.length === 1 && sent[0].size === wav.length && sent[0].hint.includes(LINES[4].text) && JSON.stringify(sent[0].pieces) === JSON.stringify(cut), JSON.stringify(sent));
+reply = () => Response.json({words: sung, again: null, sec: 5});
+ok('lượt đầu tốt thì dùng luôn', (await run('bbbbbb')).timed?.length === 3);
+reply = () => Response.json({words: JUNK, again: JUNK, sec: 9});
 const r3 = await run('cccccc');
-ok('nghe lại lỗi thì về mốc ước lượng như cũ', r3.state === 'done' && r3.timed === null, JSON.stringify(r3));
+ok('nghe không ra lời thì về mốc ước lượng', r3.state === 'done' && r3.timed === null, JSON.stringify(r3));
+
+// Modal hong: con Cloudflare Whisper
+env.AI = {run: async () => ({words: sung})};
+reply = () => Response.json({detail: 'hết bộ nhớ'}, {status: 422});
+const r4 = await run('dddddd');
+ok('Modal hỏng thì dùng Cloudflare', r4.timed?.length === 3 && r4.source === 'cloudflare', JSON.stringify(r4));
+// Modal nghe lau: luot nay thoi, luot sau hoi tiep viec cu, khong gui lai
+reply = () => Response.json({status: 'running'}, {status: 202});
+const realNow = Date.now;
+const realTimer = globalThis.setTimeout;
+let skip = 0;
+Date.now = () => realNow() + skip;
+globalThis.setTimeout = (f, ms, ...a) => { if (ms === 2000) { skip += ms; ms = 0; } return realTimer(f, ms, ...a); };
+const state = () => JSON.parse(kv.get('sync/eeeeee/0'));
+ok('chưa nghe xong thì chờ lượt sau', (await run('eeeeee')).state === 'running' && state().hear === 'fc-hear' && state().processTries === 0, JSON.stringify(state()));
+ok('lượt sau vẫn chờ, không gửi lại', (await lyricSync(env, 'eeeeee', '0', LINES)).state === 'running' && sent.length === 1, sent.length);
+reply = () => Response.json({words: sung, again: null, sec: 5});
+const r5 = await lyricSync(env, 'eeeeee', '0', LINES);
+ok('nghe xong thì lấy kết quả của việc cũ', r5.source === 'modal' && r5.timed?.length === 3 && sent.length === 1, JSON.stringify(r5));
+ok('nhật ký tách giọng chỉ ghi một lần', state().log.filter(l => l.step === 'tách giọng').length === 1, JSON.stringify(state().log));
+reply = () => Response.json({status: 'running'}, {status: 202});
+await run('ffffff');
+skip += 6 * 60_000;
+const r6 = await lyricSync(env, 'ffffff', '0', LINES);
+ok('Modal kẹt quá lâu thì dùng Cloudflare', r6.source === 'cloudflare' && r6.timed?.length === 3, JSON.stringify(r6));
+Date.now = realNow;
+globalThis.setTimeout = realTimer;
 
 // Chu ngan dai: giong gia la chuoi tieng [dau, cuoi, bien do, ti le am cao]
 const sing = (sec, notes) => {

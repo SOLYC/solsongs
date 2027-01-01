@@ -2,19 +2,19 @@
 // Cach lam (da thu tren 5 bai that 2026-12-05, xem HANDOFF):
 //   1. Tach giong: RunningHub mureka-ai/stem-song, model audio-separation-1 (~30s, $0.06).
 //   2. Lay vocals.wav trong zip bang HTTP Range, doi ve 16 kHz mono.
-//   3. Cung luc cho 2 ben nghe giong da tach: OpenAI whisper-1 (co loi bai lam goi y)
+//   3. Cho 2 ben nghe giong da tach: Whisper large-v2 tren Modal cua minh (slides_app.py /listen, co loi bai lam goi y)
 //      va Cloudflare Workers AI @cf/openai/whisper (khong goi y). Can loi tung ben (align.ts), lay ben can duoc nhieu cau hon.
-//      Ca 2 ben khop kem (hay gap khi nhac dao dai: Whisper bia chu): cat rieng cac doan co giong, OpenAI nghe lai 1 lan.
+//      Nghe ra duoi 80% loi (hay gap khi nhac dao dai: Whisper bia chu): Modal nghe lai rieng cac doan co giong.
+//      Modal chay bat dong bo: gui viec, cho toi LISTEN_WAIT_MS, chua xong thi luot sau hoi tiep. Modal hong thi con Cloudflare.
 //   4. RunningHub khong tach duoc (hay bao qua tai): tach tren Modal cua minh (slides_app.py, /stem) roi lam tiep buoc 3.
 //   5. Hong het thi tra null: noi goi dung moc uoc luong. Sau RETRY_AFTER_MS co nguoi mo lai thi do lai.
 // Chay nhieu luot (task tach giong la bat dong bo): moi luot goi lyricSync() tien them 1 buoc, trang thai luu KV.
 import {alignLyrics, type LyricLine, type TimedLine, type TimedWord} from './align';
-import {transcribeWords} from './openai';
-import {logFail, logSpend, WHISPER_USD_PER_MIN} from './spend';
+import {logFail, logSpend, MODAL_T4_USD_PER_SEC} from './spend';
 import type {Env} from './pipeline';
 import {costOf, isFailure, isSuccess, queryTask, submit, uploadMedia} from './runninghub';
-import {voiceFromWav, type Voice} from './voice';
-import {sliceWav, toWhisperWav} from './wav';
+import {voiceFromWav} from './voice';
+import {toWhisperWav} from './wav';
 import {zipEntries, zipRead} from './zipRange';
 
 const TTL_SEC = 60 * 86400;
@@ -22,8 +22,11 @@ const STEM_TIMEOUT_MS = 10 * 60_000;
 /** Buoc giai nen + Whisper nang: ghi so lan thu truoc khi chay, qua 2 lan (vd chet vi het CPU) thi bo. */
 const MAX_PROCESS_TRIES = 2;
 const MAX_STEM_TRIES = 2;
-/** Do duoc it hon ty le nay (tren so cau co hat) thi cho nghe lai theo tung doan. */
-const GOOD_RATIO = 0.8;
+/** Cho Modal nghe loi ngay trong luot nay toi da bao lau, va qua bao lau thi bo, chi dung Cloudflare. */
+const LISTEN_WAIT_MS = 20_000;
+const LISTEN_POLL_MS = 2_000;
+const LISTEN_TIMEOUT_MS = 5 * 60_000;
+const HINT_MAX_CHARS = 1000;
 /** Do hong thi bao lau sau duoc do lai, va toi da may dot. */
 const RETRY_AFTER_MS = 30 * 60_000;
 const MAX_ROUNDS = 3;
@@ -42,7 +45,7 @@ type SyncLog = {
   at: number;
   step: 'gửi tách giọng' | 'tách giọng' | 'nghe lời' | 'xử lý' | 'kết quả';
   /** Ben lam buoc nay. */
-  by: 'runninghub' | 'modal' | 'openai' | 'cloudflare' | 'karaoke' | 'app';
+  by: 'runninghub' | 'modal' | 'cloudflare' | 'karaoke' | 'app';
   ok: boolean;
   info: string;
   sec?: number;
@@ -62,7 +65,7 @@ type SyncState = {
   startedAt: number;
   processTries: number;
   costUsd: number;
-  /** Ben nao cho ket qua: 'openai' | 'cloudflare' | null (dung uoc luong). */
+  /** Ben nao cho ket qua: 'modal' | 'cloudflare' | null (dung uoc luong). Ban do truoc 2027-01 co the la 'openai'. */
   source: string | null;
   note: string;
   lines: TimedLine[] | null;
@@ -74,6 +77,9 @@ type SyncState = {
   /** Task tach giong tren Modal (khi RunningHub hong). */
   call?: string;
   callAt?: number;
+  /** Viec nghe loi tren Modal. */
+  hear?: string;
+  hearAt?: number;
   /** Do hong luc nao va da hong may dot. */
   failedAt?: number;
   rounds?: number;
@@ -83,7 +89,8 @@ export type SyncResult = {state: 'running'} | {state: 'done'; timed: TimedLine[]
 
 const key = (orderId: string, take: string) => `sync/${orderId}/${take}`;
 
-export const canSync = (env: Env) => !!(env.OPENAI_API_KEY || env.AI);
+const canListen = (env: Env) => !!(env.SLIDES_URL && env.SVC_TOKEN);
+export const canSync = (env: Env) => canListen(env) || !!env.AI;
 
 async function save(env: Env, k: string, s: SyncState) {
   // metadata de cron liet ke cac ban dang cho ma khong phai doc tung key
@@ -176,6 +183,13 @@ export async function lyricSync(env: Env, orderId: string, take: string, lines: 
     }
   }
 
+  // Modal dang nghe loi: chua xong thi thoi, khoi tai lai giong tach
+  let heard: Heard | 'running' = 'running';
+  if (s.hear) {
+    heard = await listenResult(env, s.hear).catch(() => 'running' as const);
+    if (heard === 'running' && Date.now() - s.hearAt! < LISTEN_TIMEOUT_MS) return {state: 'running'};
+  }
+
   // 2. Cho tach giong xong
   // Da co zip (karaoke tach giong ban nay va gui sang) thi khoi hoi task
   let zipUrl = s.zipUrl && Date.now() - (s.zipAt ?? 0) < 20 * 3600_000 ? s.zipUrl : null;
@@ -198,7 +212,7 @@ export async function lyricSync(env: Env, orderId: string, take: string, lines: 
     }
     modalWav = r;
     s = {...s, stemBy: STEM_MODAL};
-    if (!s.processTries) note('tách giọng', 'modal', true, `${STEM_MODAL}, việc ${s.call}`, s.callAt);
+    if (!s.processTries && !s.hear) note('tách giọng', 'modal', true, `${STEM_MODAL}, việc ${s.call}`, s.callAt);
   } else if (!zipUrl) {
     const res = await queryTask(env.RUNNINGHUB_API_KEY, s.task!);
     if (isFailure(res.status)) {
@@ -238,48 +252,67 @@ export async function lyricSync(env: Env, orderId: string, take: string, lines: 
   try {
     const wav = modalWav ?? toWhisperWav(await vocalsOf(zipUrl));
     const duration = (wav.length - 44) / 2 / 16000;
-    const hint = lines.map(l => l.text).join('\n');
-    const t0 = Date.now();
-    let oaMs = 0;
-    const [oa, cf] = await Promise.allSettled([
-      env.OPENAI_API_KEY ? transcribeWords(env.OPENAI_API_KEY, wav.buffer as ArrayBuffer, 'audio/wav', hint).finally(() => (oaMs = Date.now() - t0)) : Promise.reject(new Error('không có key')),
-      env.AI ? cloudflareWords(env.AI, wav) : Promise.reject(new Error('không có binding AI')),
-    ]);
-    if (oa.status === 'fulfilled') await logSpend(env, 'openai', 'whisper', (duration / 60) * WHISPER_USD_PER_MIN, undefined, oaMs);
-    else if (env.OPENAI_API_KEY) await logFail(env, 'openai', 'whisper', oa.reason, oaMs);
     // Nang luong giong tach: chinh moc dau cau va tung chu (Whisper tra moc som, xem voice.ts)
     const voice = voiceFromWav(wav);
-    const tOa = oa.status === 'fulfilled' ? alignLyrics(lines, oa.value, duration, voice) : null;
-    const tCf = cf.status === 'fulfilled' ? alignLyrics(lines, cf.value, duration, voice) : null;
-    const count = (t: TimedLine[] | null) => (t ? t.filter(l => l.measured).length : 0);
-    const nOa = count(tOa);
-    const nCf = count(tCf);
-    const heard = (by: 'openai' | 'cloudflare', r: typeof oa, n: number) =>
-      note('nghe lời', by, r.status === 'fulfilled' && n > 0, r.status === 'fulfilled' ? `nghe được ${r.value.length} chữ, khớp ${n}/${lines.length} câu` : msg(r.reason), t0);
-    heard('openai', oa, nOa);
-    heard('cloudflare', cf, nCf);
-    const parts = [...(modalWav ? ['tách bằng Modal'] : []), `OpenAI ${oa.status === 'fulfilled' ? `${nOa}/${lines.length}` : 'lỗi'}`, `Cloudflare ${cf.status === 'fulfilled' ? `${nCf}/${lines.length}` : 'lỗi'}`];
-    const ratio = (t: TimedLine[] | null) => (t?.length ? count(t) / t.length : 0);
-    if (env.OPENAI_API_KEY && Math.max(ratio(tOa), ratio(tCf)) < GOOD_RATIO) {
-      const t1 = Date.now();
-      const cut = voice.pieces();
+    if (!s.hear && canListen(env)) {
       try {
-        const heardWords = await pieceWords(env.OPENAI_API_KEY, wav, cut, hint);
-        await logSpend(env, 'openai', 'whisper', (cut.reduce((a, [x, y]) => a + y - x, 0) / 60) * WHISPER_USD_PER_MIN, undefined, Date.now() - t1);
-        const again = alignLyrics(lines, heardWords, duration, voice);
-        const n = count(again);
-        note('nghe lời', 'openai', n > 0, `nghe lại ${cut.length} đoạn có giọng: ${heardWords.length} chữ, khớp ${n}/${lines.length} câu, bài hát ${again?.length ?? 0} câu`, t1);
-        parts.push(`nghe lại theo đoạn ${n}/${again?.length ?? lines.length}`);
-        // Hon ve so cau, hoac bang nhau ma it cau phai doan hon
-        if (n && (n > Math.max(nOa, nCf) || (n === Math.max(nOa, nCf) && ratio(again) > Math.max(ratio(tOa), ratio(tCf))))) return done(s, again, 'openai', parts.join(', '));
+        const hear = await sendListen(env, `${orderId}/${take}`, wav, lines.map(l => l.text).join('\n'), voice.pieces());
+        s = {...s, hear, hearAt: Date.now()};
+        await put(s);
+        while (heard === 'running' && Date.now() - s.hearAt! < LISTEN_WAIT_MS) {
+          await new Promise(r => setTimeout(r, LISTEN_POLL_MS));
+          heard = await listenResult(env, hear).catch(() => 'running' as const);
+        }
+        if (heard === 'running') {
+          // Luot nay khong hong: khong tinh vao so lan thu
+          await put({...s, processTries: s.processTries - 1});
+          return {state: 'running'};
+        }
       } catch (e) {
-        await logFail(env, 'openai', 'whisper', e, Date.now() - t1);
-        note('nghe lời', 'openai', false, `nghe lại theo đoạn: ${msg(e)}`, t1);
+        heard = {failed: msg(e)};
       }
     }
-    if (!nOa && !nCf) return done(s, null, null, `Không khớp được lời (${parts.join(', ')})`);
-    // Bang nhau thi uu tien OpenAI (co loi bai lam goi y, chu dung hon)
-    return nOa >= nCf ? done(s, tOa, 'openai', parts.join(', ')) : done(s, tCf, 'cloudflare', parts.join(', '));
+    const lv2: Heard = !canListen(env) ? {failed: 'chưa cấu hình'} : heard === 'running' ? {failed: `quá ${LISTEN_TIMEOUT_MS / 60_000} phút`} : heard;
+    const ms = s.hearAt ? Date.now() - s.hearAt : undefined;
+    if (!('failed' in lv2)) await logSpend(env, 'modal', 'whisper', lv2.sec * MODAL_T4_USD_PER_SEC, undefined, lv2.sec * 1000);
+    else if (canListen(env)) await logFail(env, 'modal', 'whisper', new Error(lv2.failed), ms);
+    const t0 = Date.now();
+    const cf = env.AI ? await cloudflareWords(env.AI, wav).catch(e => ({failed: msg(e)})) : {failed: 'không có binding AI'};
+
+    const total = lines.length;
+    const count = (t: TimedLine[] | null) => (t ? t.filter(l => l.measured).length : 0);
+    const ratio = (t: TimedLine[] | null) => (t?.length ? count(t) / t.length : 0);
+    const align = (by: 'modal' | 'cloudflare', words: TimedWord[], what: string, since?: number) => {
+      const timed = alignLyrics(lines, words, duration, voice);
+      note('nghe lời', by, count(timed) > 0, `${what}nghe được ${words.length} chữ, khớp ${count(timed)}/${total} câu`, since);
+      return timed;
+    };
+    const parts = modalWav ? ['tách bằng Modal'] : [];
+    let best: TimedLine[] | null = null;
+    if ('failed' in lv2) {
+      note('nghe lời', 'modal', false, lv2.failed, s.hearAt);
+      parts.push('Modal lỗi');
+    } else {
+      best = align('modal', lv2.words, '', s.hearAt);
+      parts.push(`Modal ${count(best)}/${total}`);
+      if (lv2.again) {
+        const again = align('modal', lv2.again, 'nghe lại các đoạn có giọng: ', s.hearAt);
+        parts.push(`nghe lại theo đoạn ${count(again)}/${again?.length ?? total}`);
+        // Hon ve so cau, hoac bang nhau ma it cau phai doan hon
+        if (count(again) > count(best) || (count(again) === count(best) && ratio(again) > ratio(best))) best = again;
+      }
+    }
+    let tCf: TimedLine[] | null = null;
+    if ('failed' in cf) {
+      note('nghe lời', 'cloudflare', false, cf.failed, t0);
+      parts.push('Cloudflare lỗi');
+    } else {
+      tCf = align('cloudflare', cf, '', t0);
+      parts.push(`Cloudflare ${count(tCf)}/${total}`);
+    }
+    if (!count(best) && !count(tCf)) return done(s, null, null, `Không khớp được lời (${parts.join(', ')})`);
+    // Bang nhau thi uu tien Modal (co loi bai lam goi y, chu dung hon)
+    return count(best) >= count(tCf) ? done(s, best, 'modal', parts.join(', ')) : done(s, tCf, 'cloudflare', parts.join(', '));
   } catch (e) {
     const why = `Xử lý giọng tách lỗi: ${msg(e)}`;
     note('xử lý', 'app', false, `lần ${s.processTries}/${MAX_PROCESS_TRIES}: ${msg(e)}`);
@@ -289,12 +322,27 @@ export async function lyricSync(env: Env, orderId: string, take: string, lines: 
   }
 }
 
-/** OpenAI nghe rieng tung doan co giong, moc doi ve thoi gian ca bai. */
-async function pieceWords(apiKey: string, wav: Uint8Array, cut: ReturnType<Voice['pieces']>, hint: string): Promise<TimedWord[]> {
-  const all = await Promise.all(
-    cut.map(async ([a, b]) => (await transcribeWords(apiKey, sliceWav(wav, a, b).buffer, 'audio/wav', hint)).map(w => ({word: w.word, start: w.start + a, end: w.end + a}))),
-  );
-  return all.flat();
+/** `again`: moc khi nghe rieng cac doan co giong, chi co khi luot dau nghe ra it loi. `sec`: giay GPU. */
+type Heard = {words: TimedWord[]; again: TimedWord[] | null; sec: number} | {failed: string};
+
+/** Gui giong tach cho Whisper large-v2 tren Modal, kem loi bai lam goi y (giam bia chu rat nhieu). */
+async function sendListen(env: Env, ref: string, wav: Uint8Array, hint: string, pieces: [number, number][]): Promise<string> {
+  const fd = new FormData();
+  fd.set('file', new Blob([wav as Uint8Array<ArrayBuffer>], {type: 'audio/wav'}), 'voice.wav');
+  fd.set('hint', hint.slice(0, HINT_MAX_CHARS));
+  fd.set('pieces', JSON.stringify(pieces));
+  const r = await modalApi(env, `/listen?ref=${encodeURIComponent(ref)}`, {method: 'POST', body: fd});
+  const data = (await r.json().catch(() => ({}))) as {callId?: string};
+  if (!r.ok || !data.callId) throw new Error(`lỗi ${r.status}`);
+  return data.callId;
+}
+async function listenResult(env: Env, call: string): Promise<Heard | 'running'> {
+  const r = await modalApi(env, `/listen/${encodeURIComponent(call)}`);
+  if (r.status === 202) return 'running';
+  const data = (await r.json().catch(() => ({}))) as {words?: TimedWord[]; again?: TimedWord[] | null; sec?: number; detail?: string};
+  if (r.status === 422 || r.status === 404) return {failed: `${r.status} ${data.detail ?? ''}`.trim()};
+  if (!r.ok || !Array.isArray(data.words)) throw new Error(`lỗi ${r.status}`);
+  return {words: data.words, again: data.again ?? null, sec: Number(data.sec) || 0};
 }
 
 async function vocalsOf(zipUrl: string | null) {

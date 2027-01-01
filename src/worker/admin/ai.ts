@@ -10,7 +10,7 @@ import {periodDays, periodStart} from './payments';
 
 const LOOK: Record<BoardState, Badge> = {ok: {tone: 'ok', text: 'Đang chạy'}, warn: {tone: 'warn', text: 'Để ý'}, bad: {tone: 'bad', text: 'Lỗi'}, retry: {tone: 'none', text: 'Đang thử lại'}, wait: {tone: 'none', text: 'Chưa kiểm tra'}};
 const RANK: BoardState[] = ['bad', 'warn', 'retry', 'wait', 'ok'];
-const NAME: Record<Provider, string> = {runninghub: 'RunningHub', openai: 'OpenAI'};
+const NAME: Record<Provider, string> = {runninghub: 'RunningHub', openai: 'OpenAI', modal: 'Modal'};
 type Line = {provider: Provider; key_tag: string; kind: SpendKind; first: string; last: string; total: number; period: number; calls: number; tokens: number};
 
 export async function aiView(c: Ctx) {
@@ -36,8 +36,8 @@ export async function aiView(c: Ctx) {
   const row = (name: string, use: string, keySet: boolean, balance: string | null, ...keys: string[]) => ({name, use, keySet, balance, ...state(keySet, ...keys)});
   const providers: AiView['providers'] = [
     row('RunningHub', 'Tạo nhạc, tách giọng, quay video', !!rhTag, usd === null ? null : `$${usd.toFixed(2)}`, 'wallet', 'rh-llm'),
-    row('OpenAI', 'Viết lời, soát ảnh, nghe lời', !!oaTag, null, 'openai'),
-    row('Modal', 'Ghép video, đổi giọng', !!env.SVC_TOKEN && !!(env.SLIDES_URL || env.LIPSYNC_URL), null, 'modal-svc', 'modal-slides', 'modal-lipsync'),
+    row('OpenAI', 'Viết lời, soát ảnh', !!oaTag, null, 'openai'),
+    row('Modal', 'Ghép video, đổi giọng, nghe lời', !!env.SVC_TOKEN && !!(env.SLIDES_URL || env.LIPSYNC_URL), null, 'modal-svc', 'modal-slides', 'modal-lipsync'),
     {name: 'VNPAY', use: 'Thanh toán', keySet: !!pay.config, balance: null, note: pay.simulated ? 'Bản này thanh toán giả lập' : bank.note, state: pay.simulated ? {tone: 'none', text: 'Giả lập'} : bank.state},
     row('Gmail', 'Gửi email', c.get('mailSet'), null, 'gmail'),
   ];
