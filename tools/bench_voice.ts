@@ -4,11 +4,14 @@
 //   npx tsx tools/bench_voice.ts synth         make stand-in recordings with AI voices, clean and noisy (about $0.05)
 //   npx tsx tools/bench_voice.ts hear [name]   transcribe out/voice/<name>/NN.*, count wrong words (about $0.01 per person)
 //   npx tsx tools/bench_voice.ts speak         read bot replies aloud with OpenAI voices, check them word for word (about $0.15)
+//   npx tsx tools/bench_voice.ts minimax       same replies with MiniMax's Vietnamese voice through RunningHub (about $0.15)
 //   npx tsx tools/bench_voice.ts turn [name] [short]   full turn: transcribe, answer (Terra), first sound (about $0.1); short: spoken-style replies
 // Needs OPENAI_API_KEY or OPENAI_API_KEY_SOLSONG_V1 in .dev.vars (or DEV_VARS=path). ffmpeg for synth and speak.
+// minimax also needs RUNNINGHUB_API_KEY or RUNNINGHUB_API_KEY_SOLSONG_V1.
 import {execFileSync} from 'node:child_process';
 import {existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {createServer} from 'node:http';
+import {costOf, isFailure, isSuccess, outputsOf, queryTask, submit} from '../src/worker/runninghub';
 import {parseSupport, SUPPORT_FORMAT, supportSystem, supportUser, type SupportAccount} from '../src/worker/support';
 
 const DIR = 'out/voice';
@@ -197,6 +200,36 @@ async function speak() {
   }
 }
 
+/** MiniMax lists one Vietnamese system voice. Times include the RunningHub queue and a 0.3s poll. */
+async function minimax() {
+  const k = get('RUNNINGHUB_API_KEY') ?? get('RUNNINGHUB_API_KEY_SOLSONG_V1');
+  if (!k) throw new Error('Missing RUNNINGHUB_API_KEY');
+  mkdirSync(`${DIR}/speak`, {recursive: true});
+  for (const model of ['turbo', 'hd']) {
+    const r = await pool(REPLIES.map((_, i) => i), 2, async i => {
+      const t0 = Date.now();
+      const id = await submit(k, `rhart-audio/text-to-audio/speech-2.8-${model}`, {
+        text: REPLIES[i].replace(/₫/g, ' đồng'), voice_id: 'Vietnamese_kindhearted_girl', speed: 1, emotion: 'neutral', enable_base64_output: false, english_normalization: false,
+      });
+      let t = await queryTask(k, id);
+      while (!isSuccess(t.status) && !isFailure(t.status)) {
+        if (Date.now() - t0 > 120_000) throw new Error(`minimax timeout, task ${id}`);
+        await new Promise(x => setTimeout(x, 300));
+        t = await queryTask(k, id);
+      }
+      const url = outputsOf(t, 'audio')[0]?.url;
+      if (!url) throw new Error(`minimax ${t.status}: ${t.errorMessage}`);
+      const bytes = Buffer.from(await (await fetch(url)).arrayBuffer());
+      const sec = (Date.now() - t0) / 1000;
+      const file = `${DIR}/speak/minimax-${model}-${pad(i)}.mp3`;
+      writeFileSync(file, bytes);
+      return {i, sec, usd: costOf(t), back: (await hear(file)).text};
+    });
+    console.log(`\nminimax ${model}: whole file median ${mid(r.map(x => x.sec)).toFixed(1)}s, max ${top(r.map(x => x.sec)).toFixed(1)}s · $${r.reduce((a, x) => a + x.usd, 0).toFixed(4)} for ${r.length}`);
+    for (const x of r) console.log(`  ${x.i + 1}. (${x.sec.toFixed(1)}s) ${REPLIES[x.i]}\n     -> ${x.back}`);
+  }
+}
+
 const H = 3600_000;
 const minh = (now: number): SupportAccount => ({
   name: 'Minh', joinedAt: now - 72 * H,
@@ -267,5 +300,6 @@ if (cmd === 'record') record();
 else if (cmd === 'synth') await synth();
 else if (cmd === 'hear') await hearAll(name);
 else if (cmd === 'speak') await speak();
+else if (cmd === 'minimax') await minimax();
 else if (cmd === 'turn') await turn(name, mode === 'short');
-else console.log('record | synth | hear [name] | speak | turn [name] [short]');
+else console.log('record | synth | hear [name] | speak | minimax | turn [name] [short]');

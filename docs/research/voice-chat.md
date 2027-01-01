@@ -2,7 +2,9 @@
 
 Ngày 2027-01-01. Chưa nối vào app. Phương án: `mockups/noi-chuyen-voi-bot.html`. Chạy lại: `tools/bench_voice.ts` (cách dùng ở đầu file). Bản thu và kết quả nằm trong `out/voice/`, không đưa lên git.
 
-**Kết luận tạm: làm được. Một lượt khoảng 4 giây với câu trả lời ngắn và kết nối mở sẵn. Chưa thử với giọng người thật.**
+**Kết luận tạm: phần nghe và trả lời làm được, chưa chọn được giọng đọc. Ngày 2027-01-01 đã nghe 4 giọng OpenAI và loại hết. Chưa thử với giọng người thật.**
+
+Số đo thời gian và chi phí bên dưới tính với giọng OpenAI, phải đo lại khi chốt giọng mới.
 
 ## Nghe (`gpt-transcribe`)
 
@@ -36,9 +38,22 @@ Ngày 2027-01-01. Chưa nối vào app. Phương án: `mockups/noi-chuyen-voi-bo
 
 - 4 giọng (`marin`, `cedar`, `coral`, `sage`), 6 câu mỗi giọng, $0.0035 mỗi câu. Nghe lại bằng `gpt-transcribe`: nội dung giữ nguyên, trừ mã giao dịch và ngày hay bị lệch. Không rõ lỗi do đọc hay do nghe.
 - OpenAI ghi model này có thể không đọc đúng từng chữ. Vì vậy câu nói không có mã, giờ, ngày; các thứ đó nằm trên thẻ.
-- Giọng có lơ lớ không thì phải nghe bằng tai, máy không chấm được.
-- Google Chirp 3 HD chưa thử, chưa có tài khoản. Chỉ cần tới nếu giọng OpenAI không đạt.
+- **Cả 4 giọng đều bị loại sau khi nghe bằng tai.**
 - `gpt-4o-mini-tts` và `tts-1` tắt ngày 2027-01-06, không dùng.
+
+## Giọng thay thế
+
+| | MiniMax Speech 2.8 (qua RunningHub) | Google Chirp 3 HD |
+|---|---|---|
+| Giọng Việt | 1 giọng nữ (`Vietnamese_kindhearted_girl`) | 30 giọng (14 nữ, 16 nam) |
+| Tài khoản | có sẵn | phải mở Google Cloud |
+| Chờ ra tiếng | đợi xong cả file: Turbo 3,0 giây (4,5), HD 2,4 giây (3,1) | có phát dần, chưa đo |
+| Giá đo thật | Turbo $0.005, HD $0.009 mỗi câu | $30 mỗi 1 triệu ký tự, tức khoảng $0.003 mỗi câu 105 ký tự; 1 triệu ký tự đầu mỗi tháng miễn phí |
+
+- MiniMax qua RunningHub chậm hơn giọng OpenAI khoảng 1,5–2 giây, vì không phát dần được.
+- MiniMax HD có lần trả file bị cụt nửa câu dù báo thành công: câu 2 gọi 3 lần giống hệt nhau thì cụt 1 lần. Dùng thật phải kiểm độ dài.
+- `voice_id` này lấy từ danh sách giọng của MiniMax, registry của RunningHub không liệt kê nhưng gọi được.
+- Google có file nghe thử công khai cho từng giọng ở trang `text-to-speech/docs/list-voices-and-types`. Chưa chạy thử với câu của mình.
 
 ## Chi phí
 
@@ -47,6 +62,6 @@ Ngày 2027-01-01. Chưa nối vào app. Phương án: `mockups/noi-chuyen-voi-bo
 ## Còn phải làm
 
 - Thu giọng người thật đủ ba miền, có người lớn tuổi, có chỗ ồn: `npx tsx tools/bench_voice.ts record`, rồi `hear <tên>`.
-- Chọn giọng đọc bằng tai.
+- Chọn giọng đọc bằng tai giữa MiniMax và Google, rồi đo lại cả lượt với giọng đã chọn.
 - Thử micro trong Zalo, Facebook và Safari trên điện thoại thật.
 - Chạy lại 42 câu của `bench_support.ts` với luật trả lời ngắn trước khi nối vào app.
