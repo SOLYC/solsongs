@@ -27,8 +27,7 @@
     "APP_BASE_URL": "https://solsong.ai",
     "PAYMENT_PROVIDER": "vnpay",
     "PAYMENT_ENABLED": "true",
-    // Tam dung ban (2026-12-30): khach bam thanh toan chi thay popup, khong tao giao dich moi; IPN van nhan. Mo lai: xoa dong nay roi deploy.
-    "PAYMENT_PAUSED": "true",
+    // Can tam dung ban: them "PAYMENT_PAUSED": "true" roi deploy (xem HANDOFF.md)
     "VNPAY_ENV": "production",
     "VNPAY_TMN_CODE": "SOLSONG1",
     "VNPAY_PAYMENT_URL": "https://pay.vnpay.vn/vpcpay.html",
