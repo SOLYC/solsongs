@@ -32,8 +32,9 @@ export function alignLyrics(lines: LyricLine[], words: TimedWord[], duration: nu
       .filter(t => t.n)
       .map((t, k) => ({...t, k, b: bare(t.n)})),
   );
-  const heard = words
-    .map(w => ({n: norm(w.word), start: Math.max(w.start, w.end - 1.2), end: w.end}))
+  // `start` cat con 1,2s de dau cau khong nuot khoang lang; `raw` la moc goc, dung cho chu ngan dai trong cau
+  const heard = realWords(words)
+    .map(w => ({n: norm(w.word), start: Math.max(w.start, w.end - 1.2), end: w.end, raw: w.start, loose: w.loose}))
     .filter(w => w.n && (!voice || voice.sung(w.start - 0.3, w.end + 0.3) > 0.05))
     .map(w => ({...w, b: bare(w.n)}));
   if (!lyr.length || !heard.length) return null;
@@ -61,10 +62,10 @@ export function alignLyrics(lines: LyricLine[], words: TimedWord[], duration: nu
   }
 
   // Moc tung cau tu cac tu da khop. Can it nhat 2 tu va 30% so tu cua cau de tranh khop nham tu pho bien.
-  const hitsOf: {r: number; w: (typeof heard)[number]}[][] = [];
+  const hitsOf: Hit[][] = [];
   const out: (TimedLine | null)[] = lines.map((l, li) => {
     const toks = lyr.filter(t => t.li === li);
-    const hits = toks.filter(t => match[lyr.indexOf(t)] >= 0);
+    const hits = together(toks.filter(t => match[lyr.indexOf(t)] >= 0), t => heard[match[lyr.indexOf(t)]].start);
     hitsOf[li] = hits.map(t => ({r: t.r, w: heard[match[lyr.indexOf(t)]]}));
     if (hits.length < Math.max(2, Math.ceil(toks.length * 0.3))) return null;
     const first = hits[0];
@@ -111,6 +112,36 @@ export function alignLyrics(lines: LyricLine[], words: TimedWord[], duration: nu
   return fillGaps(sung.map(i => lines[i]), sung.map(i => out[i]), duration);
 }
 
+type Heard = {start: number; end: number; raw: number; loose: boolean};
+type Hit = {r: number; w: Heard};
+
+/**
+ * Bo chuoi chu Whisper bia (tu 3 chu lien nhau dai 0 giay, hay gap o cuoi bai).
+ * Chu le dai 0 giay la chu that nhung moc khong tin duoc: noi ra tu het chu truoc (toi da 1,5s), danh dau `loose`.
+ */
+function realWords(words: TimedWord[]): (TimedWord & {loose: boolean})[] {
+  const zero = words.map(w => w.end - w.start < 0.03);
+  return words.flatMap((w, i): (TimedWord & {loose: boolean})[] => {
+    if (!zero[i]) return [{...w, loose: false}];
+    let a = i;
+    let b = i;
+    while (zero[a - 1]) a--;
+    while (zero[b + 1]) b++;
+    if (b - a >= 2) return [];
+    return [{...w, start: Math.min(w.start, Math.max(words[a - 1]?.end ?? 0, w.start - 1.5)), loose: true}];
+  });
+}
+
+/** Cac chu khop cua 1 cau phai nam gan nhau; co khoang ho qua dai thi chi giu phia nhieu chu hon. */
+function together<T extends {r: number}>(hits: T[], at: (t: T) => number): T[] {
+  for (let i = 1; i < hits.length; i++) {
+    if (at(hits[i]) - at(hits[i - 1]) <= 4 + 1.5 * (hits[i].r - hits[i - 1].r)) continue;
+    const rest = together(hits.slice(i), at);
+    return i >= rest.length ? hits.slice(0, i) : rest;
+  }
+  return hits;
+}
+
 /** Thu tu cac cau co hat: cau do duoc, va cau chua do duoc ma khoang trong quanh no con du giong. */
 function sungLines(lines: LyricLine[], out: (TimedLine | null)[], duration: number, voice: Voice): number[] {
   const keep: number[] = [];
@@ -137,8 +168,15 @@ const MIN_WORD = 0.12;
 /** Phat khi 1 chu khong bat duoc vao cho giong bat len nao (giay). */
 const NO_SNAP = 0.3;
 
-/** Chinh starts[1..] (starts[0] da chot) vao cac moc `cands` tang dan. */
-function snapWords(starts: number[], cands: number[], silent: boolean[]) {
+/** Cho bat len xa moc Whisper hon 0,4s phai manh tung nay (dB) moi tinh la dau chu. */
+const FAR_RISE = 7;
+
+/**
+ * Chinh starts[1..] (starts[0] da chot) vao cac moc `on` tang dan. `until`: het khoang Whisper gan cho chu do.
+ * Chu truoc ngan dai thi Whisper hay bao chu sau som ca giay, nen cho bat len manh nam trong khoang cua chu van duoc chon.
+ */
+function snapWords(starts: number[], on: {t: number; rise: number}[], silent: boolean[], until: number[], raw: number[]) {
+  const cands = on.map(c => c.t);
   const n = starts.length;
   const m = cands.length;
   if (n < 2) return;
@@ -147,7 +185,12 @@ function snapWords(starts: number[], cands: number[], silent: boolean[]) {
   const own = (r: number, j: number) => {
     if (j === m) return silent[r] ? 1 : NO_SNAP;
     const d = cands[j] - (starts[r] + 0.08);
-    return d < -0.3 || d > (silent[r] ? 1.2 : 0.4) ? Infinity : Math.abs(d);
+    if (d < -0.3) return Infinity;
+    // Gan: cang lech cang dat, cho bat len yeu thi bot tin
+    const near = d <= 0.4 ? Math.abs(d) + 0.15 * Math.max(0, 1 - on[j].rise / 12) : silent[r] && d <= 1.2 ? d : Infinity;
+    // Manh va nam trong khoang cua chu: re hon giu moc Whisper du o xa, nhung thua moi cho bat len ro o gan
+    const strong = on[j].rise >= FAR_RISE && d > 0 && cands[j] < until[r] ? NO_SNAP - 0.02 + 0.01 * Math.min(1, d) - 0.1 * Math.min(1, (on[j].rise - FAR_RISE) / 15) : Infinity;
+    return Math.min(near, strong);
   };
   let cost = new Array<number>(m + 1).fill(Infinity);
   const from: number[][] = [];
@@ -175,7 +218,12 @@ function snapWords(starts: number[], cands: number[], silent: boolean[]) {
     pick[r] = j;
     j = from[r - 1][j];
   }
-  for (let r = 1; r < n; r++) starts[r] = Math.max(opt(r, pick[r]), starts[r - 1] + MIN_WORD);
+  for (let r = 1; r < n; r++) {
+    // Bat xa moc Whisper thi hay trung nguyen am: lui ve phu am dau ngay truoc no
+    let p = pick[r];
+    while (p > 0 && p < m && cands[p] > raw[r] + 0.25 && cands[p] - cands[p - 1] <= 0.2 && on[p - 1].rise >= 6 && cands[p - 1] >= Math.max(raw[r], starts[r - 1] + MIN_WORD)) p--;
+    starts[r] = Math.max(opt(r, p), starts[r - 1] + MIN_WORD);
+  }
 }
 
 const rawWords = (text: string) => text.split(/\s+/).filter(Boolean);
@@ -194,17 +242,18 @@ function clipEnd(l: TimedLine, t: number) {
  * Co giong tach (`voice`): dau cau keo ve cho giong bat len trong chu dau (Whisper thuong som 0,3-1s),
  * moi chu bat vao cho giong bat len gan nhat, chu cuoi keo toi luc giong tat.
  */
-function wordTimes(l: TimedLine, hits: {r: number; w: {start: number; end: number}}[], next: number, voice?: Voice): TimedLine {
+function wordTimes(l: TimedLine, hits: Hit[], next: number, voice?: Voice): TimedLine {
   const n = rawWords(l.text).length;
   if (!n || !hits.length) return l;
   const prior = new Array<number>(n).fill(NaN);
-  for (const h of hits) prior[h.r] = h.w.start;
+  // Chu trong cau: moc goc cua Whisper; nua dau chu im roi moi bat len thi lay cho bat len
+  hits.forEach((h, i) => (prior[h.r] = i && voice ? voice.wake(h.w.raw, h.w.end) ?? h.w.raw : h.w.start));
   // Nhip hat trong cau (giay moi chu) tu cac chu khop
   const a = hits[0];
   const z = hits[hits.length - 1];
-  const pace = z.r > a.r ? Math.min(0.8, Math.max(0.15, (z.w.start - a.w.start) / (z.r - a.r))) : SEC_PER_SYLLABLE;
+  const pace = z.r > a.r ? Math.min(0.8, Math.max(0.15, (prior[z.r] - a.w.start) / (z.r - a.r))) : SEC_PER_SYLLABLE;
   for (let r = 0; r < a.r; r++) prior[r] = a.w.start - (a.r - r) * pace;
-  for (let r = z.r + 1; r < n; r++) prior[r] = z.w.start + (r - z.r) * pace;
+  for (let r = z.r + 1; r < n; r++) prior[r] = prior[z.r] + (r - z.r) * pace;
   for (let r = a.r + 1; r < z.r; r++) {
     if (!Number.isNaN(prior[r])) continue;
     let q = r + 1;
@@ -218,13 +267,16 @@ function wordTimes(l: TimedLine, hits: {r: number; w: {start: number; end: numbe
 
   if (voice) {
     // Dau cau: cho giong bat len manh trong chu dau (lay cho som nhat dat 70% muc manh nhat)
-    const w0 = a.r === 0 ? a.w : {start: prior[0], end: prior[0] + pace};
-    const lo = Math.max(0, w0.start - 0.25);
+    const loose = a.r === 0 && a.w.loose;
+    const w0 = loose ? {start: a.w.raw, end: a.w.end} : a.r === 0 ? a.w : {start: prior[0], end: prior[0] + pace};
+    const lo = Math.max(0, w0.start - (loose ? 0 : 0.25));
     const hi = Math.max(w0.start + 0.3, Math.min(w0.end - 0.05, w0.start + 1.5));
-    const c0 = voice.onsets(lo, Math.min(hi, next - 0.1), 8);
+    const to = Math.min(hi, next - 0.1);
+    let c0 = voice.onsets(lo, to, 8);
+    if (!c0.length) c0 = voice.onsets(lo, to, 5);
     if (c0.length) {
       const top = Math.max(...c0.map(c => c.rise));
-      const pick = c0.find(c => c.rise >= 0.7 * top)!;
+      const pick = c0.find(c => c.rise >= (loose ? 1 : 0.7) * top)!;
       const shift = pick.t - starts[0];
       starts[0] = pick.t;
       // Cac chu doan truoc chu khop dau tien dich theo
@@ -233,8 +285,11 @@ function wordTimes(l: TimedLine, hits: {r: number; w: {start: number; end: numbe
     // Cac chu sau: moi chu bat vao 1 cho giong bat len gan moc Whisper (Whisper hay som mot chut), giu thu tu.
     // Quy hoach dong: chon cho bat len cho tung chu (hoac giu moc Whisper) sao cho tong do lech nho nhat.
     // Chu Whisper dat vao cho giong dang im thi bat buoc phai doi toi cho giong bat len sau do.
-    const cands = voice.onsets(starts[0] + MIN_WORD, Math.min(next - 0.05, prior[n - 1] + 1.5), 5).map(c => c.t);
-    snapWords(starts, cands, starts.map(t => voice.quiet(t)));
+    const cands = voice.changes(starts[0] + MIN_WORD, Math.min(next - 0.05, prior[n - 1] + 1.5));
+    const until = starts.slice();
+    const raw = starts.slice();
+    for (const h of hits) [until[h.r], raw[h.r]] = [h.w.end - 0.15, h.w.raw];
+    snapWords(starts, cands, starts.map(t => voice.quiet(t)), until, raw);
     // Chu cuoi keo toi luc giong tat (khong qua cau sau, toi da 3s)
     lastEnd = voice.offset(starts[n - 1] + 0.15, Math.min(next - 0.05, starts[n - 1] + 3));
   }
