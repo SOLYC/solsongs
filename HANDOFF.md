@@ -432,7 +432,7 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - Tài liệu bot đọc: `src/content/support/*.md`, nhúng vào worker qua `rules` trong `wrangler.jsonc`. Giá viết `{{song}}`, `{{download}}`…, điền từ `PRICES`. **Đổi tính năng, giá, thời hạn thì sửa cả ở đây.** Tài liệu dài lên thì chọn đoạn trong `loadDocs`.
 - Luật trả lời: `src/worker/support.ts`. Model `gpt-6.1-terra` mức `low` (việc `support` trong `llm.ts`), dự phòng RunningHub Sol saver. Chi tiêu ghi riêng dòng "Trợ lý hỗ trợ khách" trong admin. Lý do chọn: `docs/research/support-bot.md`.
 - Kiểm tra: `node tools/support_test.mjs` (AI giả, miễn phí); thêm `--serve` để mở app với khách giả và **AI thật**. Sửa luật hay tài liệu thì chạy `npx tsx tools/bench_support.ts terra` (khoảng $0.05).
-- **Trước khi lên solsong.ai:** chính sách bảo mật phải thêm việc tin nhắn hỗ trợ và tình trạng đơn được gửi tới dịch vụ AI.
+- Chính sách bảo mật mục 3 đã nói việc gửi tin nhắn hỗ trợ, tên hiển thị và tình trạng đơn tới dịch vụ AI (2027-01-02).
 
 ## Tạo bài trong khung chat (mockup `mockups/tao-bai-trong-chat.html`, làm 2026-12-28)
 
@@ -442,7 +442,7 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
 - Giới hạn mỗi ngày, tính riêng với câu hỏi hỗ trợ (`support_usage`, khoá `tao:`): đăng nhập 60 lượt, khách lạ 25, mỗi IP 150. Mỗi bài tối đa 3 lần gợi ý. Chi tiêu ghi dòng "Gợi ý khi tạo bài trong chat".
 - Hướng đã chọn lưu ở `answers.angle`, đi vào bước phân tích và viết lời (`angleText` trong `prompts.ts`). Đổi người nhận thì bỏ hướng cũ. Không cần migration.
 - Kiểm tra: `node tools/support_test.mjs`; sửa prompt thì chạy `npx tsx tools/bench_compose.ts read` và `story` (AI thật, mỗi phần dưới $0.1).
-- **Trước khi lên solsong.ai:** chính sách bảo mật phải nói cả việc lời kể trong chat được gửi tới dịch vụ AI, kể cả khi khách chưa đăng nhập.
+- Chính sách bảo mật mục 3 đã nói việc gửi lời kể trong chat tới dịch vụ AI, kể cả khi khách chưa đăng nhập.
 
 ## Nói thay vì gõ trong khung chat (làm 2027-01-01)
 
