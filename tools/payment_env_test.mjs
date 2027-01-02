@@ -270,12 +270,12 @@ try {
   check('main sells the singing video', await price('sid-khach', ['sing']), [499000, '49900000']);
 
   // ── 7. Tam dung thanh toan: khong tao giao dich moi, nhung tien cua giao dich da tao truoc van mo khoa ──
-  check('pause is on for main only', [mainPaused, staging.PAYMENT_PAUSED], ['true', undefined]);
+  check('payment is open on both sites', [mainPaused, staging.PAYMENT_PAUSED], [undefined, undefined]);
   check('pause does not touch the simulated v1', [paymentConfig({...staging, PAYMENT_PAUSED: 'true'}).simulated, paymentConfig({...staging, PAYMENT_PAUSED: 'true'}).paused], [true, false]);
   const before = await fresh('hold');
   const count = async () => (await (await live.getD1Database('DB')).prepare('SELECT COUNT(*) AS n FROM payment_attempts').first()).n;
   const had = await count();
-  await live.setOptions(options({...main, PAYMENT_PAUSED: mainPaused}));
+  await live.setOptions(options({...main, PAYMENT_PAUSED: 'true'}));
   const nowDb = await live.getD1Database('DB');
   check('paused readiness', await (await lcall('/api/payments/readiness')).json(), {status: 'PAUSED', enabled: false, provider: 'vnpay', environment: 'production', simulated: false, paused: true, videoOpen: true});
   const no = await lreq('payment-env-paused-01');
