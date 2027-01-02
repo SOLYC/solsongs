@@ -6,6 +6,7 @@ import {deleteCookie, getCookie, setCookie} from 'hono/cookie';
 import {addMember, convCount, directWith, findUser, listConvs, postMessage, setListening, thread, toggleHeart} from './chat';
 import {AuthError, claimIds, DAILY_ORDER_LIMIT, endSession, ordersToday, REMEMBER_SEC, renameUser, requestCode, SESSION_COOKIE, sessionUser, verifyCode} from './auth';
 import type {Answers} from '../shared/catalog';
+import {SUPPORT_KEEP_DAYS} from '../shared/support';
 import {advanceMv, getMvRow, sweepMv, toMvView} from './mv';
 import {albumView, createAlbum, parseAlbumInput, updateAlbum} from './album';
 import {
@@ -30,6 +31,9 @@ import {taggedMp3} from './download';
 import {TURNSTILE_FAIL, TURNSTILE_HEADER, turnstileOk} from './turnstile';
 import {ratePage} from './rate';
 import {trimCalls} from './spend';
+import {compose} from './compose';
+import {hear} from './hear';
+import {askSupport, SupportError, supportThread, sweepSupport, type Who} from './supportChat';
 import {CLAIM_FILE_TTL_MS, ClaimError, checkFiles, cleanClaim, createClaim, sendClaimMails} from './claims';
 import {sweepTrash} from './trash';
 import {cancelDelete, changeEmail, createExport, exportResponse, type Purpose, privacyView, requestDelete, sendActionCode, setPhone, sweepPrivacy} from './privacy';
@@ -37,6 +41,7 @@ import {recordTerms} from './auth';
 import {addPhoto, advanceSlides, photoResponse, sharedRatio, SlideError, slidesView, startRender, sweepSlides, updateCfg, videoResponse} from './slideshow';
 import type {SlideRatio} from '../shared/slideshow';
 import {advanceSing, confirmPhoto, deleteSing, reshoot, setPhoto, sharedSing, SingError, singMedia, singMediaKey, singView, startShoot, sweepSing, updateSing} from './singVideo';
+import {HEAR_MAX_BYTES} from '../shared/hear';
 import {SING_PHOTO_BYTES} from '../shared/singVideo';
 
 /** Cho worker watchdog goi qua service binding. */
@@ -278,6 +283,37 @@ app.post('/api/chat/messages/:msg/heart', async c => {
     return authFail(c, e);
   }
 });
+
+// ── Tro ly ho tro khach ──
+const HELP_COOKIE = 'ss_help';
+const helpWho = async (c: Ctx): Promise<Who> => {
+  const user = await me(c);
+  const guest = getCookie(c, HELP_COOKIE);
+  return {user, guest: !user && guest && /^[0-9a-f]{32}$/.test(guest) ? guest : null, ip: c.req.header('CF-Connecting-IP') ?? null};
+};
+app.get('/api/support', async c => c.json(await supportThread(c.env, await helpWho(c)), 200, {'Cache-Control': 'no-store'}));
+app.post('/api/support', c => helpPost(c, (who, b) => askSupport(c.env, who, b.text)));
+/** Tao bai trong khung chat: khong luu cau chuyen, xem compose.ts. */
+app.post('/api/support/compose', c => helpPost(c, (who, b) => compose(c.env, who, b)));
+/** Loi noi thanh chu, khong luu ban thu, xem hear.ts. */
+app.post('/api/support/hear', async c => {
+  if (Number(c.req.header('Content-Length') ?? 0) > HEAR_MAX_BYTES) return c.json({error: 'Bản thu dài quá.', limit: false}, 413);
+  return helpPost(c, async who => hear(c.env, who, await c.req.arrayBuffer(), c.req.header('Content-Type') ?? ''), false);
+});
+async function helpPost(c: Ctx, run: (who: Who, body: {text?: unknown}) => Promise<object>, json = true) {
+  const who = await helpWho(c);
+  const b = ((json && (await c.req.json().catch(() => null))) || {}) as {text?: unknown};
+  if (!who.user && !who.guest) {
+    who.guest = crypto.randomUUID().replace(/-/g, '');
+    setCookie(c, HELP_COOKIE, who.guest, {path: '/api/support', httpOnly: true, secure: true, sameSite: 'Lax', maxAge: SUPPORT_KEEP_DAYS * 86400});
+  }
+  try {
+    return c.json(await run(who, b));
+  } catch (e) {
+    if (e instanceof SupportError) return c.json({error: e.message, limit: e.limit}, e.status);
+    throw e;
+  }
+}
 
 app.post('/api/me', async c => {
   const u = await me(c);
@@ -1325,6 +1361,6 @@ export default {
   fetch: app.fetch,
   scheduled: (e: ScheduledController, env: Env, ctx: ExecutionContext) => {
     const tenth = new Date(e.scheduledTime).getUTCMinutes() % 10 === 0;
-    ctx.waitUntil(Promise.all([sweep(env), sweepMv(env), sweepSync(env, (id, take) => orderLines(env, id, take)), sweepBeat(env), sweepSlides(env), sweepSing(env), sweepMail(env), tenth ? sweepTrash(env) : null, tenth ? sweepPrivacy(env) : null, tenth ? trimCalls(env) : null]));
+    ctx.waitUntil(Promise.all([sweep(env), sweepMv(env), sweepSync(env, (id, take) => orderLines(env, id, take)), sweepBeat(env), sweepSlides(env), sweepSing(env), sweepMail(env), tenth ? sweepTrash(env) : null, tenth ? sweepPrivacy(env) : null, tenth ? trimCalls(env) : null, tenth ? sweepSupport(env) : null]));
   },
 } satisfies ExportedHandler<Env>;

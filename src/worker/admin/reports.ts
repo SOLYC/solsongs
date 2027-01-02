@@ -14,17 +14,17 @@ const VN = 7 * 3600_000;
 const one = async <T extends object>(env: Env, sql: string, ...args: unknown[]) => (await env.DB.prepare(sql).bind(...args).first<T>())!;
 const SING_COST = "COALESCE(json_extract(o.sing_video, '$.cost'), 0)";
 /** Tien chi ghi theo ngay, khong gan vao don: phai lay tu so chi tieu. */
-const DAILY = "('llm','probe','whisper','stem')";
+const DAILY = "('llm','support','compose','hear','probe','whisper','stem')";
 
 /** Tien AI trong khoang [from, to): don tinh theo ngay tao don. */
 export async function aiCost(env: Env, from: number, to: number) {
   const [o, mv, d] = await Promise.all([
     one<{music: number; sing: number}>(env, `SELECT COALESCE(SUM(o.cost_usd), 0) AS music, COALESCE(SUM(${SING_COST}), 0) AS sing FROM orders o WHERE o.created_at >= ? AND o.created_at < ?`, from, to),
     one<{usd: number}>(env, 'SELECT COALESCE(SUM(cost_usd), 0) AS usd FROM mvs WHERE created_at >= ? AND created_at < ?', from, to),
-    one<{llm: number; probe: number; voice: number; since: string | null}>(env, `SELECT COALESCE(SUM(CASE WHEN kind = 'llm' THEN usd END), 0) AS llm, COALESCE(SUM(CASE WHEN kind = 'probe' THEN usd END), 0) AS probe, COALESCE(SUM(CASE WHEN kind NOT IN ('llm','probe') THEN usd END), 0) AS voice, (SELECT MIN(day) FROM api_spend) AS since
+    one<{llm: number; support: number; compose: number; hear: number; probe: number; voice: number; since: string | null}>(env, `SELECT COALESCE(SUM(CASE WHEN kind = 'llm' THEN usd END), 0) AS llm, COALESCE(SUM(CASE WHEN kind = 'support' THEN usd END), 0) AS support, COALESCE(SUM(CASE WHEN kind = 'compose' THEN usd END), 0) AS compose, COALESCE(SUM(CASE WHEN kind = 'hear' THEN usd END), 0) AS hear, COALESCE(SUM(CASE WHEN kind = 'probe' THEN usd END), 0) AS probe, COALESCE(SUM(CASE WHEN kind NOT IN ('llm','support','compose','hear','probe') THEN usd END), 0) AS voice, (SELECT MIN(day) FROM api_spend) AS since
       FROM api_spend WHERE kind IN ${DAILY} AND day >= ? AND day < ?`, vnDay(from), vnDay(to - 1 + DAY)),
   ]);
-  const rows = [['Tạo nhạc', o.music, 'RunningHub'], ['Quay video bạn hát', o.sing, 'RunningHub'], ['Phim ca nhạc', mv.usd, 'RunningHub'], ['Viết lời, soát ảnh', d.llm, 'OpenAI'], ['Bot tự kiểm tra', d.probe, 'RunningHub, OpenAI'], ['Tách giọng, khớp lời', d.voice, 'RunningHub, OpenAI']] as const;
+  const rows = [['Tạo nhạc', o.music, 'RunningHub'], ['Quay video bạn hát', o.sing, 'RunningHub'], ['Phim ca nhạc', mv.usd, 'RunningHub'], ['Viết lời, soát ảnh', d.llm, 'OpenAI'], ['Trợ lý hỗ trợ khách', d.support, 'OpenAI'], ['Gợi ý khi tạo bài trong chat', d.compose, 'OpenAI'], ['Khách nói trong chat', d.hear, 'OpenAI'], ['Bot tự kiểm tra', d.probe, 'RunningHub, OpenAI'], ['Tách giọng, khớp lời', d.voice, 'RunningHub, OpenAI']] as const;
   return {rows: rows.filter(r => r[1] > 0).map(([label, usd, provider]) => ({label, usd, provider})), total: rows.reduce((n, r) => n + r[1], 0), since: d.since};
 }
 

@@ -345,3 +345,4 @@
 .h-say .go b{display:inline-block;transition:transform .2s}.h-say:hover .go b{transform:translateX(4px)}
 @media(max-width:760px){.h-say{grid-template-columns:1fr;padding:24px 22px}.h-say .go{grid-column:1;grid-row:auto;justify-self:start;margin-top:6px}}
 @media(prefers-reduced-motion:reduce){.h-say .hl,.h-say .q2::after{animation:none}}
+.kn-from{background:#fdf0d5;border-radius:12px;padding:10px 14px;margin:0 0 14px;color:#5d4310;font-size:14px}

@@ -1,6 +1,7 @@
 // Kiem tra "Video ban hat" tron luong trong Miniflare: mua, anh, nhan vat, quay, ghep, chia se, xoa.
 // RunningHub va Modal la ban gia (outboundService), khong goi ra ngoai, khong ton tien.
 //   node tools/sing_test.mjs
+import {workerModules} from './worker_modules.mjs';
 import {execSync} from 'node:child_process';
 import {readdirSync, readFileSync} from 'node:fs';
 import {convertV4MiniflareOptions, Miniflare, Response as R} from 'miniflare';
@@ -88,7 +89,7 @@ async function outboundService(req) {
 }
 
 const mf = new Miniflare(convertV4MiniflareOptions({
-  modules: true, script: readFileSync(`${OUT}/index.js`, 'utf8'), compatibilityDate: '2026-11-01', port: 0, d1Databases: {DB: 'sing-test'}, kvNamespaces: ['BLOBS'],
+  modules: workerModules(OUT), compatibilityDate: '2026-11-01', port: 0, d1Databases: {DB: 'sing-test'}, kvNamespaces: ['BLOBS'],
   serviceBindings: {ASSETS: () => new R(new Uint8Array(3000))},
   bindings: {
     VIDEO_ENABLED: 'true', APP_ENV: 'staging', APP_BASE_URL: 'https://v1.test', PAYMENT_PROVIDER: 'vnpay', PAYMENT_ENABLED: 'true', PAYMENT_MOCK_ENABLED: 'true', VNPAY_ENV: 'test', VNPAY_TMN_CODE: 'FAKE',

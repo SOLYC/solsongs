@@ -1011,3 +1011,99 @@ a.btn{text-decoration:none}
 .studio .step[data-step=album] .card .btn.outline:hover{background:linear-gradient(135deg,#e47a35,#c95a1e);border-color:#e47a35}
 .studio .step[data-step=album] .monitor .btn.ghost:hover{background:linear-gradient(135deg,#e47a35,#c95a1e);border-color:#e47a35}
 }
+
+/* ===== Trợ lý hỗ trợ khách (mockups/ho-tro-khach.html, src/web/Support.tsx) ===== */
+.studio .cw.mini{width:min(410px,calc(100vw - 48px));grid-template-columns:1fr}
+.studio .av.bot{background:#2B1E3F;box-shadow:0 0 0 2px rgba(255,198,61,.55)}
+.studio .pin{padding:0 8px 10px}
+.studio .pin .ci{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.1)}
+.studio .pin .ci.on{background:rgba(255,198,61,.1);border-color:rgba(255,198,61,.3)}
+.studio .cw .chead .icb{min-height:32px}
+.studio .cw{color-scheme:dark}.studio .cw :is(.msgs,.clist){scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}
+.studio .dc{margin-top:8px;width:290px;max-width:100%;border-radius:18px;padding:14px;background:var(--cream);color:var(--ink)}
+.studio .dc .k{font-size:10.5px;letter-spacing:.1em;font-weight:800;color:#b04d16;overflow-wrap:anywhere}
+.studio .dc h5{font:500 19px Lora,Georgia,serif;margin:4px 0 8px;color:var(--ink)}
+.studio .dc dl{display:grid;gap:4px;margin:0 0 12px;font-size:13px}
+.studio .dc dl div{display:flex;justify-content:space-between;gap:14px}
+.studio .dc dt{color:#5f6477;flex:none}
+.studio .dc dd{margin:0;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.studio .dc .pst{display:inline-block;border-radius:999px;padding:4px 11px;font-size:12px;font-weight:700}
+.studio .pst.ok{background:#dff1e6;color:#2f6b4e}.studio .pst.bad{background:#fbe0dc;color:#9c2b1f}.studio .pst.wip{background:#fdebc4;color:#7a5200}.studio .pst.off{background:#e9e3d8;color:#4b5266}
+.studio .m .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.studio .m .acts .btn{padding:10px 16px;font-size:13px}
+.studio .m .acts .ghost{background:none;border:1px solid rgba(255,255,255,.3);color:#fff}
+.studio .sug{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin:10px 0 0 36px}
+.studio .sug button{background:none;border:1px solid rgba(255,198,61,.5);color:#ffe2a0;border-radius:999px;padding:10px 15px;font:inherit;font-size:13.5px;text-align:left;cursor:pointer}
+.studio .sug button:hover{background:rgba(255,198,61,.12)}
+.studio .cw .note{margin:-4px 0 0;padding:0 18px 12px;font-size:11.5px;color:#a9a4bb;text-align:center}
+.studio .fail{align-self:flex-start;margin:8px 0 0 36px;max-width:82%;font-size:13px;line-height:1.5;color:#ffd0c8;background:rgba(255,138,138,.1);border:1px solid rgba(255,138,138,.3);border-radius:14px;padding:10px 14px}
+.studio .fail button{background:none;border:0;padding:0;color:#fff;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
+.studio .tp i{display:inline-block;width:6px;height:6px;border-radius:50%;background:#cfc6dd;margin-right:4px;animation:tp 1s infinite}
+.studio .tp i:nth-child(2){animation-delay:.15s}.studio .tp i:nth-child(3){animation-delay:.3s}
+@keyframes tp{50%{opacity:.25}}
+.studio .cw :is(.sug,.acts,.fail,.pin,.chead) button:focus-visible{outline:2px solid #FFC63D;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.studio .tp i{animation:none}}
+@media(max-width:760px){
+.studio .cw.mini{width:auto;z-index:60}
+.studio .chead .av.bot{display:none}
+.studio .chead{gap:10px;padding:12px 14px}
+.studio .cw .chead .icb{min-height:40px;min-width:40px}
+.studio .m .acts .btn,.studio .sug button{min-height:44px}
+.studio .cw.mini .comp input{font-size:16px}
+}
+
+/* ===== Tạo bài trong khung chat (mockups/tao-bai-trong-chat.html, src/web/Compose.tsx) ===== */
+.studio .mk-bar{display:flex;align-items:center;gap:12px;padding:10px 18px;border-bottom:1px solid rgba(255,255,255,.1);font-size:12px;font-weight:600;color:#d8d2e6;white-space:nowrap}
+.studio .mk-bar .seg{flex:1;display:flex;gap:4px}.studio .mk-bar i{flex:1;height:4px;border-radius:4px;background:rgba(255,255,255,.16)}.studio .mk-bar i.on{background:#FFC63D}
+.studio .m:has(>.wide){max-width:100%}.studio .m .col.wide{flex:1;max-width:min(100%,430px)}
+.studio .sug.row{flex-direction:row;flex-wrap:wrap}
+.studio .sug .go{background:linear-gradient(135deg,#e47a35,#c95a1e);border-color:transparent;color:#fff;font-weight:700}
+.studio .sug .go:hover{background:linear-gradient(135deg,#ec8a48,#d0632a)}
+.studio .dirs{display:grid;gap:8px;margin-top:8px}
+.studio .dirs button{display:grid;gap:3px;text-align:left;font:inherit;color:#fff;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.18);border-radius:16px;padding:12px 15px;cursor:pointer}
+.studio .dirs b{font:500 18px/1.3 Lora,Georgia,serif}.studio .dirs span{font-size:13.5px;line-height:1.5;color:#ded9ea}.studio .dirs small{font-size:12px;font-weight:600;color:#ffd98a}
+.studio .dirs button:not(:disabled):hover{border-color:#FFC63D;background:rgba(255,198,61,.1)}
+.studio .dirs button:disabled{cursor:default;opacity:.55}.studio .dirs button.sel{opacity:1;border-color:#FFC63D;background:rgba(255,198,61,.14)}
+.studio .m .acts .btn:disabled{opacity:.45;cursor:default}
+.studio .dc.sumc{width:100%}
+.studio .dc.sumc dl{display:block;margin:0}.studio .dc.sumc dl div{display:grid;grid-template-columns:72px 1fr auto;gap:10px;align-items:baseline;padding:8px 0;border-top:1px solid #e8dcc6}
+.studio .dc.sumc dd{text-align:left;font-weight:500;line-height:1.5}
+.studio .dc.sumc dd{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.studio .dc.sumc button{background:none;border:0;padding:6px 0 6px 8px;font:inherit;font-weight:700;color:#a84a14;cursor:pointer}.studio .dc.sumc button:disabled{visibility:hidden}
+.studio .m .sub{text-align:left;margin:8px 0 0;font-size:12.5px;color:#cfc9de}
+.studio .wk{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:7px;font-size:13.5px;color:#5f6477}
+.studio .wk li{display:flex;gap:9px;align-items:center}.studio .wk li::before{content:"";width:14px;height:14px;border-radius:50%;border:2px solid #cbbfa9;flex:none}
+.studio .wk .ok::before{background:#2f8f5b;border-color:#2f8f5b}.studio .wk .now{color:#1d2a44;font-weight:700}.studio .wk .now::before{border-color:#c95a1e;border-right-color:transparent;animation:wk 1s linear infinite}
+@keyframes wk{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.studio .wk .now::before{animation:none}}
+.studio .tk{display:flex;align-items:center;gap:10px;width:100%;margin-top:8px;padding:8px 12px 8px 8px;border:1px solid #e0d2ba;border-radius:999px;background:#fff;font:inherit;font-size:14px;font-weight:700;color:#1d2a44;cursor:pointer}
+.studio .tk i{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:#c95a1e;color:#fff;font-style:normal;font-size:12px;flex:none}.studio .tk small{margin-left:auto;font-weight:500;color:#5f6477}
+.studio .cw :is(.dirs,.dc) button:focus-visible{outline:2px solid #FFC63D;outline-offset:2px}
+@media(max-width:760px){.studio .m .col.wide{max-width:calc(100% - 36px)}.studio .m:has(.sumc){display:block}.studio .m:has(.sumc) .av{display:none}.studio .m:has(.sumc) .col{max-width:100%}.studio .dc.sumc dl div{padding:0;min-height:46px;align-items:center}.studio .dc.sumc dd{line-height:1.35}.studio .dc.sumc button{min-height:44px;min-width:44px}.studio .tk{min-height:48px}}
+.studio .m:is(.has-ideas,.has-sum,.has-song) .tm{display:none}
+.studio .comp textarea{flex:1;min-width:0;min-height:46px;resize:none;border-radius:22px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:16px;line-height:1.45;padding:10px 18px;max-height:150px}
+.studio .comp textarea:focus{outline:0;border-color:#FFC63D}
+.studio .comp textarea::placeholder{color:#a9a4bb}
+/* Noi thay vi go (src/web/useMic.ts) */
+.studio .mic-on{flex:1;min-width:0;min-height:46px;display:flex;align-items:center;gap:10px;padding:0 18px;border-radius:999px;border:1px solid #FFC63D;color:#fff;font-size:15px;white-space:nowrap}
+.studio .mic-on i{flex:none;width:10px;height:10px;border-radius:50%;background:#ff6b81;animation:tp 1.2s infinite}.studio .mic-on span{margin-left:auto;font-variant-numeric:tabular-nums;color:#d8d2e6}
+.studio .note.mic-msg{color:#ffd98a}.studio .comp .cb:focus-visible{outline:2px solid #FFC63D;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.studio .mic-on i{animation:none}}
+.studio .step .angle{display:flex;gap:14px;align-items:center;justify-content:space-between;margin:14px 0 0;padding:12px 16px;border-radius:16px;border:1px solid rgba(255,198,61,.5);font-size:14px;line-height:1.5;text-align:left}
+.studio .step .angle b{display:block}
+.studio .step .angle button{flex:none;background:none;border:0;padding:8px 0;font:inherit;font-weight:700;color:inherit;text-decoration:underline;cursor:pointer}
+/* Album: mua va tai ngay duoi trinh phat, cua so mua (app-only, mockups/album-mua-tai.html) */
+.studio .al-buy{margin:6px 18px 18px;padding:14px;border-radius:16px;background:rgba(255,255,255,.09);border:1px solid rgba(255,198,61,.5)}
+.studio .al-buy p{margin:0 0 12px;color:#cfc6dd}.studio .al-buy p b{display:block;color:#fff;font-size:15.5px}.studio .al-buy p span{font-size:13.5px;line-height:1.45}
+.studio .al-buy .al-msg{margin:10px 0 0;font-size:13.5px;color:#FFC63D}
+.studio .al-buy .btn{min-height:46px;justify-content:center;text-align:center}.studio .al-buy .wide{width:100%}.studio .al-buy .wide+.wide{margin-top:8px;padding-inline:8px;font-size:14px}
+.studio .al-dl{display:grid;grid-template-columns:1fr 1fr;gap:8px}.studio .al-dl .btn{white-space:nowrap;padding-left:8px;padding-right:8px;font-size:14px}.studio .al-dl .btn:first-child{grid-column:1/-1}
+.studio .al-buy .btn.ghost{border:1.5px solid rgba(255,255,255,.4)!important;color:#fff!important;background:none}
+.studio .al-sheet .al-q{font-weight:700;margin:14px 0 8px;font-size:15px;color:#1b1d28}
+.studio .al-takes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.studio :is(.al-takes button,.al-opt){font:inherit;color:#1b1d28;background:#fff;border:1.5px solid #dccfba;border-radius:14px;cursor:pointer;min-height:48px}
+.studio .al-takes button{display:flex;align-items:center;gap:10px;padding:8px 12px;font-weight:700}
+.studio .al-takes i{font-style:normal;font-size:11px;width:28px;height:28px;border-radius:50%;background:#2b1e3f;color:#fff;display:grid;place-items:center;flex:none}
+.studio :is(.al-takes button,.al-opt).on{border-color:#d9641f;background:#fff4e8}
+.studio .al-opt{display:grid;grid-template-columns:20px 1fr auto;gap:10px;align-items:center;width:100%;text-align:left;padding:12px;margin:0 0 8px}
+.studio .al-opt>i{width:18px;height:18px;border-radius:50%;border:2px solid #b9ad9a}.studio .al-opt.on>i{border:6px solid #d9641f}
+.studio .al-opt b{display:block;font-size:14.5px;line-height:1.35}.studio .al-opt small{display:block;color:#5d6375;font-size:12.5px;line-height:1.4;margin-top:2px}.studio .al-opt em{font-style:normal;font-weight:700;font-size:14.5px;white-space:nowrap}

@@ -169,6 +169,7 @@ export async function changeEmail(env: Env, user: User, code: unknown, meta: Req
     db.prepare('UPDATE listening SET email = ? WHERE email = ?').bind(to, from),
     db.prepare('UPDATE convs SET created_by = ? WHERE created_by = ?').bind(to, from),
     db.prepare('UPDATE claims SET user_email = ? WHERE user_email = ?').bind(to, from),
+    db.prepare('UPDATE support_messages SET who = ? WHERE who = ?').bind(to, from),
     db.prepare('UPDATE consents SET email = ? WHERE email = ?').bind(to, from),
     db.prepare('UPDATE profile_log SET email = ? WHERE email = ?').bind(to, from),
     db.prepare('UPDATE data_exports SET email = ? WHERE email = ?').bind(to, from),
@@ -234,7 +235,7 @@ async function* exportEntries(env: Env, email: string, u: Record<string, unknown
   const db = env.DB;
   yield {
     name: 'doc-truoc.txt',
-    data: `Bản sao dữ liệu cá nhân Solsong của ${email}, tạo lúc ${fmtTime(Date.now())}.\r\n\r\nho-so.json: hồ sơ tài khoản\r\ndong-y.csv: lịch sử đồng ý điều khoản\r\nlich-su-ho-so.csv: lịch sử thay đổi hồ sơ\r\nbai-hat.csv: danh sách bài hát\r\ncau-chuyen/: câu trả lời bảng hỏi và lời bài hát của từng bài\r\nthanh-toan.csv: giao dịch\r\ntro-chuyen.json: tin nhắn bạn đã gửi\r\nkhieu-nai.csv: khiếu nại đã gửi\r\nnhac/: file nhạc các bài đã mua\r\n\r\nHỏi về dữ liệu cá nhân: hello@solyc.net\r\n`,
+    data: `Bản sao dữ liệu cá nhân Solsong của ${email}, tạo lúc ${fmtTime(Date.now())}.\r\n\r\nho-so.json: hồ sơ tài khoản\r\ndong-y.csv: lịch sử đồng ý điều khoản\r\nlich-su-ho-so.csv: lịch sử thay đổi hồ sơ\r\nbai-hat.csv: danh sách bài hát\r\ncau-chuyen/: câu trả lời bảng hỏi và lời bài hát của từng bài\r\nthanh-toan.csv: giao dịch\r\ntro-chuyen.json: tin nhắn bạn đã gửi\r\nho-tro.json: đoạn chat với trợ lý hỗ trợ (30 ngày gần nhất)\r\nkhieu-nai.csv: khiếu nại đã gửi\r\nnhac/: file nhạc các bài đã mua\r\n\r\nHỏi về dữ liệu cá nhân: hello@solyc.net\r\n`,
   };
   yield {
     name: 'ho-so.json',
@@ -308,6 +309,8 @@ async function* exportEntries(env: Env, email: string, u: Record<string, unknown
       2,
     ),
   };
+  const help = await db.prepare('SELECT role, text, created_at FROM support_messages WHERE who = ? ORDER BY created_at').bind(email).all<Record<string, unknown>>();
+  yield {name: 'ho-tro.json', data: JSON.stringify(help.results.map(m => ({tu: m.role, noi_dung: m.text, luc: iso(m.created_at as number)})), null, 2)};
   const claims = await db
     .prepare('SELECT id, created_at, kind, issue, name, email, phone, order_ref, description, links, work, role, status FROM claims WHERE email = ? OR user_email = ? ORDER BY created_at')
     .bind(email, email)
@@ -432,6 +435,8 @@ export async function hardDelete(env: Env, email: string, reason: 'request' | 'i
     db.prepare('DELETE FROM hearts WHERE message_id IN (SELECT id FROM messages WHERE sender = ?)').bind(email),
     db.prepare('DELETE FROM messages WHERE sender = ?').bind(email),
     db.prepare('DELETE FROM listening WHERE email = ?').bind(email),
+    db.prepare('DELETE FROM support_messages WHERE who = ?').bind(email),
+    db.prepare('DELETE FROM support_usage WHERE key = ?').bind(email),
     db.prepare('DELETE FROM conv_members WHERE email = ?').bind(email),
     db.prepare("UPDATE convs SET created_by = '' WHERE created_by = ?").bind(email),
     db.prepare('DELETE FROM sessions WHERE email = ?').bind(email),

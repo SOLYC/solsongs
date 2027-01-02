@@ -188,6 +188,9 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
   - Phòng nghe: video lyric 9:16 vẽ trên canvas, chép `alPaint()` của bản ref (polaroid, lời theo từng chữ, sóng âm theo nhạc, logo). **Từ 2026-12-26 tạm tắt chữ chạy** (`SHOW_LYRICS = false` trong `lyricVideo.ts`, ảnh bìa phóng to lấp chỗ trống) và logo ghi `solsong.ai`; mockup `mockups/album-bo-chu-chay.html`. Trang nghe `/s`, album `/a` và file tải về dùng chung khung này; karaoke và Video ảnh kỷ niệm không đổi. Bài chưa mở khoá chỉ phát đoạn nghe thử 40s.
   - Xuất video lyric: MediaRecorder trên trình duyệt, 720×1280, theo thời gian thật của bài; cần gói tải về của bài đó. Đo thật: bài 2 phút ra MP4 51 MB. **Phải giữ tab hiện trên màn hình**, tab chạy nền thì trình duyệt ngừng vẽ khung hình.
   - Có ảnh bìa thì tự lưu album lên server (`POST /api/albums` cần mã truy cập, trả `code` + `token`; sửa bằng `PUT /api/albums/:code` với header `X-Album-Token`). Token nhớ trong localStorage `solsongs_album`.
+  - **Mua và tải ngay trong Album** (2026-12-31, `AlbumBuy.tsx`, mockup `mockups/album-mua-tai.html`): bài chưa mua có nút "Mua bài" ở danh sách; dưới trình phát có "Tải về máy" (chọn sẵn mức kèm tải về) và "Chỉ nghe và gửi link". Các nút này mở cửa sổ chọn bản 1/2 và gói (149k, hoặc 248k kèm tải về). Bài đã mua mà chưa có gói tải thì nút 99k đi thẳng tới thanh toán. Mỗi giao dịch vẫn cho 1 bài. Mã giao dịch nhớ trong sessionStorage `solsongs_pay_album`: PAID thì về `/?album=1&song=<đơn>&paid=1` (chọn sẵn bài, cuộn tới nút tải), lỗi thì màn kết quả có nút "Quay lại album". Khách bị chuyển sang trình duyệt khác thì về trang bài hát như cũ.
+  - Các bài đang chọn (cả bài chưa mua) nhớ trong localStorage `solsongs_album_picks`, vì `GET /api/a/:code` chỉ trả bài đã mua; thiếu nó thì tải lại trang là bài chưa mua rớt khỏi album.
+  - Trang `/a/<code>`: bài có gói tải thì có nút tải MP3; chưa có thì chỉ trình duyệt đã tạo album thấy nút mua gói tải, dẫn về xưởng album.
   - Link album `/a/<code>` (`AlbumPublic`, `GET /api/a/:code`): ảnh bìa, phòng nghe phát lần lượt các bài đã mở khoá.
 
 ## Frontend (`src/web/`)
@@ -418,6 +421,37 @@ v1.8 bỏ Xưởng MV khỏi luồng chính, thay bằng **Album**, link chia s�
   - Máy chủ kiểm header `X-Turnstile` ở `POST /api/auth/code` và `POST /api/orders`; sai trả 403.
   - Site key là var `TURNSTILE_SITE_KEY` (wrangler.jsonc); secret `TURNSTILE_SECRET` đặt bằng `wrangler secret put`. **Chưa có secret thì không kiểm** (và `/api/me` không gửi site key), nên deploy trước rồi đặt secret sau vẫn an toàn.
   - Local `.dev.vars` dùng khoá test của Cloudflare (luôn qua); secret thật cất ở `TURNSTILE_SECRET_PROD` trong `.dev.vars`.
+
+## Trợ lý hỗ trợ khách (mockup `mockups/ho-tro-khach.html`, làm 2026-12-28)
+
+- Trang chủ và khi chưa đăng nhập: nút "Hỗ trợ" góc phải (`SupportWidget`). Đã đăng nhập ở màn trong: ghim đầu cửa sổ Trò chuyện (`Chat.tsx`). Khung hỏi đáp chung: `SupportPane` trong `src/web/Support.tsx`. `?mock=1` có câu trả lời mẫu.
+- API `GET/POST /api/support`, xử lý ở `src/worker/supportChat.ts`: chỉ lấy đơn, giao dịch, khiếu nại của tài khoản đang đăng nhập (10 bài, 15 giao dịch, 5 khiếu nại mới nhất). Thẻ giao dịch/bài hát và nội dung điền sẵn cho `/khieu-nai` do code dựng từ D1; AI chỉ chọn mã, mã không thuộc khách thì bỏ.
+- Bot chỉ đọc. Không đưa cho AI: email, số Zalo, câu chuyện, lời bài, ảnh, tên nhà cung cấp, lý do lỗi nội bộ. Số thẻ, số điện thoại, email khách gõ vào bị che trước khi lưu và gửi (tên người và mã 6 số thì không).
+- Bảng `support_messages`, `support_usage` (migration `0027_support_chat.sql`, **phải chạy trước khi deploy**). Giữ 30 ngày, cron dọn; có trong bản sao dữ liệu, xoá tài khoản, đổi email.
+- Giới hạn mỗi ngày: đăng nhập 30 câu, chưa đăng nhập 10 (cookie `ss_help`), thêm trần 60 câu/IP. AI hỏng thì không trừ lượt.
+- Tài liệu bot đọc: `src/content/support/*.md`, nhúng vào worker qua `rules` trong `wrangler.jsonc`. Giá viết `{{song}}`, `{{download}}`…, điền từ `PRICES`. **Đổi tính năng, giá, thời hạn thì sửa cả ở đây.** Tài liệu dài lên thì chọn đoạn trong `loadDocs`.
+- Luật trả lời: `src/worker/support.ts`. Model `gpt-6.1-terra` mức `low` (việc `support` trong `llm.ts`), dự phòng RunningHub Sol saver. Chi tiêu ghi riêng dòng "Trợ lý hỗ trợ khách" trong admin. Lý do chọn: `docs/research/support-bot.md`.
+- Kiểm tra: `node tools/support_test.mjs` (AI giả, miễn phí); thêm `--serve` để mở app với khách giả và **AI thật**. Sửa luật hay tài liệu thì chạy `npx tsx tools/bench_support.ts terra` (khoảng $0.05).
+- Chính sách bảo mật mục 3 đã nói việc gửi tin nhắn hỗ trợ, tên hiển thị và tình trạng đơn tới dịch vụ AI (2027-01-02).
+
+## Tạo bài trong khung chat (mockup `mockups/tao-bai-trong-chat.html`, làm 2026-12-28)
+
+- Nút "Tạo bài hát cùng mình" trong khung hỗ trợ: người nhận, dịp → xưng hô, tên → kỷ niệm → hỏi thêm tối đa 2 câu → 3 hướng bài → giọng → xem lại, sửa từng dòng → tạo và nghe thử ngay trong chat. Hỏi chuyện khác giữa chừng thì trợ lý trả lời rồi quay lại bước đang dở. "Điền mẫu" mở bảng hỏi đã điền sẵn.
+- Web: `src/web/Compose.tsx` (luồng, `useCompose`), vẽ trong `Support.tsx`. Bước tiếp theo do code quyết định: `nextStep` trong `src/shared/compose.ts`. Bản nháp nằm ở `sessionStorage`, **server không lưu câu chuyện** cho tới khi khách bấm tạo; đơn vẫn đi qua `POST /api/orders` như bảng hỏi.
+- API `POST /api/support/compose` (`src/worker/compose.ts`): `read` đọc câu khách gõ bằng Terra, `story` hỏi thêm và gợi ý hướng bằng Sol. Prompt: `src/worker/composePrompts.ts`. Đoạn kể dài không có dấu hỏi thì không gọi `read`.
+- Giới hạn mỗi ngày, tính riêng với câu hỏi hỗ trợ (`support_usage`, khoá `tao:`): đăng nhập 60 lượt, khách lạ 25, mỗi IP 150. Mỗi bài tối đa 3 lần gợi ý. Chi tiêu ghi dòng "Gợi ý khi tạo bài trong chat".
+- Hướng đã chọn lưu ở `answers.angle`, đi vào bước phân tích và viết lời (`angleText` trong `prompts.ts`). Đổi người nhận thì bỏ hướng cũ. Không cần migration.
+- Kiểm tra: `node tools/support_test.mjs`; sửa prompt thì chạy `npx tsx tools/bench_compose.ts read` và `story` (AI thật, mỗi phần dưới $0.1).
+- Chính sách bảo mật mục 3 đã nói việc gửi lời kể trong chat tới dịch vụ AI, kể cả khi khách chưa đăng nhập.
+
+## Nói thay vì gõ trong khung chat (làm 2027-01-01)
+
+- Nút micro cạnh nút gửi trong `SupportPane`: bấm để nói, ✓ để dừng, ✕ để huỷ. Chữ hiện ở ô nhập, **khách xem lại rồi mới gửi** (máy có lúc nghe nhầm đổi nghĩa). Bot vẫn trả lời bằng chữ; giọng đọc chưa làm, đang chờ chọn nguồn giọng.
+- Web: `src/web/useMic.ts`. API `POST /api/support/hear` (`src/worker/hear.ts`): nhận thẳng bản thu webm/mp4/ogg, gọi `gpt-transcribe`, trả chữ. **Không lưu bản thu, không ghi nội dung ra log.** Không có đường dự phòng: OpenAI hỏng thì báo khách gõ.
+- Mỗi lần tối đa 60 giây, kể kỷ niệm 120 giây (`src/shared/hear.ts`). Mỗi ngày: đăng nhập 60 lượt, khách lạ 20, mỗi IP 120 (`support_usage`, khoá `noi:`). Nghe lỗi thì hoàn lượt; bản thu dài bất thường bị trừ thêm lượt. Không cần migration.
+- Giá $0.0045 mỗi phút, ghi dòng "Khách nói trong chat" trong admin.
+- Chính sách bảo mật mục 3 và `PROCESSORS` đã nói việc gửi giọng cho OpenAI.
+- Kiểm tra: `node tools/support_test.mjs`. **Chưa thử:** micro trên iPhone, Android, và trong Zalo, Facebook.
 
 ## Khiếu nại `/khieu-nai` (mockup `mockups/khieu-nai.html`, làm 2026-12-18)
 - Web `src/web/Claim.tsx`, danh sách loại/vấn đề dùng chung `src/shared/claims.ts`, máy chủ `src/worker/claims.ts`, bảng `claims` (migration `0014_claims.sql`).

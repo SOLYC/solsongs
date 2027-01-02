@@ -13,6 +13,7 @@ import {TermsPrompt} from './Privacy';
 import {Chat, useChatUnread, type ShareSong} from './Chat';
 import {Gate} from './Gate';
 import {PaymentPaused} from './PaymentPaused';
+import {SupportWidget} from './Support';
 import {PaymentResult} from './PaymentResult';
 import {Result, type Purchase} from './Result';
 import {SongsNav, StudioShell, WaveMark} from './StudioShell';
@@ -21,6 +22,7 @@ import {PolicyPage} from './Policy';
 import {policyFromPath} from './policies';
 import {Claim} from './Claim';
 import {Waiting} from './Waiting';
+import {isAlbumPayment, markAlbumPayment, type AlbumPurchase} from './AlbumBuy';
 import {NoAccess} from './NoAccess';
 import {Wizard} from './Wizard';
 import {Entry, OwnStudio} from './OwnStudio';
@@ -129,6 +131,10 @@ function Studio() {
   const [requireLogin, setRequireLogin] = useState(true);
   // Tro chuyen (v3.2): cua so noi tren moi man ben trong khi da dang nhap
   const [chatOpen, setChatOpen] = useState(() => location.hash === '#chat');
+  // Cua so ho tro o trang chu va khi chua dang nhap
+  const [helpOpen, setHelpOpen] = useState(false);
+  /** Tang khi mo mau tu khung chat, de mau dang mo nhan du lieu moi. */
+  const [formSeq, setFormSeq] = useState(0);
   const [share, setShare] = useState<ShareSong | null>(null);
   const [answers, setAnswers] = useState<Answers>(EMPTY_ANSWERS);
   // Dang gui lai bai loi nay: bai moi thay the don loi (an khoi tai khoan)
@@ -352,12 +358,13 @@ function Studio() {
     }
   };
 
-  /** Mua goi tai ve cho 1 bai ngay tu trang Album: sang cong VNPAY, loi thi nem ra de trang Album hien. */
-  const payAlbumDownload = async (id: string, chosen: number) => {
+  /** Mua bai hoac goi tai ve ngay tu trang Album: sang cong VNPAY, loi thi nem ra de trang Album hien. */
+  const payFromAlbum = async (id: string, p: AlbumPurchase) => {
     if (pausedNow()) return;
     if (!paymentEnabled) throw new Error('Thanh toán chưa sẵn sàng, bạn thử lại sau ít phút nhé.');
     // Luon tao giao dich moi: khach co the vua huy hoac de qua han lan truoc
-    const attempt = await createPayment(id, chosen, ['download'], undefined, true);
+    const attempt = await createPayment(id, p.chosen, p.products, undefined, true);
+    markAlbumPayment(attempt.paymentId);
     try { sessionStorage.setItem(PAYMENT_KEY, JSON.stringify({paymentId: attempt.paymentId, orderId: attempt.orderId})); } catch { /* ignore storage restrictions */ }
     location.assign(attempt.paymentUrl);
   };
@@ -535,6 +542,29 @@ function Studio() {
     setShare(s ?? null);
     setChatOpen(true);
   };
+  const helpNav = {
+    onLogin: () => setGateReq({kind: 'acct', then: () => !isHome && setChatOpen(true)}),
+    onSong: openSong,
+    onSongs: openSongs,
+    // Bai tao trong khung chat: ghi nho nhu bai tao bang mau, nhung o lai doan chat
+    onMade: (id: string) => setMine(addMine(id)),
+    onForm: (a: Answers) => {
+      dropPendingPayment();
+      setReplaces('');
+      setSubmitError(null);
+      setAnswers(a);
+      setFormSeq(n => n + 1);
+      setOrderId(null);
+      setOrder(null);
+      setStudio(null);
+      setIsAlbum(false);
+      setIsSongs(false);
+      setIsStarted(true);
+      setPath('write');
+      history.pushState(null, '', qs('start=write'));
+      window.scrollTo({top: 0});
+    },
+  };
   const ctx = {
     user: user ?? null,
     openAccount: openSongs,
@@ -570,7 +600,13 @@ function Studio() {
               setChatOpen(false);
               void signOut();
             }}
+            nav={helpNav}
           />
+        </div>
+      )}
+      {user !== undefined && !showGate && (isHome || !chatUser) && (
+        <div className="studio" style={{minHeight: 0}}>
+          <SupportWidget user={user} nav={helpNav} open={helpOpen} setOpen={setHelpOpen} />
         </div>
       )}
       {user && user.termsOk === false && !showGate && (
@@ -621,6 +657,13 @@ function Studio() {
             goHome();
           }}
           onAlbum={openAlbum}
+          onBackToAlbum={isAlbumPayment(resultPaymentId) ? (id, paid) => {
+            setResultPaymentId(null);
+            setPaymentResult(null);
+            try { sessionStorage.removeItem(PAYMENT_KEY); } catch { /* ignore storage restrictions */ }
+            history.replaceState(null, '', qs(`album=1&song=${encodeURIComponent(id)}${paid ? '&paid=1' : ''}`));
+            setIsAlbum(true);
+          } : undefined}
         />
       );
     }
@@ -631,7 +674,7 @@ function Studio() {
       );
     }
     if (isAlbum) {
-      return <AlbumStudio orderIds={mine} onHome={goHome} onSong={closeAlbum} onNewSong={() => reset()} onBuyDownload={payAlbumDownload} paymentPaused={paymentPaused} />;
+      return <AlbumStudio orderIds={mine} onHome={goHome} onSong={closeAlbum} onNewSong={() => reset()} onBuy={payFromAlbum} paymentPaused={paymentPaused} paymentSimulated={paymentSimulated} />;
     }
     if (!orderId && !isStarted) return <Home onStart={start} onAlbum={openAlbum} onMine={user ? openSongs : mine.length ? () => setGateReq({kind: 'acct', then: openSongs}) : undefined} />;
     if (!orderId && path === 'entry') {
@@ -657,7 +700,7 @@ function Studio() {
     if (!orderId) {
       return (
         <Wizard
-          key={`${answers.occ}|${answers.rel}`}
+          key={`${answers.occ}|${answers.rel}|${formSeq}`}
           initial={{...answers, email: answers.email || user?.email || ''}}
           user={user}
           ids={mine}

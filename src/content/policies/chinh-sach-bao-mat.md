@@ -3,7 +3,7 @@
 **Đơn vị vận hành:** CÔNG TY TNHH SOLYC SPACES  
 **Mã số doanh nghiệp:** 0111656654  
 **Email yêu cầu về dữ liệu cá nhân:** hello@solyc.net  
-**Ngày cập nhật:** 18/12/2026
+**Ngày cập nhật:** 02/01/2027
 
 Chính sách này mô tả thông tin Solsong xử lý khi khách sử dụng **solsong.ai**, tạo bài hát/album, liên hệ hỗ trợ hoặc gửi yêu cầu về dữ liệu. Thông tin trong câu chuyện, tên người nhận, lời bài hát hoặc ảnh có thể nhận diện một người hoặc gắn với tài khoản; khách không nên coi những nội dung đó là vô danh chỉ vì không có số giấy tờ.
 
@@ -29,6 +29,10 @@ Solsong không sử dụng bài hát, ảnh hoặc câu chuyện của khách đ
 ## 3. Nhà cung cấp AI và việc gửi prompt
 
 Để tạo nội dung, thông tin khách nhập trong luồng tạo bài được chuyển thành prompt và gửi tới các dịch vụ AI **Suno, Higgsfield và ChatGPT**. Email và số Zalo không thuộc prompt; ảnh được xử lý trên thiết bị khách và không được gửi cho các dịch vụ AI.
+
+Khi khách nhắn với trợ lý hỗ trợ hoặc kể chuyện để tạo bài trong khung chat, kể cả khi chưa đăng nhập, nội dung khách nhập được gửi tới **OpenAI** hoặc dịch vụ AI dự phòng để trả lời và gợi ý. Nếu khách đã đăng nhập, tên hiển thị cùng tình trạng bài hát, giao dịch và khiếu nại gần đây của tài khoản cũng được gửi kèm khi khách hỏi trợ lý. Solsong không gửi kèm email hoặc số Zalo của tài khoản. Tin nhắn với trợ lý được lưu tối đa 30 ngày.
+
+Khi khách bấm nút micro trong khung chat, đoạn giọng nói vừa thu được gửi tới **OpenAI** (đơn vị cung cấp ChatGPT) để chuyển thành chữ. Solsong không lưu đoạn thu này; chữ nhận được hiện trong ô nhập để khách xem lại trước khi gửi. Khách không muốn gửi giọng nói thì gõ chữ như bình thường.
 
 Trước khi gửi yêu cầu tạo bài, Solsong sẽ hiển thị thông báo về các nhà cung cấp và loại nội dung được gửi. Khi xác nhận gửi yêu cầu sau khi đọc thông báo, khách đồng ý với việc chuyển prompt cần thiết để cung cấp dịch vụ. Vì việc gửi prompt là cần thiết để tạo bài, khách không nên tiếp tục nếu không đồng ý.
 

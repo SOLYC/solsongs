@@ -262,9 +262,9 @@ export type StatsView = {
 export type CostRow = {id: string; at: number; kind: OrderKind; music: number; video: number; paid: number};
 
 // ── AI & API ──
-export type SpendKind = 'song' | 'acoustic' | 'regen' | 'voice' | 'stem' | 'sing' | 'mv' | 'llm' | 'probe' | 'whisper';
+export type SpendKind = 'song' | 'acoustic' | 'regen' | 'voice' | 'stem' | 'sing' | 'mv' | 'llm' | 'support' | 'compose' | 'hear' | 'probe' | 'whisper';
 export const SPEND_LABEL: Record<SpendKind, string> = {
-  song: 'Tạo bài hát', regen: 'Tạo lại bài', acoustic: 'Bản acoustic', voice: 'Đổi sang giọng khách', stem: 'Tách giọng', sing: 'Quay video bạn hát', mv: 'Phim ca nhạc', llm: 'Viết lời, soát ảnh', probe: 'Bot tự kiểm tra, 30 phút một lần', whisper: 'Nghe lời để khớp chữ',
+  song: 'Tạo bài hát', regen: 'Tạo lại bài', acoustic: 'Bản acoustic', voice: 'Đổi sang giọng khách', stem: 'Tách giọng', sing: 'Quay video bạn hát', mv: 'Phim ca nhạc', llm: 'Viết lời, soát ảnh', support: 'Trợ lý hỗ trợ khách', compose: 'Gợi ý khi tạo bài trong chat', hear: 'Khách nói trong chat', probe: 'Bot tự kiểm tra, 30 phút một lần', whisper: 'Nghe lời để khớp chữ',
 };
 export type KeySpend = {name: string; provider: string; /** Key dang cam tren ban nay hay key truoc do. */ current: boolean; from: string | null; to: string | null; total: number; period: number; calls: number; lines: {label: string; calls: number; usd: number; tokens: number}[]};
 export type AiView = {providers: {name: string; use: string; state: Badge; note: string | null; balance: string | null; keySet: boolean}[]; keys: KeySpend[]; site: string};
