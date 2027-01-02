@@ -4,12 +4,12 @@ import {build} from 'esbuild';
 
 const {outputFiles} = await build({
   stdin: {
-    contents: `export {lyricSync, syncResult} from './src/worker/lyricSync'; export {voiceFromWav} from './src/worker/voice'; export {alignLyrics} from './src/worker/align';`,
+    contents: `export {lyricSync, syncResult} from './src/worker/lyricSync'; export {songTiming} from './src/worker/timing'; export {voiceFromWav} from './src/worker/voice'; export {alignLyrics} from './src/worker/align';`,
     resolveDir: process.cwd(), loader: 'ts',
   },
   bundle: true, write: false, format: 'esm', platform: 'neutral', external: ['cloudflare:sockets'],
 });
-const {lyricSync, syncResult, voiceFromWav, alignLyrics} = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
+const {lyricSync, syncResult, songTiming, voiceFromWav, alignLyrics} = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
 
 let n = 0;
 let bad = 0;
@@ -92,6 +92,36 @@ firstGood = false;
 retryDown = true;
 const r3 = await run('cccccc');
 ok('nghe lại lỗi thì về mốc ước lượng như cũ', r3.state === 'done' && r3.timed === null, JSON.stringify(r3));
+
+// Bai do kieu cu (khong co moc tung chu): mo trang thi do lai, trong luc cho van dung moc cu
+const SECTIONS = [{name: 'Verse 1', kind: 'verse', lines: LINES.map(l => l.text)}];
+const OLD = LINES.map((l, i) => ({...l, start: 20 + i * 5, end: 24 + i * 5, measured: true}));
+const seed = (id, more = {}) => kv.set(`sync/${id}/0`, JSON.stringify({status: 'done', startedAt: 1, processTries: 1, costUsd: 0, source: 'openai', note: '', lines: OLD, ...more}));
+const first = async id => (await songTiming(env, id, '0', 60, SECTIONS, () => {})).lines[0].start;
+retryDown = false;
+seed('dddddd');
+kv.set('timing/dddddd/0', JSON.stringify({measured: true, lines: [{start: 99}]}));
+ok('mốc kiểu cũ coi như chưa đo', (await syncResult(env, 'dddddd', '0')) === null);
+let asked = false;
+const w = await songTiming(env, 'dddddd', '0', 60, SECTIONS, p => { asked = p; });
+await asked;
+ok('chờ đo lại thì dùng mốc cũ và bắt đầu đo', asked !== false && !w.measured && w.lines[0].start === 20, JSON.stringify(w.lines[0]));
+const stem = (id, more) => kv.set(`sync/${id}/0`, JSON.stringify({status: 'stem', call: 'fc-1', callAt: Date.now(), startedAt: Date.now(), processTries: 0, costUsd: 0, source: null, note: '', lines: null, prev: OLD, ...more}));
+stem('dddddd');
+ok('đang đo lại vẫn dùng mốc cũ', (await first('dddddd')) === 20);
+heard = 0;
+await lyricSync(env, 'dddddd', '0', LINES);
+const d = await songTiming(env, 'dddddd', '0', 60, SECTIONS, () => {});
+ok('đo lại xong thì dùng mốc mới', d.measured && Math.abs(d.lines[0].start - 26) < 0.15, JSON.stringify(d.lines[0]));
+ok('mốc mới được lưu', kv.has('timing/dddddd/0/v2') && !JSON.parse(kv.get('sync/dddddd/0')).prev);
+retryDown = true;
+stem('eeeeee');
+heard = 0;
+await lyricSync(env, 'eeeeee', '0', LINES);
+const e = await songTiming(env, 'eeeeee', '0', 60, SECTIONS, () => {});
+ok('đo lại hỏng thì giữ mốc cũ, không lưu hẳn', e.lines[0].start === 20 && !kv.has('timing/eeeeee/0/v2') && JSON.parse(kv.get('sync/eeeeee/0')).rounds === 1);
+seed('ffffff', {rounds: 3, failedAt: 1});
+ok('hỏng đủ 3 đợt thì thôi đo lại', (await syncResult(env, 'ffffff', '0'))?.timed?.length === 5);
 console.log = log;
 if (bad) process.exit(1);
 console.log(`Đạt cả ${n} kiểm tra`);

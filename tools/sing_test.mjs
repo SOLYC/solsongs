@@ -108,7 +108,7 @@ const add = async id => {
     lyrics: '{"title":"T","sections":[]}', title: 'Bài Tết', takes: '[{"audioUrl":"/a","coverUrl":null},{"audioUrl":"/b","coverUrl":null}]', owner_token: `tok${id}`, email_status: 'skipped'};
   await db.prepare(`INSERT INTO orders (${Object.keys(o).join(',')}) VALUES (${Object.keys(o).map(() => '?').join(',')})`).bind(...Object.values(o)).run();
   await kv.put(`audio/${id}/0`, new Uint8Array(1000));
-  await kv.put(`timing/${id}/0`, JSON.stringify({measured: true, lines: LINES}));
+  await kv.put(`timing/${id}/0/v2`, JSON.stringify({measured: true, lines: LINES}));
 };
 const api = async (id, method, path, body, headers = {}) => {
   const r = await mf.dispatchFetch(`https://v1.test/api/orders/${id}/${path}`, {method, headers: {'X-Order-Token': `tok${id}`, ...(body && !(body instanceof Uint8Array) ? {'Content-Type': 'application/json'} : {}), ...headers}, body: body instanceof Uint8Array ? body : body && JSON.stringify(body)});
